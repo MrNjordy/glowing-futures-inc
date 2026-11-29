@@ -21,7 +21,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Alfa+Slab+One&family=Courier+Prime:wght@400;700&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* 1950s company brochure on enamel steel: teal plate, cream type, amber sun, green reactor glow. */
 :root {
   --plate: #0c2624;
   --plate-2: #133b38;
@@ -178,8 +177,6 @@ footer .wrap { display: grid; gap: 14px; }
 footer .sig { font-family: var(--display); font-size: 26px; letter-spacing: .12em; color: var(--cream); }
 footer p { margin: 0; max-width: 90ch; }
 footer .links a { color: var(--cream); text-decoration: underline; text-decoration-color: var(--orange); text-underline-offset: 3px; }
-
-
 
 .strip-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .radio-btn { font: inherit; letter-spacing: inherit; color: var(--cream-dim); background: transparent; border: 1px solid var(--line); padding: 2px 10px 0; cursor: pointer; }
@@ -385,7 +382,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
   *, *::before { animation: none !important; transition: none !important; }
 }
 
-/* five holdings: 3 + 2 on desktop, pairs with a full-width last card below 900px */
+/* holdings: 3 + 2 on desktop, pairs below 900px */
 .divs { grid-template-columns: repeat(6, 1fr); }
 .div-card { grid-column: span 2; }
 .div-card:nth-child(n+4) { grid-column: span 3; }
@@ -656,8 +653,6 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 const X_URL = "https://x.com/GlowingFutures";
 document.getElementById("x-link").href = X_URL;
 
-
-
 // Radio toggle (music never autoplays)
 (function () {
   const btn = document.getElementById("radio-btn"), audio = document.getElementById("radio");
@@ -719,7 +714,6 @@ document.querySelectorAll(".tab, .brand").forEach(el => el.addEventListener("cli
   show();
 })();
 
-
 // Company accounts
 const ACCOUNTS = [
   { name: "Employee Welfare Fund", note: "Receives 1% of mining and 0.7% of trades", address: "0x1197453c8b3e140852F8350C3AD3027e6360c15B" },
@@ -778,7 +772,7 @@ const ACCOUNTS = [
   draw(); window.addEventListener("resize", draw);
 })();
 
-// ===== Live stats (read-only RPC calls, no wallet) =====
+// Live stats (read-only RPC calls, no wallet)
 const LIVE = {
   launchTime: 1795034280,
   mine: "0x01AFa96Afccde2039073039B00A9631b74aE7465",
@@ -807,7 +801,7 @@ const LIVE = {
   const fmt = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: 0 });
   const set = (id, v, cls) => { const e = $(id); if (!e) return; e.textContent = v; if (cls !== undefined) e.className = cls; };
 
-  // Clock-based figures (no chain needed)
+  // Figures worked out from the clock alone
   function clock() {
     if (!LIVE.launchTime) return;
     const el = Math.max(0, Date.now() / 1000 - LIVE.launchTime);
@@ -886,7 +880,7 @@ const LIVE = {
         init = lastSlot.init; start = lastSlot.start;
         const el = Date.now() / 1000 - start;
         const pred = el >= decayPeriod ? 0 : init * (1 - el / decayPeriod);
-        // only animate if the linear model matches what the chain says (within 2% or 2 seconds of decay)
+        // only animate if the linear decay matches the chain (within 2% or 2 seconds)
         linear = obs === 0 ? pred < init * 0.01 : Math.abs(pred - obs) / obs < 0.02 + 2 / decayPeriod;
       }
       shift = { obs, init, start, period: decayPeriod, linear };
@@ -915,7 +909,7 @@ const LIVE = {
     set("ro-tag", "Live · read from Robinhood Chain"); set("t-tag", "Online · live");
   }
 
-  // ---- Market data from DexScreener (every 60s) ----
+  // Market data from DexScreener, every 60s
   const usd = v => {
     if (v == null || isNaN(v)) return "--";
     if (v >= 1e6) return "$" + fmt(v / 1e6, 2) + "M";
@@ -939,7 +933,7 @@ const LIVE = {
     } catch (e) { /* keep last values */ }
   }
 
-  // ---- Shift price ticks down smoothly between chain reads ----
+  // Shift price ticks down smoothly between chain reads
   let shift = null;   // { obs, at, init, start, period, linear }
   function tickPrice() {
     if (!shift || usdgDec == null) return;
@@ -977,8 +971,7 @@ const LIVE = {
     });
     $("board").hidden = false;
   }
-  // Fetches one event's logs from block `from` up to the head (at most 20 chunks per call).
-  // Returns { logs, to } or null if no endpoint answered.
+  // One event's logs from `from` to the head, at most 20 chunks per call. null if no endpoint answered.
   async function scanLogs(address, topic, from) {
     const h = await rpc([{ jsonrpc: "2.0", id: "blk", method: "eth_blockNumber", params: [] }]);
     const head = h && h.blk ? parseInt(h.blk, 16) : 0; if (!head || head < from) return null;
