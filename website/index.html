@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glowing Futures Inc.</title>
+<meta name="description" content="Old money is dead. Long the apocalypse. A fund token accumulating nuclear, defence, surveillance and AI stocks onchain. Built on GlazeCorp.">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0c2624">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://glowingfutures.xyz/">
+<link rel="canonical" href="https://glowingfutures.xyz/">
+<meta property="og:title" content="Glowing Futures Inc.">
+<meta property="og:description" content="Old money is dead. Long the apocalypse. Nuclear, defence, surveillance and AI stocks, accumulated onchain.">
+<meta property="og:image" content="https://glowingfutures.xyz/assets/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@GlowingFutures">
+<meta name="twitter:image" content="https://glowingfutures.xyz/assets/og.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Alfa+Slab+One&family=Courier+Prime:wght@400;700&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* 1950s company brochure on enamel steel: teal plate, cream type, amber sun, green reactor glow. */
+:root {
+  --plate: #0c2624;
+  --plate-2: #133b38;
+  --cream: #efe6cf;
+  --cream-dim: #bfb6a0;
+  --amber: #f6b443;
+  --orange: #e07a26;
+  --glow: #c8ff7a;
+  --line: #2f6c64;
+  --display: "Bebas Neue", "Oswald", "Impact", sans-serif;
+  --stamp: "Alfa Slab One", "Rockwell", Georgia, serif;
+  --body: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+  --type: "Courier Prime", "Courier New", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: radial-gradient(120% 80% at 70% 0%, #1d5550 0%, var(--plate) 55%) fixed, var(--plate);
+  color: var(--cream);
+  font-family: var(--body);
+  font-size: 19px;
+  line-height: 1.55;
+}
+body::after { /* scanlines + grain */
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.09) 0 1px, transparent 1px 3px);
+  mix-blend-mode: multiply;
+}
+a { color: var(--amber); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--glow); outline-offset: 3px; }
+img, video { max-width: 100%; height: auto; display: block; }
+.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+h1, h2, h3 { font-family: var(--display); font-weight: 400; letter-spacing: .04em; line-height: .95; margin: 0; text-wrap: balance; }
+
+/* top strip */
+.strip { border-bottom: 2px solid var(--orange); background: #081a19; font-family: var(--display); letter-spacing: .14em; font-size: 15px; color: var(--cream-dim); }
+.strip .wrap { display: flex; flex-wrap: wrap; gap: 6px 28px; justify-content: space-between; padding-block: 8px; }
+.strip b { color: var(--glow); font-weight: 400; }
+.blink { animation: blink 1.6s steps(2, start) infinite; }
+@keyframes blink { to { visibility: hidden; } }
+
+/* hero */
+.hero { padding: 56px 0 40px; }
+.hero .wrap { display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: center; }
+.eyebrow { font-family: var(--display); color: var(--orange); letter-spacing: .3em; font-size: 20px; display: flex; align-items: center; gap: 12px; }
+.eyebrow::before, .eyebrow::after { content: ""; height: 2px; width: 40px; background: var(--orange); }
+.hero h1 { font-size: clamp(64px, 9vw, 128px); margin: 14px 0 6px; }
+.hero h1 span { color: var(--amber); display: block; }
+.lede { font-size: 22px; max-width: 32ch; color: var(--cream); margin: 18px 0 28px; }
+.ctas { display: flex; flex-wrap: wrap; gap: 14px; }
+.btn { font-family: var(--display); font-size: 22px; letter-spacing: .12em; padding: 12px 22px 9px; border: 3px solid var(--cream); color: var(--plate); background: var(--cream); text-decoration: none; display: inline-block; box-shadow: 5px 5px 0 var(--orange); transition: transform .12s, box-shadow .12s; }
+.btn:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--orange); }
+.btn.ghost { background: transparent; color: var(--cream-dim); border-color: var(--line); box-shadow: none; cursor: not-allowed; }
+.badge { position: relative; }
+.badge::before { content: ""; position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle, rgba(200,255,122,.45), transparent 65%); filter: blur(30px); animation: pulse 3.2s ease-in-out infinite; }
+.badge img { position: relative; width: 100%; border-radius: 50%; animation: power 1.4s ease-out both; }
+@keyframes pulse { 50% { opacity: .45; transform: scale(.94); } }
+@keyframes power { 0% { filter: brightness(.2); } 12% { filter: brightness(1.4); } 18% { filter: brightness(.4); } 30%, 100% { filter: brightness(1); } }
+
+/* sections */
+section { padding: 72px 0; border-top: 2px solid var(--line); }
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 24px; margin-bottom: 36px; }
+.sec-head h2 { font-size: clamp(44px, 6vw, 72px); }
+.sec-head .tag { font-family: var(--display); letter-spacing: .25em; color: var(--orange); font-size: 18px; }
+
+/* broadcast */
+.broadcast .grid { display: grid; grid-template-columns: minmax(0, 560px) 1fr; gap: 44px; align-items: center; }
+.tv { background: #050f0e; border: 10px solid #1a3f3b; border-radius: 22px; padding: 10px; box-shadow: inset 0 0 0 2px #0a2220, 0 18px 40px rgba(0,0,0,.45); }
+.tv video { border-radius: 12px; width: 100%; aspect-ratio: 1; background: #000; }
+.caption-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+.caption-list li { font-family: var(--display); font-size: 30px; letter-spacing: .06em; }
+.caption-list li small { display: block; font-family: var(--body); font-size: 17px; letter-spacing: 0; color: var(--cream-dim); }
+
+/* memo */
+.memo { background: var(--cream); color: #2a2620; font-family: var(--type); font-size: 17px; line-height: 1.6; padding: 40px clamp(20px, 5vw, 56px); max-width: 780px; position: relative; box-shadow: 8px 8px 0 #081a19; transform: rotate(-.6deg); }
+.memo .hdr { display: grid; grid-template-columns: auto 1fr; gap: 2px 18px; border-bottom: 2px solid #2a2620; padding-bottom: 14px; margin-bottom: 18px; }
+.memo .hdr b { letter-spacing: .08em; }
+.memo p { margin: 0 0 14px; max-width: 62ch; }
+.stamp { position: absolute; right: 26px; top: 26px; font-family: var(--stamp); color: #b8361f; border: 4px solid #b8361f; padding: 4px 12px; transform: rotate(9deg); opacity: .8; font-size: 20px; letter-spacing: .06em; }
+
+/* divisions */
+.divs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.div-card { background: var(--plate-2); border: 2px solid var(--line); padding: 22px 20px 20px; display: grid; grid-template-rows: auto auto auto 1fr; gap: 6px; }
+.div-card .dept { font-family: var(--display); letter-spacing: .2em; color: var(--orange); font-size: 16px; }
+.div-card .tick { font-family: var(--stamp); font-size: 46px; line-height: 1; color: var(--amber); }
+.div-card .co { font-family: var(--display); font-size: 22px; letter-spacing: .05em; }
+.div-card p { margin: 6px 0 0; font-size: 17px; color: var(--cream-dim); }
+.div-card.later { border-style: dashed; }
+.div-card.later .tick { color: var(--cream-dim); }
+
+/* handbook */
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 2px solid var(--line); counter-reset: s; }
+.step { padding: 26px 22px; border-right: 2px solid var(--line); counter-increment: s; }
+.step:last-child { border-right: 0; }
+.step::before { content: "SECTION " counter(s, upper-roman); font-family: var(--display); letter-spacing: .2em; color: var(--orange); font-size: 16px; display: block; margin-bottom: 8px; }
+.step h3 { font-size: 34px; margin-bottom: 10px; }
+.step p { margin: 0; font-size: 17px; color: var(--cream-dim); }
+.halflife { margin-top: 26px; display: grid; grid-template-columns: auto 1fr; gap: 24px; align-items: center; background: #081a19; border: 2px solid var(--line); padding: 22px; }
+.halflife canvas { width: 100%; height: 140px; display: block; }
+.halflife .k { font-family: var(--display); font-size: 64px; line-height: 1; color: var(--glow); }
+.halflife .k small { display: block; font-size: 18px; letter-spacing: .2em; color: var(--cream-dim); }
+
+/* terminal */
+.terminal { background: #04110f; border: 2px solid var(--glow); box-shadow: 0 0 0 6px #081a19, 0 0 40px rgba(200,255,122,.15); padding: 26px; font-family: var(--type); color: var(--glow); font-size: 17px; }
+.terminal .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 18px 0; }
+.terminal .cell { border: 1px solid #3c5a2a; padding: 12px; }
+.terminal .cell span { display: block; font-size: 13px; letter-spacing: .12em; color: #8fb366; }
+.terminal .cell b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.terminal button { font-family: var(--display); font-size: 24px; letter-spacing: .14em; background: transparent; color: #8fb366; border: 2px dashed #3c5a2a; padding: 12px 22px 9px; cursor: not-allowed; }
+.terminal .log { margin: 0; white-space: pre-wrap; }
+.terminal .shift-row { grid-template-columns: 2fr 1fr 1fr; margin-bottom: 0; }
+.terminal .cell.wide b { font-size: 22px; }
+.terminal .cell b a { color: inherit; text-decoration: none; border-bottom: 1px dotted #3c5a2a; }
+.t-msg { margin: 14px 0 0; padding: 12px 14px; border-left: 3px solid var(--glow); background: #071a12; color: var(--cream); font-size: 15px; overflow-wrap: anywhere; }
+.t-msg::before { content: "\201C"; } .t-msg::after { content: "\201D"; }
+.board { margin-top: 18px; border: 1px solid #3c5a2a; padding: 12px 14px; }
+.board h3 { margin: 0 0 8px; font-family: var(--type); font-weight: 400; font-size: 13px; letter-spacing: .12em; color: #8fb366; }
+.board ol { list-style: none; margin: 0; padding: 0; }
+.board li { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 8px 0; border-top: 1px dashed #24361a; font-size: 15px; }
+.board li:first-child { border-top: 0; }
+.board .who { color: #8fb366; font-size: 13px; white-space: nowrap; }
+.board .who a { color: inherit; text-decoration: none; border-bottom: 1px dotted #3c5a2a; }
+.board .what { color: var(--cream); overflow-wrap: anywhere; }
+.board .what::before { content: "\201C"; } .board .what::after { content: "\201D"; }
+.board .empty { color: #8fb366; font-size: 13px; margin: 8px 0 0; }
+@media (max-width: 600px) { .board li { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .terminal .shift-row { grid-template-columns: 1fr 1fr; } .terminal .cell.wide { grid-column: 1 / -1; } .terminal .cell.wide b { font-size: 18px; } }
+.shift-btn { display: inline-block; font-family: var(--display); font-size: 24px; letter-spacing: .14em; background: transparent; color: #8fb366; border: 2px dashed #3c5a2a; padding: 12px 22px 9px; cursor: not-allowed; text-decoration: none; }
+.shift-btn.live { background: var(--glow); color: #04110f; border: 2px solid var(--glow); cursor: pointer; box-shadow: 0 0 24px rgba(200,255,122,.35); }
+.shift-btn.live:hover { filter: brightness(1.08); }
+.shift-btn { white-space: nowrap; }
+@media (max-width: 600px) { .shift-btn { font-size: 19px; padding: 11px 14px 8px; display: block; text-align: center; } }
+.holdings { display: grid; grid-template-columns: repeat(4, 1fr); border: 2px solid var(--line); border-top: 0; background: #06140f; }
+.holdings div { padding: 12px 20px; border-right: 2px solid var(--line); }
+.holdings div:last-child { border-right: 0; }
+.holdings span { display: block; font-family: var(--display); letter-spacing: .18em; font-size: 13px; color: var(--cream-dim); }
+.holdings b { font-family: var(--type); font-weight: 700; font-size: 20px; color: var(--glow); font-variant-numeric: tabular-nums; }
+.holdings b.zero { color: var(--line); }
+@media (max-width: 600px) { .holdings { grid-template-columns: 1fr 1fr; } .holdings div:nth-child(2n) { border-right: 0; } .holdings div { border-bottom: 2px solid var(--line); } .holdings div:nth-last-child(-n+2) { border-bottom: 0; } .holdings b { font-size: 17px; } }
+
+/* recreation */
+.rec { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; align-items: center; }
+.rec .poster { background: var(--orange); color: var(--plate); padding: 34px; text-align: center; border: 6px double var(--plate); outline: 4px solid var(--orange); }
+.rec .poster .t { font-family: var(--stamp); font-size: clamp(34px, 5vw, 54px); line-height: 1; }
+.rec .poster .s { font-family: var(--display); font-size: 24px; letter-spacing: .2em; margin-top: 10px; }
+.rec p { color: var(--cream-dim); max-width: 46ch; }
+
+footer { border-top: 2px solid var(--orange); background: #081a19; padding: 34px 0 44px; font-size: 15px; color: var(--cream-dim); }
+footer .wrap { display: grid; gap: 14px; }
+footer .sig { font-family: var(--display); font-size: 26px; letter-spacing: .12em; color: var(--cream); }
+footer p { margin: 0; max-width: 90ch; }
+footer .links a { color: var(--cream); text-decoration: underline; text-decoration-color: var(--orange); text-underline-offset: 3px; }
+
+
+
+.strip-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.radio-btn { font: inherit; letter-spacing: inherit; color: var(--cream-dim); background: transparent; border: 1px solid var(--line); padding: 2px 10px 0; cursor: pointer; }
+.radio-btn b { color: var(--orange); font-weight: 400; }
+.radio-btn[aria-pressed="true"] { border-color: var(--glow); color: var(--cream); }
+.radio-btn[aria-pressed="true"] b { color: var(--glow); }
+/* nav: filing-cabinet tabs */
+.nav { background: #081a19; border-bottom: 3px solid var(--cream); position: sticky; top: 0; z-index: 40; }
+.nav .wrap { display: flex; align-items: flex-end; gap: 18px; padding-top: 14px; flex-wrap: wrap; }
+.nav .brand { font-family: var(--display); font-size: 26px; letter-spacing: .1em; color: var(--cream); text-decoration: none; display: flex; gap: 10px; align-items: center; margin-right: auto; padding-bottom: 10px; }
+.nav .brand img { width: 34px; height: 34px; border-radius: 50%; }
+.tabs { display: flex; gap: 6px; }
+.tab { font-family: var(--display); font-size: 20px; letter-spacing: .14em; text-decoration: none; color: var(--cream-dim); background: var(--plate-2); border: 2px solid var(--line); border-bottom: 0; padding: 9px 18px 6px; border-radius: 8px 8px 0 0; position: relative; top: 3px; }
+.tab small { display: block; font-size: 12px; letter-spacing: .2em; color: var(--orange); }
+.tab:hover { color: var(--cream); }
+.tab[aria-current="page"] { background: var(--cream); color: var(--plate); border-color: var(--cream); }
+.tab[aria-current="page"] small { color: var(--orange); }
+.view { display: none; }
+.view.on { display: block; }
+.view.on.switching { animation: chan .42s steps(1) both; }
+@keyframes chan { 0% { filter: brightness(2.2) contrast(.4); transform: translateY(-6px); } 20% { filter: brightness(.25); transform: translateY(4px); } 40% { filter: brightness(1.3); transform: none; } 100% { filter: none; } }
+
+/* market strip */
+.market { display: grid; grid-template-columns: repeat(4, 1fr); border: 2px solid var(--line); border-bottom: 0; background: #0b2018; }
+.market div { padding: 14px 20px; border-right: 2px solid var(--line); }
+.market div:last-child { border-right: 0; }
+.market span { display: block; font-family: var(--display); letter-spacing: .18em; font-size: 14px; color: var(--cream-dim); }
+.market b { font-family: var(--type); font-weight: 700; font-size: 24px; color: var(--cream); font-variant-numeric: tabular-nums; }
+.market b.up, .terminal b.up { color: var(--glow); } .market b.down, .terminal b.down { color: #ff8a5c; }
+@media (max-width: 600px) { .market { grid-template-columns: 1fr 1fr; } .market div:nth-child(2n) { border-right: 0; } .market div:nth-child(-n+2) { border-bottom: 2px solid var(--line); } .market b { font-size: 18px; } .market div { padding: 12px 14px; } }
+/* vault readout */
+.readout { display: grid; grid-template-columns: repeat(5, 1fr); border: 2px solid var(--line); background: #081a19; }
+.readout div { padding: 18px 20px; border-right: 2px solid var(--line); }
+.readout div:last-child { border-right: 0; }
+.readout span { display: block; font-family: var(--display); letter-spacing: .18em; font-size: 15px; color: var(--cream-dim); }
+.readout b { font-family: var(--display); font-weight: 400; font-size: 40px; letter-spacing: .03em; color: var(--cream); font-variant-numeric: tabular-nums; }
+.readout b.g { color: var(--glow); }
+.readout b.dim { color: var(--line); }
+.readout-note { margin: 10px 0 0; font-size: 15px; color: var(--cream-dim); }
+
+/* broadcast archive */
+.archive li.film { cursor: pointer; }
+.archive li.film:hover .ttl, .archive li.film:focus-visible .ttl { color: var(--glow); }
+.archive li.film:not(.on) .st { color: var(--cream-dim); }
+.archive { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--line); }
+.archive li { display: grid; grid-template-columns: 70px 1fr auto; gap: 14px; align-items: baseline; padding: 14px 0; border-bottom: 2px solid var(--line); }
+.archive .no { font-family: var(--stamp); color: var(--amber); font-size: 26px; }
+.archive .ttl { font-family: var(--display); font-size: 28px; letter-spacing: .05em; }
+.archive .ttl small { display: block; font-family: var(--body); font-size: 16px; letter-spacing: 0; color: var(--cream-dim); }
+.archive .st { font-family: var(--display); letter-spacing: .18em; font-size: 15px; padding: 3px 9px 1px; border: 2px solid currentColor; }
+.archive .live { color: var(--glow); }
+.archive .prod { color: var(--orange); }
+.archive .cls { color: var(--cream-dim); }
+.archive li.future .ttl { color: var(--cream-dim); }
+.more { font-family: var(--display); letter-spacing: .14em; font-size: 20px; }
+@media (max-width: 900px) { .readout { grid-template-columns: repeat(2, 1fr); } .readout div { border-bottom: 2px solid var(--line); } }
+@media (max-width: 520px) { .readout { grid-template-columns: 1fr; } .tabs { width: 100%; } .tab { flex: 1; text-align: center; padding-inline: 8px; } .nav .brand { width: 100%; } }
+
+/* tokenomics */
+.flow { display: grid; gap: 30px; }
+.flow h3 { font-size: 30px; margin-bottom: 4px; }
+.flow .sub { margin: 0 0 12px; color: var(--cream-dim); font-size: 17px; }
+.bar { display: flex; height: 54px; border: 2px solid var(--cream); background: #081a19; }
+.bar i { display: block; height: 100%; border-right: 2px solid var(--plate); }
+.bar i:last-child { border-right: 0; }
+.legend { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px 28px; }
+.legend li { display: grid; grid-template-columns: 14px auto 1fr; gap: 10px; align-items: baseline; }
+.legend .sw { width: 14px; height: 14px; align-self: center; }
+.legend b { font-family: var(--display); font-weight: 400; font-size: 30px; color: var(--cream); font-variant-numeric: tabular-nums; }
+.legend span { font-size: 16px; color: var(--cream-dim); line-height: 1.35; }
+.legend span strong { display: block; color: var(--cream); font-weight: 600; }
+.supply { width: 100%; border-collapse: collapse; font-size: 17px; }
+.supply th, .supply td { text-align: left; padding: 11px 14px; border-bottom: 2px solid var(--line); vertical-align: top; }
+.supply th { font-family: var(--display); font-weight: 400; letter-spacing: .14em; color: var(--orange); font-size: 16px; }
+.supply td:first-child { font-family: var(--display); font-size: 22px; letter-spacing: .05em; white-space: nowrap; }
+.supply td.n { font-variant-numeric: tabular-nums; color: var(--cream); white-space: nowrap; }
+.supply td.note { color: var(--cream-dim); }
+.fine { font-size: 15px; color: var(--cream-dim); margin: 6px 0 0; max-width: 80ch; }
+
+.accounts { display: grid; border: 2px solid var(--line); }
+.acct { display: grid; grid-template-columns: 220px 1fr; gap: 14px; align-items: center; padding: 14px 16px; border-bottom: 2px solid var(--line); }
+.ca { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 0 0 22px; padding: 10px 14px; border: 2px dashed var(--line); max-width: 640px; }
+.ca span { font-family: var(--display); font-size: 18px; letter-spacing: .12em; color: var(--orange); }
+.ca code { font-family: var(--type); font-size: 15px; color: var(--glow); overflow-wrap: anywhere; user-select: all; }
+.ca code.pending { color: var(--cream-dim); user-select: none; }
+.ca code.live { cursor: pointer; user-select: none; }
+.ca code.live:hover { text-decoration: underline dotted; }
+.ca em { font-family: var(--display); font-style: normal; font-size: 16px; letter-spacing: .12em; color: var(--orange); }
+.acct:last-child { border-bottom: 0; }
+.acct .nm { font-family: var(--display); font-size: 22px; letter-spacing: .05em; }
+.acct .nm small { display: block; font-family: var(--body); font-size: 14px; letter-spacing: 0; color: var(--cream-dim); }
+.acct code { font-family: var(--type); font-size: 15px; color: var(--glow); overflow-wrap: anywhere; user-select: all; }
+.acct code.pending { color: var(--cream-dim); }
+.acct button { font-family: var(--display); letter-spacing: .14em; font-size: 16px; background: transparent; color: var(--cream); border: 2px solid var(--line); padding: 6px 12px 3px; cursor: pointer; }
+.acct button:disabled { opacity: .35; cursor: default; }
+.uses { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
+.uses > div { background: var(--plate-2); border-left: 6px solid var(--orange); padding: 18px 20px; }
+.uses .dept { font-family: var(--display); letter-spacing: .2em; color: var(--orange); font-size: 15px; }
+.uses h4 { font-family: var(--display); font-weight: 400; font-size: 30px; letter-spacing: .04em; margin: 4px 0 6px; }
+.uses p { margin: 0; color: var(--cream-dim); font-size: 17px; }
+@media (max-width: 700px) { .acct { grid-template-columns: 1fr; } .uses { grid-template-columns: 1fr; } }
+
+/* Chet */
+.readout-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 18px; margin-top: 14px; }
+.readout-foot .readout-note { margin: 0; }
+.hero-art { position: relative; aspect-ratio: 1 / 1.08; }
+.hero-art .badge { position: absolute; right: -2%; top: 6%; width: 70%; }
+.hero-art .chet { position: absolute; left: -2%; bottom: -2%; width: 66%; z-index: 2; height: auto; filter: drop-shadow(0 18px 20px rgba(0,0,0,.35)); }
+.bubble { position: absolute; left: 2%; top: -2%; margin: 0; width: max-content; max-width: 230px; z-index: 3; background: var(--cream); color: var(--plate); font-family: var(--display); font-size: 24px; letter-spacing: .06em; line-height: 1.05; padding: 12px 16px 9px; border: 3px solid #1b2b29; border-radius: 18px; box-shadow: 4px 4px 0 var(--orange); }
+.bubble::after { content: ""; position: absolute; left: 60%; bottom: -16px; width: 22px; height: 22px; background: var(--cream); border-right: 3px solid #1b2b29; border-bottom: 3px solid #1b2b29; transform: rotate(45deg) skew(10deg, 10deg); }
+.shift-head { display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: end; }
+.chet-note { margin: 0; display: grid; grid-template-columns: 120px 1fr; gap: 14px; align-items: center; max-width: 380px; background: #081a19; border: 2px solid var(--line); padding: 12px 16px 12px 8px; }
+.chet-note img { width: 120px; height: auto; }
+.chet-note figcaption { font-family: var(--display); font-size: 24px; letter-spacing: .04em; line-height: 1.1; color: var(--cream); }
+.chet-note figcaption span { display: block; margin-top: 8px; font-size: 14px; letter-spacing: .14em; color: var(--orange); }
+@media (max-width: 900px) { .hero-art { max-width: 440px; margin-inline: auto; order: -1; width: 100%; } .shift-head { grid-template-columns: 1fr; } }
+
+@media (max-width: 900px) {
+  .hero .wrap, .broadcast .grid, .rec { grid-template-columns: 1fr; }
+  .badge { max-width: 380px; margin-inline: auto; order: -1; }
+  .divs, .steps, .terminal .row { grid-template-columns: 1fr 1fr; }
+  .step:nth-child(2) { border-right: 0; }
+  .step:nth-child(-n+2) { border-bottom: 2px solid var(--line); }
+}
+@media (max-width: 520px) {
+  body { font-size: 17px; }
+  .divs, .steps, .terminal .row, .halflife { grid-template-columns: 1fr; }
+  .step { border-right: 0; border-bottom: 2px solid var(--line); }
+  .step:last-child { border-bottom: 0; }
+  .stamp { position: static; display: inline-block; margin-bottom: 12px; }
+}
+
+/* phone layout */
+@media (max-width: 600px) {
+  body { overflow-x: clip; }
+  .strip .wrap > span:first-child { display: none; }
+  .strip .wrap { justify-content: center; font-size: 13px; }
+  .strip .morale { display: none; }
+  .hero { padding: 36px 0 28px; }
+  .hero .wrap { gap: 28px; }
+  .hero .badge { order: 0; max-width: 260px; }
+  .eyebrow { font-size: 16px; letter-spacing: .22em; }
+  .eyebrow::before, .eyebrow::after { width: 22px; }
+  .hero h1 { font-size: 64px; }
+  .lede { font-size: 19px; margin: 14px 0 22px; }
+  .btn { font-size: 19px; padding: 11px 16px 8px; }
+  .ca code { font-size: 12.5px; }
+  .ca { padding: 10px 12px; }
+  section { padding: 48px 0; }
+  .sec-head { margin-bottom: 24px; }
+  .sec-head h2 { font-size: 44px; }
+  .sec-head .tag { font-size: 15px; letter-spacing: .18em; }
+  .readout { grid-template-columns: 1fr 1fr; }
+  .readout div { padding: 14px; border-right: 2px solid var(--line); border-bottom: 2px solid var(--line); }
+  .readout div:nth-child(2n) { border-right: 0; }
+  .readout div:last-child { grid-column: 1 / -1; border-bottom: 0; }
+  .readout b { font-size: 30px; }
+  .readout span { font-size: 13px; letter-spacing: .14em; }
+  .readout-foot { justify-content: stretch; }
+  .chet-note { max-width: none; width: 100%; grid-template-columns: 96px 1fr; }
+  .chet-note img { width: 96px; }
+  .chet-note figcaption { font-size: 21px; }
+  .archive li { grid-template-columns: 40px 1fr; gap: 4px 12px; }
+  .archive .no { font-size: 22px; }
+  .archive .ttl { font-size: 24px; }
+  .archive .st { grid-column: 2; justify-self: start; font-size: 13px; margin-top: 4px; }
+  .rec .poster { padding: 24px 16px; }
+  .rec .poster .s { font-size: 18px; letter-spacing: .12em; }
+  footer .sig { font-size: 20px; }
+  .memo { font-size: 15px; padding: 26px 18px; transform: none; }
+  .memo .hdr { grid-template-columns: 1fr; gap: 0; }
+  .memo .hdr b { margin-top: 6px; }
+  .divs { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .div-card { padding: 14px 12px; }
+  .div-card .dept { font-size: 12px; letter-spacing: .12em; }
+  .div-card .tick { font-size: 34px; }
+  .div-card .co { font-size: 17px; }
+  .div-card p { font-size: 15px; }
+  .step h3 { font-size: 30px; }
+  .halflife { padding: 16px; gap: 10px; }
+  .halflife .k { font-size: 48px; }
+  .flow h3 { font-size: 26px; }
+  .legend { grid-template-columns: 1fr; }
+  .legend b { font-size: 26px; }
+  .supply thead { display: none; }
+  .supply, .supply tbody, .supply tr, .supply td { display: block; width: 100%; }
+  .supply tr { border-bottom: 2px solid var(--line); padding: 10px 0; }
+  .supply td { border: 0; padding: 2px 0; white-space: normal !important; }
+  .supply td:first-child { font-size: 20px; }
+  .supply td.n { color: var(--glow); }
+  .acct { padding: 12px; gap: 6px; }
+  .acct button { justify-self: start; }
+  .uses h4 { font-size: 26px; }
+  .terminal { padding: 16px; font-size: 15px; }
+  .terminal .row { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .terminal .cell b { font-size: 20px; }
+  .terminal .cell span { font-size: 11px; }
+  .tab { font-size: 18px; padding: 8px 6px 5px; }
+  .tab small { font-size: 10px; letter-spacing: .14em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; }
+}
+
+/* five holdings: 3 + 2 on desktop, pairs with a full-width last card below 900px */
+.divs { grid-template-columns: repeat(6, 1fr); }
+.div-card { grid-column: span 2; }
+.div-card:nth-child(n+4) { grid-column: span 3; }
+.holdings { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 900px) {
+  .divs { grid-template-columns: 1fr 1fr; }
+  .div-card, .div-card:nth-child(n+4) { grid-column: auto; }
+  .div-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .holdings { grid-template-columns: 1fr 1fr; }
+  .holdings div:nth-child(n) { border-right: 2px solid var(--line); border-bottom: 2px solid var(--line); }
+  .holdings div:nth-child(2n) { border-right: 0; }
+  .holdings div:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; border-bottom: 0; }
+  .holdings div:last-child, .holdings div:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+}
+</style>
+</head>
+<body>
+
+<div class="strip">
+  <div class="wrap">
+    <span>GLOWING FUTURES INC. · EST. 1957 · BUNKER 69, ROBINHOOD WASTELAND</span>
+    <span class="strip-right"><span>THREAT LEVEL: <b>ELEVATED</b><span class="morale"> · SHAREHOLDER MORALE: <b class="blink">MANDATORY</b></span></span>
+    <button type="button" class="radio-btn" id="radio-btn" aria-pressed="false" aria-label="Company radio">RADIO: <b>OFF</b></button></span>
+    <audio id="radio" src="assets/radio.mp3" loop preload="none"></audio>
+  </div>
+</div>
+
+<nav class="nav" aria-label="Departments">
+  <div class="wrap">
+    <a class="brand" href="#home"><img src="assets/logo.webp" alt="">Glowing Futures Inc.</a>
+    <div class="tabs">
+      <a class="tab" href="#home" data-tab="home"><small>Lobby</small>Home</a>
+      <a class="tab" href="#company" data-tab="company"><small>Prospectus</small>Company</a>
+      <a class="tab" href="#shift" data-tab="shift"><small>Mining</small>Shift</a>
+    </div>
+  </div>
+</nav>
+
+<main class="view" id="view-home" data-view="home">
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <div class="eyebrow">The fund of the apocalypse</div>
+      <h1>Old money is dead. <span>Long the apocalypse.</span></h1>
+      <p class="lede">A fund token that accumulates nuclear, defence, surveillance and AI stocks onchain, one mining shift at a time.</p>
+      <div class="ca" aria-label="CAPS contract address"><span>CAPS:</span><code id="ca-addr" class="pending" title="Click to copy">Published at launch</code><em id="ca-ok" aria-live="polite"></em></div>
+      <div class="ctas">
+        <a class="btn" id="x-link" href="https://x.com/GlowingFutures">Tune in on X</a>
+        <a class="btn" href="https://t.me/GlowingFuturesBreakRoom" target="_blank" rel="noopener">The break room</a>
+        <a class="btn" style="background:transparent;color:var(--cream)" href="#company">Read the prospectus</a>
+      </div>
+    </div>
+    <div class="badge"><img src="assets/logo.webp" width="640" height="640" alt="Glowing Futures Inc. badge: a glowing green atom over a rising sun"></div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head"><h2>Vault readout</h2><span class="tag" id="ro-tag">Pre-launch · figures go live at launch</span></div>
+    <div class="market" id="mkt" hidden>
+      <div><span>CAPS price</span><b id="m-price">--</b></div>
+      <div><span>Market cap</span><b id="m-cap">--</b></div>
+      <div><span>24h</span><b id="m-chg">--</b></div>
+      <div><span>Liquidity</span><b id="m-liq">--</b></div>
+    </div>
+    <div class="readout">
+      <div><span>Emission rate</span><b class="g" id="ro-rate">64 /s</b></div>
+      <div><span id="ro-hl-l">Half-life</span><b id="ro-hl">69 days</b></div>
+      <div><span>Caps mined</span><b class="dim" id="ro-mined">Standby</b></div>
+      <div><span>Caps decommissioned</span><b class="dim" id="ro-burn">0</b></div>
+      <div><span>Divisions funded</span><b class="dim" id="ro-div">0 / 5</b></div>
+    </div>
+    <div class="holdings" id="holdings" hidden></div>
+    <div class="readout-foot">
+      <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Welcome aboard, shareholder! The numbers only go one way. Up, mostly."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="broadcast">
+  <div class="wrap">
+    <div class="sec-head"><h2>Incoming broadcasts</h2><span class="tag">Public information films</span></div>
+    <div class="grid">
+      <div class="tv"><video id="tv" src="assets/orientation.mp4" poster="assets/orientation-poster.jpg" controls playsinline preload="metadata"></video></div>
+      <ol class="archive">
+        <li class="film on" data-src="assets/orientation.mp4" data-poster="assets/orientation-poster.jpg" tabindex="0" role="button"><span class="no">03</span><span class="ttl">Employee orientation<small>How to work a shift, in 26 seconds.</small></span><span class="st live">Now showing</span></li>
+        <li class="film" data-src="assets/launch.mp4" data-poster="assets/launch-poster.jpg" tabindex="0" role="button"><span class="no">02</span><span class="ttl">The mine is open<small>Special bulletin. Report for your shift.</small></span><span class="st">Archive</span></li>
+        <li class="film" data-src="assets/teaser.mp4" data-poster="assets/poster.jpg" tabindex="0" role="button"><span class="no">01</span><span class="ttl">Remain calm<small>Your shares are safe underground.</small></span><span class="st">Archive</span></li>
+        <li class="future"><span class="no">04</span><span class="ttl">Duck, cover and diversify<small>A guide to portfolio construction under fire.</small></span><span class="st prod">In production</span></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap rec">
+    <div class="poster"><div class="t">EMPLOYEE WELFARE FUND</div><div class="s">Morale is a company asset</div></div>
+    <div>
+      <h2 style="font-size:clamp(40px,5vw,60px)">Mandatory fun</h2>
+      <p>Glowing Futures Inc. believes a happy shareholder is a productive shareholder. The Employee Welfare Fund looks after the company and its people.</p>
+      <p>The <strong>employee break room</strong> is open: questions answered by Chet from Shareholder Relations, Public Notices from Doris, beans provided.</p>
+      <p><a class="more" href="https://t.me/GlowingFuturesBreakRoom" target="_blank" rel="noopener">Join the break room on Telegram ↗</a> &nbsp;·&nbsp; <a class="more" href="#company">See the company books</a></p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<main class="view" id="view-company" data-view="company">
+<header class="hero" style="padding-bottom:0"><div class="wrap" style="display:block"><div class="eyebrow">Prospectus</div><h1 style="font-size:clamp(56px,8vw,104px)">The company</h1><p class="lede" style="max-width:48ch">Who we are, what the vault holds, and how every shareholder takes part.</p></div></header>
+<section>
+  <div class="wrap">
+    <div class="sec-head"><h2>A word from management</h2><span class="tag">Internal memo, declassified</span></div>
+    <article class="memo">
+      <div class="stamp">APPROVED</div>
+      <div class="hdr">
+        <b>TO:</b><span>All shareholders, present and future</span>
+        <b>FROM:</b><span>Office of the Chairman, Sublevel 6</span>
+        <b>RE:</b><span>Preparing your portfolio for the end of the world</span>
+      </div>
+      <p>Friends, the future has never looked brighter. In some regions, it is visibly glowing.</p>
+      <p>While lesser institutions cling to bonds and good intentions, Glowing Futures Inc. has invested in the four things civilisation will always need: power, protection, someone keeping an eye on things, and someone to do the thinking.</p>
+      <p>Every share of CAPS is a claim on the company vault. Our miners work around the clock, and the vault grows. Should you ever wish to leave, you may hand back your CAPS for your share of the vault's contents at any time. We will be sad, but we will not stop you.</p>
+      <p>Remember: duck, cover, and diversify.</p>
+    </article>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head"><h2>Company divisions</h2><span class="tag">Holdings acquired by the treasury</span></div>
+    <div class="divs">
+      <div class="div-card"><span class="dept">Division of Fission</span><span class="tick">OKLO</span><span class="co">Oklo</span><p>Microreactors for when the grid goes dark. Power that outlives you.</p></div>
+      <div class="div-card"><span class="dept">Division of Deterrence</span><span class="tick">LMT</span><span class="co">Lockheed Martin</span><p>Fighter jets and missile defence. The neighbours will think twice.</p></div>
+      <div class="div-card"><span class="dept">Division of Observation</span><span class="tick">PLTR</span><span class="co">Palantir</span><p>We're always watching. For your safety.</p></div>
+      <div class="div-card"><span class="dept">Division of Fission · R&amp;D</span><span class="tick">NNE</span><span class="co">NANO Nuclear Energy</span><p>Portable microreactors. Small enough to fit in your bunker.</p></div>
+      <div class="div-card"><span class="dept">Division of Thinking Machines</span><span class="tick">ANT</span><span class="co">Anthropic</span><p>Electronic brains for the modern bunker. Thinks so you don't have to.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head"><h2>Employee handbook</h2><span class="tag">Chapter 1: How the fund works</span></div>
+    <div class="steps">
+      <div class="step"><h3>Work a shift</h3><p>Pay to take over the mine and earn new CAPS every second you hold it. When the next worker relieves you, 80% of their payment goes to you.</p></div>
+      <div class="step"><h3>Fill the vault</h3><p>The rest of each payment funds auctions that buy tokenised stocks for the treasury. Those stocks stay in the vault.</p></div>
+      <div class="step"><h3>Decommission caps</h3><p>Part of the revenue buys CAPS back. Bought-back CAPS stop counting immediately and are burned.</p></div>
+      <div class="step"><h3>Clock out anytime</h3><p>Burn your CAPS to receive your proportional share of the vault's holdings.</p></div>
+    </div>
+    <div class="halflife">
+      <div class="k">69 days<small>EMISSION HALF-LIFE</small></div>
+      <canvas id="decay" aria-label="Emission rate halving every 69 days from 64 CAPS per second down to a 1 per second tail" role="img"></canvas>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head" style="flex-direction:column;align-items:flex-start;gap:8px"><h2>Capsonomics</h2><span class="tag" style="font-size:24px">Where every cap goes</span></div>
+    <div class="flow">
+      <div>
+        <h3>Each mining shift payment</h3>
+        <p class="sub">When a worker pays to take over the mine, the payment is split like this.</p>
+        <div class="bar" role="img" aria-label="80% to the outgoing worker, about 17.5% to the fund vault, 1% to the CEO, 1% to the Employee Welfare Fund, 0.5% to GlazeCorp">
+          <i style="width:80%;background:var(--cream)"></i><i style="width:17.5%;background:var(--glow)"></i><i style="width:1%;background:var(--amber)"></i><i style="width:1%;background:var(--orange)"></i><i style="width:0.5%;background:var(--line)"></i>
+        </div>
+        <ul class="legend">
+          <li><span class="sw" style="background:var(--cream)"></span><b>80%</b><span><strong>Outgoing worker</strong>Paid to whoever you relieve. Your turn comes when you're relieved.</span></li>
+          <li><span class="sw" style="background:var(--glow)"></span><b>~17.5%</b><span><strong>The vault</strong>Buys OKLO, LMT, PLTR, NNE, ANT, liquidity and CAPS buybacks for the treasury.</span></li>
+          <li><span class="sw" style="background:var(--amber)"></span><b>1%</b><span><strong>Executive compensation</strong>The CEO has a bunker to finish.</span></li>
+          <li><span class="sw" style="background:var(--orange)"></span><b>1%</b><span><strong>Employee Welfare Fund</strong>Reactor reinforcement and the morale budget. See company accounts below.</span></li>
+          <li><span class="sw" style="background:var(--line)"></span><b>0.5%</b><span><strong>GlazeCorp</strong>Protocol fee, set by GlazeCorp.</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Each trade of CAPS</h3>
+        <p class="sub">A 1% fee on swaps in the CAPS/WETH pool, fixed forever at launch.</p>
+        <div class="bar" role="img" aria-label="Of the 1% swap fee, 0.7% to the Employee Welfare Fund and 0.3% to GlazeCorp">
+          <i style="width:70%;background:var(--orange)"></i><i style="width:30%;background:var(--line)"></i>
+        </div>
+        <ul class="legend">
+          <li><span class="sw" style="background:var(--orange)"></span><b>0.7%</b><span><strong>Employee Welfare Fund</strong>The entire creator share of every trade.</span></li>
+          <li><span class="sw" style="background:var(--line)"></span><b>0.3%</b><span><strong>GlazeCorp</strong>Protocol share of the swap fee.</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Company accounts, fully disclosed</h3>
+        <p class="sub">Every company wallet is public. Check our books onchain whenever you like.</p>
+        <div class="accounts" id="accounts"></div>
+        <div class="uses">
+          <div><span class="dept">Employee Welfare Fund · use No. 1</span><h4>Reactor reinforcement</h4><p>Builds liquidity for the vault's nuclear holdings, so the company controls the onchain nuclear supply chain.</p></div>
+          <div><span class="dept">Employee Welfare Fund · use No. 2</span><h4>Morale &amp; recreation</h4><p>Prizes, contests and other mandatory fun for loyal shareholders. Morale is our most renewable resource.</p></div>
+        </div>
+      </div>
+      <div>
+        <h3>Supply</h3>
+        <table class="supply">
+          <thead><tr><th>Item</th><th>Amount</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>Mining emissions</td><td class="n">64 CAPS/s</td><td class="note">Halves every 69 days, down to a permanent tail of 1 CAPS/s. About 743M CAPS in year one.</td></tr>
+            <tr><td>Opening liquidity</td><td class="n">50M CAPS</td><td class="note">Paired with 0.25 WETH and locked in the CAPS/WETH pool forever. Nobody can withdraw it.</td></tr>
+            <tr><td>CEO allocation</td><td class="n">1,000 CAPS</td><td class="note">The minimum allowed. Used to steer the vault's allocations.</td></tr>
+            <tr><td>Decommissioned</td><td class="n">Ongoing</td><td class="note">CAPS bought back by the vault stop counting immediately and are burned.</td></tr>
+          </tbody>
+        </table>
+        <p class="fine">The outgoing-worker share is fixed by the GlazeCorp protocol. The 2% mining fee can be lowered by management but never raised above 2%. The 1% swap fee is fixed forever. The vault's share is approximate because the protocol fee is set by GlazeCorp and may change.</p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<main class="view" id="view-shift" data-view="shift">
+<header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Mining console</div><h1 style="font-size:clamp(56px,8vw,104px)">Report for your shift</h1><p class="lede" style="max-width:48ch">Take over the mine, earn CAPS every second you hold it, and get paid 80% of what the next worker pays to relieve you.</p></div>
+    <figure class="chet-note" id="shift-chet"><img src="assets/chet-panic.webp" width="360" height="530" alt="Chet Lumen smiling through gritted teeth"><figcaption>"The terminal is offline until launch. Everything is fine."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure></div></header>
+<section id="terminal">
+  <div class="wrap">
+    <div class="sec-head"><h2>Shift terminal</h2><span class="tag" id="t-tag">Offline until launch</span></div>
+    <div class="terminal">
+      <p class="log" id="t-log">&gt; GLOWING FUTURES INC. SHIFT TERMINAL v0.1
+&gt; CONNECTING TO MINE............ <span class="blink">STANDBY</span>
+&gt; This terminal activates at launch. Please remain at your post.</p>
+      <div class="row shift-row">
+        <div class="cell wide"><span>WORKER ON SHIFT</span><b id="t-worker">VACANT</b></div>
+        <div class="cell"><span>SHIFT PRICE</span><b id="t-price">--</b></div>
+        <div class="cell"><span>SHIFTS WORKED</span><b id="t-shifts">0</b></div>
+      </div>
+      <p class="t-msg" id="t-msg" hidden></p>
+      <div class="board" id="board" hidden><h3>SHIFT MESSAGE BOARD · LEFT IN THE MINE BY OUR WORKERS</h3><ol id="board-list"></ol>
+        <p class="empty" id="board-empty">&gt; Leave your own message when you work a shift. It stays on the board.</p></div>
+      <div class="row">
+        <div class="cell"><span>CAPS PRICE</span><b id="tm-price">--</b></div>
+        <div class="cell"><span>MARKET CAP</span><b id="tm-cap">--</b></div>
+        <div class="cell"><span>24H</span><b id="tm-chg">--</b></div>
+        <div class="cell"><span>LIQUIDITY</span><b id="tm-liq">--</b></div>
+      </div>
+      <div class="row">
+        <div class="cell"><span>EMISSION RATE</span><b id="t-rate">64 /s</b></div>
+        <div class="cell"><span>NEXT HALF-LIFE</span><b id="t-hl">--</b></div>
+        <div class="cell"><span>CAPS MINED</span><b id="t-mined">--</b></div>
+        <div class="cell"><span>DECOMMISSIONED</span><b id="t-burn">0</b></div>
+      </div>
+      <a class="shift-btn" id="t-btn" aria-disabled="true">Start your shift</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="sig">Glowing Futures Inc. · A glowing future for every shareholder</div>
+    <p class="links"><a href="https://x.com/GlowingFutures" target="_blank" rel="noopener">X</a> · <a href="https://t.me/GlowingFuturesBreakRoom" target="_blank" rel="noopener">Telegram: the break room</a> · <a href="https://www.glazecorp.io/coins/0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9/" target="_blank" rel="noopener">GlazeCorp fund page</a></p>
+    <p>Built on GlazeCorp on Robinhood Chain. CAPS is a fund token, not a share in any company. Nothing here is financial advice and no returns are promised. The fund is not affiliated with Oklo, Lockheed Martin, Palantir, NANO Nuclear Energy, Anthropic, Robinhood, or any game studio.</p>
+  </div>
+</footer>
+
+<script>
+// X profile
+const X_URL = "https://x.com/GlowingFutures";
+document.getElementById("x-link").href = X_URL;
+
+
+
+// Radio toggle (music never autoplays)
+(function () {
+  const btn = document.getElementById("radio-btn"), audio = document.getElementById("radio");
+  if (!btn || !audio) return;
+  audio.volume = 0.45;
+  function set(on) { btn.setAttribute("aria-pressed", on ? "true" : "false"); btn.querySelector("b").textContent = on ? "ON" : "OFF"; }
+  btn.addEventListener("click", () => {
+    if (audio.paused) { audio.play().then(() => set(true)).catch(() => set(false)); }
+    else { audio.pause(); set(false); }
+  });
+  audio.addEventListener("pause", () => set(false));
+})();
+
+// Static crackle when switching tabs, synthesised in the browser after the first click
+const crackle = (function () {
+  let ctx = null;
+  return function () {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = ctx || new AC();
+      const dur = 0.38, n = Math.floor(ctx.sampleRate * dur);
+      const buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) {
+        const t = i / n, env = Math.min(1, t * 40) * Math.pow(1 - t, 1.6);
+        d[i] = (Math.random() * 2 - 1) * 0.5 * env;
+        if (Math.random() < 0.0016) d[i] += (Math.random() < .5 ? -1 : 1) * 0.9;
+      }
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2600; bp.Q.value = 0.6;
+      const g = ctx.createGain(); g.gain.value = 0.22;
+      src.connect(bp).connect(g).connect(ctx.destination); src.start();
+    } catch (e) {}
+  };
+})();
+document.querySelectorAll(".tab, .brand").forEach(el => el.addEventListener("click", () => crackle()));
+
+// Departments: route on #home / #company / #shift
+(function () {
+  const views = ["home", "company", "shift"];
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let first = true;
+  function show() {
+    const want = location.hash.slice(1);
+    const name = views.includes(want) ? want : "home";
+    document.querySelectorAll(".view").forEach(v => {
+      const on = v.dataset.view === name;
+      v.classList.toggle("on", on);
+      v.classList.remove("switching");
+      if (on && !first && !reduce) { void v.offsetWidth; v.classList.add("switching"); }
+    });
+    document.querySelectorAll(".tab").forEach(t => t.toggleAttribute("aria-current", t.dataset.tab === name) || t.setAttribute("aria-current", t.dataset.tab === name ? "page" : "false"));
+    document.querySelectorAll(".tab").forEach(t => { if (t.dataset.tab === name) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current"); });
+    if (!first) window.scrollTo(0, 0);
+    if (name === "company") window.dispatchEvent(new Event("resize"));
+    first = false;
+  }
+  window.addEventListener("hashchange", show);
+  show();
+})();
+
+
+// Company accounts
+const ACCOUNTS = [
+  { name: "Employee Welfare Fund", note: "Receives 1% of mining and 0.7% of trades", address: "0x1197453c8b3e140852F8350C3AD3027e6360c15B" },
+  { name: "CAPS token", note: "The fund token contract", address: "0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9" },
+  { name: "The vault", note: "Treasury holding the fund's stocks", address: "0xc1Ef638D273dA79F3C2A51652eE0Fe3b9F490FEE" }
+];
+(function () {
+  const box = document.getElementById("accounts");
+  ACCOUNTS.forEach(a => {
+    const row = document.createElement("div"); row.className = "acct";
+    const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = a.name;
+    const sm = document.createElement("small"); sm.textContent = a.note; nm.appendChild(sm);
+    const code = document.createElement("code");
+    code.textContent = a.address || "Published at launch"; if (!a.address) code.className = "pending";
+    row.append(nm, code); box.appendChild(row);
+  });
+  const caps = ACCOUNTS.find(a => a.name === "CAPS token");
+  if (caps && caps.address) {
+    const el = document.getElementById("ca-addr"), ok = document.getElementById("ca-ok");
+    el.textContent = caps.address; el.className = "live"; el.setAttribute("role", "button"); el.tabIndex = 0;
+    let t;
+    const copy = () => {
+      const done = () => { ok.textContent = "COPIED"; clearTimeout(t); t = setTimeout(() => ok.textContent = "", 1600); };
+      if (navigator.clipboard) navigator.clipboard.writeText(caps.address).then(done, () => {});
+    };
+    el.addEventListener("click", copy);
+    el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); copy(); } });
+  }
+})();
+
+// Half-life chart: 64/s halving every 69 days, floored at 1/s
+(function () {
+  const c = document.getElementById("decay");
+  function draw() {
+    const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w) return;
+    c.width = w * dpr; c.height = h * dpr;
+    const g = c.getContext("2d"); g.scale(dpr, dpr);
+    const days = 540, pad = 24, rate = d => Math.max(1, 64 * Math.pow(0.5, d / 69));
+    const x = d => pad + (w - pad * 2) * d / days, y = r => h - 22 - (h - 40) * r / 64;
+    g.strokeStyle = "#2f6c64"; g.lineWidth = 1; g.font = "13px 'Bebas Neue', sans-serif"; g.fillStyle = "#bfb6a0";
+    for (let d = 0; d <= days; d += 69) {
+      g.beginPath(); g.moveTo(x(d), 10); g.lineTo(x(d), h - 22); g.stroke();
+      if (w > 520 || d % 138 === 0) g.fillText(d === 0 ? "LAUNCH" : "DAY " + d, x(d) + 3, h - 6);
+    }
+    g.beginPath();
+    for (let d = 0; d <= days; d += 2) { const px = x(d), py = y(rate(d)); d ? g.lineTo(px, py) : g.moveTo(px, py); }
+    g.lineTo(x(days), h - 22); g.lineTo(x(0), h - 22); g.closePath();
+    const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, "rgba(200,255,122,.35)"); grad.addColorStop(1, "rgba(200,255,122,0)");
+    g.fillStyle = grad; g.fill();
+    g.beginPath();
+    for (let d = 0; d <= days; d += 2) { const px = x(d), py = y(rate(d)); d ? g.lineTo(px, py) : g.moveTo(px, py); }
+    g.strokeStyle = "#c8ff7a"; g.lineWidth = 2.5; g.stroke();
+    g.fillStyle = "#c8ff7a"; g.fillText("64 CAPS/S", x(0) + 6, y(64) + 14);
+    g.fillStyle = "#bfb6a0"; g.fillText("TAIL: 1/S FOREVER", x(days) - 110, y(1) - 8);
+  }
+  draw(); window.addEventListener("resize", draw);
+})();
+
+// ===== Live stats (read-only RPC calls, no wallet) =====
+const LIVE = {
+  launchTime: 1795034280,
+  mine: "0x01AFa96Afccde2039073039B00A9631b74aE7465",
+  mineFromBlock: 117686000,   // block just before shift No. 1 (message board scans from here)
+  explorer: "https://robinhoodchain.blockscout.com",
+  seeded: 50001000,           // 50M pool seed + 1,000 creator allocation, not mined
+  dexscreener: "https://api.dexscreener.com/latest/dex/tokens/",
+  glazeUrl: "https://www.glazecorp.io/coins/0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9/",   // fund page on GlazeCorp
+  rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback
+  holdings: [
+    { t: "OKLO", a: "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774" },
+    { t: "LMT",  a: "0x329fcACEb9AD6F9580DD5F643fed0646900D043c" },
+    { t: "PLTR", a: "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A" },
+    { t: "NNE",  a: "0xBEF75684C43c4ea7BD18Dd532a2244674Ee8b926" },
+    { t: "ANT",  a: "0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373" }
+  ]
+};
+(function () {
+  const acct = n => (ACCOUNTS.find(a => a.name === n) || {}).address || "";
+  const CAPS = acct("CAPS token"), VAULT = acct("The vault");
+  const $ = id => document.getElementById(id);
+  const HL = 69 * 86400;
+  const rateAt = t => Math.max(1, 64 * Math.pow(0.5, Math.floor(t / HL)));
+  const fmt = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  const set = (id, v, cls) => { const e = $(id); if (!e) return; e.textContent = v; if (cls !== undefined) e.className = cls; };
+
+  // Clock-based figures (no chain needed)
+  function clock() {
+    if (!LIVE.launchTime) return;
+    const el = Math.max(0, Date.now() / 1000 - LIVE.launchTime);
+    const r = rateAt(el), next = r > 1 ? (Math.floor(el / HL) + 1) * HL - el : null;
+    set("ro-rate", r + " /s", "g"); set("t-rate", r + " /s");
+    set("ro-hl-l", "Next half-life");
+    const nh = next == null ? "Tail" : (next > 86400 ? Math.ceil(next / 86400) + " days" : Math.ceil(next / 3600) + " hrs");
+    set("ro-hl", nh); set("t-hl", nh.toUpperCase());
+  }
+
+  // JSON-RPC helpers
+  const pad = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  async function rpc(batch) {
+    for (const url of LIVE.rpcs) {
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
+        if (!r.ok) continue;
+        const j = await r.json(); if (!Array.isArray(j)) continue;
+        const out = {}; j.forEach(x => out[x.id] = x.result); return out;
+      } catch (e) { /* try next endpoint */ }
+    }
+    return null;
+  }
+  const call = (id, to, data) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, "latest"] });
+  const big = h => (h && h !== "0x") ? BigInt(h) : null;
+  const units = (v, d) => v == null ? null : Number(v) / Math.pow(10, d);
+
+  let decimals = null, usdgDec = null, decayPeriod = 0, lastSlot = null;
+  async function chain() {
+    if (!LIVE.launchTime || !CAPS || document.hidden) return;
+    const b = [{ jsonrpc: "2.0", id: "blk", method: "eth_blockNumber", params: [] }, call("sup", CAPS, "0x18160ddd"),
+      call("mint", CAPS, "0x04f7f0e0"), call("burn", CAPS, "0x1eedc93c")];
+    if (VAULT) b.push(call("vc", CAPS, "0x70a08231" + pad(VAULT)));
+    if (LIVE.mine) { b.push(call("slot", LIVE.mine, "0x1a88bc66"), call("price", LIVE.mine, "0x9d1b464a")); if (usdgDec == null) b.push(call("usdg", LIVE.mine, "0xf5b91b7b")); if (!decayPeriod) b.push(call("decay", LIVE.mine, "0xd3b30cd2")); }
+    if (!decimals) { b.push(call("dc", CAPS, "0x313ce567")); LIVE.holdings.forEach((h, i) => b.push(call("d" + i, h.a, "0x313ce567"))); }
+    if (VAULT) LIVE.holdings.forEach((h, i) => b.push(call("h" + i, h.a, "0x70a08231" + pad(VAULT))));
+    const r = await rpc(b);
+    if (!r) { set("t-tag", "Signal lost · retrying"); return; }
+    if (!decimals) decimals = { caps: Number(big(r.dc) ?? 18n), h: LIVE.holdings.map((_, i) => Number(big(r["d" + i]) ?? 18n)) };
+    const short = v => v >= 1e6 ? fmt(v / 1e6, 2) + "M" : fmt(Math.round(v), 0);
+    const minted = units(big(r.mint), decimals.caps);
+    if (minted != null) { const m = Math.max(0, minted - LIVE.seeded); set("ro-mined", short(m), ""); set("t-mined", short(m)); }
+    const burned = (units(big(r.burn), decimals.caps) || 0) + (VAULT ? (units(big(r.vc), decimals.caps) || 0) : 0);
+    set("ro-burn", burned >= 1 ? short(burned) : "0", burned >= 1 ? "" : "dim"); set("t-burn", burned >= 1 ? short(burned) : "0");
+    if (LIVE.mine && r.slot && r.slot.length > 2) {
+      try {
+        const hx = r.slot.slice(2), w = i => hx.slice(i * 64, i * 64 + 64);
+        const base = Number(BigInt("0x" + w(0))) / 32;            // tuple offset
+        const epoch = Number(BigInt("0x" + w(base)));
+        const sInit = Number(BigInt("0x" + w(base + 1))), sStart = Number(BigInt("0x" + w(base + 2)));
+        const miner = "0x" + w(base + 4).slice(24);
+        const so = base + Number(BigInt("0x" + w(base + 5))) / 32;  // string offset (relative to tuple)
+        const len = Number(BigInt("0x" + w(so)));
+        const bytes = hx.slice((so + 1) * 64, (so + 1) * 64 + len * 2);
+        const msg = len ? new TextDecoder().decode(new Uint8Array(bytes.match(/../g).map(x => parseInt(x, 16)))) : "";
+        const vacant = /^0x0{40}$/.test(miner);
+        const wk = $("t-worker"); wk.textContent = "";
+        if (vacant) wk.textContent = "VACANT";
+        else { const a = document.createElement("a"); a.href = "https://robinhoodchain.blockscout.com/address/" + miner; a.target = "_blank"; a.rel = "noopener";
+               a.textContent = miner.slice(0, 6) + "…" + miner.slice(-4); wk.appendChild(a); }
+        set("t-shifts", fmt(epoch, 0));
+        lastSlot = { init: sInit, start: sStart };
+        const mm = $("t-msg"); if (msg && !vacant) { mm.textContent = msg.slice(0, 200); mm.hidden = false; } else mm.hidden = true;
+      } catch (e) { /* leave last values */ }
+    }
+    if (r.usdg && usdgDec == null) {
+      const ua = "0x" + r.usdg.slice(-40);
+      const d = await rpc([call("ud", ua, "0x313ce567")]); usdgDec = d && big(d.ud) != null ? Number(big(d.ud)) : 6;
+    }
+    if (r.decay) decayPeriod = Number(big(r.decay) || 0n);
+    if (LIVE.mine && r.price && usdgDec != null) {
+      const obs = Number(big(r.price) || 0n);
+      let linear = false, init = 0, start = 0;
+      if (decayPeriod && lastSlot) {
+        init = lastSlot.init; start = lastSlot.start;
+        const el = Date.now() / 1000 - start;
+        const pred = el >= decayPeriod ? 0 : init * (1 - el / decayPeriod);
+        // only animate if the linear model matches what the chain says (within 2% or 2 seconds of decay)
+        linear = obs === 0 ? pred < init * 0.01 : Math.abs(pred - obs) / obs < 0.02 + 2 / decayPeriod;
+      }
+      shift = { obs, init, start, period: decayPeriod, linear };
+      tickPrice();
+    }
+    if (VAULT) {
+      const box = $("holdings"); box.hidden = false; box.innerHTML = "";
+      let funded = 0;
+      LIVE.holdings.forEach((h, i) => {
+        const v = units(big(r["h" + i]), decimals.h[i]) || 0; if (v > 0) funded++;
+        const d = document.createElement("div"), sp = document.createElement("span"), bb = document.createElement("b");
+        sp.textContent = h.t + " held"; bb.textContent = v > 0 ? fmt(v, v < 1 ? 4 : 2) : "0"; if (!v) bb.className = "zero";
+        d.append(sp, bb); box.appendChild(d);
+      });
+      set("ro-div", funded + " / " + LIVE.holdings.length, funded ? "" : "dim");
+    }
+    const blk = big(r.blk);
+    set("t-log", "> GLOWING FUTURES INC. SHIFT TERMINAL v1.0\n> CONNECTED TO ROBINHOOD CHAIN" + (blk ? " · BLOCK #" + fmt(Number(blk), 0) : "") +
+      "\n> All figures read live from the chain. Productivity is patriotism.");
+    set("ro-tag", "Live · read from Robinhood Chain"); set("t-tag", "Online · live");
+  }
+
+  // ---- Market data from DexScreener (every 60s) ----
+  const usd = v => {
+    if (v == null || isNaN(v)) return "--";
+    if (v >= 1e6) return "$" + fmt(v / 1e6, 2) + "M";
+    if (v >= 1e3) return "$" + fmt(v / 1e3, 1) + "K";
+    if (v >= 1) return "$" + fmt(v, 2);
+    const z = Math.max(0, -Math.floor(Math.log10(v)) - 1);           // leading zeros after "0."
+    return "$0." + "0".repeat(z) + Math.round(v * Math.pow(10, z + 4)).toString().replace(/0+$/, "");
+  };
+  async function market() {
+    if (!LIVE.launchTime || !CAPS || document.hidden) return;
+    try {
+      const r = await fetch(LIVE.dexscreener + CAPS); if (!r.ok) return;
+      const j = await r.json(); const pairs = (j.pairs || []).filter(x => x.baseToken && x.baseToken.address.toLowerCase() === CAPS.toLowerCase());
+      if (!pairs.length) return;
+      const pr = pairs.sort((a, b) => ((b.liquidity || {}).usd || 0) - ((a.liquidity || {}).usd || 0))[0];
+      const price = parseFloat(pr.priceUsd), cap = pr.marketCap || pr.fdv, ch = (pr.priceChange || {}).h24, liq = (pr.liquidity || {}).usd;
+      const chs = ch == null ? "--" : (ch > 0 ? "+" : "") + fmt(ch, 1) + "%", cc = ch == null ? "" : (ch >= 0 ? "up" : "down");
+      $("mkt").hidden = false;
+      set("m-price", usd(price)); set("m-cap", usd(cap)); set("m-chg", chs, cc); set("m-liq", usd(liq));
+      set("tm-price", usd(price)); set("tm-cap", usd(cap)); set("tm-chg", chs, cc); set("tm-liq", usd(liq));
+    } catch (e) { /* keep last values */ }
+  }
+
+  // ---- Shift price ticks down smoothly between chain reads ----
+  let shift = null;   // { obs, at, init, start, period, linear }
+  function tickPrice() {
+    if (!shift || usdgDec == null) return;
+    let p = shift.obs;
+    if (shift.linear) {
+      const now = Date.now() / 1000, el = now - shift.start;
+      p = el >= shift.period ? 0 : shift.init * (1 - el / shift.period);
+    }
+    const v = p / Math.pow(10, usdgDec);
+    set("t-price", "$" + (v >= 100 ? fmt(v, 0) : fmt(v, 2)));
+  }
+
+  // Shift message board: custom messages left in the mine (default bulletin excluded)
+  const MINED = "0x1370903d27242f38e218dd67602b91c750a7d6ad0fbd80f0e3a1e8eed7e9c6b6";
+  const DEFAULT_MSGS = ["ATTENTION SHAREHOLDER", "The surface sends its regards"];   // default mine messages, hidden from the board
+  const SPAN = 200000;
+  let scanned = (LIVE.mineFromBlock || 0) - 1, posts = [], boardBusy = false;
+  const short = a => a.slice(0, 6) + "\u2026" + a.slice(-4);
+  function decodeMined(l) {
+    const d = l.data.slice(2), w = i => d.slice(i * 64, i * 64 + 64);
+    const off = parseInt(w(4), 16) / 32, len = parseInt(w(off), 16);
+    const hex = d.slice((off + 1) * 64, (off + 1) * 64 + len * 2);
+    const msg = len ? new TextDecoder().decode(new Uint8Array(hex.match(/../g).map(x => parseInt(x, 16)))) : "";
+    return { epoch: parseInt(l.topics[3], 16), miner: "0x" + l.topics[2].slice(26), tx: l.transactionHash, msg: msg.trim() };
+  }
+  function renderBoard() {
+    const list = $("board-list"); list.textContent = "";
+    posts.slice(0, 10).forEach(p => {
+      const li = document.createElement("li"), who = document.createElement("span"), what = document.createElement("span");
+      who.className = "who"; what.className = "what";
+      const a = document.createElement("a"); a.href = LIVE.explorer + "/tx/" + p.tx; a.target = "_blank"; a.rel = "noopener";
+      a.textContent = "SHIFT " + p.epoch + " \u00b7 " + short(p.miner); who.appendChild(a);
+      what.textContent = p.msg.slice(0, 140);
+      li.append(who, what); list.appendChild(li);
+    });
+    $("board").hidden = false;
+  }
+  async function board() {
+    if (!LIVE.mine || !LIVE.mineFromBlock || boardBusy || document.hidden) return;
+    boardBusy = true;
+    try {
+      const h = await rpc([{ jsonrpc: "2.0", id: "blk", method: "eth_blockNumber", params: [] }]);
+      const head = h && h.blk ? parseInt(h.blk, 16) : 0; if (!head || head <= scanned) return;
+      const batch = [];
+      for (let b = scanned + 1, i = 0; b <= head && i < 20; b += SPAN, i++)
+        batch.push({ jsonrpc: "2.0", id: "g" + i, method: "eth_getLogs", params: [{ address: LIVE.mine, topics: [MINED],
+          fromBlock: "0x" + b.toString(16), toBlock: "0x" + Math.min(head, b + SPAN - 1).toString(16) }] });
+      let found = null;
+      for (const url of LIVE.rpcs) {   // try each endpoint; a proxy that rejects logs falls through to the next
+        try {
+          const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
+          if (!res.ok) continue; const j = await res.json(); if (!Array.isArray(j)) continue;
+          const by = {}; j.forEach(x => by[x.id] = x.result);
+          if (batch.every(c => Array.isArray(by[c.id]))) { found = batch.flatMap(c => by[c.id]); break; }
+        } catch (e) { /* next endpoint */ }
+      }
+      if (!found) return;
+      scanned = parseInt(batch[batch.length - 1].params[0].toBlock, 16);
+      found.map(decodeMined).filter(p => p.msg && !DEFAULT_MSGS.some(d => p.msg.trim().startsWith(d))).forEach(p => posts.push(p));
+      posts.sort((a, b) => b.epoch - a.epoch);
+      renderBoard();
+    } catch (e) { /* keep last good board */ } finally { boardBusy = false; }
+  }
+
+  if (LIVE.launchTime) {
+    const btn = $("t-btn");
+    if (LIVE.glazeUrl) { btn.href = LIVE.glazeUrl; btn.target = "_blank"; btn.rel = "noopener"; btn.className = "shift-btn live"; btn.removeAttribute("aria-disabled"); btn.textContent = "Report for your shift ↗"; }
+    const sc = $("shift-chet");
+    if (sc) { const im = sc.querySelector("img"); im.src = "assets/chet-beam.webp"; im.alt = "Chet Lumen beaming";
+      sc.querySelector("figcaption").firstChild.textContent = "\u201cThe mine is open! Report for your shift, shareholder.\u201d"; }
+    clock(); chain(); market(); board();
+    setInterval(clock, 1000); setInterval(chain, 30000); setInterval(board, 60000); setInterval(market, 60000); setInterval(tickPrice, 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { chain(); market(); board(); } });
+  }
+})();
+
+// Broadcast archive: click a film to play it on the TV
+(function () {
+  const tv = document.getElementById("tv"); if (!tv) return;
+  document.querySelectorAll(".archive li.film").forEach(li => {
+    const go = () => {
+      if (li.classList.contains("on")) return;
+      document.querySelectorAll(".archive li.film").forEach(x => { x.classList.remove("on"); x.querySelector(".st").textContent = "Archive"; x.querySelector(".st").classList.remove("live"); });
+      li.classList.add("on"); const st = li.querySelector(".st"); st.textContent = "Now showing"; st.classList.add("live");
+      tv.poster = li.dataset.poster; tv.src = li.dataset.src; tv.play().catch(() => {});
+    };
+    li.addEventListener("click", go);
+    li.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+  });
+})();
+</script>
+</body>
+</html>
