@@ -156,6 +156,27 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .shift-btn.live { background: var(--glow); color: #04110f; border: 2px solid var(--glow); cursor: pointer; box-shadow: 0 0 24px rgba(200,255,122,.35); }
 .shift-btn.live:hover { filter: brightness(1.08); }
 .shift-btn { white-space: nowrap; }
+.p-note { margin: 10px 0 0; font-size: 14px; color: #8fb366; }
+.ladder { width: 100%; border-collapse: collapse; margin-top: 22px; font-size: 15px; }
+.ladder th, .ladder td { border: 1px solid #3c5a2a; padding: 8px 10px; text-align: center; }
+.ladder th { font-weight: 400; color: #8fb366; font-size: 13px; letter-spacing: .08em; }
+.ladder td:first-child, .ladder th:first-child { text-align: left; color: #8fb366; }
+.ladder td { font-size: 20px; }
+.p-file { margin-top: 26px; border-top: 2px dashed #3c5a2a; padding-top: 18px; }
+.p-file h3 { margin: 0 0 12px; font-family: var(--type); font-weight: 400; font-size: 13px; letter-spacing: .12em; color: #8fb366; }
+.p-file .row { grid-template-columns: 2fr 1fr 1fr; margin: 12px 0; }
+.p-wallets { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.p-btn { font-family: var(--display); font-size: 21px; letter-spacing: .12em; background: transparent; color: var(--glow); border: 2px solid #3c5a2a; padding: 10px 18px 7px; cursor: pointer; }
+.p-btn:hover:not(:disabled) { border-color: var(--glow); }
+.p-btn.main { background: var(--glow); color: #04110f; border-color: var(--glow); box-shadow: 0 0 18px rgba(200,255,122,.3); }
+.p-btn:disabled { opacity: .4; cursor: not-allowed; }
+.p-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 6px; }
+.p-amount { display: grid; grid-template-columns: 1fr auto; border: 1px solid #3c5a2a; min-width: 240px; flex: 1 1 240px; }
+.p-amount span { grid-column: 1 / -1; font-size: 12px; letter-spacing: .12em; color: #8fb366; padding: 6px 10px 0; }
+.p-amount input { background: transparent; border: 0; color: var(--glow); font: inherit; font-size: 24px; padding: 4px 10px 8px; min-width: 0; outline: none; }
+.p-amount button { background: transparent; border: 0; border-left: 1px solid #3c5a2a; color: #8fb366; font: inherit; font-size: 13px; letter-spacing: .1em; padding: 0 12px; cursor: pointer; }
+#p-status:empty, #p-hint:empty { display: none; }
+@media (max-width: 600px) { .p-file .row { grid-template-columns: 1fr 1fr; } .p-file .cell.wide { grid-column: 1 / -1; } .ladder td { font-size: 16px; } .ladder th, .ladder td { padding: 6px 4px; } .p-btn { flex: 1 1 45%; font-size: 18px; } #p-exit { flex-basis: 100%; } }
 @media (max-width: 600px) { .shift-btn { font-size: 19px; padding: 11px 14px 8px; display: block; text-align: center; } }
 .holdings { display: grid; grid-template-columns: repeat(4, 1fr); border: 2px solid var(--line); border-top: 0; background: #06140f; }
 .holdings div { padding: 12px 20px; border-right: 2px solid var(--line); }
@@ -419,6 +440,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <a class="tab" href="#home" data-tab="home"><small>Lobby</small>Home</a>
       <a class="tab" href="#company" data-tab="company"><small>Prospectus</small>Company</a>
       <a class="tab" href="#shift" data-tab="shift"><small>Mining</small>Shift</a>
+      <a class="tab" href="#pension" data-tab="pension"><small>Benefits</small>Pension</a>
     </div>
   </div>
 </nav>
@@ -640,6 +662,61 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 
 </main>
 
+<main class="view" id="view-pension" data-view="pension">
+<header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Employee benefits</div><h1 style="font-size:clamp(56px,8vw,104px)">The Employee Pension</h1><p class="lede" style="max-width:50ch">Stake your CAPS and draw USDG from every shift worked at the mine. Loyal employees earn more: your share grows to 3x after 28 days. Nothing is locked. Withdrawing sends your seniority back to day one.</p></div>
+    <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Your pension is in safe hands. Mostly yours."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure></div></header>
+<section id="pension">
+  <div class="wrap">
+    <div class="sec-head"><h2>Pension office</h2><span class="tag" id="p-tag">Connecting…</span></div>
+    <div class="terminal">
+      <div class="row">
+        <div class="cell"><span>CAPS IN THE PENSION</span><b id="p-total">--</b></div>
+        <div class="cell"><span>PAID TO STAKERS</span><b id="p-week">--</b></div>
+        <div class="cell"><span>EST. APR AT 1X</span><b id="p-apr1">--</b></div>
+        <div class="cell"><span>EST. APR AT 3X</span><b id="p-apr3">--</b></div>
+      </div>
+      <p class="p-note">Paid from 1% of every shift's price, streamed over 7 days. APR is an estimate from the last week's fees, today's stakers and today's CAPS price. It moves with all three.</p>
+
+      <table class="ladder">
+        <thead><tr><th>Untouched for</th><th>0 days</th><th>3 days</th><th>7 days</th><th>14 days</th><th>28 days</th></tr></thead>
+        <tbody><tr><td>Your share</td><td>1x</td><td>1.5x</td><td>2x</td><td>2.5x</td><td>3x</td></tr></tbody>
+      </table>
+      <p class="p-note">Claiming never touches your seniority. Adding CAPS averages it by amount. Any withdrawal resets it.</p>
+
+      <div class="p-file" id="p-file">
+        <h3>YOUR PERSONNEL FILE</h3>
+        <div id="p-connect">
+          <p class="log">&gt; Identify yourself, employee.</p>
+          <div class="p-wallets" id="p-wallets"></div>
+          <p class="p-note" id="p-nowallet" hidden>No wallet found in this browser. Open this page in your wallet app's built-in browser (MetaMask, Rabby, Coinbase Wallet…).</p>
+        </div>
+        <div id="p-me" hidden>
+          <div class="row">
+            <div class="cell wide"><span>EMPLOYEE</span><b id="p-addr">--</b></div>
+            <div class="cell"><span>CAPS IN WALLET</span><b id="p-bal">--</b></div>
+            <div class="cell"><span>CAPS STAKED</span><b id="p-staked">--</b></div>
+          </div>
+          <div class="row">
+            <div class="cell"><span>SENIORITY</span><b id="p-mult">--</b></div>
+            <div class="cell"><span>NEXT STEP UP</span><b id="p-next">--</b></div>
+            <div class="cell wide"><span>USDG TO CLAIM</span><b id="p-earned">--</b></div>
+          </div>
+          <div class="p-actions">
+            <label class="p-amount"><span>AMOUNT (CAPS)</span><input id="p-input" inputmode="decimal" autocomplete="off" placeholder="0"><button type="button" id="p-max">MAX</button></label>
+            <button type="button" class="p-btn main" id="p-stake">Stake</button>
+            <button type="button" class="p-btn" id="p-withdraw">Withdraw</button>
+            <button type="button" class="p-btn" id="p-claim">Claim USDG</button>
+            <button type="button" class="p-btn" id="p-exit">Withdraw all + claim</button>
+          </div>
+          <p class="p-note" id="p-hint"></p>
+          <p class="log" id="p-status"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
 <footer>
   <div class="wrap">
     <div class="sig">Glowing Futures Inc. · A glowing future for every shareholder</div>
@@ -690,9 +767,9 @@ const crackle = (function () {
 })();
 document.querySelectorAll(".tab, .brand").forEach(el => el.addEventListener("click", () => crackle()));
 
-// Departments: route on #home / #company / #shift
+// Departments: route on #home / #company / #shift / #pension
 (function () {
-  const views = ["home", "company", "shift"];
+  const views = ["home", "company", "shift", "pension"];
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let first = true;
   function show() {
@@ -782,7 +859,8 @@ const LIVE = {
   dexscreener: "https://api.dexscreener.com/latest/dex/tokens/",
   glazeUrl: "https://www.glazecorp.io/coins/0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9/",   // fund page on GlazeCorp
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
-  splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
+  splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",
+  pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",   // Fee Splitter: the jackpot's share waits here until distributed
   jackpotFromBlock: 126027533,   // Jackpot deployment block (winner scan starts here)
   rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback
   holdings: [
@@ -933,6 +1011,8 @@ const LIVE = {
       if (!pairs.length) return;
       const pr = pairs.sort((a, b) => ((b.liquidity || {}).usd || 0) - ((a.liquidity || {}).usd || 0))[0];
       const price = parseFloat(pr.priceUsd), cap = pr.marketCap || pr.fdv, ch = (pr.priceChange || {}).h24, liq = (pr.liquidity || {}).usd;
+      LIVE.capsUsd = price;   // used by the pension's APR estimate
+      window.dispatchEvent(new Event("caps-price"));
       const chs = ch == null ? "--" : (ch > 0 ? "+" : "") + fmt(ch, 1) + "%", cc = ch == null ? "" : (ch >= 0 ? "up" : "down");
       $("mkt").hidden = false;
       set("m-price", usd(price)); set("m-cap", usd(cap)); set("m-chg", chs, cc); set("m-liq", usd(liq));
@@ -1042,6 +1122,232 @@ const LIVE = {
     setInterval(clock, 1000); setInterval(chain, 30000); setInterval(board, 60000); setInterval(winners, 60000); setInterval(market, 60000); setInterval(tickPrice, 1000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) { chain(); market(); board(); winners(); } });
   }
+})();
+
+// Employee Pension: figures for everyone, and stake / withdraw / claim through the visitor's own wallet
+(function () {
+  if (!LIVE.pension) return;
+  const $ = id => document.getElementById(id);
+  const CAPS = (ACCOUNTS.find(a => a.name === "CAPS token") || {}).address;
+  const PENSION = LIVE.pension;
+  const CHAIN = 4663, CHAIN_HEX = "0x1237";
+  const WEEK = 7 * 86400, YEAR = 365 * 86400, MAX_AGE = 28 * 86400;
+  const STEPS = [0, 3, 7, 14, 28].map(d => d * 86400);
+
+  const fmt = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  const word = (hex, i) => BigInt("0x" + ((hex || "0x").slice(2 + i * 64, 2 + i * 64 + 64) || "0"));
+  const arg = v => BigInt(v).toString(16).padStart(64, "0");
+  const addr = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  const capsShort = v => { const n = Number(v) / 1e18; return n >= 1e6 ? fmt(n / 1e6, 2) + "M" : n >= 1e3 ? fmt(n / 1e3, 1) + "K" : fmt(n, 2); };
+  const usd = n => "$" + fmt(n, n >= 100 ? 0 : 2);
+  const short = a => a.slice(0, 6) + "…" + a.slice(-4);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const now = () => Math.floor(Date.now() / 1000);
+  const span = s => s >= 86400 ? Math.floor(s / 86400) + "D " + String(Math.floor(s % 86400 / 3600)).padStart(2, "0") + "H"
+    : s >= 3600 ? Math.floor(s / 3600) + "H " + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + "M" : Math.max(0, Math.ceil(s / 60)) + " MIN";
+
+  // Exact decimal text <-> token units (18 decimals), no floating point
+  function toUnits(text) {
+    const m = /^\s*(\d*)(?:\.(\d*))?\s*$/.exec(text || "");
+    if (!m || (!m[1] && !m[2])) return null;
+    const frac = (m[2] || "").slice(0, 18).padEnd(18, "0");
+    return BigInt(m[1] || "0") * 10n ** 18n + BigInt(frac || "0");
+  }
+  const fromUnits = v => { const s = v.toString().padStart(19, "0"); const i = s.slice(0, -18), f = s.slice(-18).replace(/0+$/, ""); return f ? i + "." + f : i; };
+
+  async function read(calls) {
+    const batch = Object.entries(calls).map(([id, [to, data]]) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, "latest"] }));
+    for (const url of LIVE.rpcs) {
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
+        if (!r.ok) continue;
+        const j = await r.json(); if (!Array.isArray(j)) continue;
+        const out = {}; j.forEach(x => { if (typeof x.result === "string") out[x.id] = x.result; });
+        if (Object.keys(out).length === batch.length) return out;
+      } catch (e) { /* next endpoint */ }
+    }
+    return null;
+  }
+
+  // ---- The pension as a whole ----
+  let fund = null;
+  // USDG a year for one CAPS at a given multiplier (in tenths), over today's CAPS price
+  function showApr() {
+    const apr = m => {
+      if (!fund || fund.finish <= now() || !fund.weight || !LIVE.capsUsd) return "--";
+      const perCaps = Number(fund.week) / 1e6 * (YEAR / WEEK) * (1e18 * m) / Number(fund.weight);
+      const pct = perCaps / LIVE.capsUsd * 100;
+      return pct >= 10000 ? ">9,999%" : fmt(pct, pct >= 100 ? 0 : 1) + "%";
+    };
+    $("p-apr1").textContent = apr(10); $("p-apr3").textContent = apr(30);
+  }
+  window.addEventListener("caps-price", showApr);
+
+  async function loadFund() {
+    if (document.hidden) return;
+    const r = await read({ total: [PENSION, "0x817b1cd2"], weight: [PENSION, "0x96c82e57"], week: [PENSION, "0x6946a235"],
+      rate: [PENSION, "0x7b0a47ee"], finish: [PENSION, "0xebe2b12b"] });
+    if (!r) { $("p-tag").textContent = "Signal lost · retrying"; return; }
+    fund = { total: word(r.total, 0), weight: word(r.weight, 0), week: word(r.week, 0), rate: word(r.rate, 0), finish: Number(word(r.finish, 0)) };
+    const streaming = fund.finish > now();
+    $("p-tag").textContent = "Open to all employees";
+    $("p-total").textContent = capsShort(fund.total);
+    $("p-week").textContent = streaming ? usd(Number(fund.week) / 1e6) + " / WEEK" : "NEXT HARVEST";
+    showApr();
+  }
+
+  // ---- Wallet ----
+  const wallets = new Map();
+  let provider = null, account = null, me = null, busy = false;
+
+  function renderWallets() {
+    const box = $("p-wallets"); box.textContent = "";
+    const list = [...wallets.values()];
+    if (!list.length && window.ethereum) list.push({ info: { name: "Browser wallet" }, provider: window.ethereum });
+    list.forEach(w => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "p-btn main";
+      b.textContent = list.length === 1 ? "Connect wallet" : w.info.name;
+      b.addEventListener("click", () => connect(w.provider));
+      box.appendChild(b);
+    });
+    $("p-nowallet").hidden = list.length > 0;
+  }
+  window.addEventListener("eip6963:announceProvider", e => {
+    const d = e.detail; if (d && d.info && d.provider) { wallets.set(d.info.uuid || d.info.name, d); renderWallets(); }
+  });
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+  setTimeout(renderWallets, 400);
+
+  async function connect(p) {
+    try {
+      const accounts = await p.request({ method: "eth_requestAccounts" });
+      if (!accounts || !accounts.length) return;
+      provider = p; account = accounts[0];
+      if (p.on) p.on("accountsChanged", a => { account = a && a[0]; me = null; if (!account) return reset(); show(); loadMe(); });
+      show(); await loadMe();
+    } catch (e) { status(message(e)); }
+  }
+  function reset() { provider = null; $("p-me").hidden = true; $("p-connect").hidden = false; }
+  function show() {
+    $("p-connect").hidden = true; $("p-me").hidden = false;
+    const el = $("p-addr"); el.textContent = "";
+    const a = document.createElement("a"); a.href = LIVE.explorer + "/address/" + account; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = short(account); el.appendChild(a);
+  }
+
+  async function loadMe() {
+    if (!account || document.hidden) return;
+    const r = await read({ bal: [CAPS, "0x70a08231" + addr(account)], allow: [CAPS, "0xdd62ed3e" + addr(account) + addr(PENSION)],
+      acct: [PENSION, "0x8086b8ba" + addr(account)] });
+    if (!r) return;
+    me = { bal: word(r.bal, 0), allow: word(r.allow, 0), staked: word(r.acct, 0), mult: Number(word(r.acct, 1)),
+      since: Number(word(r.acct, 2)), next: Number(word(r.acct, 3)), earned: Number(word(r.acct, 4)), at: Date.now() };
+    $("p-bal").textContent = capsShort(me.bal);
+    $("p-staked").textContent = capsShort(me.staked);
+    $("p-mult").textContent = me.staked ? fmt(me.mult / 10, 1) + "X · DAY " + Math.max(0, Math.floor((now() - me.since) / 86400)) : "--";
+    tick(); hint(); buttons();
+  }
+
+  // Claimable USDG and the next step tick between reads
+  function tick() {
+    if (!me) return;
+    let earned = me.earned;
+    if (fund && fund.weight && fund.finish > now() && me.staked) {
+      const perSec = Number(fund.rate) / 1e18 * (Number(me.staked) * me.mult) / Number(fund.weight);
+      earned += perSec * (Date.now() - me.at) / 1000;
+    }
+    $("p-earned").textContent = "$" + fmt(earned / 1e6, 4);
+    const nextMult = [15, 20, 25, 30].find(m => m > me.mult);
+    $("p-next").textContent = !me.staked ? "--" : me.next ? span(me.next - now()) + " → " + fmt(nextMult / 10, 1) + "X" : "MAXED (3X)";
+  }
+
+  function hint() {
+    const amount = toUnits($("p-input").value);
+    let text = "";
+    if (amount && me && me.staked && me.mult > 10) {
+      const age = Math.max(0, Math.min(now() - me.since, MAX_AGE));
+      const newAge = Number(BigInt(age) * me.staked / (me.staked + amount));
+      const step = STEPS.filter(s => s <= newAge).length - 1;
+      text = "Staking this averages your seniority from day " + Math.floor(age / 86400) + " to day " + Math.floor(newAge / 86400) +
+        " (" + [1, 1.5, 2, 2.5, 3][step] + "x). Withdrawing any amount resets it to day 0.";
+    }
+    $("p-hint").textContent = text;
+  }
+
+  function buttons() {
+    const amount = toUnits($("p-input").value);
+    const off = busy || !me;
+    $("p-stake").disabled = off || !amount || amount > me.bal;
+    $("p-withdraw").disabled = off || !amount || amount > me.staked;
+    $("p-claim").disabled = off || !(me.earned > 0);
+    $("p-exit").disabled = off || !(me.staked > 0n);
+    $("p-stake").textContent = me && amount && amount > me.allow && amount <= me.bal ? "Approve + stake" : "Stake";
+  }
+
+  const status = text => { $("p-status").textContent = text ? "> " + text : ""; };
+  function message(e) {
+    if (e && (e.code === 4001 || /reject|denied|cancel/i.test(e.message || ""))) return "Cancelled in your wallet.";
+    return (e && (e.shortMessage || e.message)) || String(e);
+  }
+
+  async function ensureChain() {
+    if (parseInt(await provider.request({ method: "eth_chainId" }), 16) === CHAIN) return;
+    try {
+      await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_HEX }] });
+    } catch (e) {
+      const code = e && (e.code || (e.data && e.data.originalError && e.data.originalError.code));
+      if (code !== 4902) throw e;
+      await provider.request({ method: "wallet_addEthereumChain", params: [{ chainId: CHAIN_HEX, chainName: "Robinhood Chain",
+        nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: ["https://rpc.mainnet.chain.robinhood.com"], blockExplorerUrls: [LIVE.explorer] }] });
+    }
+  }
+
+  async function send(to, data, label) {
+    status(label + ": confirm in your wallet…");
+    const hash = await provider.request({ method: "eth_sendTransaction", params: [{ from: account, to, data }] });
+    status(label + ": waiting for the block…");
+    for (let i = 0; i < 120; i++) {
+      await sleep(1500);
+      const receipt = await provider.request({ method: "eth_getTransactionReceipt", params: [hash] }).catch(() => null);
+      if (receipt) { if (receipt.status !== "0x1") throw new Error(label + " failed on-chain."); return hash; }
+    }
+    throw new Error(label + " is taking a while. Check your wallet, then reload.");
+  }
+
+  async function act(steps, done) {
+    if (busy) return;
+    busy = true; buttons();
+    try {
+      await ensureChain();
+      for (const [to, data, label] of steps()) await send(to, data, label);
+      status(done); $("p-input").value = "";
+    } catch (e) { status(message(e)); }
+    busy = false;
+    await Promise.all([loadFund(), loadMe()]);
+  }
+
+  $("p-input").addEventListener("input", () => { hint(); buttons(); });
+  $("p-max").addEventListener("click", () => { if (!me) return; $("p-input").value = fromUnits(me.bal > 0n ? me.bal : me.staked); hint(); buttons(); });
+  $("p-stake").addEventListener("click", () => {
+    const amount = toUnits($("p-input").value);
+    act(() => {
+      const steps = [];
+      if (amount > me.allow) steps.push([CAPS, "0x095ea7b3" + addr(PENSION) + arg(amount), "Approve CAPS"]);
+      steps.push([PENSION, "0xa694fc3a" + arg(amount), "Stake"]);
+      return steps;
+    }, "Welcome to the pension, employee. " + fromUnits(amount) + " CAPS staked.");
+  });
+  $("p-withdraw").addEventListener("click", () => {
+    const amount = toUnits($("p-input").value);
+    if (amount < me.staked && me.mult > 10 && !window.confirm("Withdrawing resets your seniority to 1x for the CAPS that stay staked. Continue?")) return;
+    act(() => [[PENSION, "0x2e1a7d4d" + arg(amount), "Withdraw"]], fromUnits(amount) + " CAPS returned to your wallet.");
+  });
+  $("p-claim").addEventListener("click", () => act(() => [[PENSION, "0x3d18b912", "Claim"]], "USDG sent to your wallet. Seniority untouched."));
+  $("p-exit").addEventListener("click", () => act(() => [[PENSION, "0xe9fad8ee", "Withdraw all"]], "All CAPS and USDG sent to your wallet. Thank you for your service."));
+
+  loadFund();
+  setInterval(loadFund, 30000); setInterval(loadMe, 30000); setInterval(tick, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadFund(); loadMe(); } });
 })();
 
 // Broadcast archive: click a film to play it on the TV
