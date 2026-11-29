@@ -18,6 +18,7 @@ import time
 import urllib.parse
 import urllib.request
 
+from eth_abi import encode
 from web3 import Web3
 
 from common import STATE_DIR, Sender, StatusFile, connect, load_account, load_config, load_env, setup_logging
@@ -42,6 +43,12 @@ SLOT = {
     ],
 }
 MINE_ABI = [{"name": "slot", "type": "function", "stateMutability": "view", "inputs": [], "outputs": [SLOT]}]
+PENSION_ABI = [
+    {"name": "mine", "type": "function", "stateMutability": "view", "inputs": [], "outputs": [{"type": "address"}]}
+]
+SPLITTER_ABI = [
+    {"name": "distribute", "type": "function", "stateMutability": "nonpayable", "inputs": [], "outputs": []}
+]
 
 
 def _view(name: str, outputs: list[dict], inputs: list[dict] | None = None) -> dict:
@@ -124,6 +131,13 @@ STATE_FILE = STATE_DIR / "jackpot-state.json"
 STATUS_EVERY = 30  # seconds between status writes
 
 
+def predict_roll(signature: bytes, chain_id: int, jackpot: str, epoch_id: int, odds: int) -> int:
+    """The roll `settle()` will make for this signature: zero is a hit."""
+    beacon = hashlib.sha256(signature).digest()
+    packed = encode(["bytes32", "uint256", "address", "uint256"], [beacon, chain_id, jackpot, epoch_id])
+    return int.from_bytes(Web3.keccak(packed), "big") % odds
+
+
 class JackpotKeeper:
     MAX_SETTLES_PER_LOOP = 20
 
@@ -137,6 +151,12 @@ class JackpotKeeper:
             sys.exit("Set the jackpot address in keepers/config.json.")
         self.jackpot = self.w3.eth.contract(Web3.to_checksum_address(config["jackpot"]), abi=JACKPOT_ABI)
         self.mine = self.w3.eth.contract(self.jackpot.functions.mine().call(), abi=MINE_ABI)
+        # The splitter holds back the jackpot's share until fees are distributed. Before a winning roll the keeper
+        # distributes first, so the winner gets every fee earned so far.
+        self.splitter = None
+        if config.get("pension"):
+            pension = self.w3.eth.contract(Web3.to_checksum_address(config["pension"]), abi=PENSION_ABI)
+            self.splitter = self.w3.eth.contract(pension.functions.mine().call(), abi=SPLITTER_ABI)
 
         functions = self.jackpot.functions
         self.record_window = functions.ROLL_DELAY().call() - functions.RECORD_MARGIN().call()
@@ -200,6 +220,12 @@ class JackpotKeeper:
                     self.waiting_round = round_number
                     self.log.warning("waiting for drand: %s", error)
                 return
+
+            odds = functions.shifts(epoch_id).call()[2]
+            chain_id = self.sender.chain_id
+            if self.splitter and predict_roll(signature, chain_id, self.jackpot.address, epoch_id, odds) == 0:
+                self.log.info("shift %d hits: moving waiting fees into the pot first", epoch_id)
+                self.sender.send(self.splitter.functions.distribute(), "distribute()")
 
             receipt = self.sender.send(functions.settle(signature), f"settle() shift {epoch_id} round {round_number}")
             if not receipt:

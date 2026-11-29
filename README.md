@@ -27,9 +27,9 @@ GlazeCorp Mine --(2% creator fee)--> FeeSplitter --(1%)--> EmployeePension --> s
 | GlazeCorp Mine | `0x01AFa96Afccde2039073039B00A9631b74aE7465` |
 | CAPS | `0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9` |
 | USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` |
-| FeeSplitter | _not deployed yet_ |
-| EmployeePension | _not deployed yet_ |
-| Jackpot | _not deployed yet_ |
+| FeeSplitter | [`0xF0B86628962695C6cb2d8c4f01e711E3fef3A264`](https://robinhoodchain.blockscout.com/address/0xF0B86628962695C6cb2d8c4f01e711E3fef3A264) |
+| EmployeePension | [`0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c`](https://robinhoodchain.blockscout.com/address/0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c) |
+| Jackpot | [`0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8`](https://robinhoodchain.blockscout.com/address/0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8) |
 
 ## How the pieces work
 

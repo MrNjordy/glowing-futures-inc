@@ -2,10 +2,10 @@
 // The private RPC URL lives in the Cloudflare secret RPC_URL and never reaches the browser.
 const ALLOWED = new Set(["eth_call", "eth_blockNumber", "eth_chainId", "eth_getLogs"]);
 // eth_getLogs is limited to these events over a bounded block range: the Mine's Mined event (message board)
-// and the Jackpot's JackpotWon event (last winner). Fill in the Jackpot address after deployment.
+// and the Jackpot's JackpotWon event (last winner).
 const LOG_FILTERS = [
   ["0x01afa96afccde2039073039b00a9631b74ae7465", "0x1370903d27242f38e218dd67602b91c750a7d6ad0fbd80f0e3a1e8eed7e9c6b6"],
-  ["", "0xf75adeadf04a8ca4130d3774f98bdb151c71b80eb8ee92a224bced1c538e9408"],
+  ["0xfa7ecd27051281fcef2b7f39be9af8d3075222e8", "0xf75adeadf04a8ca4130d3774f98bdb151c71b80eb8ee92a224bced1c538e9408"],
 ];
 const MAX_SPAN = 200000;
 function okCall(c) {

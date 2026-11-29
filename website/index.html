@@ -781,8 +781,9 @@ const LIVE = {
   seeded: 50001000,           // 50M pool seed + 1,000 creator allocation, not mined
   dexscreener: "https://api.dexscreener.com/latest/dex/tokens/",
   glazeUrl: "https://www.glazecorp.io/coins/0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9/",   // fund page on GlazeCorp
-  jackpot: null,              // Shift Jackpot address, set after deployment
-  jackpotFromBlock: null,     // deployment block of the Jackpot (winner scan starts here)
+  jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
+  splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
+  jackpotFromBlock: 126027533,   // Jackpot deployment block (winner scan starts here)
   rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback
   holdings: [
     { t: "OKLO", a: "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774" },
@@ -837,6 +838,9 @@ const LIVE = {
     if (VAULT) b.push(call("vc", CAPS, "0x70a08231" + pad(VAULT)));
     if (LIVE.mine) { b.push(call("slot", LIVE.mine, "0x1a88bc66"), call("price", LIVE.mine, "0x9d1b464a")); if (usdgDec == null) b.push(call("usdg", LIVE.mine, "0xf5b91b7b")); if (!decayPeriod) b.push(call("decay", LIVE.mine, "0xd3b30cd2")); }
     if (LIVE.jackpot) b.push(call("pot", LIVE.jackpot, "0x4ba2363a"), call("odds", LIVE.jackpot, "0x233de126"));
+    if (LIVE.jackpot && LIVE.splitter) b.push(call("spMine", LIVE.mine, "0xe7452fbe" + pad(LIVE.splitter)),
+      call("spBal", "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", "0x70a08231" + pad(LIVE.splitter)),
+      call("spOwed", LIVE.splitter, "0xe2016d20"), call("spBps", LIVE.splitter, "0xc0395821"));
     if (!decimals) { b.push(call("dc", CAPS, "0x313ce567")); LIVE.holdings.forEach((h, i) => b.push(call("d" + i, h.a, "0x313ce567"))); }
     if (VAULT) LIVE.holdings.forEach((h, i) => b.push(call("h" + i, h.a, "0x70a08231" + pad(VAULT))));
     const r = await rpc(b);
@@ -887,7 +891,10 @@ const LIVE = {
       tickPrice();
     }
     if (LIVE.jackpot && usdgDec != null && r.pot) {
-      const pot = units(big(r.pot), usdgDec), odds = Number(big(r.odds) || 0n);
+      // The pot plus the jackpot's share of fees not distributed yet: what a hit pays (the keeper distributes first).
+      const owed = big(r.spOwed) || 0n, waiting = (big(r.spMine) || 0n) + (big(r.spBal) || 0n) - owed;
+      const share = waiting > 0n ? (waiting * (big(r.spBps) || 0n)) / 10000n : 0n;
+      const pot = units((big(r.pot) || 0n) + owed + share, usdgDec), odds = Number(big(r.odds) || 0n);
       if (pot != null) set("t-pot", "$" + fmt(pot, pot >= 100 ? 0 : 2));
       if (odds) set("t-odds", "1 IN " + fmt(odds, 0));
       $("t-jp").hidden = false;
