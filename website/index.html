@@ -169,9 +169,12 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 #p-status { text-align: center; }
 .p-file .row.p-stats { grid-template-columns: repeat(4, 1fr); }
 .terminal .row.p-fund { grid-template-columns: repeat(3, 1fr); }
-.help { font-family: var(--type); font-size: 12px; line-height: 1; width: 18px; height: 18px; border-radius: 50%; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; padding: 0; margin-left: 6px; vertical-align: 1px; }
-.help:hover { color: var(--glow); }
-.help.big { width: 30px; height: 30px; font-size: 17px; color: var(--orange); border-width: 2px; margin: 0; align-self: center; }
+.help { font-family: var(--display); font-size: 17px; line-height: 1; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--orange); background: transparent; color: var(--orange); cursor: pointer; padding: 2px 0 0; margin-left: 10px; vertical-align: middle; }
+.help:hover { background: var(--orange); color: #04110f; }
+.p-head { align-items: center; }
+.p-head .tag:empty { display: none; }
+.howto-link { font-family: var(--display); font-size: 20px; letter-spacing: .14em; color: var(--orange); background: transparent; border: 2px solid var(--orange); padding: 7px 14px 4px; cursor: pointer; }
+.howto-link:hover { background: var(--orange); color: var(--plate); }
 .howto { max-width: 560px; width: calc(100% - 32px); background: #04110f; color: var(--cream); border: 2px solid var(--glow); padding: 24px 26px; font-family: var(--type); font-size: 15px; line-height: 1.5; }
 .howto::backdrop { background: rgba(4, 17, 15, .78); }
 .howto h3 { margin: 0 34px 14px 0; font-family: var(--display); font-weight: 400; font-size: 30px; letter-spacing: .06em; color: var(--glow); }
@@ -705,7 +708,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Your pension is in safe hands. Mostly yours."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure></div></header>
 <section id="pension">
   <div class="wrap">
-    <div class="sec-head"><h2>Pension office</h2><button type="button" class="help big" data-help="help-pension" aria-label="How the Employee Pension works">?</button><span class="tag" id="p-tag">Connecting…</span></div>
+    <div class="sec-head p-head"><h2>Pension office</h2><button type="button" class="howto-link" data-help="help-pension">How it works</button><span class="tag" id="p-tag"></span></div>
     <div class="terminal">
       <div class="row p-fund">
         <div class="cell"><span>CAPS IN THE PENSION</span><b id="p-total">--</b></div>
@@ -1255,9 +1258,9 @@ const LIVE = {
     const r = await read({ total: [PENSION, "0x817b1cd2"], weight: [PENSION, "0x96c82e57"], week: [PENSION, "0x6946a235"],
       rate: [PENSION, "0x7b0a47ee"], finish: [PENSION, "0xebe2b12b"] });
     if (!r) { $("p-tag").textContent = "Signal lost · retrying"; return; }
+    $("p-tag").textContent = "";
     fund = { total: word(r.total, 0), weight: word(r.weight, 0), week: word(r.week, 0), rate: word(r.rate, 0), finish: Number(word(r.finish, 0)) };
     const streaming = fund.finish > now();
-    $("p-tag").textContent = "Open to all employees";
     $("p-total").textContent = capsShort(fund.total);
     $("p-week").textContent = streaming ? usd(Number(fund.week) / 1e6) + " / WEEK" : "NEXT HARVEST";
     showApr();
