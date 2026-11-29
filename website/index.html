@@ -610,14 +610,14 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <div>
         <h3>Each mining shift payment</h3>
         <p class="sub">When a worker pays to take over the mine, the payment is split like this.</p>
-        <div class="bar" role="img" aria-label="80% to the outgoing worker, about 17.5% to the fund vault, 1% to the CEO, 1% to the Employee Welfare Fund, 0.5% to GlazeCorp">
+        <div class="bar" role="img" aria-label="80% to the outgoing worker, about 17.5% to the fund vault, 1% to the Employee Pension, 1% to the Shift Jackpot, 0.5% to GlazeCorp">
           <i style="width:80%;background:var(--cream)"></i><i style="width:17.5%;background:var(--glow)"></i><i style="width:1%;background:var(--amber)"></i><i style="width:1%;background:var(--orange)"></i><i style="width:0.5%;background:var(--line)"></i>
         </div>
         <ul class="legend">
           <li><span class="sw" style="background:var(--cream)"></span><b>80%</b><span><strong>Outgoing worker</strong>Paid to whoever you relieve. Your turn comes when you're relieved.</span></li>
           <li><span class="sw" style="background:var(--glow)"></span><b>~17.5%</b><span><strong>The vault</strong>Buys OKLO, LMT, PLTR, NNE, ANT, liquidity and CAPS buybacks for the treasury.</span></li>
-          <li><span class="sw" style="background:var(--amber)"></span><b>1%</b><span><strong>Executive compensation</strong>The CEO has a bunker to finish.</span></li>
-          <li><span class="sw" style="background:var(--orange)"></span><b>1%</b><span><strong>Employee Welfare Fund</strong>Reactor reinforcement and the morale budget. See company accounts below.</span></li>
+          <li><span class="sw" style="background:var(--amber)"></span><b>1%</b><span><strong>Employee Pension</strong>Paid in USDG to CAPS stakers, streamed over 7 days. Loyal employees earn up to 3x.</span></li>
+          <li><span class="sw" style="background:var(--orange)"></span><b>1%</b><span><strong>Shift Jackpot</strong>Builds the pot. Every shift gets a 1 in 150 roll to take it all.</span></li>
           <li><span class="sw" style="background:var(--line)"></span><b>0.5%</b><span><strong>GlazeCorp</strong>Protocol fee, set by GlazeCorp.</span></li>
         </ul>
       </div>
@@ -652,7 +652,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
             <tr><td>Decommissioned</td><td class="n">Ongoing</td><td class="note">CAPS bought back by the vault stop counting immediately and are burned.</td></tr>
           </tbody>
         </table>
-        <p class="fine">The outgoing-worker share is fixed by the GlazeCorp protocol. The 2% mining fee can be lowered by management but never raised above 2%. The 1% swap fee is fixed forever. The vault's share is approximate because the protocol fee is set by GlazeCorp and may change.</p>
+        <p class="fine">The outgoing-worker share is fixed by the GlazeCorp protocol. The 2% mining fee can be lowered by management but never raised above 2%. Of the 2%, the jackpot takes between 0% and 1% (1% today) and the pension the rest. The 1% swap fee is fixed forever. The vault's share is approximate because the protocol fee is set by GlazeCorp and may change.</p>
       </div>
     </div>
   </div>
@@ -857,9 +857,12 @@ document.querySelectorAll(".tab, .brand").forEach(el => el.addEventListener("cli
 
 // Company accounts
 const ACCOUNTS = [
-  { name: "Employee Welfare Fund", note: "Receives 1% of mining and 0.7% of trades", address: "0x1197453c8b3e140852F8350C3AD3027e6360c15B" },
+  { name: "Employee Welfare Fund", note: "Receives 0.7% of trades", address: "0x1197453c8b3e140852F8350C3AD3027e6360c15B" },
   { name: "CAPS token", note: "The fund token contract", address: "0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9" },
-  { name: "The vault", note: "Treasury holding the fund's stocks", address: "0xc1Ef638D273dA79F3C2A51652eE0Fe3b9F490FEE" }
+  { name: "The vault", note: "Treasury holding the fund's stocks", address: "0xc1Ef638D273dA79F3C2A51652eE0Fe3b9F490FEE" },
+  { name: "Employee Pension", note: "Staking contract: 1% of mining, paid to stakers", address: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c" },
+  { name: "Shift Jackpot", note: "Jackpot contract: 1% of mining builds the pot", address: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8" },
+  { name: "Fee Splitter", note: "Receives the 2% mining fee and splits it", address: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264" }
 ];
 (function () {
   const box = document.getElementById("accounts");
@@ -923,8 +926,8 @@ const LIVE = {
   dexscreener: "https://api.dexscreener.com/latest/dex/tokens/",
   glazeUrl: "https://www.glazecorp.io/coins/0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9/",   // fund page on GlazeCorp
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
-  splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",
-  pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",   // Fee Splitter: the jackpot's share waits here until distributed
+  splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
+  pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
   jackpotFromBlock: 126027533,   // Jackpot deployment block (winner scan starts here)
   rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback
   holdings: [
