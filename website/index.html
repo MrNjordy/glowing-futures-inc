@@ -74,7 +74,6 @@ h1, h2, h3 { font-family: var(--display); font-weight: 400; letter-spacing: .04e
 .ctas { display: flex; flex-wrap: wrap; gap: 14px; }
 .btn { font-family: var(--display); font-size: 22px; letter-spacing: .12em; padding: 12px 22px 9px; border: 3px solid var(--cream); color: var(--plate); background: var(--cream); text-decoration: none; display: inline-block; box-shadow: 5px 5px 0 var(--orange); transition: transform .12s, box-shadow .12s; }
 .btn:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--orange); }
-.btn.ghost { background: transparent; color: var(--cream-dim); border-color: var(--line); box-shadow: none; cursor: not-allowed; }
 .badge { position: relative; }
 .badge::before { content: ""; position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle, rgba(200,255,122,.45), transparent 65%); filter: blur(30px); animation: pulse 3.2s ease-in-out infinite; }
 .badge img { position: relative; width: 100%; border-radius: 50%; animation: power 1.4s ease-out both; }
@@ -130,11 +129,11 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .terminal .cell { border: 1px solid #3c5a2a; padding: 12px; }
 .terminal .cell span { display: block; font-size: 13px; letter-spacing: .12em; color: #8fb366; }
 .terminal .cell b { font-size: 26px; font-variant-numeric: tabular-nums; }
-.terminal button { font-family: var(--display); font-size: 24px; letter-spacing: .14em; background: transparent; color: #8fb366; border: 2px dashed #3c5a2a; padding: 12px 22px 9px; cursor: not-allowed; }
 .terminal .log { margin: 0; white-space: pre-wrap; }
 .terminal .shift-row { grid-template-columns: 2fr 1fr 1fr; margin-bottom: 0; }
 .terminal .cell.wide b { font-size: 22px; }
-.terminal .jp-row { grid-template-columns: 1fr 1fr 2fr; margin-bottom: 0; }
+.terminal .jp-row { grid-template-columns: 1fr 2fr; margin-bottom: 0; }
+.terminal #t-btn { margin-top: 18px; }
 .terminal .jp-row #t-pot { color: var(--cream); }
 .terminal .cell b a { color: inherit; text-decoration: none; border-bottom: 1px dotted #3c5a2a; }
 .t-msg { margin: 14px 0 0; padding: 12px 14px; border-left: 3px solid var(--glow); background: #071a12; color: var(--cream); font-size: 15px; overflow-wrap: anywhere; }
@@ -150,18 +149,13 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .board .what::before { content: "\201C"; } .board .what::after { content: "\201D"; }
 .board .empty { color: #8fb366; font-size: 13px; margin: 8px 0 0; }
 @media (max-width: 600px) { .board li { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .terminal .jp-row { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) { .terminal .row.jp-row { grid-template-columns: 1fr; } }
 @media (max-width: 600px) { .terminal .shift-row { grid-template-columns: 1fr 1fr; } .terminal .cell.wide { grid-column: 1 / -1; } .terminal .cell.wide b { font-size: 18px; } }
 .shift-btn { display: inline-block; font-family: var(--display); font-size: 24px; letter-spacing: .14em; background: transparent; color: #8fb366; border: 2px dashed #3c5a2a; padding: 12px 22px 9px; cursor: not-allowed; text-decoration: none; }
 .shift-btn.live { background: var(--glow); color: #04110f; border: 2px solid var(--glow); cursor: pointer; box-shadow: 0 0 24px rgba(200,255,122,.35); }
 .shift-btn.live:hover { filter: brightness(1.08); }
 .shift-btn { white-space: nowrap; }
 .p-note { margin: 10px 0 0; font-size: 14px; color: #8fb366; }
-.ladder { width: 100%; border-collapse: collapse; margin-top: 22px; font-size: 15px; }
-.ladder th, .ladder td { border: 1px solid #3c5a2a; padding: 8px 10px; text-align: center; }
-.ladder th { font-weight: 400; color: #8fb366; font-size: 13px; letter-spacing: .08em; }
-.ladder td:first-child, .ladder th:first-child { text-align: left; color: #8fb366; }
-.ladder td { font-size: 20px; }
 .p-file { margin-top: 26px; border-top: 2px dashed #3c5a2a; padding-top: 18px; }
 .p-file h3 { margin: 0 0 12px; font-family: var(--type); font-weight: 400; font-size: 13px; letter-spacing: .12em; color: #8fb366; }
 .p-file .row { grid-template-columns: 2fr 1fr 1fr; margin: 12px 0; }
@@ -169,14 +163,14 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .p-btn { font-family: var(--display); font-size: 21px; letter-spacing: .12em; background: transparent; color: var(--glow); border: 2px solid #3c5a2a; padding: 10px 18px 7px; cursor: pointer; }
 .p-btn:hover:not(:disabled) { border-color: var(--glow); }
 .p-btn.main { background: var(--glow); color: #04110f; border-color: var(--glow); box-shadow: 0 0 18px rgba(200,255,122,.3); }
-.p-btn:disabled { opacity: .4; cursor: not-allowed; }
+.p-btn:disabled { opacity: .4; cursor: default; }
 .p-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 6px; }
 .p-amount { display: grid; grid-template-columns: 1fr auto; border: 1px solid #3c5a2a; min-width: 240px; flex: 1 1 240px; }
 .p-amount span { grid-column: 1 / -1; font-size: 12px; letter-spacing: .12em; color: #8fb366; padding: 6px 10px 0; }
 .p-amount input { background: transparent; border: 0; color: var(--glow); font: inherit; font-size: 24px; padding: 4px 10px 8px; min-width: 0; outline: none; }
 .p-amount button { background: transparent; border: 0; border-left: 1px solid #3c5a2a; color: #8fb366; font: inherit; font-size: 13px; letter-spacing: .1em; padding: 0 12px; cursor: pointer; }
 #p-status:empty, #p-hint:empty { display: none; }
-@media (max-width: 600px) { .p-file .row { grid-template-columns: 1fr 1fr; } .p-file .cell.wide { grid-column: 1 / -1; } .ladder td { font-size: 16px; } .ladder th, .ladder td { padding: 6px 4px; } .p-btn { flex: 1 1 45%; font-size: 18px; } #p-exit { flex-basis: 100%; } }
+@media (max-width: 600px) { .p-file .row { grid-template-columns: 1fr 1fr; } .p-file .cell.wide { grid-column: 1 / -1; } .p-btn { flex: 1 1 45%; font-size: 18px; } #p-exit { flex-basis: 100%; } }
 @media (max-width: 600px) { .shift-btn { font-size: 19px; padding: 11px 14px 8px; display: block; text-align: center; } }
 .holdings { display: grid; grid-template-columns: repeat(4, 1fr); border: 2px solid var(--line); border-top: 0; background: #06140f; }
 .holdings div { padding: 12px 20px; border-right: 2px solid var(--line); }
@@ -630,6 +624,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <p class="log" id="t-log">&gt; GLOWING FUTURES INC. SHIFT TERMINAL v0.1
 &gt; CONNECTING TO MINE............ <span class="blink">STANDBY</span>
 &gt; This terminal activates at launch. Please remain at your post.</p>
+      <a class="shift-btn" id="t-btn" aria-disabled="true">Start your shift</a>
       <div class="row shift-row">
         <div class="cell wide"><span>WORKER ON SHIFT</span><b id="t-worker">VACANT</b></div>
         <div class="cell"><span>SHIFT PRICE</span><b id="t-price">--</b></div>
@@ -637,12 +632,8 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       </div>
       <div class="row jp-row" id="t-jp" hidden>
         <div class="cell"><span>SHIFT JACKPOT</span><b id="t-pot">--</b></div>
-        <div class="cell"><span>ODDS PER SHIFT</span><b id="t-odds">--</b></div>
         <div class="cell wide"><span>LAST WINNER</span><b id="t-winner">NONE YET</b></div>
       </div>
-      <p class="t-msg" id="t-msg" hidden></p>
-      <div class="board" id="board" hidden><h3>SHIFT MESSAGE BOARD · LEFT IN THE MINE BY OUR WORKERS</h3><ol id="board-list"></ol>
-        <p class="empty" id="board-empty">&gt; Leave your own message when you work a shift. It stays on the board.</p></div>
       <div class="row">
         <div class="cell"><span>CAPS PRICE</span><b id="tm-price">--</b></div>
         <div class="cell"><span>MARKET CAP</span><b id="tm-cap">--</b></div>
@@ -655,7 +646,9 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
         <div class="cell"><span>CAPS MINED</span><b id="t-mined">--</b></div>
         <div class="cell"><span>DECOMMISSIONED</span><b id="t-burn">0</b></div>
       </div>
-      <a class="shift-btn" id="t-btn" aria-disabled="true">Start your shift</a>
+      <p class="t-msg" id="t-msg" hidden></p>
+      <div class="board" id="board" hidden><h3>SHIFT MESSAGE BOARD · LEFT IN THE MINE BY OUR WORKERS</h3><ol id="board-list"></ol>
+        <p class="empty" id="board-empty">&gt; Leave your own message when you work a shift. It stays on the board.</p></div>
     </div>
   </div>
 </section>
@@ -663,7 +656,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 </main>
 
 <main class="view" id="view-pension" data-view="pension">
-<header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Employee benefits</div><h1 style="font-size:clamp(56px,8vw,104px)">The Employee Pension</h1><p class="lede" style="max-width:50ch">Stake your CAPS and draw USDG from every shift worked at the mine. Loyal employees earn more: your share grows to 3x after 28 days. Nothing is locked. Withdrawing sends your seniority back to day one.</p></div>
+<header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Employee benefits</div><h1 style="font-size:clamp(56px,8vw,104px)">The Employee Pension</h1><p class="lede" style="max-width:50ch">Stake your CAPS and draw USDG from every shift worked at the mine. Stay longer, earn more.</p></div>
     <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Your pension is in safe hands. Mostly yours."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure></div></header>
 <section id="pension">
   <div class="wrap">
@@ -675,13 +668,6 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
         <div class="cell"><span>EST. APR AT 1X</span><b id="p-apr1">--</b></div>
         <div class="cell"><span>EST. APR AT 3X</span><b id="p-apr3">--</b></div>
       </div>
-      <p class="p-note">Paid from 1% of every shift's price, streamed over 7 days. APR is an estimate from the last week's fees, today's stakers and today's CAPS price. It moves with all three.</p>
-
-      <table class="ladder">
-        <thead><tr><th>Untouched for</th><th>0 days</th><th>3 days</th><th>7 days</th><th>14 days</th><th>28 days</th></tr></thead>
-        <tbody><tr><td>Your share</td><td>1x</td><td>1.5x</td><td>2x</td><td>2.5x</td><td>3x</td></tr></tbody>
-      </table>
-      <p class="p-note">Claiming never touches your seniority. Adding CAPS averages it by amount. Any withdrawal resets it.</p>
 
       <div class="p-file" id="p-file">
         <h3>YOUR PERSONNEL FILE</h3>
@@ -915,7 +901,7 @@ const LIVE = {
       call("mint", CAPS, "0x04f7f0e0"), call("burn", CAPS, "0x1eedc93c")];
     if (VAULT) b.push(call("vc", CAPS, "0x70a08231" + pad(VAULT)));
     if (LIVE.mine) { b.push(call("slot", LIVE.mine, "0x1a88bc66"), call("price", LIVE.mine, "0x9d1b464a")); if (usdgDec == null) b.push(call("usdg", LIVE.mine, "0xf5b91b7b")); if (!decayPeriod) b.push(call("decay", LIVE.mine, "0xd3b30cd2")); }
-    if (LIVE.jackpot) b.push(call("pot", LIVE.jackpot, "0x4ba2363a"), call("odds", LIVE.jackpot, "0x233de126"));
+    if (LIVE.jackpot) b.push(call("pot", LIVE.jackpot, "0x4ba2363a"));
     if (LIVE.jackpot && LIVE.splitter) b.push(call("spMine", LIVE.mine, "0xe7452fbe" + pad(LIVE.splitter)),
       call("spBal", "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", "0x70a08231" + pad(LIVE.splitter)),
       call("spOwed", LIVE.splitter, "0xe2016d20"), call("spBps", LIVE.splitter, "0xc0395821"));
@@ -972,9 +958,8 @@ const LIVE = {
       // The pot plus the jackpot's share of fees not distributed yet: what a hit pays (the keeper distributes first).
       const owed = big(r.spOwed) || 0n, waiting = (big(r.spMine) || 0n) + (big(r.spBal) || 0n) - owed;
       const share = waiting > 0n ? (waiting * (big(r.spBps) || 0n)) / 10000n : 0n;
-      const pot = units((big(r.pot) || 0n) + owed + share, usdgDec), odds = Number(big(r.odds) || 0n);
+      const pot = units((big(r.pot) || 0n) + owed + share, usdgDec);
       if (pot != null) set("t-pot", "$" + fmt(pot, pot >= 100 ? 0 : 2));
-      if (odds) set("t-odds", "1 IN " + fmt(odds, 0));
       $("t-jp").hidden = false;
     }
     if (VAULT) {
