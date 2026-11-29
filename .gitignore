@@ -1,0 +1,16 @@
+# Foundry
+contracts/out/
+contracts/cache/
+contracts/broadcast/*/31337/
+contracts/broadcast/**/dry-run/
+
+# Keepers
+keepers/config.json
+keepers/.env
+keepers/.state/
+__pycache__/
+.ruff_cache/
+
+# Environment
+.env
+.DS_Store
