@@ -1,0 +1,20 @@
+{
+  "name": "glowing-futures-wallet",
+  "private": true,
+  "type": "module",
+  "description": "Wallet connection for the website, built into website/assets/wallet",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@reown/appkit": "^2.0.0",
+    "@reown/appkit-adapter-wagmi": "^2.0.0",
+    "@wagmi/core": "^3.6.9",
+    "viem": "^2.58.8",
+    "wagmi": "^3.7.11",
+    "@tanstack/query-core": "^5.108.4"
+  },
+  "devDependencies": {
+    "vite": "^8.4.0"
+  }
+}
