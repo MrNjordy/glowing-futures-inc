@@ -60,6 +60,7 @@ contracts/      Foundry project
   test/         unit, edge-case, invariant and mainnet fork tests
   script/       deployment
 keepers/        harvest and jackpot keepers (Python)
+website/        glowingfutures.xyz (Cloudflare Pages)
 ```
 
 ## Development
@@ -97,12 +98,22 @@ little ETH and nothing else.
 ```sh
 cd keepers
 cp config.example.json config.json   # fill in the pension and jackpot addresses
-cp .env.example .env                 # keeper wallet key, optional Telegram alert
+cp .env.example .env                 # keeper wallet key, optional private RPC and Telegram alert
 pip install -r requirements.txt
 python3 harvest.py status
 python3 jackpot.py status
 ./install.sh                         # systemd services (dry run until config.json says otherwise)
 ```
+
+Requests go to the private RPC in `.env` (`RPC_URL`) when it is set, and fall back to the public endpoint in
+`config.json`.
+
+## Website
+
+`website/` is the static site at [glowingfutures.xyz](https://glowingfutures.xyz), deployed on Cloudflare Pages.
+It reads live data from the chain without a wallet. `_worker.js` serves the site and a read-only RPC proxy at
+`/rpc`: it forwards a short allowlist of read calls to the private endpoint stored in the Cloudflare secret
+`RPC_URL`, so the key never reaches the browser. The page falls back to the public RPC if the proxy fails.
 
 ## Third-party code
 
