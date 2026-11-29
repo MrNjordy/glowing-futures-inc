@@ -168,6 +168,9 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 #p-status:empty, #p-hint:empty { display: none; }
 #p-status { text-align: center; }
 .p-file .row.p-stats { grid-template-columns: repeat(4, 1fr); }
+.terminal .row.p-fund { grid-template-columns: repeat(3, 1fr); }
+.p-sub { display: block; margin-top: 4px; font-size: 13px; color: #8fb366; }
+.p-sub:empty { display: none; }
 .p-claim-cell { display: grid; grid-template-columns: 1fr auto; align-items: end; column-gap: 10px; }
 .p-claim-cell span { grid-column: 1 / -1; }
 .p-btn.small { font-size: 16px; padding: 6px 12px 4px; }
@@ -190,7 +193,7 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .p-link { background: none; border: 0; padding: 0; font: inherit; font-size: 14px; color: #8fb366; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; justify-self: center; }
 .p-link:hover { color: var(--glow); }
 .p-panel .p-note { margin: 0; }
-@media (max-width: 600px) { .p-file .row, .p-file .row.p-stats { grid-template-columns: 1fr 1fr; } .p-panel { padding: 14px; } }
+@media (max-width: 600px) { .terminal .row.p-fund { grid-template-columns: 1fr 1fr; } .p-fund .cell:last-child { grid-column: 1 / -1; } .p-file .row, .p-file .row.p-stats { grid-template-columns: 1fr 1fr; } .p-panel { padding: 14px; } }
 @media (max-width: 600px) { .shift-btn { font-size: 19px; padding: 11px 14px 8px; display: block; text-align: center; } }
 .holdings { display: grid; grid-template-columns: repeat(4, 1fr); border: 2px solid var(--line); border-top: 0; background: #06140f; }
 .holdings div { padding: 12px 20px; border-right: 2px solid var(--line); }
@@ -688,11 +691,10 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
   <div class="wrap">
     <div class="sec-head"><h2>Pension office</h2><span class="tag" id="p-tag">Connecting…</span></div>
     <div class="terminal">
-      <div class="row">
+      <div class="row p-fund">
         <div class="cell"><span>CAPS IN THE PENSION</span><b id="p-total">--</b></div>
         <div class="cell"><span>PAID TO STAKERS</span><b id="p-week">--</b></div>
-        <div class="cell"><span>EST. APR AT 1X</span><b id="p-apr1">--</b></div>
-        <div class="cell"><span>EST. APR AT 3X</span><b id="p-apr3">--</b></div>
+        <div class="cell"><span>EST. APR 1X&ndash;3X</span><b id="p-apr">--</b></div>
       </div>
 
       <div class="p-file" id="p-file">
@@ -705,7 +707,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
           <div class="row p-stats">
             <div class="cell"><span>CAPS STAKED</span><b id="p-staked">--</b></div>
             <div class="cell"><span>SENIORITY</span><b id="p-mult">--</b></div>
-            <div class="cell"><span>NEXT STEP UP</span><b id="p-next">--</b></div>
+            <div class="cell"><span>YOUR EST. APR</span><b id="p-myapr">--</b><small class="p-sub" id="p-next"></small></div>
             <div class="cell p-claim-cell"><span>USDG TO CLAIM</span><b id="p-earned">--</b><button type="button" class="p-btn small" id="p-claim">Claim</button></div>
           </div>
           <div class="p-desk">
@@ -1183,14 +1185,17 @@ const LIVE = {
   // ---- The pension as a whole ----
   let fund = null;
   // USDG a year for one CAPS at a given multiplier (in tenths), over today's CAPS price
+  // Percent a year at multiplier m (in tenths), or null while nothing is streaming or the price is unknown
+  function aprAt(m) {
+    if (!fund || fund.finish <= now() || !fund.weight || !LIVE.capsUsd) return null;
+    const perCaps = Number(fund.week) / 1e6 * (YEAR / WEEK) * (1e18 * m) / Number(fund.weight);
+    return perCaps / LIVE.capsUsd * 100;
+  }
+  const pctText = p => p == null ? "--" : p >= 10000 ? ">9,999%" : fmt(p, p >= 100 ? 0 : 1) + "%";
   function showApr() {
-    const apr = m => {
-      if (!fund || fund.finish <= now() || !fund.weight || !LIVE.capsUsd) return "--";
-      const perCaps = Number(fund.week) / 1e6 * (YEAR / WEEK) * (1e18 * m) / Number(fund.weight);
-      const pct = perCaps / LIVE.capsUsd * 100;
-      return pct >= 10000 ? ">9,999%" : fmt(pct, pct >= 100 ? 0 : 1) + "%";
-    };
-    $("p-apr1").textContent = apr(10); $("p-apr3").textContent = apr(30);
+    const lo = aprAt(10), hi = aprAt(30);
+    $("p-apr").textContent = lo == null ? "--" : lo >= 10000 ? ">9,999%" : pctText(lo) + " \u2013 " + pctText(hi);
+    tick();
   }
   window.addEventListener("caps-price", showApr);
 
@@ -1239,7 +1244,11 @@ const LIVE = {
     }
     $("p-earned").textContent = "$" + fmt(earned / 1e6, 4);
     const nextMult = [15, 20, 25, 30].find(m => m > me.mult);
-    $("p-next").textContent = !me.staked ? "--" : me.next ? span(me.next - now()) + " \u2192 " + fmt(nextMult / 10, 1) + "X" : "MAXED (3X)";
+    if (!me.staked) { $("p-myapr").textContent = "--"; $("p-next").textContent = ""; return; }
+    $("p-myapr").textContent = pctText(aprAt(me.mult));
+    $("p-next").textContent = me.next
+      ? "\u2192 " + (aprAt(nextMult) == null ? "" : pctText(aprAt(nextMult)) + " ") + "at " + fmt(nextMult / 10, 1) + "x in " + span(me.next - now()).toLowerCase()
+      : "Top rate (3x)";
   }
 
   const available = () => !me ? 0n : mode === "stake" ? me.bal : me.staked;

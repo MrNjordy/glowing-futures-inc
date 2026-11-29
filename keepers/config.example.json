@@ -3,7 +3,7 @@
   "pension": "",
   "jackpot": "",
   "dry_run": true,
-  "check_every_minutes": 60,
+  "check_every_minutes": 10,
   "harvest_min_usdg": 1.0,
   "min_gap_hours": 12,
   "max_gap_hours": 24,
