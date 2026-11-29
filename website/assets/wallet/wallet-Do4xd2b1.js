@@ -1,0 +1,22 @@
+import { n as e } from "./wallet-CuKzVxtt.js";
+// node_modules/@wagmi/core/dist/esm/errors/connector.js
+var t = class extends e {
+	constructor() {
+		super("Provider not found."), Object.defineProperty(this, "name", {
+			enumerable: !0,
+			configurable: !0,
+			writable: !0,
+			value: "ProviderNotFoundError"
+		});
+	}
+}, n = class extends e {
+	constructor({ connector: e }) {
+		super(`"${e.name}" does not support programmatic chain switching.`), Object.defineProperty(this, "name", {
+			enumerable: !0,
+			configurable: !0,
+			writable: !0,
+			value: "SwitchChainNotSupportedError"
+		});
+	}
+};
+export { n, t };

@@ -133,7 +133,7 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .terminal .shift-row { grid-template-columns: 2fr 1fr 1fr; margin-bottom: 0; }
 .terminal .cell.wide b { font-size: 22px; }
 .terminal .jp-row { grid-template-columns: 1fr 2fr; margin-bottom: 0; }
-.terminal #t-btn { margin-top: 18px; }
+.t-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 18px; }
 .terminal .group { margin-top: 44px; }
 .terminal .jp-row #t-pot { color: var(--cream); }
 .terminal .cell b a { color: inherit; text-decoration: none; border-bottom: 1px dotted #3c5a2a; }
@@ -204,6 +204,11 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .nav .wrap { display: flex; align-items: flex-end; gap: 18px; padding-top: 14px; flex-wrap: wrap; }
 .nav .brand { font-family: var(--display); font-size: 26px; letter-spacing: .1em; color: var(--cream); text-decoration: none; display: flex; gap: 10px; align-items: center; margin-right: auto; padding-bottom: 10px; }
 .nav .brand img { width: 34px; height: 34px; border-radius: 50%; }
+.wallet-btn { align-self: center; margin-bottom: 8px; font-family: var(--display); font-size: 18px; letter-spacing: .12em; background: var(--glow); color: #04110f; border: 2px solid var(--glow); padding: 8px 14px 5px; cursor: pointer; white-space: nowrap; }
+.wallet-btn:hover { filter: brightness(1.08); }
+.wallet-btn.on { background: transparent; color: var(--glow); }
+.wallet-btn.on::before { content: "\25CF  "; font-size: 12px; vertical-align: 2px; }
+@media (max-width: 520px) { .nav .brand { width: auto; flex: 1; font-size: 19px; white-space: nowrap; gap: 8px; } .nav .brand img { width: 28px; height: 28px; } .wallet-btn { order: 2; font-size: 14px; padding: 6px 9px 4px; } .nav .tabs { order: 3; } }
 .tabs { display: flex; gap: 6px; }
 .tab { font-family: var(--display); font-size: 20px; letter-spacing: .14em; text-decoration: none; color: var(--cream-dim); background: var(--plate-2); border: 2px solid var(--line); border-bottom: 0; padding: 9px 18px 6px; border-radius: 8px 8px 0 0; position: relative; top: 3px; }
 .tab small { display: block; font-size: 12px; letter-spacing: .2em; color: var(--orange); }
@@ -437,6 +442,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <a class="tab" href="#shift" data-tab="shift"><small>Mining</small>Shift</a>
       <a class="tab" href="#pension" data-tab="pension"><small>Benefits</small>Pension</a>
     </div>
+    <button type="button" class="wallet-btn" data-wallet>Connect wallet</button>
   </div>
 </nav>
 
@@ -625,7 +631,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <p class="log" id="t-log">&gt; GLOWING FUTURES INC. SHIFT TERMINAL v0.1
 &gt; CONNECTING TO MINE............ <span class="blink">STANDBY</span>
 &gt; This terminal activates at launch. Please remain at your post.</p>
-      <a class="shift-btn" id="t-btn" aria-disabled="true">Start your shift</a>
+      <div class="t-actions"><a class="shift-btn" id="t-btn" aria-disabled="true">Start your shift</a><button type="button" class="p-btn" data-wallet>Connect wallet</button></div>
       <div class="row shift-row">
         <div class="cell wide"><span>WORKER ON SHIFT</span><b id="t-worker">VACANT</b></div>
         <div class="cell"><span>SHIFT PRICE</span><b id="t-price">--</b></div>
@@ -674,8 +680,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
         <h3>YOUR PERSONNEL FILE</h3>
         <div id="p-connect">
           <p class="log">&gt; Identify yourself, employee.</p>
-          <div class="p-wallets" id="p-wallets"></div>
-          <p class="p-note" id="p-nowallet" hidden>No wallet found in this browser. Open this page in your wallet app's built-in browser (MetaMask, Rabby, Coinbase Wallet…).</p>
+          <div class="p-wallets"><button type="button" class="p-btn main" data-wallet>Connect wallet</button></div>
         </div>
         <div id="p-me" hidden>
           <div class="row">
@@ -1127,7 +1132,6 @@ const LIVE = {
   const capsShort = v => { const n = Number(v) / 1e18; return n >= 1e6 ? fmt(n / 1e6, 2) + "M" : n >= 1e3 ? fmt(n / 1e3, 1) + "K" : fmt(n, 2); };
   const usd = n => "$" + fmt(n, n >= 100 ? 0 : 2);
   const short = a => a.slice(0, 6) + "…" + a.slice(-4);
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
   const now = () => Math.floor(Date.now() / 1000);
   const span = s => s >= 86400 ? Math.floor(s / 86400) + "D " + String(Math.floor(s % 86400 / 3600)).padStart(2, "0") + "H"
     : s >= 3600 ? Math.floor(s / 3600) + "H " + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + "M" : Math.max(0, Math.ceil(s / 60)) + " MIN";
@@ -1182,44 +1186,19 @@ const LIVE = {
     showApr();
   }
 
-  // ---- Wallet ----
-  const wallets = new Map();
-  let provider = null, account = null, me = null, busy = false;
-
-  function renderWallets() {
-    const box = $("p-wallets"); box.textContent = "";
-    const list = [...wallets.values()];
-    if (!list.length && window.ethereum) list.push({ info: { name: "Browser wallet" }, provider: window.ethereum });
-    list.forEach(w => {
-      const b = document.createElement("button"); b.type = "button"; b.className = "p-btn main";
-      b.textContent = list.length === 1 ? "Connect wallet" : w.info.name;
-      b.addEventListener("click", () => connect(w.provider));
-      box.appendChild(b);
-    });
-    $("p-nowallet").hidden = list.length > 0;
-  }
-  window.addEventListener("eip6963:announceProvider", e => {
-    const d = e.detail; if (d && d.info && d.provider) { wallets.set(d.info.uuid || d.info.name, d); renderWallets(); }
-  });
-  window.dispatchEvent(new Event("eip6963:requestProvider"));
-  setTimeout(renderWallets, 400);
-
-  async function connect(p) {
-    try {
-      const accounts = await p.request({ method: "eth_requestAccounts" });
-      if (!accounts || !accounts.length) return;
-      provider = p; account = accounts[0];
-      if (p.on) p.on("accountsChanged", a => { account = a && a[0]; me = null; if (!account) return reset(); show(); loadMe(); });
-      show(); await loadMe();
-    } catch (e) { status(message(e)); }
-  }
-  function reset() { provider = null; $("p-me").hidden = true; $("p-connect").hidden = false; }
-  function show() {
-    $("p-connect").hidden = true; $("p-me").hidden = false;
+  // ---- Wallet (connected through the site-wide wallet button, see assets/wallet) ----
+  let account = null, me = null, busy = false;
+  window.addEventListener("wallet-change", e => {
+    const next = e.detail.address;
+    if (next === account) return;
+    account = next; me = null;
+    $("p-connect").hidden = !!account; $("p-me").hidden = !account;
+    if (!account) return;
     const el = $("p-addr"); el.textContent = "";
     const a = document.createElement("a"); a.href = LIVE.explorer + "/address/" + account; a.target = "_blank"; a.rel = "noopener";
     a.textContent = short(account); el.appendChild(a);
-  }
+    loadMe();
+  });
 
   async function loadMe() {
     if (!account || document.hidden) return;
@@ -1276,36 +1255,14 @@ const LIVE = {
     return (e && (e.shortMessage || e.message)) || String(e);
   }
 
-  async function ensureChain() {
-    if (parseInt(await provider.request({ method: "eth_chainId" }), 16) === CHAIN) return;
-    try {
-      await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_HEX }] });
-    } catch (e) {
-      const code = e && (e.code || (e.data && e.data.originalError && e.data.originalError.code));
-      if (code !== 4902) throw e;
-      await provider.request({ method: "wallet_addEthereumChain", params: [{ chainId: CHAIN_HEX, chainName: "Robinhood Chain",
-        nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: ["https://rpc.mainnet.chain.robinhood.com"], blockExplorerUrls: [LIVE.explorer] }] });
-    }
-  }
-
-  async function send(to, data, label) {
-    status(label + ": confirm in your wallet…");
-    const hash = await provider.request({ method: "eth_sendTransaction", params: [{ from: account, to, data }] });
-    status(label + ": waiting for the block…");
-    for (let i = 0; i < 120; i++) {
-      await sleep(1500);
-      const receipt = await provider.request({ method: "eth_getTransactionReceipt", params: [hash] }).catch(() => null);
-      if (receipt) { if (receipt.status !== "0x1") throw new Error(label + " failed on-chain."); return hash; }
-    }
-    throw new Error(label + " is taking a while. Check your wallet, then reload.");
-  }
-
   async function act(steps, done) {
     if (busy) return;
     busy = true; buttons();
     try {
-      await ensureChain();
-      for (const [to, data, label] of steps()) await send(to, data, label);
+      for (const [to, data, label] of steps()) {
+        status(label + ": confirm in your wallet, then wait for the block\u2026");
+        await window.GFWallet.send({ to, data });
+      }
       status(done); $("p-input").value = "";
     } catch (e) { status(message(e)); }
     busy = false;
@@ -1336,6 +1293,19 @@ const LIVE = {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadFund(); loadMe(); } });
 })();
 
+// Wallet buttons (nav, shift, pension): open the wallet modal, show the connected address
+(function () {
+  const buttons = document.querySelectorAll("[data-wallet]");
+  buttons.forEach(b => b.addEventListener("click", () => {
+    if (window.GFWallet) window.GFWallet.open();
+    else window.addEventListener("wallet-ready", () => window.GFWallet.open(), { once: true });
+  }));
+  window.addEventListener("wallet-change", e => {
+    const a = e.detail.address;
+    buttons.forEach(b => { b.textContent = a ? a.slice(0, 6) + "\u2026" + a.slice(-4) : "Connect wallet"; b.classList.toggle("on", !!a); });
+  });
+})();
+
 // Broadcast archive: click a film to play it on the TV
 (function () {
   const tv = document.getElementById("tv"); if (!tv) return;
@@ -1351,5 +1321,6 @@ const LIVE = {
   });
 })();
 </script>
+<script type="module" src="assets/wallet/wallet.js"></script>
 </body>
 </html>

@@ -1,6 +1,11 @@
 // Serves the site and a read-only RPC proxy at /rpc.
 // The private RPC URL lives in the Cloudflare secret RPC_URL and never reaches the browser.
-const ALLOWED = new Set(["eth_call", "eth_blockNumber", "eth_chainId", "eth_getLogs"]);
+const ALLOWED = new Set([
+  "eth_call", "eth_blockNumber", "eth_chainId", "eth_getLogs",
+  // read-only calls the wallet library makes around a transaction (balances, gas, receipts)
+  "eth_getBalance", "eth_getCode", "eth_getTransactionCount", "eth_estimateGas", "eth_gasPrice",
+  "eth_maxPriorityFeePerGas", "eth_feeHistory", "eth_getBlockByNumber", "eth_getTransactionByHash", "eth_getTransactionReceipt",
+]);
 // eth_getLogs is limited to these events over a bounded block range: the Mine's Mined event (message board)
 // and the Jackpot's JackpotWon event (last winner).
 const LOG_FILTERS = [
