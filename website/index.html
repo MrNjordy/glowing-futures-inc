@@ -165,13 +165,32 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .p-btn:hover:not(:disabled) { border-color: var(--glow); }
 .p-btn.main { background: var(--glow); color: #04110f; border-color: var(--glow); box-shadow: 0 0 18px rgba(200,255,122,.3); }
 .p-btn:disabled { opacity: .4; cursor: default; }
-.p-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 32px; }
-.p-amount { display: grid; grid-template-columns: 1fr auto; border: 1px solid #3c5a2a; min-width: 240px; flex: 1 1 240px; }
-.p-amount span { grid-column: 1 / -1; font-size: 12px; letter-spacing: .12em; color: #8fb366; padding: 6px 10px 0; }
-.p-amount input { background: transparent; border: 0; color: var(--glow); font: inherit; font-size: 24px; padding: 4px 10px 8px; min-width: 0; outline: none; }
-.p-amount button { background: transparent; border: 0; border-left: 1px solid #3c5a2a; color: #8fb366; font: inherit; font-size: 13px; letter-spacing: .1em; padding: 0 12px; cursor: pointer; }
 #p-status:empty, #p-hint:empty { display: none; }
-@media (max-width: 600px) { .p-file .row { grid-template-columns: 1fr 1fr; } .p-file .cell.wide { grid-column: 1 / -1; } .p-btn { flex: 1 1 45%; font-size: 18px; } #p-exit { flex-basis: 100%; } }
+#p-status { text-align: center; }
+.p-file .row.p-stats { grid-template-columns: repeat(4, 1fr); }
+.p-claim-cell { display: grid; grid-template-columns: 1fr auto; align-items: end; column-gap: 10px; }
+.p-claim-cell span { grid-column: 1 / -1; }
+.p-btn.small { font-size: 16px; padding: 6px 12px 4px; }
+.p-desk { margin: 32px auto 0; max-width: 560px; border: 1px solid #3c5a2a; }
+.p-tabs { display: grid; grid-template-columns: 1fr 1fr; }
+.p-tabs button { font-family: var(--display); font-size: 22px; letter-spacing: .14em; background: #071a12; color: #8fb366; border: 0; border-bottom: 1px solid #3c5a2a; padding: 12px 0 9px; cursor: pointer; }
+.p-tabs button + button { border-left: 1px solid #3c5a2a; }
+.p-tabs button[aria-selected="true"] { background: transparent; color: var(--glow); border-bottom-color: transparent; }
+.p-panel { padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.p-amount { border: 1px solid #3c5a2a; padding: 10px 12px; }
+.p-amount-top { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; letter-spacing: .12em; color: #8fb366; }
+.p-amount-top button { background: none; border: 0; padding: 0; font: inherit; color: #8fb366; cursor: pointer; text-align: right; }
+.p-amount-top button:hover { color: var(--glow); }
+.p-amount-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.p-amount-row input { flex: 1; width: 100%; min-width: 0; background: transparent; border: 0; outline: none; color: var(--glow); font: inherit; font-size: 28px; padding: 0; }
+.p-unit { color: #8fb366; font-size: 15px; }
+.p-amount-row button { background: transparent; border: 1px solid #3c5a2a; color: var(--glow); font: inherit; font-size: 13px; letter-spacing: .1em; padding: 4px 10px; cursor: pointer; }
+.p-amount-row button:hover { border-color: var(--glow); }
+.p-go { width: 100%; }
+.p-link { background: none; border: 0; padding: 0; font: inherit; font-size: 14px; color: #8fb366; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; justify-self: center; }
+.p-link:hover { color: var(--glow); }
+.p-panel .p-note { margin: 0; }
+@media (max-width: 600px) { .p-file .row, .p-file .row.p-stats { grid-template-columns: 1fr 1fr; } .p-panel { padding: 14px; } }
 @media (max-width: 600px) { .shift-btn { font-size: 19px; padding: 11px 14px 8px; display: block; text-align: center; } }
 .holdings { display: grid; grid-template-columns: repeat(4, 1fr); border: 2px solid var(--line); border-top: 0; background: #06140f; }
 .holdings div { padding: 12px 20px; border-right: 2px solid var(--line); }
@@ -683,24 +702,27 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
           <div class="p-wallets"><button type="button" class="p-btn main" data-wallet>Connect wallet</button></div>
         </div>
         <div id="p-me" hidden>
-          <div class="row">
-            <div class="cell wide"><span>EMPLOYEE</span><b id="p-addr">--</b></div>
-            <div class="cell"><span>CAPS IN WALLET</span><b id="p-bal">--</b></div>
+          <div class="row p-stats">
             <div class="cell"><span>CAPS STAKED</span><b id="p-staked">--</b></div>
-          </div>
-          <div class="row">
             <div class="cell"><span>SENIORITY</span><b id="p-mult">--</b></div>
             <div class="cell"><span>NEXT STEP UP</span><b id="p-next">--</b></div>
-            <div class="cell wide"><span>USDG TO CLAIM</span><b id="p-earned">--</b></div>
+            <div class="cell p-claim-cell"><span>USDG TO CLAIM</span><b id="p-earned">--</b><button type="button" class="p-btn small" id="p-claim">Claim</button></div>
           </div>
-          <div class="p-actions">
-            <label class="p-amount"><span>AMOUNT (CAPS)</span><input id="p-input" inputmode="decimal" autocomplete="off" placeholder="0"><button type="button" id="p-max">MAX</button></label>
-            <button type="button" class="p-btn main" id="p-stake">Stake</button>
-            <button type="button" class="p-btn" id="p-withdraw">Withdraw</button>
-            <button type="button" class="p-btn" id="p-claim">Claim USDG</button>
-            <button type="button" class="p-btn" id="p-exit">Withdraw all + claim</button>
+          <div class="p-desk">
+            <div class="p-tabs" role="tablist">
+              <button type="button" role="tab" id="p-tab-stake" aria-selected="true">Stake</button>
+              <button type="button" role="tab" id="p-tab-withdraw" aria-selected="false">Withdraw</button>
+            </div>
+            <div class="p-panel">
+              <div class="p-amount">
+                <div class="p-amount-top"><span>AMOUNT</span><button type="button" id="p-avail">WALLET: --</button></div>
+                <div class="p-amount-row"><input id="p-input" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount of CAPS"><span class="p-unit">CAPS</span><button type="button" id="p-max">MAX</button></div>
+              </div>
+              <p class="p-note" id="p-hint"></p>
+              <button type="button" class="p-btn main p-go" id="p-go">Stake</button>
+              <button type="button" class="p-link" id="p-exit" hidden>Withdraw everything and claim USDG</button>
+            </div>
           </div>
-          <p class="p-note" id="p-hint"></p>
           <p class="log" id="p-status"></p>
         </div>
       </div>
@@ -1131,7 +1153,6 @@ const LIVE = {
   const addr = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
   const capsShort = v => { const n = Number(v) / 1e18; return n >= 1e6 ? fmt(n / 1e6, 2) + "M" : n >= 1e3 ? fmt(n / 1e3, 1) + "K" : fmt(n, 2); };
   const usd = n => "$" + fmt(n, n >= 100 ? 0 : 2);
-  const short = a => a.slice(0, 6) + "…" + a.slice(-4);
   const now = () => Math.floor(Date.now() / 1000);
   const span = s => s >= 86400 ? Math.floor(s / 86400) + "D " + String(Math.floor(s % 86400 / 3600)).padStart(2, "0") + "H"
     : s >= 3600 ? Math.floor(s / 3600) + "H " + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + "M" : Math.max(0, Math.ceil(s / 60)) + " MIN";
@@ -1187,17 +1208,13 @@ const LIVE = {
   }
 
   // ---- Wallet (connected through the site-wide wallet button, see assets/wallet) ----
-  let account = null, me = null, busy = false;
+  let account = null, me = null, busy = false, mode = "stake";
   window.addEventListener("wallet-change", e => {
     const next = e.detail.address;
     if (next === account) return;
     account = next; me = null;
     $("p-connect").hidden = !!account; $("p-me").hidden = !account;
-    if (!account) return;
-    const el = $("p-addr"); el.textContent = "";
-    const a = document.createElement("a"); a.href = LIVE.explorer + "/address/" + account; a.target = "_blank"; a.rel = "noopener";
-    a.textContent = short(account); el.appendChild(a);
-    loadMe();
+    if (account) loadMe();
   });
 
   async function loadMe() {
@@ -1207,10 +1224,9 @@ const LIVE = {
     if (!r) return;
     me = { bal: word(r.bal, 0), allow: word(r.allow, 0), staked: word(r.acct, 0), mult: Number(word(r.acct, 1)),
       since: Number(word(r.acct, 2)), next: Number(word(r.acct, 3)), earned: Number(word(r.acct, 4)), at: Date.now() };
-    $("p-bal").textContent = capsShort(me.bal);
     $("p-staked").textContent = capsShort(me.staked);
-    $("p-mult").textContent = me.staked ? fmt(me.mult / 10, 1) + "X · DAY " + Math.max(0, Math.floor((now() - me.since) / 86400)) : "--";
-    tick(); hint(); buttons();
+    $("p-mult").textContent = me.staked ? fmt(me.mult / 10, 1) + "X \u00b7 DAY " + Math.max(0, Math.floor((now() - me.since) / 86400)) : "--";
+    tick(); refresh();
   }
 
   // Claimable USDG and the next step tick between reads
@@ -1223,30 +1239,39 @@ const LIVE = {
     }
     $("p-earned").textContent = "$" + fmt(earned / 1e6, 4);
     const nextMult = [15, 20, 25, 30].find(m => m > me.mult);
-    $("p-next").textContent = !me.staked ? "--" : me.next ? span(me.next - now()) + " → " + fmt(nextMult / 10, 1) + "X" : "MAXED (3X)";
+    $("p-next").textContent = !me.staked ? "--" : me.next ? span(me.next - now()) + " \u2192 " + fmt(nextMult / 10, 1) + "X" : "MAXED (3X)";
   }
 
-  function hint() {
-    const amount = toUnits($("p-input").value);
+  const available = () => !me ? 0n : mode === "stake" ? me.bal : me.staked;
+  const capsFull = v => fmt(Number(v) / 1e18, 2);
+
+  // Everything that depends on the tab, the amount typed and the wallet's figures
+  function refresh() {
+    const stake = mode === "stake";
+    $("p-tab-stake").setAttribute("aria-selected", stake); $("p-tab-withdraw").setAttribute("aria-selected", !stake);
+    $("p-avail").textContent = (stake ? "WALLET: " : "STAKED: ") + (me ? capsFull(available()) : "--") + " CAPS";
+    $("p-exit").hidden = stake || !me || !me.staked;
+
+    const amount = toUnits($("p-input").value), go = $("p-go");
+    const tooMuch = !!(me && amount && amount > available());
+    go.textContent = tooMuch ? (stake ? "Not enough CAPS" : "More than you have staked")
+      : stake ? (me && amount && amount > me.allow ? "Approve + stake" : "Stake") : "Withdraw";
+    go.disabled = busy || !me || !amount || tooMuch;
+    $("p-claim").disabled = busy || !me || !(me.earned > 0);
+    $("p-exit").disabled = busy;
+
     let text = "";
-    if (amount && me && me.staked && me.mult > 10) {
+    if (me && amount && !tooMuch && me.staked && me.mult > 10) {
       const age = Math.max(0, Math.min(now() - me.since, MAX_AGE));
-      const newAge = Number(BigInt(age) * me.staked / (me.staked + amount));
-      const step = STEPS.filter(s => s <= newAge).length - 1;
-      text = "Staking this averages your seniority from day " + Math.floor(age / 86400) + " to day " + Math.floor(newAge / 86400) +
-        " (" + [1, 1.5, 2, 2.5, 3][step] + "x). Withdrawing any amount resets it to day 0.";
+      if (stake) {
+        const newAge = Number(BigInt(age) * me.staked / (me.staked + amount));
+        const step = STEPS.filter(s => s <= newAge).length - 1;
+        text = "Adding this averages your seniority from day " + Math.floor(age / 86400) + " to day " + Math.floor(newAge / 86400) + " (" + [1, 1.5, 2, 2.5, 3][step] + "x).";
+      } else if (amount < me.staked) {
+        text = "Withdrawing resets the CAPS left staked to day 0 (1x).";
+      }
     }
     $("p-hint").textContent = text;
-  }
-
-  function buttons() {
-    const amount = toUnits($("p-input").value);
-    const off = busy || !me;
-    $("p-stake").disabled = off || !amount || amount > me.bal;
-    $("p-withdraw").disabled = off || !amount || amount > me.staked;
-    $("p-claim").disabled = off || !(me.earned > 0);
-    $("p-exit").disabled = off || !(me.staked > 0n);
-    $("p-stake").textContent = me && amount && amount > me.allow && amount <= me.bal ? "Approve + stake" : "Stake";
   }
 
   const status = text => { $("p-status").textContent = text ? "> " + text : ""; };
@@ -1257,7 +1282,7 @@ const LIVE = {
 
   async function act(steps, done) {
     if (busy) return;
-    busy = true; buttons();
+    busy = true; refresh();
     try {
       for (const [to, data, label] of steps()) {
         status(label + ": confirm in your wallet, then wait for the block\u2026");
@@ -1269,21 +1294,26 @@ const LIVE = {
     await Promise.all([loadFund(), loadMe()]);
   }
 
-  $("p-input").addEventListener("input", () => { hint(); buttons(); });
-  $("p-max").addEventListener("click", () => { if (!me) return; $("p-input").value = fromUnits(me.bal > 0n ? me.bal : me.staked); hint(); buttons(); });
-  $("p-stake").addEventListener("click", () => {
+  const setMode = m => { mode = m; $("p-input").value = ""; status(""); refresh(); };
+  $("p-tab-stake").addEventListener("click", () => setMode("stake"));
+  $("p-tab-withdraw").addEventListener("click", () => setMode("withdraw"));
+  $("p-input").addEventListener("input", refresh);
+  const fillMax = () => { if (!me) return; $("p-input").value = fromUnits(available()); refresh(); };
+  $("p-max").addEventListener("click", fillMax);
+  $("p-avail").addEventListener("click", fillMax);
+  $("p-go").addEventListener("click", () => {
     const amount = toUnits($("p-input").value);
-    act(() => {
-      const steps = [];
-      if (amount > me.allow) steps.push([CAPS, "0x095ea7b3" + addr(PENSION) + arg(amount), "Approve CAPS"]);
-      steps.push([PENSION, "0xa694fc3a" + arg(amount), "Stake"]);
-      return steps;
-    }, "Welcome to the pension, employee. " + fromUnits(amount) + " CAPS staked.");
-  });
-  $("p-withdraw").addEventListener("click", () => {
-    const amount = toUnits($("p-input").value);
-    if (amount < me.staked && me.mult > 10 && !window.confirm("Withdrawing resets your seniority to 1x for the CAPS that stay staked. Continue?")) return;
-    act(() => [[PENSION, "0x2e1a7d4d" + arg(amount), "Withdraw"]], fromUnits(amount) + " CAPS returned to your wallet.");
+    if (mode === "stake") {
+      act(() => {
+        const steps = [];
+        if (amount > me.allow) steps.push([CAPS, "0x095ea7b3" + addr(PENSION) + arg(amount), "Approve CAPS"]);
+        steps.push([PENSION, "0xa694fc3a" + arg(amount), "Stake"]);
+        return steps;
+      }, "Welcome to the pension, employee. " + fromUnits(amount) + " CAPS staked.");
+    } else {
+      if (amount < me.staked && me.mult > 10 && !window.confirm("Withdrawing resets your seniority to 1x for the CAPS that stay staked. Continue?")) return;
+      act(() => [[PENSION, "0x2e1a7d4d" + arg(amount), "Withdraw"]], fromUnits(amount) + " CAPS returned to your wallet.");
+    }
   });
   $("p-claim").addEventListener("click", () => act(() => [[PENSION, "0x3d18b912", "Claim"]], "USDG sent to your wallet. Seniority untouched."));
   $("p-exit").addEventListener("click", () => act(() => [[PENSION, "0xe9fad8ee", "Withdraw all"]], "All CAPS and USDG sent to your wallet. Thank you for your service."));
