@@ -134,6 +134,7 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .terminal .cell.wide b { font-size: 22px; }
 .terminal .jp-row { grid-template-columns: 1fr 2fr; margin-bottom: 0; }
 .terminal #t-btn { margin-top: 18px; }
+.terminal .group { margin-top: 44px; }
 .terminal .jp-row #t-pot { color: var(--cream); }
 .terminal .cell b a { color: inherit; text-decoration: none; border-bottom: 1px dotted #3c5a2a; }
 .t-msg { margin: 14px 0 0; padding: 12px 14px; border-left: 3px solid var(--glow); background: #071a12; color: var(--cream); font-size: 15px; overflow-wrap: anywhere; }
@@ -156,7 +157,7 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .shift-btn.live:hover { filter: brightness(1.08); }
 .shift-btn { white-space: nowrap; }
 .p-note { margin: 10px 0 0; font-size: 14px; color: #8fb366; }
-.p-file { margin-top: 26px; border-top: 2px dashed #3c5a2a; padding-top: 18px; }
+.p-file { margin-top: 44px; border-top: 2px dashed #3c5a2a; padding-top: 28px; }
 .p-file h3 { margin: 0 0 12px; font-family: var(--type); font-weight: 400; font-size: 13px; letter-spacing: .12em; color: #8fb366; }
 .p-file .row { grid-template-columns: 2fr 1fr 1fr; margin: 12px 0; }
 .p-wallets { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
@@ -164,7 +165,7 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .p-btn:hover:not(:disabled) { border-color: var(--glow); }
 .p-btn.main { background: var(--glow); color: #04110f; border-color: var(--glow); box-shadow: 0 0 18px rgba(200,255,122,.3); }
 .p-btn:disabled { opacity: .4; cursor: default; }
-.p-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 6px; }
+.p-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 32px; }
 .p-amount { display: grid; grid-template-columns: 1fr auto; border: 1px solid #3c5a2a; min-width: 240px; flex: 1 1 240px; }
 .p-amount span { grid-column: 1 / -1; font-size: 12px; letter-spacing: .12em; color: #8fb366; padding: 6px 10px 0; }
 .p-amount input { background: transparent; border: 0; color: var(--glow); font: inherit; font-size: 24px; padding: 4px 10px 8px; min-width: 0; outline: none; }
@@ -630,11 +631,11 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
         <div class="cell"><span>SHIFT PRICE</span><b id="t-price">--</b></div>
         <div class="cell"><span>SHIFTS WORKED</span><b id="t-shifts">0</b></div>
       </div>
-      <div class="row jp-row" id="t-jp" hidden>
+      <div class="row jp-row group" id="t-jp" hidden>
         <div class="cell"><span>SHIFT JACKPOT</span><b id="t-pot">--</b></div>
         <div class="cell wide"><span>LAST WINNER</span><b id="t-winner">NONE YET</b></div>
       </div>
-      <div class="row">
+      <div class="row group">
         <div class="cell"><span>CAPS PRICE</span><b id="tm-price">--</b></div>
         <div class="cell"><span>MARKET CAP</span><b id="tm-cap">--</b></div>
         <div class="cell"><span>24H</span><b id="tm-chg">--</b></div>
@@ -647,7 +648,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
         <div class="cell"><span>DECOMMISSIONED</span><b id="t-burn">0</b></div>
       </div>
       <p class="t-msg" id="t-msg" hidden></p>
-      <div class="board" id="board" hidden><h3>SHIFT MESSAGE BOARD · LEFT IN THE MINE BY OUR WORKERS</h3><ol id="board-list"></ol>
+      <div class="board group" id="board" hidden><h3>SHIFT MESSAGE BOARD · LEFT IN THE MINE BY OUR WORKERS</h3><ol id="board-list"></ol>
         <p class="empty" id="board-empty">&gt; Leave your own message when you work a shift. It stays on the board.</p></div>
     </div>
   </div>
@@ -1033,7 +1034,7 @@ const LIVE = {
   }
   function renderBoard() {
     const list = $("board-list"); list.textContent = "";
-    posts.slice(0, 10).forEach(p => {
+    posts.slice(0, 5).forEach(p => {
       const li = document.createElement("li"), who = document.createElement("span"), what = document.createElement("span");
       who.className = "who"; what.className = "what";
       const a = document.createElement("a"); a.href = LIVE.explorer + "/tx/" + p.tx; a.target = "_blank"; a.rel = "noopener";
