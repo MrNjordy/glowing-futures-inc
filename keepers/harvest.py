@@ -18,7 +18,7 @@ import time
 
 from web3 import Web3
 
-from common import STATE_DIR, Sender, connect, load_account, load_config, load_env, setup_logging
+from common import STATE_DIR, Sender, StatusFile, connect, load_account, load_config, load_env, setup_logging
 
 PENSION_ABI = [
     {"name": "harvest", "type": "function", "stateMutability": "nonpayable", "inputs": [], "outputs": []},
@@ -89,9 +89,11 @@ class HarvestKeeper:
         self.mine = self.w3.eth.contract(self.splitter.functions.mine().call(), abi=MINE_ABI)
 
         self.sender = None
+        self.status = None
         if with_wallet:
             account = load_account(self.env)
             self.sender = Sender(self.w3, account, self.log, config.get("dry_run", True))
+            self.status = StatusFile("harvest", self.log, self.sender, config["check_every_minutes"] * 60)
 
         self.state = json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {"last_harvest": 0, "count": 0}
 
@@ -115,6 +117,13 @@ class HarvestKeeper:
 
     def check(self) -> None:
         snapshot = self.snapshot()
+        try:
+            self._check(snapshot)
+        finally:
+            snapshot.update(last_harvest=self.state["last_harvest"], harvests=self.state["count"])
+            self.status.write(snapshot)
+
+    def _check(self, snapshot: dict) -> None:
         if not snapshot["fees_routed_to_splitter"]:
             self.log.warning("the Mine's creator fee is not routed to the splitter yet")
         if snapshot.get("keeper_eth", 1) < self.config["low_eth_warning"]:
@@ -151,6 +160,10 @@ def main() -> None:
                 keeper.check()
             except Exception as error:  # keep the loop alive through RPC hiccups
                 keeper.log.error("check failed: %s", str(error)[:300])
+                try:
+                    keeper.status.write({})
+                except Exception:
+                    pass
             time.sleep(config["check_every_minutes"] * 60)
     else:
         sys.exit(__doc__)

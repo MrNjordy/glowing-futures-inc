@@ -20,7 +20,7 @@ import urllib.request
 
 from web3 import Web3
 
-from common import Sender, connect, load_account, load_config, load_env, setup_logging
+from common import STATE_DIR, Sender, StatusFile, connect, load_account, load_config, load_env, setup_logging
 
 DRAND_CHAIN_HASH = "04f1e9062b8a81f848fded9c12306733282b2727ecced50032187751166ec8c3"  # evmnet
 DRAND_ENDPOINTS = (
@@ -55,6 +55,9 @@ JACKPOT_ABI = [
     _view("ROLL_DELAY", [{"type": "uint256"}]),
     _view("RECORD_MARGIN", [{"type": "uint256"}]),
     _view("STALE_AFTER", [{"type": "uint256"}]),
+    _view("queueLength", [{"type": "uint256"}]),
+    _view("nextToSettle", [{"type": "uint256"}]),
+    _view("queue", [{"type": "uint256"}], [{"type": "uint256"}]),
     _view("nextPending", [{"type": "bool"}, {"type": "uint256"}, {"type": "uint64"}]),
     _view("publishTime", [{"type": "uint256"}], [{"type": "uint64"}]),
     _view(
@@ -117,6 +120,10 @@ def fetch_drand_signature(round_number: int) -> bytes:
     raise RuntimeError(f"round {round_number} unavailable ({last_error})")
 
 
+STATE_FILE = STATE_DIR / "jackpot-state.json"
+STATUS_EVERY = 30  # seconds between status writes
+
+
 class JackpotKeeper:
     MAX_SETTLES_PER_LOOP = 20
 
@@ -136,9 +143,18 @@ class JackpotKeeper:
         self.stale_after = functions.STALE_AFTER().call()
 
         self.last_missed: int | None = None
+        self.waiting_round: int | None = None
         self.sender = None
+        self.status = None
         if with_wallet:
             self.sender = Sender(self.w3, load_account(self.env), self.log, config.get("dry_run", True))
+            self.status = StatusFile("jackpot", self.log, self.sender, STATUS_EVERY)
+
+        default = {"last_record": 0, "last_settle": 0, "records": 0, "settles": 0, "wins": 0, "last_win": None}
+        self.state = {**default, **(json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {})}
+
+    def save_state(self) -> None:
+        STATE_FILE.write_text(json.dumps(self.state, indent=2))
 
     def record_current_shift(self) -> None:
         epoch_id, _, started_at, _, miner, _ = self.mine.functions.slot().call()
@@ -155,7 +171,9 @@ class JackpotKeeper:
             return
 
         self.log.info("recording shift %d (%s, %ds in)", epoch_id, miner, age)
-        self.sender.send(self.jackpot.functions.record(), f"record() shift {epoch_id}")
+        if self.sender.send(self.jackpot.functions.record(), f"record() shift {epoch_id}"):
+            self.state.update(last_record=int(time.time()), records=self.state["records"] + 1)
+            self.save_state()
 
     def settle_pending(self) -> None:
         functions = self.jackpot.functions
@@ -178,17 +196,29 @@ class JackpotKeeper:
             try:
                 signature = fetch_drand_signature(round_number)
             except RuntimeError as error:
-                self.log.info("waiting for drand: %s", error)
+                if round_number != self.waiting_round:  # once per round, not every poll
+                    self.waiting_round = round_number
+                    self.log.warning("waiting for drand: %s", error)
                 return
 
             receipt = self.sender.send(functions.settle(signature), f"settle() shift {epoch_id} round {round_number}")
             if not receipt:
                 return
+            self.state.update(last_settle=int(time.time()), settles=self.state["settles"] + 1)
             for event in self.jackpot.events.JackpotWon().process_receipt(receipt):
                 amount = event.args.amount / 1e6
                 message = f"Jackpot hit on shift {event.args.epochId}: {event.args.worker} wins {amount:.2f} USDG"
                 self.log.info(message)
                 self.notify(message)
+                self.state["wins"] += 1
+                self.state["last_win"] = {
+                    "shift": event.args.epochId,
+                    "worker": event.args.worker,
+                    "amount": amount,
+                    "at": int(time.time()),
+                    "tx": receipt.transactionHash.hex(),
+                }
+            self.save_state()
 
     def notify(self, text: str) -> None:
         token = self.env.get("TELEGRAM_BOT_TOKEN")
@@ -204,11 +234,32 @@ class JackpotKeeper:
     def snapshot(self) -> dict:
         functions = self.jackpot.functions
         pending, epoch_id, round_number = functions.nextPending().call()
+        queue_length = functions.queueLength().call()
+        settled = functions.nextToSettle().call()
+        current_epoch, _, started_at, _, miner, _ = self.mine.functions.slot().call()
+        current_recorded = self.jackpot.functions.shifts(current_epoch).call()[1] != 0
+
+        # Shifts since the first recorded one that never got a roll. The current shift only counts once its
+        # recording window has closed.
+        missed = 0
+        if queue_length:
+            first = functions.queue(0).call()
+            still_open = int(miner, 16) != 0 and time.time() - started_at <= self.record_window
+            missed = max(0, current_epoch - first + 1 - queue_length - (0 if current_recorded or not still_open else 1))
+
         snapshot = {
             "pot_usdg": functions.pot().call() / 1e6,
             "odds": functions.odds().call(),
+            "current_shift": current_epoch,
+            "current_recorded": current_recorded,
+            "recorded": queue_length,
+            "settled": settled,
+            "waiting": queue_length - settled,
+            "missed": missed,
             "next_pending_shift": epoch_id if pending else None,
             "next_pending_round": round_number if pending else None,
+            "next_pending_published": functions.publishTime(round_number).call() if pending else None,
+            **self.state,
         }
         if self.sender:
             snapshot["keeper_eth"] = self.sender.eth_balance()
@@ -226,6 +277,7 @@ def main() -> None:
         keeper = JackpotKeeper(config, with_wallet=True)
         keeper.log.info("jackpot keeper started for %s", keeper.jackpot.address)
         last_balance_check = 0.0
+        last_status = 0.0
         while True:
             try:
                 keeper.record_current_shift()
@@ -234,6 +286,9 @@ def main() -> None:
                     last_balance_check = time.time()
                     if keeper.sender.eth_balance() < config["low_eth_warning"]:
                         keeper.log.warning("keeper wallet is low on gas")
+                if time.time() - last_status >= STATUS_EVERY:
+                    last_status = time.time()
+                    keeper.status.write(keeper.snapshot())
             except Exception as error:  # keep the loop alive through RPC hiccups
                 keeper.log.error("loop failed: %s", str(error)[:300])
             time.sleep(config["jackpot_poll_seconds"])

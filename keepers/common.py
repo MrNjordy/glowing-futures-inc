@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import sys
+import time
+from collections import deque
 from pathlib import Path
 
 from eth_account import Account
@@ -14,7 +16,7 @@ from web3.contract.contract import ContractFunction
 from web3.types import RPCEndpoint, RPCResponse
 
 ROOT = Path(__file__).resolve().parent
-STATE_DIR = ROOT / ".state"
+STATE_DIR = ROOT / ".cache"
 
 
 def load_config() -> dict:
@@ -117,3 +119,44 @@ class Sender:
 
     def eth_balance(self) -> float:
         return self.w3.eth.get_balance(self.account.address) / 1e18
+
+
+class _EventLog(logging.Handler):
+    def __init__(self, events: deque):
+        super().__init__(logging.INFO)
+        self.events = events
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.events.append({"ts": int(record.created), "level": record.levelname, "text": record.getMessage()[:300]})
+
+
+class StatusFile:
+    """Writes a keeper's status for the dashboard: a heartbeat, its wallet, recent log lines and its own figures.
+
+    Read-only for whoever reads it; it holds no key.
+    """
+
+    def __init__(self, name: str, log: logging.Logger, sender: Sender, interval: int):
+        self.path = STATE_DIR / f"{name}-status.json"
+        self.name = name
+        self.sender = sender
+        self.interval = interval
+        self.started_at = int(time.time())
+        self.events: deque = deque(maxlen=40)
+        log.addHandler(_EventLog(self.events))
+
+    def write(self, figures: dict) -> None:
+        status = {
+            "name": self.name,
+            "updated_at": int(time.time()),
+            "started_at": self.started_at,
+            "interval_seconds": self.interval,
+            "dry_run": self.sender.dry_run,
+            "wallet": self.sender.account.address,
+            "eth": self.sender.eth_balance(),
+            "figures": figures,
+            "events": list(self.events),
+        }
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(status, indent=2))
+        temporary.replace(self.path)

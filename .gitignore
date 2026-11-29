@@ -7,7 +7,7 @@ contracts/broadcast/**/dry-run/
 # Keepers
 keepers/config.json
 keepers/.env
-keepers/.state/
+keepers/.cache/
 __pycache__/
 .ruff_cache/
 
