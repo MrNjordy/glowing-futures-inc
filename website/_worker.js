@@ -1,15 +1,20 @@
 // Serves the site and a read-only RPC proxy at /rpc.
 // The private RPC URL lives in the Cloudflare secret RPC_URL and never reaches the browser.
 const ALLOWED = new Set(["eth_call", "eth_blockNumber", "eth_chainId", "eth_getLogs"]);
-// eth_getLogs is limited to the Mine's Mined event over a bounded block range (message board).
-const MINE = "0x01afa96afccde2039073039b00a9631b74ae7465";
-const MINED = "0x1370903d27242f38e218dd67602b91c750a7d6ad0fbd80f0e3a1e8eed7e9c6b6";
+// eth_getLogs is limited to these events over a bounded block range: the Mine's Mined event (message board)
+// and the Jackpot's JackpotWon event (last winner). Fill in the Jackpot address after deployment.
+const LOG_FILTERS = [
+  ["0x01afa96afccde2039073039b00a9631b74ae7465", "0x1370903d27242f38e218dd67602b91c750a7d6ad0fbd80f0e3a1e8eed7e9c6b6"],
+  ["", "0xf75adeadf04a8ca4130d3774f98bdb151c71b80eb8ee92a224bced1c538e9408"],
+];
 const MAX_SPAN = 200000;
 function okCall(c) {
   if (!c || !ALLOWED.has(c.method)) return false;
   if (c.method !== "eth_getLogs") return true;
   const f = Array.isArray(c.params) && c.params[0];
-  if (!f || String(f.address).toLowerCase() !== MINE || !Array.isArray(f.topics) || String(f.topics[0]).toLowerCase() !== MINED) return false;
+  if (!f || !Array.isArray(f.topics)) return false;
+  const address = String(f.address).toLowerCase(), topic = String(f.topics[0]).toLowerCase();
+  if (!LOG_FILTERS.some(([a, t]) => a && a === address && t === topic)) return false;
   if (!/^0x[0-9a-f]+$/i.test(f.fromBlock || "") || !/^0x[0-9a-f]+$/i.test(f.toBlock || "")) return false;
   const span = parseInt(f.toBlock, 16) - parseInt(f.fromBlock, 16);
   return span >= 0 && span < MAX_SPAN;

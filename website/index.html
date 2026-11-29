@@ -135,6 +135,8 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .terminal .log { margin: 0; white-space: pre-wrap; }
 .terminal .shift-row { grid-template-columns: 2fr 1fr 1fr; margin-bottom: 0; }
 .terminal .cell.wide b { font-size: 22px; }
+.terminal .jp-row { grid-template-columns: 1fr 1fr 2fr; margin-bottom: 0; }
+.terminal .jp-row #t-pot { color: var(--cream); }
 .terminal .cell b a { color: inherit; text-decoration: none; border-bottom: 1px dotted #3c5a2a; }
 .t-msg { margin: 14px 0 0; padding: 12px 14px; border-left: 3px solid var(--glow); background: #071a12; color: var(--cream); font-size: 15px; overflow-wrap: anywhere; }
 .t-msg::before { content: "\201C"; } .t-msg::after { content: "\201D"; }
@@ -149,6 +151,7 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .board .what::before { content: "\201C"; } .board .what::after { content: "\201D"; }
 .board .empty { color: #8fb366; font-size: 13px; margin: 8px 0 0; }
 @media (max-width: 600px) { .board li { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .terminal .jp-row { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 600px) { .terminal .shift-row { grid-template-columns: 1fr 1fr; } .terminal .cell.wide { grid-column: 1 / -1; } .terminal .cell.wide b { font-size: 18px; } }
 .shift-btn { display: inline-block; font-family: var(--display); font-size: 24px; letter-spacing: .14em; background: transparent; color: #8fb366; border: 2px dashed #3c5a2a; padding: 12px 22px 9px; cursor: not-allowed; text-decoration: none; }
 .shift-btn.live { background: var(--glow); color: #04110f; border: 2px solid var(--glow); cursor: pointer; box-shadow: 0 0 24px rgba(200,255,122,.35); }
@@ -613,6 +616,11 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
         <div class="cell"><span>SHIFT PRICE</span><b id="t-price">--</b></div>
         <div class="cell"><span>SHIFTS WORKED</span><b id="t-shifts">0</b></div>
       </div>
+      <div class="row jp-row" id="t-jp" hidden>
+        <div class="cell"><span>SHIFT JACKPOT</span><b id="t-pot">--</b></div>
+        <div class="cell"><span>ODDS PER SHIFT</span><b id="t-odds">--</b></div>
+        <div class="cell wide"><span>LAST WINNER</span><b id="t-winner">NONE YET</b></div>
+      </div>
       <p class="t-msg" id="t-msg" hidden></p>
       <div class="board" id="board" hidden><h3>SHIFT MESSAGE BOARD · LEFT IN THE MINE BY OUR WORKERS</h3><ol id="board-list"></ol>
         <p class="empty" id="board-empty">&gt; Leave your own message when you work a shift. It stays on the board.</p></div>
@@ -779,6 +787,8 @@ const LIVE = {
   seeded: 50001000,           // 50M pool seed + 1,000 creator allocation, not mined
   dexscreener: "https://api.dexscreener.com/latest/dex/tokens/",
   glazeUrl: "https://www.glazecorp.io/coins/0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9/",   // fund page on GlazeCorp
+  jackpot: null,              // Shift Jackpot address, set after deployment
+  jackpotFromBlock: null,     // deployment block of the Jackpot (winner scan starts here)
   rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback
   holdings: [
     { t: "OKLO", a: "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774" },
@@ -832,6 +842,7 @@ const LIVE = {
       call("mint", CAPS, "0x04f7f0e0"), call("burn", CAPS, "0x1eedc93c")];
     if (VAULT) b.push(call("vc", CAPS, "0x70a08231" + pad(VAULT)));
     if (LIVE.mine) { b.push(call("slot", LIVE.mine, "0x1a88bc66"), call("price", LIVE.mine, "0x9d1b464a")); if (usdgDec == null) b.push(call("usdg", LIVE.mine, "0xf5b91b7b")); if (!decayPeriod) b.push(call("decay", LIVE.mine, "0xd3b30cd2")); }
+    if (LIVE.jackpot) b.push(call("pot", LIVE.jackpot, "0x4ba2363a"), call("odds", LIVE.jackpot, "0x233de126"));
     if (!decimals) { b.push(call("dc", CAPS, "0x313ce567")); LIVE.holdings.forEach((h, i) => b.push(call("d" + i, h.a, "0x313ce567"))); }
     if (VAULT) LIVE.holdings.forEach((h, i) => b.push(call("h" + i, h.a, "0x70a08231" + pad(VAULT))));
     const r = await rpc(b);
@@ -880,6 +891,12 @@ const LIVE = {
       }
       shift = { obs, init, start, period: decayPeriod, linear };
       tickPrice();
+    }
+    if (LIVE.jackpot && usdgDec != null && r.pot) {
+      const pot = units(big(r.pot), usdgDec), odds = Number(big(r.odds) || 0n);
+      if (pot != null) set("t-pot", "$" + fmt(pot, pot >= 100 ? 0 : 2));
+      if (odds) set("t-odds", "1 IN " + fmt(odds, 0));
+      $("t-jp").hidden = false;
     }
     if (VAULT) {
       const box = $("holdings"); box.hidden = false; box.innerHTML = "";
@@ -960,31 +977,59 @@ const LIVE = {
     });
     $("board").hidden = false;
   }
+  // Fetches one event's logs from block `from` up to the head (at most 20 chunks per call).
+  // Returns { logs, to } or null if no endpoint answered.
+  async function scanLogs(address, topic, from) {
+    const h = await rpc([{ jsonrpc: "2.0", id: "blk", method: "eth_blockNumber", params: [] }]);
+    const head = h && h.blk ? parseInt(h.blk, 16) : 0; if (!head || head < from) return null;
+    const batch = [];
+    for (let b = from, i = 0; b <= head && i < 20; b += SPAN, i++)
+      batch.push({ jsonrpc: "2.0", id: "g" + i, method: "eth_getLogs", params: [{ address, topics: [topic],
+        fromBlock: "0x" + b.toString(16), toBlock: "0x" + Math.min(head, b + SPAN - 1).toString(16) }] });
+    for (const url of LIVE.rpcs) {   // try each endpoint; a proxy that rejects logs falls through to the next
+      try {
+        const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
+        if (!res.ok) continue; const j = await res.json(); if (!Array.isArray(j)) continue;
+        const by = {}; j.forEach(x => by[x.id] = x.result);
+        if (batch.every(c => Array.isArray(by[c.id])))
+          return { logs: batch.flatMap(c => by[c.id]), to: parseInt(batch[batch.length - 1].params[0].toBlock, 16) };
+      } catch (e) { /* next endpoint */ }
+    }
+    return null;
+  }
+
   async function board() {
     if (!LIVE.mine || !LIVE.mineFromBlock || boardBusy || document.hidden) return;
     boardBusy = true;
     try {
-      const h = await rpc([{ jsonrpc: "2.0", id: "blk", method: "eth_blockNumber", params: [] }]);
-      const head = h && h.blk ? parseInt(h.blk, 16) : 0; if (!head || head <= scanned) return;
-      const batch = [];
-      for (let b = scanned + 1, i = 0; b <= head && i < 20; b += SPAN, i++)
-        batch.push({ jsonrpc: "2.0", id: "g" + i, method: "eth_getLogs", params: [{ address: LIVE.mine, topics: [MINED],
-          fromBlock: "0x" + b.toString(16), toBlock: "0x" + Math.min(head, b + SPAN - 1).toString(16) }] });
-      let found = null;
-      for (const url of LIVE.rpcs) {   // try each endpoint; a proxy that rejects logs falls through to the next
-        try {
-          const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
-          if (!res.ok) continue; const j = await res.json(); if (!Array.isArray(j)) continue;
-          const by = {}; j.forEach(x => by[x.id] = x.result);
-          if (batch.every(c => Array.isArray(by[c.id]))) { found = batch.flatMap(c => by[c.id]); break; }
-        } catch (e) { /* next endpoint */ }
-      }
-      if (!found) return;
-      scanned = parseInt(batch[batch.length - 1].params[0].toBlock, 16);
-      found.map(decodeMined).filter(p => p.msg && !DEFAULT_MSGS.some(d => p.msg.trim().startsWith(d))).forEach(p => posts.push(p));
+      const res = await scanLogs(LIVE.mine, MINED, scanned + 1);
+      if (!res) return;
+      scanned = res.to;
+      res.logs.map(decodeMined).filter(p => p.msg && !DEFAULT_MSGS.some(d => p.msg.trim().startsWith(d))).forEach(p => posts.push(p));
       posts.sort((a, b) => b.epoch - a.epoch);
       renderBoard();
     } catch (e) { /* keep last good board */ } finally { boardBusy = false; }
+  }
+
+  // Jackpot winners: the latest JackpotWon event
+  const JACKPOT_WON = "0xf75adeadf04a8ca4130d3774f98bdb151c71b80eb8ee92a224bced1c538e9408";
+  let wonScanned = (LIVE.jackpotFromBlock || 0) - 1, lastWin = null, winBusy = false;
+  async function winners() {
+    if (!LIVE.jackpot || !LIVE.jackpotFromBlock || winBusy || document.hidden || usdgDec == null) return;
+    winBusy = true;
+    try {
+      const res = await scanLogs(LIVE.jackpot, JACKPOT_WON, wonScanned + 1);
+      if (!res) return;
+      wonScanned = res.to;
+      const last = res.logs[res.logs.length - 1];
+      if (last) lastWin = { epoch: parseInt(last.topics[1], 16), worker: "0x" + last.topics[2].slice(26),
+        amount: units(BigInt(last.data.slice(0, 66)), usdgDec), tx: last.transactionHash };
+      if (!lastWin) return;
+      const el = $("t-winner"); el.textContent = "";
+      const a = document.createElement("a"); a.href = LIVE.explorer + "/tx/" + lastWin.tx; a.target = "_blank"; a.rel = "noopener";
+      a.textContent = short(lastWin.worker) + " \u00b7 $" + fmt(lastWin.amount, lastWin.amount >= 100 ? 0 : 2) + " \u00b7 SHIFT " + lastWin.epoch;
+      el.appendChild(a);
+    } catch (e) { /* keep last winner */ } finally { winBusy = false; }
   }
 
   if (LIVE.launchTime) {
@@ -993,9 +1038,9 @@ const LIVE = {
     const sc = $("shift-chet");
     if (sc) { const im = sc.querySelector("img"); im.src = "assets/chet-beam.webp"; im.alt = "Chet Lumen beaming";
       sc.querySelector("figcaption").firstChild.textContent = "\u201cThe mine is open! Report for your shift, shareholder.\u201d"; }
-    clock(); chain(); market(); board();
-    setInterval(clock, 1000); setInterval(chain, 30000); setInterval(board, 60000); setInterval(market, 60000); setInterval(tickPrice, 1000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) { chain(); market(); board(); } });
+    clock(); chain().then(winners); market(); board();
+    setInterval(clock, 1000); setInterval(chain, 30000); setInterval(board, 60000); setInterval(winners, 60000); setInterval(market, 60000); setInterval(tickPrice, 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { chain(); market(); board(); winners(); } });
   }
 })();
 
