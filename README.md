@@ -99,14 +99,13 @@ little ETH and nothing else.
 cd keepers
 cp config.example.json config.json   # fill in the pension and jackpot addresses
 cp .env.example .env                 # keeper wallet key, optional private RPC and Telegram alert
-pip install -r requirements.txt
-python3 harvest.py status
-python3 jackpot.py status
-./install.sh                         # systemd services (dry run until config.json says otherwise)
+./install.sh                         # own virtualenv, a status check, then the systemd services
 ```
 
+Both start in dry run (`"dry_run": true` in `config.json`): they log what they would send and send nothing.
 Requests go to the private RPC in `.env` (`RPC_URL`) when it is set, and fall back to the public endpoint in
-`config.json`.
+`config.json`. Each keeper writes its log and a `<name>-status.json` (heartbeat, wallet balance, recent activity
+and its own figures) to `keepers/.cache/` for monitoring.
 
 ## Website
 
