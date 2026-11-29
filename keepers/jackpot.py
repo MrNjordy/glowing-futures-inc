@@ -123,7 +123,8 @@ class JackpotKeeper:
     def __init__(self, config: dict, with_wallet: bool):
         self.config = config
         self.log = setup_logging("jackpot")
-        self.w3 = connect(config["rpc_url"])
+        self.env = load_env()
+        self.w3 = connect(config, self.env)
 
         if not config.get("jackpot"):
             sys.exit("Set the jackpot address in keepers/config.json.")
@@ -135,7 +136,6 @@ class JackpotKeeper:
         self.stale_after = functions.STALE_AFTER().call()
 
         self.last_missed: int | None = None
-        self.env = load_env()
         self.sender = None
         if with_wallet:
             self.sender = Sender(self.w3, load_account(self.env), self.log, config.get("dry_run", True))

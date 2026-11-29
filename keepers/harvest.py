@@ -79,7 +79,8 @@ class HarvestKeeper:
     def __init__(self, config: dict, with_wallet: bool):
         self.config = config
         self.log = setup_logging("harvest")
-        self.w3 = connect(config["rpc_url"])
+        self.env = load_env()
+        self.w3 = connect(config, self.env)
 
         if not config.get("pension"):
             sys.exit("Set the pension address in keepers/config.json.")
@@ -89,7 +90,7 @@ class HarvestKeeper:
 
         self.sender = None
         if with_wallet:
-            account = load_account(load_env())
+            account = load_account(self.env)
             self.sender = Sender(self.w3, account, self.log, config.get("dry_run", True))
 
         self.state = json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {"last_harvest": 0, "count": 0}

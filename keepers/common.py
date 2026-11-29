@@ -9,8 +9,9 @@ from pathlib import Path
 
 from eth_account import Account
 from eth_account.signers.local import LocalAccount
-from web3 import Web3
+from web3 import HTTPProvider, Web3
 from web3.contract.contract import ContractFunction
+from web3.types import RPCEndpoint, RPCResponse
 
 ROOT = Path(__file__).resolve().parent
 STATE_DIR = ROOT / ".state"
@@ -55,8 +56,29 @@ def setup_logging(name: str) -> logging.Logger:
     return logger
 
 
-def connect(rpc_url: str) -> Web3:
-    return Web3(Web3.HTTPProvider(rpc_url, request_kwargs={"timeout": 30}))
+class FallbackProvider(HTTPProvider):
+    """Sends each request to the first endpoint that answers: the private RPC first, then the public one."""
+
+    def __init__(self, urls: list[str]):
+        if not urls:
+            raise ValueError("no RPC endpoint configured")
+        super().__init__(urls[0], request_kwargs={"timeout": 30})
+        self.providers = [HTTPProvider(url, request_kwargs={"timeout": 30}) for url in urls]
+
+    def make_request(self, method: RPCEndpoint, params) -> RPCResponse:
+        last_error: Exception | None = None
+        for provider in self.providers:
+            try:
+                return provider.make_request(method, params)
+            except Exception as error:  # timeouts, HTTP errors, rate limits
+                last_error = error
+        raise last_error
+
+
+def connect(config: dict, env: dict[str, str]) -> Web3:
+    """Private RPC from .env (RPC_URL) when set, with the public endpoint in config.json as fallback."""
+    urls = [url for url in (env.get("RPC_URL"), config.get("rpc_url")) if url]
+    return Web3(FallbackProvider(urls))
 
 
 class Sender:
