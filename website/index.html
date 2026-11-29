@@ -169,6 +169,22 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 #p-status { text-align: center; }
 .p-file .row.p-stats { grid-template-columns: repeat(4, 1fr); }
 .terminal .row.p-fund { grid-template-columns: repeat(3, 1fr); }
+.help { font-family: var(--type); font-size: 12px; line-height: 1; width: 18px; height: 18px; border-radius: 50%; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; padding: 0; margin-left: 6px; vertical-align: 1px; }
+.help:hover { color: var(--glow); }
+.help.big { width: 30px; height: 30px; font-size: 17px; color: var(--orange); border-width: 2px; margin: 0; align-self: center; }
+.howto { max-width: 560px; width: calc(100% - 32px); background: #04110f; color: var(--cream); border: 2px solid var(--glow); padding: 24px 26px; font-family: var(--type); font-size: 15px; line-height: 1.5; }
+.howto::backdrop { background: rgba(4, 17, 15, .78); }
+.howto h3 { margin: 0 34px 14px 0; font-family: var(--display); font-weight: 400; font-size: 30px; letter-spacing: .06em; color: var(--glow); }
+.howto ul { margin: 0 0 12px; padding-left: 18px; }
+.howto li { margin-bottom: 8px; }
+.howto b { color: var(--glow); font-weight: 400; }
+.howto table { width: 100%; border-collapse: collapse; margin: 4px 0 14px; font-size: 14px; text-align: center; }
+.howto th, .howto td { border: 1px solid #3c5a2a; padding: 6px 4px; font-weight: 400; }
+.howto th { color: #8fb366; text-align: left; white-space: nowrap; }
+.howto-foot { margin: 6px 0 0; font-size: 13px; color: #8fb366; }
+.howto-foot a { color: var(--glow); }
+.howto-x { position: absolute; top: 10px; right: 14px; background: none; border: 0; color: #8fb366; font-size: 28px; line-height: 1; cursor: pointer; }
+.howto-x:hover { color: var(--glow); }
 .p-sub { display: block; margin-top: 4px; font-size: 13px; color: #8fb366; }
 .p-sub:empty { display: none; }
 .p-claim-cell { display: grid; grid-template-columns: 1fr auto; align-items: end; column-gap: 10px; }
@@ -660,7 +676,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
         <div class="cell"><span>SHIFTS WORKED</span><b id="t-shifts">0</b></div>
       </div>
       <div class="row jp-row group" id="t-jp" hidden>
-        <div class="cell"><span>SHIFT JACKPOT</span><b id="t-pot">--</b></div>
+        <div class="cell"><span>SHIFT JACKPOT <button type="button" class="help" data-help="help-jackpot" aria-label="How the Shift Jackpot works">?</button></span><b id="t-pot">--</b></div>
         <div class="cell wide"><span>LAST WINNER</span><b id="t-winner">NONE YET</b></div>
       </div>
       <div class="row group">
@@ -689,7 +705,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Your pension is in safe hands. Mostly yours."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure></div></header>
 <section id="pension">
   <div class="wrap">
-    <div class="sec-head"><h2>Pension office</h2><span class="tag" id="p-tag">Connecting…</span></div>
+    <div class="sec-head"><h2>Pension office</h2><button type="button" class="help big" data-help="help-pension" aria-label="How the Employee Pension works">?</button><span class="tag" id="p-tag">Connecting…</span></div>
     <div class="terminal">
       <div class="row p-fund">
         <div class="cell"><span>CAPS IN THE PENSION</span><b id="p-total">--</b></div>
@@ -732,6 +748,38 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
   </div>
 </section>
 </main>
+
+<dialog class="howto" id="help-pension" aria-labelledby="help-pension-t">
+  <button type="button" class="howto-x" aria-label="Close">&times;</button>
+  <h3 id="help-pension-t">How the Employee Pension works</h3>
+  <ul>
+    <li><b>Stake CAPS, earn USDG.</b> 1% of every shift's price goes to the pension and is paid out to stakers over the following 7 days.</li>
+    <li><b>Seniority.</b> Your share is your CAPS times your seniority, which grows the longer your stake stays untouched.</li>
+  </ul>
+  <table>
+    <tr><th>Untouched for</th><td>0 days</td><td>3 days</td><td>7 days</td><td>14 days</td><td>28 days</td></tr>
+    <tr><th>Your share</th><td>1x</td><td>1.5x</td><td>2x</td><td>2.5x</td><td>3x</td></tr>
+  </table>
+  <ul>
+    <li><b>Claim any time.</b> Claiming never touches your seniority.</li>
+    <li><b>Adding CAPS</b> averages your seniority by amount. <b>Withdrawing any amount</b> sends what stays back to day 0.</li>
+    <li><b>Nothing is locked.</b> Your CAPS can always come out, even if something upstream breaks.</li>
+    <li><b>APR is an estimate</b> from the past week's fees, today's stakers and today's CAPS price. It moves with all three.</li>
+  </ul>
+  <p class="howto-foot">Contract: <a href="https://robinhoodchain.blockscout.com/address/0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c" target="_blank" rel="noopener">0xf9Bf&hellip;fa1c</a>. No owner: nobody can pause it or move your CAPS.</p>
+</dialog>
+
+<dialog class="howto" id="help-jackpot" aria-labelledby="help-jackpot-t">
+  <button type="button" class="howto-x" aria-label="Close">&times;</button>
+  <h3 id="help-jackpot-t">How the Shift Jackpot works</h3>
+  <ul>
+    <li><b>The pot.</b> 1% of every shift's price goes into the pot. It grows until someone hits.</li>
+    <li><b>One roll per shift.</b> About 90 seconds after a shift starts, it is rolled. 1 in 150 takes the whole pot.</li>
+    <li><b>Paid automatically.</b> The pot goes straight to the wallet that worked that shift. Nothing to claim. The latest winner shows on the Shift Terminal.</li>
+    <li><b>Fair by design.</b> Each roll uses drand, a public random beacon run by independent organisations, and is checked on-chain. Nobody can predict or steer a roll, management included.</li>
+  </ul>
+  <p class="howto-foot">Contract: <a href="https://robinhoodchain.blockscout.com/address/0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8" target="_blank" rel="noopener">0xFA7e&hellip;22E8</a></p>
+</dialog>
 
 <footer>
   <div class="wrap">
@@ -1331,6 +1379,13 @@ const LIVE = {
   setInterval(loadFund, 30000); setInterval(loadMe, 30000); setInterval(tick, 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadFund(); loadMe(); } });
 })();
+
+// "?" buttons open their how-it-works panel; a click outside the panel or Escape closes it
+document.querySelectorAll("[data-help]").forEach(b => b.addEventListener("click", () => document.getElementById(b.dataset.help).showModal()));
+document.querySelectorAll(".howto").forEach(d => {
+  d.querySelector(".howto-x").addEventListener("click", () => d.close());
+  d.addEventListener("click", e => { if (e.target === d) d.close(); });
+});
 
 // Wallet buttons (nav, shift, pension): open the wallet modal, show the connected address
 (function () {
