@@ -1,0 +1,97 @@
+"""Shared helpers for the keepers: config, logging, RPC connection and transaction sending."""
+
+from __future__ import annotations
+
+import json
+import logging
+import sys
+from pathlib import Path
+
+from eth_account import Account
+from eth_account.signers.local import LocalAccount
+from web3 import Web3
+from web3.contract.contract import ContractFunction
+
+ROOT = Path(__file__).resolve().parent
+STATE_DIR = ROOT / ".state"
+
+
+def load_config() -> dict:
+    path = ROOT / "config.json"
+    if not path.exists():
+        sys.exit("Missing keepers/config.json. Copy config.example.json and fill in the contract addresses.")
+    return json.loads(path.read_text())
+
+
+def load_env() -> dict[str, str]:
+    path = ROOT / ".env"
+    values: dict[str, str] = {}
+    if not path.exists():
+        return values
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip()
+    return values
+
+
+def load_account(env: dict[str, str]) -> LocalAccount:
+    key = env.get("KEEPER_PRIVATE_KEY")
+    if not key:
+        sys.exit("Missing KEEPER_PRIVATE_KEY in keepers/.env (a wallet that only holds ETH for gas).")
+    return Account.from_key(key)
+
+
+def setup_logging(name: str) -> logging.Logger:
+    STATE_DIR.mkdir(exist_ok=True)
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.INFO)
+    formatter = logging.Formatter("%(asctime)s  %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S")
+    for handler in (logging.StreamHandler(sys.stdout), logging.FileHandler(STATE_DIR / f"{name}.log")):
+        handler.setFormatter(formatter)
+        logger.addHandler(handler)
+    return logger
+
+
+def connect(rpc_url: str) -> Web3:
+    return Web3(Web3.HTTPProvider(rpc_url, request_kwargs={"timeout": 30}))
+
+
+class Sender:
+    """Signs and sends transactions from the keeper wallet, or only logs them in dry-run mode."""
+
+    def __init__(self, w3: Web3, account: LocalAccount, log: logging.Logger, dry_run: bool):
+        self.w3 = w3
+        self.account = account
+        self.log = log
+        self.dry_run = dry_run
+        self.chain_id = w3.eth.chain_id
+
+    def send(self, call: ContractFunction, label: str):
+        """Returns the receipt of a successful transaction, otherwise None."""
+        if self.dry_run:
+            self.log.info("[dry run] would send %s", label)
+            return None
+
+        tx = call.build_transaction(
+            {
+                "from": self.account.address,
+                "chainId": self.chain_id,
+                "nonce": self.w3.eth.get_transaction_count(self.account.address, "pending"),
+            }
+        )
+        tx["gas"] = int(self.w3.eth.estimate_gas(tx) * 1.3)
+        signed = self.account.sign_transaction(tx)
+        tx_hash = self.w3.eth.send_raw_transaction(signed.raw_transaction)
+        receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=180)
+
+        if receipt.status != 1:
+            self.log.error("%s reverted: %s", label, tx_hash.hex())
+            return None
+        self.log.info("%s: %s", label, tx_hash.hex())
+        return receipt
+
+    def eth_balance(self) -> float:
+        return self.w3.eth.get_balance(self.account.address) / 1e18

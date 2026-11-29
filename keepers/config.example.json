@@ -1,0 +1,12 @@
+{
+  "rpc_url": "https://rpc.mainnet.chain.robinhood.com",
+  "pension": "",
+  "jackpot": "",
+  "dry_run": true,
+  "check_every_minutes": 60,
+  "harvest_min_usdg": 1.0,
+  "min_gap_hours": 12,
+  "max_gap_hours": 24,
+  "jackpot_poll_seconds": 10,
+  "low_eth_warning": 0.0005
+}
