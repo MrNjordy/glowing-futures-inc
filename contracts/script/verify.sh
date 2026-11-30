@@ -30,3 +30,18 @@ verify() {
 verify "$SPLITTER" src/FeeSplitter.sol:FeeSplitter "$MINE $USDG $OWNER"
 verify "$PENSION" src/EmployeePension.sol:EmployeePension "$CAPS $USDG $SPLITTER"
 verify "$JACKPOT" src/Jackpot.sol:Jackpot "$MINE $USDG $OWNER"
+
+# Auction Filler: FILLER=<address> ./script/verify.sh
+if [ -n "${FILLER:-}" ]; then
+    forge verify-contract "$FILLER" src/AuctionFiller.sol:AuctionFiller \
+        --chain-id 4663 \
+        --verifier etherscan \
+        --verifier-url "https://api.etherscan.io/v2/api?chainid=4663" \
+        --etherscan-api-key "$ETHERSCAN_API_KEY" \
+        --compiler-version 0.8.28 \
+        --num-of-optimizations 200 \
+        --constructor-args "$(cast abi-encode "constructor(address,address,address,address,uint256)" \
+            $USDG 0xFc3268a6723C00F016C25648e1aB57db7F993f11 0x204FAca1764B154221e35c0d20aBb3c525710498 \
+            0x000000000022D473030F116dDEE9F6B43aC78BA3 35)" \
+        --watch
+fi

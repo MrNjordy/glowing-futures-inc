@@ -542,7 +542,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .v-tag .tag { font-family: var(--display); letter-spacing: .25em; color: var(--orange); font-size: 16px; }
 .auctions { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; }
 .a-empty { color: var(--cream-dim); }
-.a-row { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)) auto; gap: 12px; align-items: center; padding: 14px 16px;
+.a-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) auto; gap: 12px; align-items: center; padding: 14px 16px;
   border: 1px solid rgba(239,230,207,.12); border-radius: 8px; background: rgba(239,230,207,.035); }
 .a-row span { display: block; font-family: var(--display); font-size: 14px; letter-spacing: .1em; color: var(--cream-dim); }
 .a-row b { display: block; font-family: var(--body); font-weight: 600; font-size: 22px; color: var(--cream); font-variant-numeric: tabular-nums; }
@@ -1112,6 +1112,7 @@ const LIVE = {
   usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
   periphery: "0xFc3268a6723C00F016C25648e1aB57db7F993f11",   // GlazeCorp helper: takes the shift and pays the outgoing worker
   launchId: 35,               // CAPS on the GlazeCorp launchpad
+  filler: "",                 // Auction Filler (fills auctions with USDG); empty until deployed
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
   splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
   pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
@@ -1707,19 +1708,19 @@ const LIVE = {
     if (on) { active = panel; refreshNow(); }
   })));
 
-  const FUND = "0xc1Ef638D273dA79F3C2A51652eE0Fe3b9F490FEE", RESONANCE = "0x2e501353e21fD7C11aa6bf07aB18F9d7d3c94A99";
-  const ROUTER = "0xc82D7e56711b7af194DD518e9A041483414cC2C9", OPERATIONS = "0x14A22eEFD1C342A27dA6a9104a4B90701DE3e032";
-  const LAUNCHPAD = "0x6ff3828435e96E343678E58F4677Da1dcEEE0C17", SPLITTER = LIVE.splitter;
-  const CAPS = "0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9";
+  const FUND = "0xc1ef638d273da79f3c2a51652ee0fe3b9f490fee", RESONANCE = "0x2e501353e21fd7c11aa6bf07ab18f9d7d3c94a99";
+  const ROUTER = "0xc82d7e56711b7af194dd518e9a041483414cc2c9", OPERATIONS = "0x14a22eefd1c342a27da6a9104a4b90701de3e032";
+  const LAUNCHPAD = "0x6ff3828435e96e343678e58f4677da1dceee0c17", SPLITTER = LIVE.splitter;
+  const CAPS = "0xa8614a2307c7abb82db0ab5193391ded5beb6ef9";
   // One auction per asset the fund buys (its strategy contract), and the token a buyer pays in
   const AUCTIONS = [
-    { t: "OKLO", name: "Oklo", a: "0x89074599E56De1708873a195B893FCe2e071233a", pay: "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774" },
-    { t: "LMT", name: "Lockheed Martin", a: "0xDAD0D89Ba590A803670D76bb4eDe31eA937a1dAd", pay: "0x329fcACEb9AD6F9580DD5F643fed0646900D043c" },
-    { t: "PLTR", name: "Palantir", a: "0x9cE76BF30a61884dE251c36D828329fEf07C6a07", pay: "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A" },
-    { t: "NNE", name: "NANO Nuclear", a: "0xF6095a4632B26Ccfdc0E7C95EE48c62069F28725", pay: "0xBEF75684C43c4ea7BD18Dd532a2244674Ee8b926" },
-    { t: "ANT", name: "Anthropic", a: "0xbb5edE211a5d3A4c9DA972f39137e478A934A534", pay: "0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373" },
-    { t: "CAPS", name: "CAPS buyback", a: "0x108B5bc057360bfBA1dfA520a27C7f119fE7119f", pay: CAPS },
-    { t: "LP", name: "CAPS/WETH liquidity", a: "0xfe44bcdc2391AA76d5d942B763c009269846F8fe", pay: "0xdF49F9B857E0F32CF0056cbE3C1c6177Fe7F4288" },
+    { t: "OKLO", name: "Oklo", a: "0x89074599e56de1708873a195b893fce2e071233a", pay: "0x8b2f88497f15a18e9d4ffa1a8ffb8538399ae774" },
+    { t: "LMT", name: "Lockheed Martin", a: "0xdad0d89ba590a803670d76bb4ede31ea937a1dad", pay: "0x329fcaceb9ad6f9580dd5f643fed0646900d043c" },
+    { t: "PLTR", name: "Palantir", a: "0x9ce76bf30a61884de251c36d828329fef07c6a07", pay: "0x894e1ec2d74ffe5aef8dc8a9e84686accb964f2a" },
+    { t: "NNE", name: "NANO Nuclear", a: "0xf6095a4632b26ccfdc0e7c95ee48c62069f28725", pay: "0xbef75684c43c4ea7bd18dd532a2244674ee8b926" },
+    { t: "ANT", name: "Anthropic", a: "0xbb5ede211a5d3a4c9da972f39137e478a934a534", pay: "0xbbb6c29bcc3a1028a2b54310df73f4f7a3bcb373" },
+    { t: "CAPS", name: "CAPS buyback", a: "0x108b5bc057360bfba1dfa520a27c7f119fe7119f", pay: CAPS },
+    { t: "LP", name: "CAPS/WETH liquidity", a: "0xfe44bcdc2391aa76d5d942b763c009269846f8fe", pay: "0xdf49f9b857e0f32cf0056cbe3c1c6177fe7f4288" },
   ];
   const BUY_GAS = 2500000;   // the helper routes waiting revenue into the auction before and after the fill; give it room
 
@@ -1755,6 +1756,115 @@ const LIVE = {
   window.addEventListener("wallet-change", e => { account = e.detail.address; refreshNow(); });
 
   // ---- auctions
+  // Pay in USDG: the Auction Filler buys exactly the asset the auction asks for on Uniswap and fills it in your name.
+  // Routes are found by quoting every candidate pool on each load, so a new or deeper pool is picked up by itself.
+  const FILLER = LIVE.filler || "";
+  const V3_QUOTER = "0x33e885ed0ec9bf04ecfb19341582aadcb4c8a9e7", V4_QUOTER = "0x8dc178efb8111bb0973dd9d722ebeff267c98f94";
+  const STATE_VIEW = "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b", ETH = "0x0000000000000000000000000000000000000000";
+  const WETH = "0x0bd7d308f8e1639fab988df18a8011f41eacad73", FULL_RANGE_HOOK = "0x07b80789253ae7a4c5bc3d56b84ac9e639f92800";
+  const CAPS_WETH_POOL = "6cd3a046a0c44dfd348c3874f4b4aac9f5eecb5f9034a3ac71f84dbdc4d6b560";
+  const SLIPPAGE = 100n, FILL_GAS = 3000000;   // pay at most 1% over the quote; the fill routes revenue too, so give it room
+  const V3_FEES = [500, 3000, 10000];
+  const V4_DIRECT = [[100, 1], [500, 10], [1000, 10], [1100, 11], [3000, 60], [5000, 50], [10000, 100], [10000, 200], [20000, 200]];
+  const V4_VIA_ETH = [[3000, 60], [10000, 200], [45000, 450], [50000, 500]];
+  const usdgAddr = LIVE.usdg.toLowerCase();
+
+  // ABI pieces (hex without 0x)
+  const B = hex => { hex = hex.replace(/^0x/, ""); return W(hex.length / 2) + hex.padEnd(Math.ceil(hex.length / 64) * 64, "0"); };
+  function tuple(parts) {
+    let head = "", tail = "";
+    const size = parts.length * 32;
+    parts.forEach(p => { if (p.dyn) { head += W(size + tail.length / 2); tail += p.hex; } else head += p.hex; });
+    return head + tail;
+  }
+  const arr = list => W(list.length) + tuple(list.map(h => ({ hex: h, dyn: true })));
+  const bytesArr = list => arr(list.map(B));
+  const sorted = (x, y) => BigInt(x) < BigInt(y) ? [x, y] : [y, x];
+  const poolKey = (x, y, fee, ts, hooks) => { const [c0, c1] = sorted(x, y); return A(c0) + A(c1) + W(fee) + W(ts) + A(hooks); };
+  const pathKey = (cur, fee, ts, hooks) => A(cur) + W(fee) + W(ts) + A(hooks) + W(5 * 32) + W(0);
+
+  // Candidate routes from USDG to an asset
+  function candidates(x) {
+    const asset = x.pay.toLowerCase();
+    if (x.t === "CAPS") return [{ name: "Uniswap v4 via WETH", hops: [[usdgAddr, 450, 9, ETH], [WETH, 10000, 60, FULL_RANGE_HOOK]] }];
+    const list = V3_FEES.map(fee => ({ name: "Uniswap v3 " + fee / 10000 + "%", v3: fee }));
+    V4_DIRECT.forEach(([fee, ts]) => list.push({ name: "Uniswap v4 " + fee / 10000 + "%", hops: [[usdgAddr, fee, ts, ETH]] }));
+    V4_VIA_ETH.forEach(([fee, ts]) => list.push({ name: "Uniswap v4 via ETH", hops: [[usdgAddr, 500, 10, ETH], [ETH, fee, ts, ETH]] }));
+    return list;
+  }
+  // USDG needed to buy exactly `amount` of the asset along a route
+  function quoteData(x, r, amount) {
+    const asset = x.pay.toLowerCase();
+    if (r.v3) return [V3_QUOTER, "0xbd21704a" + A(usdgAddr) + A(asset) + W(amount) + W(r.v3) + W(0)];
+    if (r.hops.length === 1) {
+      const [, fee, ts, hooks] = r.hops[0];
+      return [V4_QUOTER, "0x58733073" + W(32) + poolKey(usdgAddr, asset, fee, ts, hooks) + W(BigInt(usdgAddr) < BigInt(asset) ? 1 : 0) + W(amount) + W(8 * 32) + W(0)];
+    }
+    const path = arr(r.hops.map(([cur, fee, ts, hooks]) => pathKey(cur, fee, ts, hooks)));
+    return [V4_QUOTER, "0x147d2af9" + W(32) + tuple([{ hex: A(asset) }, { hex: path, dyn: true }, { hex: W(amount) }])];
+  }
+  // The Universal Router call the filler runs: the asset lands in the filler, USDG is pulled through Permit2
+  function swapCall(x, r, amountOut, maxIn) {
+    const asset = x.pay.toLowerCase();
+    if (r.v3) {
+      const path = asset.slice(2) + r.v3.toString(16).padStart(6, "0") + usdgAddr.slice(2);   // exact output: output first
+      return ["01", tuple([{ hex: A(FILLER) }, { hex: W(amountOut) }, { hex: W(maxIn) }, { hex: B(path), dyn: true }, { hex: W(1) }, { hex: W(0), dyn: true }])];
+    }
+    let swap, actions;
+    if (r.hops.length === 1) {
+      const [, fee, ts, hooks] = r.hops[0];
+      swap = W(32) + poolKey(usdgAddr, asset, fee, ts, hooks) + W(BigInt(usdgAddr) < BigInt(asset) ? 1 : 0) + W(amountOut) + W(maxIn) + W(0) + W(10 * 32) + W(0);
+      actions = "080c0e";   // SWAP_EXACT_OUT_SINGLE, SETTLE_ALL, TAKE
+    } else {
+      const path = arr(r.hops.map(([cur, fee, ts, hooks]) => pathKey(cur, fee, ts, hooks)));
+      swap = W(32) + tuple([{ hex: A(asset) }, { hex: path, dyn: true }, { hex: W(0), dyn: true }, { hex: W(amountOut) }, { hex: W(maxIn) }]);
+      actions = "090c0e";   // SWAP_EXACT_OUT, SETTLE_ALL, TAKE
+    }
+    const settle = A(usdgAddr) + W(maxIn), take = A(asset) + A(FILLER) + W(0);
+    return ["10", tuple([{ hex: B(actions), dyn: true }, { hex: bytesArr([swap, settle, take]), dyn: true }])];
+  }
+  async function rpcLoose(batch) {   // like rpc(), but a call that reverts (a pool that cannot quote) is just left out
+    const out = {};
+    for (let i = 0; i < batch.length; i += 20) {
+      let done = false;
+      for (const url of LIVE.rpcs) {
+        try {
+          const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch.slice(i, i + 20)) });
+          if (!r.ok) continue;
+          const j = await r.json(); if (!Array.isArray(j)) continue;
+          j.forEach(x => { if (typeof x.result === "string" && x.result.length > 2) out[x.id] = x.result; });
+          done = true; break;
+        } catch (e) { /* next endpoint */ }
+      }
+      if (!done) return null;
+    }
+    return out;
+  }
+  // Best route per auction, re-chosen on every load
+  async function quoteAll() {
+    const batch = [];
+    auctions.forEach((x, i) => {
+      x.routes = x.t === "LP" ? [] : candidates(x);
+      const amount = priceNow(x);
+      x.routes.forEach((r, k) => { const [to, data] = quoteData(x, r, amount > 0n ? amount : 1n); batch.push({ jsonrpc: "2.0", id: i + "_" + k, method: "eth_call", params: [{ to, data }, "latest"] }); });
+    });
+    batch.push({ jsonrpc: "2.0", id: "lp", method: "eth_call", params: [{ to: STATE_VIEW, data: "0xc815641c" + CAPS_WETH_POOL }, "latest"] });
+    batch.push({ jsonrpc: "2.0", id: "eth", method: "eth_call", params: [{ to: V4_QUOTER, data: "0xaa9d21cb" + W(32) + poolKey(ETH, usdgAddr, 500, 10, ETH) + W(1) + W(10n ** 16n) + W(8 * 32) + W(0) }, "latest"] });
+    const r = await rpcLoose(batch);
+    if (!r) return;
+    auctions.forEach((x, i) => {
+      let best = null;
+      x.routes.forEach((route, k) => { const h = r[i + "_" + k]; if (!h) return; const cost = word(h, 0); if (cost > 0n && (!best || cost < best.cost)) best = { route, cost, for: priceNow(x) }; });
+      x.best = best;
+    });
+    // The CAPS/WETH liquidity token: full range, so each token is worth 2 x (2^96 / sqrtPrice) WETH
+    if (r.lp && r.eth) {
+      const sqrtP = Number(word(r.lp, 0)), ethUsd = Number(word(r.eth, 0)) / 1e6 * 100;
+      if (sqrtP > 0) lpUsd = 2 * (2 ** 96 / sqrtP) * ethUsd;
+    }
+  }
+  let lpUsd = null;
+
   async function loadAuctions() {
     const list = [];
     AUCTIONS.forEach((x, i) => {
@@ -1763,34 +1873,39 @@ const LIVE = {
       if (dec[x.pay] == null) list.push(["k" + i, x.pay, "0x313ce567"]);
       if (account) list.push(["b" + i, x.pay, "0x70a08231" + A(account)], ["l" + i, x.pay, "0xdd62ed3e" + A(account) + A(LIVE.periphery)]);
     });
+    if (account) list.push(["ub", LIVE.usdg, "0x70a08231" + A(account)]);
+    if (account && FILLER) list.push(["ua", LIVE.usdg, "0xdd62ed3e" + A(account) + A(FILLER)]);
     const r = await read(list);
     if (!r) { $("a-status").textContent = "> Signal lost. Retrying…"; return; }
+    me = account ? { usdg: word(r.ub, 0), allowFiller: FILLER ? word(r.ua, 0) : 0n } : null;
+    const old = auctions || [];
     auctions = AUCTIONS.map((x, i) => {
       if (r["k" + i]) dec[x.pay] = Number(word(r["k" + i], 0));
+      const prev = old.find(o => o.a === x.a);
       return { ...x, epoch: word(r["e" + i], 0), start: Number(word(r["s" + i], 0)), initial: word(r["p" + i], 0), duration: Number(word(r["d" + i], 0)),
-               offer: word(r["h" + i], 0) + word(r["r" + i], 0), bal: account ? word(r["b" + i], 0) : null, allow: account ? word(r["l" + i], 0) : null };
+               offer: word(r["h" + i], 0) + word(r["r" + i], 0), bal: account ? word(r["b" + i], 0) : null, allow: account ? word(r["l" + i], 0) : null,
+               best: prev && prev.best, routes: prev && prev.routes };
     });
     renderAuctions();
+    await quoteAll();
+    renderAuctions();
   }
+  let me = null;
   // The asked price falls in a straight line to zero over the epoch
   const priceNow = x => { const el = now() - x.start; return !x.duration || el >= x.duration ? 0n : x.initial - x.initial * BigInt(el) / BigInt(x.duration); };
-  const tokenUsd = x => x.t === "CAPS" ? LIVE.capsUsd : (LIVE.stockPrices || {})[x.pay.toLowerCase()];
+  const tokenUsd = x => x.t === "CAPS" ? LIVE.capsUsd : x.t === "LP" ? lpUsd : (LIVE.stockPrices || {})[x.pay.toLowerCase()];
   function deal(x) {
-    const p = priceNow(x), d = dec[x.pay] ?? 18, px = tokenUsd(x), offer = Number(x.offer) / 1e6;
-    const cost = px ? Number(p) / Math.pow(10, d) * px : null;
-    let even = null;   // seconds until the price falls to the value on offer
-    if (cost != null && cost > offer && x.initial > 0n) {
-      const target = offer / px * Math.pow(10, d), init = Number(x.initial) / 1;
-      const tEven = x.start + x.duration * (1 - target / init);
-      even = Math.max(0, tEven - now());
-    }
-    return { p, d, offer, cost, profit: cost == null ? null : offer - cost, even };
+    const p = priceNow(x), d = dec[x.pay] ?? 18, offer = Number(x.offer) / 1e6;
+    // In USDG through the best route, scaled to the price now (the quote was taken a few seconds ago)
+    const pay = x.best && x.best.for > 0n ? Number(x.best.cost * p / x.best.for) / 1e6 : null;
+    const px = tokenUsd(x), worth = px ? Number(p) / Math.pow(10, d) * px : null;
+    const cost = pay != null ? pay : worth;
+    return { p, d, offer, pay, worth, profit: cost == null ? null : offer - cost };
   }
   function renderAuctions() {
     if (!auctions) return;
     const list = $("a-list"); list.textContent = "";
-    const rows = auctions.map(x => ({ x, q: deal(x) }))
-      .sort((a, b) => (b.q.profit ?? -1e9) - (a.q.profit ?? -1e9));
+    const rows = auctions.map(x => ({ x, q: deal(x) })).sort((a, b) => (b.q.profit ?? -1e9) - (a.q.profit ?? -1e9));
     rows.forEach(({ x, q }) => {
       const li = document.createElement("li"); li.className = "a-row";
       const cell = (cls, label, val, sub, valCls) => {
@@ -1799,18 +1914,24 @@ const LIVE = {
         s.textContent = label; b.textContent = val; if (valCls) b.className = valCls; m.textContent = sub || "";
         d.append(s, b, m); return d;
       };
+      const unit = x.t === "LP" ? "LP" : x.t;
       li.append(cell("a-name", "AUCTION " + Number(x.epoch), x.t, x.name));
-      li.append(cell("", "ON OFFER", usd(q.offer), "USDG"));
-      li.append(cell("", "PRICE", amount(q.p, q.d) + " " + (x.t === "LP" ? "LP" : x.t), q.cost != null ? "≈ " + usd(q.cost) : x.t === "LP" ? "liquidity token" : "no price yet"));
-      li.append(cell("", "DEAL", q.profit == null ? "N/A" : usd(q.profit), q.even != null && q.even > 0 ? "break-even in " + span(q.even) : q.profit != null && q.profit > 0 ? "profit if filled now" : "", q.profit == null ? "" : q.profit > 0 ? "good" : "bad"));
+      if (q.pay != null) li.append(cell("", "YOU PAY", usd(q.pay), "USDG · buys " + amount(q.p, q.d) + " " + unit));
+      else li.append(cell("", "YOU PAY", amount(q.p, q.d) + " " + unit, q.worth != null ? "≈ " + usd(q.worth) + (x.t === "LP" ? "" : " · no USDG route") : "no price yet"));
+      li.append(cell("", "YOU GET", usd(q.offer), "USDG"));
+      li.append(cell("", "DEAL", q.profit == null ? "N/A" : usd(q.profit), q.profit == null ? "" : q.profit > 0 ? "profit if filled now" : "price still falling", q.profit == null ? "" : q.profit > 0 ? "good" : "bad"));
       const btn = document.createElement("button"); btn.type = "button"; btn.className = "p-btn";
       if (!account) { btn.textContent = "Connect"; btn.onclick = () => window.GFWallet && window.GFWallet.open(); }
-      else {
+      else if (x.best && FILLER) {
+        const enough = me && q.pay != null && me.usdg >= BigInt(Math.ceil(q.pay * 1.01 * 1e6));
+        btn.textContent = q.offer <= 0 ? "Empty" : enough ? "Fill" : "Not enough USDG";
+        btn.disabled = busy || q.offer <= 0 || !enough;
+        btn.onclick = () => fillUsdg(x);
+      } else {
         const enough = x.bal != null && x.bal >= q.p;
-        btn.textContent = q.offer <= 0 ? "Empty" : enough ? "Fill" : "No " + (x.t === "LP" ? "LP" : x.t);
+        btn.textContent = q.offer <= 0 ? "Empty" : enough ? "Fill with " + unit : x.best ? "Soon" : "No " + unit;
         btn.disabled = busy || q.offer <= 0 || !enough;
         btn.onclick = () => fill(x);
-        if (x.bal != null) btn.title = "Your balance: " + amount(x.bal, q.d) + " " + x.t;
       }
       li.append(btn); list.appendChild(li);
     });
@@ -1821,11 +1942,42 @@ const LIVE = {
     if (e && (e.code === 4001 || /reject|denied|cancel/i.test(s))) return "Cancelled in your wallet.";
     return s;
   }
+  // Pay in USDG through the Auction Filler: one approval (exactly the cap), one transaction
+  async function fillUsdg(x) {
+    if (busy) return;
+    busy = true; renderAuctions();
+    try {
+      const r = await read([["e", x.a, "0xaa9bbc0c"], ["p", x.a, "0x9d1b464a"]]);
+      if (!r) throw new Error("No answer from the chain. Try again in a moment.");
+      const epoch = word(r.e, 0), price = word(r.p, 0);
+      if (epoch !== x.epoch) throw new Error("Someone filled this auction first. The list has been refreshed.");
+      const [to, data] = quoteData(x, x.best.route, price);
+      const qr = await rpcLoose([{ jsonrpc: "2.0", id: "q", method: "eth_call", params: [{ to, data }, "latest"] }]);
+      if (!qr || !qr.q) throw new Error("Uniswap could not quote this fill right now. Try again in a moment.");
+      const cost = word(qr.q, 0), maxIn = cost + cost * SLIPPAGE / 10000n + 1n;
+      const bal = await read([["b", LIVE.usdg, "0x70a08231" + A(account)], ["l", LIVE.usdg, "0xdd62ed3e" + A(account) + A(FILLER)]]);
+      if (!bal || word(bal.b, 0) < maxIn) throw new Error("Not enough USDG: this fill needs up to " + usd(Number(maxIn) / 1e6) + ".");
+      const steps = word(bal.l, 0) < maxIn ? 2 : 1;
+      if (steps === 2) {
+        status("a-status", "Step 1 of 2: confirm in your wallet…");
+        await window.GFWallet.send({ to: LIVE.usdg, data: "0x095ea7b3" + A(FILLER) + W(maxIn) });
+      }
+      status("a-status", "Step " + steps + " of " + steps + ": confirm in your wallet…");
+      const [cmd, input] = swapCall(x, x.best.route, price, maxIn);
+      const deadline = now() + 600;
+      // fill(auction, epochId, maxPayment, maxUsdgIn, commands, inputs, deadline)
+      const call = "0xb4387ca9" + tuple([{ hex: A(x.a) }, { hex: W(epoch) }, { hex: W(price) }, { hex: W(maxIn) }, { hex: B(cmd), dyn: true }, { hex: bytesArr([input]), dyn: true }, { hex: W(deadline) }]);
+      await window.GFWallet.send({ to: FILLER, data: call, gas: FILL_GAS });
+      status("a-status", "Auction filled. The USDG is in your wallet and the " + x.t + " is in the vault.");
+    } catch (e) { status("a-status", reason(e)); }
+    busy = false;
+    await loadAuctions();
+  }
+  // Pay in the asset itself, for auctions without a USDG route (or before the filler is live)
   async function fill(x) {
     if (busy) return;
     busy = true; renderAuctions();
     try {
-      // Fresh state: the epoch must not have moved and the price is read now (it only falls from here)
       const r = await read([["e", x.a, "0xaa9bbc0c"], ["p", x.a, "0x9d1b464a"], ["b", x.pay, "0x70a08231" + A(account)], ["l", x.pay, "0xdd62ed3e" + A(account) + A(LIVE.periphery)]]);
       if (!r) throw new Error("No answer from the chain. Try again in a moment.");
       const epoch = word(r.e, 0), price = word(r.p, 0);
@@ -1837,10 +1989,9 @@ const LIVE = {
         await window.GFWallet.send({ to: x.pay, data: "0x095ea7b3" + A(LIVE.periphery) + W(price) });
       }
       status("a-status", "Step " + steps + " of " + steps + ": confirm in your wallet…");
-      const deadline = now() + 600;
       // buy(launchId, auction, revenueReceiver, expectedEpochId, deadline, maximumPayment)
       await window.GFWallet.send({ to: LIVE.periphery, gas: BUY_GAS,
-        data: "0x445837f3" + W(LIVE.launchId) + A(x.a) + A(account) + W(epoch) + W(deadline) + W(price) });
+        data: "0x445837f3" + W(LIVE.launchId) + A(x.a) + A(account) + W(epoch) + W(now() + 600) + W(price) });
       status("a-status", "Auction filled. The USDG is in your wallet and the " + x.t + " is in the vault.");
     } catch (e) { status("a-status", reason(e)); }
     busy = false;
