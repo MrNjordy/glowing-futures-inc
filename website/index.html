@@ -220,12 +220,14 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .board .who { white-space: normal; }
 @media (max-width: 600px) { .m-quote b { font-size: 20px; } .m-quote div { padding: 8px 10px; } }
 @media (max-width: 600px) { .terminal .row.p-fund { grid-template-columns: 1fr 1fr; } .p-fund .cell:last-child { grid-column: 1 / -1; } .p-file .row, .p-file .row.p-stats { grid-template-columns: 1fr 1fr; } .p-panel { padding: 14px; } }
-.holdings { display: grid; grid-template-columns: repeat(4, 1fr); border: 2px solid var(--line); border-top: 0; background: #06140f; }
+.holdings { display: grid; grid-template-columns: repeat(5, 1fr); border: 2px solid var(--line); border-top: 0; background: #06140f; }
 .holdings div { padding: 12px 20px; border-right: 2px solid var(--line); }
 .holdings div:last-child { border-right: 0; }
 .holdings span { display: block; font-family: var(--display); letter-spacing: .18em; font-size: 13px; color: var(--cream-dim); }
 .holdings b { font-family: var(--type); font-weight: 700; font-size: 20px; color: var(--glow); font-variant-numeric: tabular-nums; }
 .holdings b.zero { color: var(--line); }
+@media (max-width: 600px) { .holdings div:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+.holdings small { display: block; margin-top: 2px; font-family: var(--body); font-size: 16px; color: var(--cream); font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .holdings { grid-template-columns: 1fr 1fr; } .holdings div:nth-child(2n) { border-right: 0; } .holdings div { border-bottom: 2px solid var(--line); } .holdings div:nth-last-child(-n+2) { border-bottom: 0; } .holdings b { font-size: 17px; } }
 
 /* recreation */
@@ -276,7 +278,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .market b.up, .terminal b.up { color: var(--glow); } .market b.down, .terminal b.down { color: #ff8a5c; }
 @media (max-width: 600px) { .market { grid-template-columns: 1fr 1fr; } .market div:nth-child(2n) { border-right: 0; } .market div:nth-child(-n+2) { border-bottom: 2px solid var(--line); } .market b { font-size: 18px; } .market div { padding: 12px 14px; } }
 /* vault readout */
-.readout { display: grid; grid-template-columns: repeat(5, 1fr); border: 2px solid var(--line); background: #081a19; }
+.readout { display: grid; grid-template-columns: repeat(4, 1fr); border: 2px solid var(--line); background: #081a19; }
 .readout div { padding: 18px 20px; border-right: 2px solid var(--line); }
 .readout div:last-child { border-right: 0; }
 .readout span { display: block; font-family: var(--display); letter-spacing: .18em; font-size: 15px; color: var(--cream-dim); }
@@ -300,8 +302,8 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .archive .cls { color: var(--cream-dim); }
 .archive li.future .ttl { color: var(--cream-dim); }
 .more { font-family: var(--display); letter-spacing: .14em; font-size: 20px; }
-@media (max-width: 900px) { .readout { grid-template-columns: repeat(2, 1fr); } .readout div { border-bottom: 2px solid var(--line); } }
-@media (max-width: 520px) { .readout { grid-template-columns: 1fr; } .tabs { width: 100%; } .tab { flex: 1; text-align: center; padding-inline: 8px; } .nav .brand { width: 100%; } }
+@media (max-width: 900px) { .readout { grid-template-columns: repeat(2, 1fr); } .readout div { border-bottom: 2px solid var(--line); } .readout div:nth-child(2n) { border-right: 0; } .readout div:nth-last-child(-n+2) { border-bottom: 0; } .readout b { font-size: 34px; } }
+@media (max-width: 520px) { .tabs { width: 100%; } .tab { flex: 1; text-align: center; padding-inline: 8px; } .nav .brand { width: 100%; } }
 
 /* tokenomics */
 .flow { display: grid; gap: 30px; }
@@ -400,7 +402,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
   .readout { grid-template-columns: 1fr 1fr; }
   .readout div { padding: 14px; border-right: 2px solid var(--line); border-bottom: 2px solid var(--line); }
   .readout div:nth-child(2n) { border-right: 0; }
-  .readout div:last-child { grid-column: 1 / -1; border-bottom: 0; }
+  .readout div:nth-last-child(-n+2) { border-bottom: 0; }
   .readout b { font-size: 30px; }
   .readout span { font-size: 13px; letter-spacing: .14em; }
   .readout-foot { justify-content: stretch; }
@@ -573,15 +575,14 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     <div class="market" id="mkt" hidden>
       <div><span>CAPS price</span><b id="m-price">--</b></div>
       <div><span>Market cap</span><b id="m-cap">--</b></div>
+      <div><span>CAPS supply</span><b id="m-sup">--</b></div>
       <div><span>24h</span><b id="m-chg">--</b></div>
-      <div><span>Liquidity</span><b id="m-liq">--</b></div>
     </div>
     <div class="readout">
-      <div><span>Emission rate</span><b class="g" id="ro-rate">64 /s</b></div>
-      <div><span id="ro-hl-l">Half-life</span><b id="ro-hl">69 days</b></div>
+      <div><span>Vault value</span><b class="g" id="ro-value">--</b></div>
       <div><span>Caps mined</span><b class="dim" id="ro-mined">Standby</b></div>
       <div><span>Caps decommissioned</span><b class="dim" id="ro-burn">0</b></div>
-      <div><span>Divisions funded</span><b class="dim" id="ro-div">0 / 5</b></div>
+      <div><span>Liquidity</span><b id="m-liq">--</b></div>
     </div>
     <div class="holdings" id="holdings" hidden></div>
     <div class="readout-foot">
@@ -736,7 +737,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 &gt; This terminal activates at launch. Please remain at your post.</p>
       <div class="p-tabs s-tabs" role="tablist">
         <button type="button" role="tab" id="s-tab-shift" aria-selected="true" aria-controls="s-shift">The shift</button>
-        <button type="button" role="tab" id="s-tab-records" aria-selected="false" aria-controls="s-records">Mine data</button>
+        <button type="button" role="tab" id="s-tab-records" aria-selected="false" aria-controls="s-records">Foreman's ledger</button>
       </div>
 
       <div id="s-shift" role="tabpanel">
@@ -1043,10 +1044,9 @@ const LIVE = {
     if (!LIVE.launchTime) return;
     const el = Math.max(0, Date.now() / 1000 - LIVE.launchTime);
     const r = rateAt(el), next = r > 1 ? (Math.floor(el / HL) + 1) * HL - el : null;
-    set("ro-rate", r + " /s", "g"); set("t-rate", r + " /s");
-    set("ro-hl-l", "Next half-life");
+    set("t-rate", r + " /s");
     const nh = next == null ? "Tail" : (next > 86400 ? Math.ceil(next / 86400) + " days" : Math.ceil(next / 3600) + " hrs");
-    set("ro-hl", nh); set("t-hl", nh.toUpperCase());
+    set("t-hl", nh.toUpperCase());
   }
 
   // JSON-RPC helpers
@@ -1085,6 +1085,8 @@ const LIVE = {
     const short = v => v >= 1e6 ? fmt(v / 1e6, 2) + "M" : fmt(Math.round(v), 0);
     const minted = units(big(r.mint), decimals.caps);
     if (minted != null) { const m = Math.max(0, minted - LIVE.seeded); set("ro-mined", short(m), ""); set("t-mined", short(m)); }
+    const supply = units(big(r.sup), decimals.caps);
+    if (supply != null) { set("m-sup", short(supply)); LIVE.supply = supply; }
     const burned = (units(big(r.burn), decimals.caps) || 0) + (VAULT ? (units(big(r.vc), decimals.caps) || 0) : 0);
     set("ro-burn", burned >= 1 ? short(burned) : "0", burned >= 1 ? "" : "dim"); set("t-burn", burned >= 1 ? short(burned) : "0");
     if (LIVE.mine && r.slot && r.slot.length > 2) {
@@ -1140,20 +1142,33 @@ const LIVE = {
       $("t-jp").hidden = false;
     }
     if (VAULT) {
-      const box = $("holdings"); box.hidden = false; box.innerHTML = "";
-      let funded = 0;
-      LIVE.holdings.forEach((h, i) => {
-        const v = units(big(r["h" + i]), decimals.h[i]) || 0; if (v > 0) funded++;
-        const d = document.createElement("div"), sp = document.createElement("span"), bb = document.createElement("b");
-        sp.textContent = h.t + " held"; bb.textContent = v > 0 ? fmt(v, v < 1 ? 4 : 2) : "0"; if (!v) bb.className = "zero";
-        d.append(sp, bb); box.appendChild(d);
-      });
-      set("ro-div", funded + " / " + LIVE.holdings.length, funded ? "" : "dim");
+      LIVE.held = LIVE.holdings.map((h, i) => units(big(r["h" + i]), decimals.h[i]) || 0);
+      showHoldings();
     }
     const blk = big(r.blk);
     set("t-log", "> GLOWING FUTURES INC. SHIFT TERMINAL v1.0\n> CONNECTED TO ROBINHOOD CHAIN" + (blk ? " · BLOCK #" + fmt(Number(blk), 0) : "") +
       "\n> All figures read live from the chain. Productivity is patriotism.");
     set("ro-tag", "Live · read from Robinhood Chain"); set("t-tag", "Online · live");
+  }
+
+  // The vault's stocks at market value: balances from the chain, prices from /prices (cached by the site for 5 minutes)
+  let stockPrices = {};
+  async function loadPrices() {
+    if (!LIVE.launchTime || document.hidden) return;
+    try { const res = await fetch("/prices"); if (res.ok) { stockPrices = await res.json(); showHoldings(); } } catch (e) { /* keep last prices */ }
+  }
+  function showHoldings() {
+    if (!LIVE.held) return;
+    const box = $("holdings"); box.hidden = false; box.innerHTML = "";
+    let total = 0, priced = 0;
+    LIVE.holdings.forEach((h, i) => {
+      const v = LIVE.held[i], px = stockPrices[h.a.toLowerCase()];
+      const d = document.createElement("div"), sp = document.createElement("span"), bb = document.createElement("b"), sm = document.createElement("small");
+      sp.textContent = h.t + " held"; bb.textContent = v > 0 ? fmt(v, v < 1 ? 4 : 2) : "0"; if (!v) bb.className = "zero";
+      if (px) { total += v * px; priced++; sm.textContent = "$" + fmt(v * px, 2); }
+      d.append(sp, bb, sm); box.appendChild(d);
+    });
+    if (priced) set("ro-value", "$" + fmt(total, total >= 1000 ? 0 : 2), "g");
   }
 
   // Market data from DexScreener, every 60s
@@ -1326,8 +1341,8 @@ const LIVE = {
     const sc = $("shift-chet");
     if (sc) { const im = sc.querySelector("img"); im.src = "assets/chet-beam.webp"; im.alt = "Chet Lumen beaming";
       sc.querySelector("figcaption").firstChild.textContent = "\u201cThe mine is open! Report for your shift, shareholder.\u201d"; }
-    clock(); chain().then(winners); market(); board();
-    setInterval(clock, 1000); setInterval(chain, 30000); setInterval(board, 60000); setInterval(renderBoard, 60000); setInterval(winners, 60000); setInterval(market, 60000); setInterval(tickPrice, 1000);
+    clock(); chain().then(winners); market(); board(); loadPrices();
+    setInterval(clock, 1000); setInterval(chain, 30000); setInterval(board, 60000); setInterval(renderBoard, 60000); setInterval(winners, 60000); setInterval(market, 60000); setInterval(loadPrices, 300000); setInterval(tickPrice, 1000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) { chain(); market(); board(); winners(); } });
     window.addEventListener("shift-taken", () => { chain(); board(); });
   }

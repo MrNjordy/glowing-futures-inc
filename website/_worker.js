@@ -1,4 +1,4 @@
-// Serves the site and a read-only RPC proxy at /rpc.
+// Serves the site, a read-only RPC proxy at /rpc and the vault's stock prices at /prices.
 // The private RPC URL lives in the Cloudflare secret RPC_URL and never reaches the browser.
 const ALLOWED = new Set([
   "eth_call", "eth_blockNumber", "eth_chainId", "eth_getLogs",
@@ -26,9 +26,38 @@ function okCall(c) {
 }
 const MAX_BATCH = 20, MAX_BODY = 16384;
 
+// The vault's holdings. Prices come from the Robinhood Chain explorer, fetched here so the browser never calls it directly.
+const HOLDINGS = [
+  "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774",   // OKLO
+  "0x329fcACEb9AD6F9580DD5F643fed0646900D043c",   // LMT
+  "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A",   // PLTR
+  "0xBEF75684C43c4ea7BD18Dd532a2244674Ee8b926",   // NNE
+  "0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373",   // ANT
+];
+const EXPLORER_API = "https://robinhoodchain.blockscout.com/api/v2/tokens/";
+const PRICE_TTL = 300;
+
+async function prices(req, ctx) {
+  const cache = caches.default, key = new Request(new URL("/prices", req.url).toString());
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const out = {};
+  await Promise.all(HOLDINGS.map(async a => {
+    try {
+      const r = await fetch(EXPLORER_API + a, { headers: { accept: "application/json" } });
+      const rate = r.ok ? Number((await r.json()).exchange_rate) : NaN;
+      if (rate > 0) out[a.toLowerCase()] = rate;
+    } catch { /* leave it out; the page shows the holding without a value */ }
+  }));
+  const res = new Response(JSON.stringify(out), { headers: { "content-type": "application/json", "cache-control": "public, max-age=" + PRICE_TTL } });
+  if (Object.keys(out).length) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname === "/prices") return req.method === "GET" ? prices(req, ctx) : new Response("Method not allowed", { status: 405 });
     if (url.pathname !== "/rpc") return env.ASSETS.fetch(req);
 
     if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
