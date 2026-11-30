@@ -515,6 +515,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .s-jp { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
 .s-jp .cell b { font-size: 24px; }
 .s-jp[hidden] { display: none; }
+.w-paid { font-size: 15px; margin-top: 6px; }
 .w-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .you-tag { font-style: normal; font-family: var(--display); font-size: 15px; letter-spacing: .12em; color: #04110f; background: var(--glow); border-radius: 4px; padding: 3px 8px 1px; margin-top: 4px; }
 .you-tag[hidden] { display: none; }
@@ -751,7 +752,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <div id="s-shift" role="tabpanel">
         <div class="s-grid">
           <div class="s-side">
-            <div class="cell wide"><span>WORKER ON SHIFT</span><div class="w-line"><b id="t-worker">VACANT</b><em class="you-tag" id="t-you" hidden>You</em></div><p class="t-msg" id="t-msg" hidden></p></div>
+            <div class="cell wide"><span>WORKER ON SHIFT</span><div class="w-line"><b id="t-worker">VACANT</b><em class="you-tag" id="t-you" hidden>You</em></div><small class="p-sub w-paid" id="t-paid"></small><p class="t-msg" id="t-msg" hidden></p></div>
             <div class="s-jp" id="t-jp" hidden>
               <div class="cell"><span>SHIFT JACKPOT <button type="button" class="help" data-help="help-jackpot" aria-label="How the Shift Jackpot works">?</button></span><b id="t-pot">--</b></div>
               <div class="cell"><span>LAST WINNER</span><b id="t-winner">NONE YET</b></div>
@@ -1230,7 +1231,7 @@ const LIVE = {
   // The last 5 shifts: who took the mine, what they paid, when, and the message they left
   const MINED = "0x1370903d27242f38e218dd67602b91c750a7d6ad0fbd80f0e3a1e8eed7e9c6b6";
   const DEFAULT_MSGS = ["ATTENTION SHAREHOLDER", "The surface sends its regards"];   // default mine messages, shown as no message
-  const SPAN = 200000, KEEP = 5;
+  const SPAN = 200000, KEEP = 6;   // the current shift plus the five before it
   let scanned = null, shifts = [], boardBusy = false;
   const blockTimes = {};
   const short = a => a.slice(0, 6) + "…" + a.slice(-4);
@@ -1246,7 +1247,12 @@ const LIVE = {
     : s < 129600 ? Math.round(s / 3600) + " HRS AGO" : Math.round(s / 86400) + " DAYS AGO";
   function renderBoard() {
     const list = $("board-list"); list.textContent = "";
-    shifts.forEach(p => {
+    // The worker on shift took the mine in the newest Mined event: show what they paid on their card, list the five before
+    const current = shifts.length && LIVE.epoch != null && shifts[0].epoch === LIVE.epoch - 1 ? shifts[0] : null;
+    const when = p => blockTimes[p.block] ? " \u00b7 " + ago(Date.now() / 1000 - blockTimes[p.block]).toLowerCase() : "";
+    set("t-paid", current && usdgDec != null ? "Paid $" + fmt(units(current.paid, usdgDec), 2) + when(current) : "");
+    const past = shifts.filter(p => p !== current).slice(0, 5);
+    past.forEach(p => {
       const li = document.createElement("li"), who = document.createElement("span"), what = document.createElement("span");
       who.className = "who"; what.className = p.msg ? "what" : "what none";
       const a = document.createElement("a"); a.href = LIVE.explorer + "/tx/" + p.tx; a.target = "_blank"; a.rel = "noopener";
@@ -1257,7 +1263,7 @@ const LIVE = {
       what.textContent = p.msg ? p.msg.slice(0, 140) : "No message";
       li.append(who, what); list.appendChild(li);
     });
-    $("board").hidden = !shifts.length;
+    $("board").hidden = !past.length;
   }
   // Logs of one event between two blocks, newest chunk first, in batches the proxy accepts
   async function logsBetween(address, topic, from, to) {
