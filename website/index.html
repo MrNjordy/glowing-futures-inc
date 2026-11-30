@@ -472,6 +472,43 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
   .holdings div:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; border-bottom: 0; }
   .holdings div:last-child, .holdings div:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
 }
+
+/* ---- Terminal panels, readable edition: display labels, cream figures, body-font notes; green kept for what is live ---- */
+.terminal { background: linear-gradient(180deg, #0a1d1a 0%, #061512 100%); border: 1px solid rgba(200,255,122,.45); border-radius: 10px;
+  box-shadow: 0 0 0 1px #0f2a26, 0 18px 50px rgba(0,0,0,.35), 0 0 36px rgba(200,255,122,.08); padding: 28px; font-family: var(--body); font-size: 17px; color: var(--cream); }
+.terminal .log { font-family: var(--type); font-size: 15px; line-height: 1.6; color: #a9d97a; }
+.terminal .row { gap: 12px; }
+.terminal .cell, .m-quote div, .p-amount { background: rgba(239,230,207,.035); border: 1px solid rgba(239,230,207,.12); border-radius: 8px; padding: 14px 16px; }
+.terminal .cell span, .m-quote span, .p-amount-top, .board h3, .p-file h3 { font-family: var(--display); font-size: 16px; letter-spacing: .1em; color: var(--cream-dim); }
+.terminal .cell b, .m-quote b { display: block; margin-top: 4px; font-family: var(--body); font-weight: 600; font-size: 30px; line-height: 1.1; color: var(--cream); font-variant-numeric: tabular-nums; }
+.terminal .cell.wide b { font-size: 26px; }
+#t-price, #m-pay, #t-pot { color: var(--glow); text-shadow: 0 0 14px rgba(200,255,122,.25); }
+.terminal .cell b a { border-bottom-color: rgba(239,230,207,.3); }
+.t-msg { border-radius: 0 8px 8px 0; background: rgba(200,255,122,.06); font-size: 18px; }
+.p-note { font-family: var(--body); font-size: 16px; line-height: 1.45; color: var(--cream-dim); }
+.p-sub { font-family: var(--body); font-size: 14px; color: var(--cream-dim); }
+.p-desk { border: 1px solid rgba(239,230,207,.14); border-radius: 10px; background: rgba(0,0,0,.18); overflow: hidden; }
+.m-title { border-bottom-color: rgba(239,230,207,.12); font-size: 24px; }
+.p-tabs button { font-size: 22px; background: rgba(239,230,207,.04); color: var(--cream-dim); border-bottom-color: rgba(239,230,207,.12); }
+.p-tabs button + button { border-left-color: rgba(239,230,207,.12); }
+.p-tabs button[aria-selected="true"] { color: var(--glow); }
+.p-amount-row input { font-family: var(--body); font-weight: 600; font-size: 30px; color: var(--cream); }
+.p-amount-row button, .p-amount-top button { font-family: var(--display); font-size: 15px; letter-spacing: .1em; border-radius: 4px; }
+.p-unit { font-family: var(--display); font-size: 18px; letter-spacing: .08em; color: var(--cream-dim); }
+.m-msg { font-family: var(--body); font-size: 19px; }
+.m-msg::placeholder { color: rgba(239,230,207,.35); }
+.p-btn { border-radius: 6px; }
+.p-btn.main { box-shadow: 0 6px 22px rgba(200,255,122,.22); }
+.p-link { font-family: var(--body); font-size: 16px; color: var(--cream-dim); }
+.board { border: 1px solid rgba(239,230,207,.12); border-radius: 10px; background: rgba(239,230,207,.025); padding: 16px 18px; }
+.board li { padding: 12px 0; border-top: 1px solid rgba(239,230,207,.08); font-family: var(--body); }
+.board .who { font-family: var(--display); font-size: 15px; letter-spacing: .08em; color: var(--cream-dim); }
+.board .who a { color: var(--glow); border-bottom: 0; }
+.board .what { font-size: 18px; color: var(--cream); }
+.board .what.none { font-size: 15px; color: rgba(239,230,207,.35); }
+.p-file { border-top: 1px solid rgba(239,230,207,.12); }
+.m-quote b { white-space: nowrap; }
+@media (max-width: 600px) { .terminal { padding: 18px; } .terminal .cell b { font-size: 24px; } .m-quote b { font-size: 21px; } .terminal .cell.wide b { font-size: 20px; } }
 </style>
 </head>
 <body>
@@ -705,7 +742,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
             <div class="p-amount-top"><label for="m-msg">MESSAGE (OPTIONAL)</label><span id="m-count">0/50</span></div>
             <input class="m-msg" id="m-msg" maxlength="50" autocomplete="off" placeholder="Left in the mine for the next worker">
           </div>
-          <p class="p-note" id="m-hint">The price falls every second until someone takes the shift. You pay at most 1% above the price shown, and if another worker gets there first, nothing is charged.</p>
+          <p class="p-note" id="m-hint">The price falls every second until someone takes the shift. Your wallet approves exactly the price shown, never more, and if another worker gets there first, nothing is charged.</p>
           <button type="button" class="p-btn main p-go" id="m-go">Connect wallet</button>
           <p class="p-note m-owed" id="m-owed" hidden>From your last shift: <b id="m-owed-amt"></b> <button type="button" class="p-link" id="m-claim">Claim</button></p>
         </div>
@@ -1130,7 +1167,7 @@ const LIVE = {
   function tickPrice() {
     if (!shift || usdgDec == null) return;
     const v = LIVE.shiftPrice() / Math.pow(10, usdgDec);
-    set("t-price", "$" + (v >= 100 ? fmt(v, 0) : fmt(v, 2)));
+    set("t-price", "$" + (v >= 100 ? fmt(v, 0) : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
   }
 
   // The last 5 shifts: who took the mine, what they paid, when, and the message they left
@@ -1270,7 +1307,7 @@ const LIVE = {
 (function () {
   if (!LIVE.mine || !LIVE.periphery) return;
   const $ = id => document.getElementById(id);
-  const MAX_CHARS = 50, MAX_BYTES = 280, SLIPPAGE_BPS = 100n, DEADLINE = 600;
+  const MAX_CHARS = 50, MAX_BYTES = 280, DEADLINE = 600;
   const EPOCH_MISMATCH = "0x2b278876";   // the Mine's error when the shift changed hands before the transaction landed
   const word = (hex, i) => BigInt("0x" + ((hex || "0x").slice(2 + i * 64, 2 + i * 64 + 64) || "0"));
   const arg = v => BigInt(v).toString(16).padStart(64, "0");
@@ -1334,10 +1371,9 @@ const LIVE = {
     const needed = price == null ? null : BigInt(Math.ceil(price));
     const yours = LIVE.worker && LIVE.worker.toLowerCase() === account.toLowerCase();
     const short = me && needed != null && me.bal < needed;
-    go.textContent = yours ? "You're on shift" : short ? "Not enough USDG" : me && needed != null && me.allow < withSlippage(needed) ? "Approve + take the shift" : "Take the shift";
+    go.textContent = yours ? "You're on shift" : short ? "Not enough USDG" : me && needed != null && me.allow < needed ? "Approve + take the shift" : "Take the shift";
     go.disabled = busy || !me || needed == null || short || yours || new TextEncoder().encode(text).length > MAX_BYTES;
   }
-  const withSlippage = p => p + (p * SLIPPAGE_BPS + 9999n) / 10000n;
 
   const status = text => { $("m-status").textContent = text ? "> " + text : ""; };
   function reason(e) {
@@ -1356,7 +1392,8 @@ const LIVE = {
         allow: [LIVE.usdg, "0xdd62ed3e" + addr(account) + addr(LIVE.periphery)] });
       if (!r) throw new Error("No answer from the chain. Try again in a moment.");
       const epoch = word(r.slot, Number(word(r.slot, 0) / 32n)), price = word(r.price, 0);   // slot() is a tuple behind one offset word
-      const maximum = withSlippage(price), text = msgInput.value.trim();
+      // Within a shift the price only falls, so today's price is the most it can cost; the approval is exactly that
+      const maximum = price, text = msgInput.value.trim();
       if (word(r.bal, 0) < price) throw new Error("Not enough USDG for the current price.");
       if (word(r.allow, 0) < maximum) {
         status("Approve USDG: confirm in your wallet, then wait for the block…");
