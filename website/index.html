@@ -1477,7 +1477,7 @@ const LIVE = {
     const text = msgInput.value;
     $("m-count").textContent = Array.from(text).length + "/" + MAX_CHARS;
     $("m-hint").textContent = eth
-      ? "Your ETH buys the USDG first on Uniswap (within 0.5% of the quote), then takes the shift: up to three confirmations. Any USDG already in your wallet is used first."
+      ? "Your ETH buys the shift price in USDG on Uniswap (within 0.5% of the quote), then takes the shift: up to three confirmations. The USDG already in your wallet is not used."
       : "The price falls every second until someone takes the shift. Your wallet approves exactly the price shown, never more, and if another worker gets there first, nothing is charged.";
 
     const owed = me && me.owed > 0n && dec != null;
@@ -1491,10 +1491,9 @@ const LIVE = {
     let short = false, label = "Take the shift";
     if (me && needed != null) {
       if (eth) {
-        const gap = needed > me.bal ? needed - me.bal : 0n;
-        const cost = gap && ethPerUsdg ? gap * ethPerUsdg.wei / ethPerUsdg.per * SWAP_SLIPPAGE / 1000n : 0n;
-        short = gap > 0n && (!ethPerUsdg || me.eth < cost + GAS_RESERVE);
-        label = short ? "Not enough ETH" : gap > 0n ? "Swap + take the shift" : me.allow < needed ? "Approve + take the shift" : "Take the shift";
+        const cost = needed && ethPerUsdg ? needed * ethPerUsdg.wei / ethPerUsdg.per * SWAP_SLIPPAGE / 1000n : 0n;
+        short = needed > 0n && (!ethPerUsdg || me.eth < cost + GAS_RESERVE);
+        label = short ? "Not enough ETH" : needed > 0n ? "Swap + take the shift" : "Take the shift";
       } else {
         short = me.bal < needed;
         label = short ? "Not enough USDG" : me.allow < needed ? "Approve + take the shift" : "Take the shift";
@@ -1524,9 +1523,10 @@ const LIVE = {
       const epoch = word(r.slot, Number(word(r.slot, 0) / 32n)), price = word(r.price, 0);   // slot() is a tuple behind one offset word
       // Within a shift the price only falls, so today's price is the most it can cost; the approval is exactly that
       const maximum = price, text = msgInput.value.trim(), usdgBal = word(r.bal, 0);
-      if (usdgBal < price) {
-        if (payWith !== "eth") throw new Error("Not enough USDG for the current price.");
-        const gap = price - usdgBal, quote = await quoteEth(gap);
+      if (payWith !== "eth" && usdgBal < price) throw new Error("Not enough USDG for the current price.");
+      if (payWith === "eth" && price > 0n) {
+        // Paying in ETH buys the whole price in USDG first; USDG already in the wallet is left alone
+        const gap = price, quote = await quoteEth(gap);
         if (!quote) throw new Error("No ETH quote from Uniswap. Try again in a moment.");
         const maxIn = quote * SWAP_SLIPPAGE / 1000n;
         status("Swap " + ethText(maxIn) + " for USDG: confirm in your wallet, then wait for the block…");
