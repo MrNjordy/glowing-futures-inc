@@ -527,6 +527,8 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .m-switch button { font-family: var(--display); font-size: 17px; letter-spacing: .12em; padding: 7px 18px 5px; background: transparent; color: var(--cream-dim); border: 0; cursor: pointer; }
 .m-switch button + button { border-left: 1px solid rgba(239,230,207,.14); }
 .m-switch button[aria-checked="true"] { background: rgba(200,255,122,.12); color: var(--glow); }
+.m-with { display: flex; align-items: center; gap: 10px; }
+.m-with-l { font-family: var(--display); font-size: 16px; letter-spacing: .1em; color: var(--cream-dim); }
 .m-bal { font-size: 15px; color: var(--cream-dim); font-variant-numeric: tabular-nums; }
 .terminal .row.s-records { grid-template-columns: repeat(4, 1fr); margin-top: 0; }
 @media (max-width: 860px) { .s-grid { grid-template-columns: minmax(0, 1fr); } .s-tabs { max-width: none; } .s-side { display: contents; } .s-side .cell.wide { order: 1; } .m-desk { order: 2; } .s-jp { order: 3; } }
@@ -759,10 +761,11 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
             <h3 class="m-title">Take the shift</h3>
             <div class="p-panel">
               <div class="m-pay-with">
-                <div class="m-switch" role="radiogroup" aria-label="Pay with">
+                <div class="m-with"><span class="m-with-l" id="m-with-l">PAY WITH</span>
+                <div class="m-switch" role="radiogroup" aria-labelledby="m-with-l">
                   <button type="button" role="radio" id="m-with-usdg" aria-checked="true">USDG</button>
                   <button type="button" role="radio" id="m-with-eth" aria-checked="false">ETH</button>
-                </div>
+                </div></div>
                 <span class="m-bal" id="m-bal"></span>
               </div>
               <div class="m-quote">
