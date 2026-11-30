@@ -1,5 +1,7 @@
 # Glowing Futures Inc.
 
+[![Glowing Futures Inc. on HEY Research Lab](https://heyresearch.xyz/api/badge/glowing-futures-inc)](https://heyresearch.xyz/project/glowing-futures-inc?utm_source=badge&utm_medium=readme)
+
 Contracts and keepers for **Glowing Futures Inc. ($CAPS)**, a fund launched on the GlazeCorp launchpad on
 Robinhood Chain. CAPS is issued through the GlazeCorp Mine: workers pay USDG to take a shift, and 2% of every
 shift goes to the fund creator as a creator fee. This repo routes that fee back to the community:
