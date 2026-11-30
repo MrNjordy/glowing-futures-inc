@@ -44,7 +44,7 @@ async function prices(req, ctx) {
   const out = {};
   await Promise.all(HOLDINGS.map(async a => {
     try {
-      const r = await fetch(EXPLORER_API + a, { headers: { accept: "application/json" } });
+      const r = await fetch(EXPLORER_API + a, { headers: { accept: "application/json", "user-agent": "glowingfutures.xyz price reader" } });
       const rate = r.ok ? Number((await r.json()).exchange_rate) : NaN;
       if (rate > 0) out[a.toLowerCase()] = rate;
     } catch { /* leave it out; the page shows the holding without a value */ }

@@ -538,6 +538,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 /* Vault: readout moved here, auctions and operations */
 .v-tabs { margin: 0 0 22px; max-width: 640px; grid-template-columns: repeat(3, 1fr); }
 .v-tag { margin: 0 0 12px; }
+.ro-note { display: block; font-size: 14px; color: var(--cream-dim); }
 .v-tag .tag { font-family: var(--display); letter-spacing: .25em; color: var(--orange); font-size: 16px; }
 .auctions { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; }
 .a-empty { color: var(--cream-dim); }
@@ -839,7 +840,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <div><span>24h</span><b id="m-chg">--</b></div>
     </div>
     <div class="readout">
-      <div><span>Vault value</span><b class="g" id="ro-value">--</b></div>
+      <div><span>Vault value</span><b class="g" id="ro-value">--</b><small class="ro-note" id="ro-value-note"></small></div>
       <div><span>Caps mined</span><b class="dim" id="ro-mined">Standby</b></div>
       <div><span>Caps decommissioned</span><b class="dim" id="ro-burn">0</b></div>
       <div><span>Liquidity</span><b id="m-liq">--</b></div>
@@ -1247,9 +1248,39 @@ const LIVE = {
 
   // The vault's stocks at market value: balances from the chain, prices from /prices (cached by the site for 5 minutes)
   let stockPrices = {};
+  // On-chain fallback: quote a small amount of each stock into USDG on its deepest Uniswap pool
+  const QUOTES = [
+    { a: "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A", v3: 3000 },                  // PLTR, v3 0.3%
+    { a: "0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373", v3: 500 },                   // ANT, v3 0.05%
+    { a: "0x329fcACEb9AD6F9580DD5F643fed0646900D043c", v3: 3000 },                  // LMT, v3 0.3%
+    { a: "0xBEF75684C43c4ea7BD18Dd532a2244674Ee8b926", v4: [10000, 100] },          // NNE, v4 1%
+  ];
+  const V3_QUOTER = "0x33e885eD0Ec9bF04EcfB19341582aADCb4c8A9E7", V4_QUOTER = "0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94";
+  const ONE_CENT_OF_A_SHARE = 10n ** 16n;   // 0.01 of a stock token (18 decimals): small enough not to move the price
+  async function chainPrices() {
+    const P = v => BigInt(v).toString(16).padStart(64, "0"), Ad = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+    const batch = QUOTES.map((q, i) => {
+      let data;
+      if (q.v3) data = "0xc6a5026a" + Ad(q.a) + Ad(LIVE.usdg) + P(ONE_CENT_OF_A_SHARE) + P(q.v3) + P(0);
+      else {
+        const [c0, c1] = BigInt(q.a) < BigInt(LIVE.usdg) ? [q.a, LIVE.usdg] : [LIVE.usdg, q.a];
+        data = "0xaa9d21cb" + P(32) + Ad(c0) + Ad(c1) + P(q.v4[0]) + P(q.v4[1]) + Ad("0x0") + P(c0 === q.a ? 1 : 0) + P(ONE_CENT_OF_A_SHARE) + P(8 * 32) + P(0);
+      }
+      return { jsonrpc: "2.0", id: "q" + i, method: "eth_call", params: [{ to: q.v3 ? V3_QUOTER : V4_QUOTER, data }, "latest"] };
+    });
+    const r = await rpc(batch); if (!r) return {};
+    const out = {};
+    QUOTES.forEach((q, i) => { const h = r["q" + i]; if (h && h.length >= 66) { const usdgOut = Number(BigInt(h.slice(0, 66))); if (usdgOut > 0) out[q.a.toLowerCase()] = usdgOut / 1e6 * 100; } });
+    return out;
+  }
   async function loadPrices() {
     if (!LIVE.launchTime || document.hidden) return;
-    try { const res = await fetch("/prices"); if (res.ok) { stockPrices = await res.json(); LIVE.stockPrices = stockPrices; showHoldings(); window.dispatchEvent(new Event("stock-prices")); } } catch (e) { /* keep last prices */ }
+    let explorer = {};
+    try { const res = await fetch("/prices"); if (res.ok) explorer = await res.json(); } catch (e) { /* fall back to the pools */ }
+    const pools = await chainPrices().catch(() => ({}));
+    const merged = { ...pools, ...explorer };   // the explorer's market price where it has one, the pools otherwise
+    if (!Object.keys(merged).length) return;
+    stockPrices = merged; LIVE.stockPrices = stockPrices; showHoldings(); window.dispatchEvent(new Event("stock-prices"));
   }
   function showHoldings() {
     if (!LIVE.held) return;
@@ -1263,6 +1294,8 @@ const LIVE = {
       d.append(sp, bb, sm); box.appendChild(d);
     });
     if (priced) set("ro-value", "$" + fmt(total, total >= 1000 ? 0 : 2), "g");
+    const missing = LIVE.holdings.filter((h, i) => LIVE.held[i] > 0 && !stockPrices[h.a.toLowerCase()]).map(h => h.t);
+    set("ro-value-note", priced && missing.length ? "excl. " + missing.join(", ") + " (no price)" : "");
   }
 
   // Market data from DexScreener, every 60s
