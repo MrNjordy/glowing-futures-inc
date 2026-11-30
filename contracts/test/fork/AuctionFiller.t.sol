@@ -150,7 +150,7 @@ contract AuctionFillerForkTest is Test {
         uint256 price = IAuction(PLTR_AUCTION).currentPrice();
         bytes memory path = abi.encodePacked(PLTR, uint24(3000), USDG);
         bytes[] memory inputs = new bytes[](1);
-        inputs[0] = abi.encode(address(filler), price, uint256(1e6), path, true);
+        inputs[0] = abi.encode(address(filler), price, uint256(1e6), path, true, new uint256[](0));
         uint256 epoch = IAuction(PLTR_AUCTION).epochId();
         vm.prank(buyer);
         vm.expectRevert();
@@ -162,7 +162,7 @@ contract AuctionFillerForkTest is Test {
         uint256 maxIn = 1000e6;
         bytes memory path = abi.encodePacked(PLTR, uint24(3000), USDG);
         bytes[] memory inputs = new bytes[](1);
-        inputs[0] = abi.encode(address(filler), price, maxIn, path, true);
+        inputs[0] = abi.encode(address(filler), price, maxIn, path, true, new uint256[](0));
         uint256 epoch = IAuction(PLTR_AUCTION).epochId();
         vm.prank(buyer);
         vm.expectRevert();

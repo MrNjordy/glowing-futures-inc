@@ -42,7 +42,8 @@ interface IPermit2 {
 ///      `maxUsdgIn` and the auction price with `maxPayment`; the auction itself decides what the vault receives, so
 ///      no route can pay the vault less than the auction's live price. The router can only spend the USDG pulled for
 ///      this fill (a Permit2 allowance capped at `maxUsdgIn` that expires in the same block and is cleared after).
-///      The contract holds nothing between calls and has no owner.
+///      The contract holds nothing between calls and has no owner. Only USDG and the auction's asset are refunded,
+///      so a route must not leave any other token here (the website's routes never do).
 contract AuctionFiller is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -66,6 +67,7 @@ contract AuctionFiller is ReentrancyGuard {
         IERC20 asset;
         uint256 usdgStart;
         uint256 assetStart;
+        uint256 callerStart;
         uint256 price;
     }
 
@@ -90,7 +92,7 @@ contract AuctionFiller is ReentrancyGuard {
     /// @param commands Universal Router commands for the swap. Its output must arrive at this contract.
     /// @param inputs Universal Router inputs matching `commands`.
     /// @param deadline Last timestamp the fill may execute.
-    /// @return usdgSpent USDG the swap used. The rest of `maxUsdgIn` is refunded.
+    /// @return usdgSpent USDG the fill cost the caller, before the auction's payout. The rest of `maxUsdgIn` is refunded.
     /// @return revenue USDG the auction paid the caller.
     function fill(
         address auction,
@@ -107,6 +109,7 @@ contract AuctionFiller is ReentrancyGuard {
         if (address(f.asset) == address(usdg)) revert UsdgAuction();
         f.usdgStart = usdg.balanceOf(address(this));
         f.assetStart = f.asset.balanceOf(address(this));
+        f.callerStart = usdg.balanceOf(msg.sender);
         usdg.safeTransferFrom(msg.sender, address(this), maxUsdgIn);
 
         uint256 bought = _swap(f, maxUsdgIn, commands, inputs, deadline);
@@ -115,7 +118,9 @@ contract AuctionFiller is ReentrancyGuard {
         if (bought < f.price) revert SwapShort(bought, f.price);
 
         revenue = _buy(f, auction, epochId, deadline);
-        usdgSpent = maxUsdgIn - _refund(f);
+        _refund(f);
+        // What the fill really cost the caller, whatever the route did with their USDG on the way
+        usdgSpent = f.callerStart + revenue - usdg.balanceOf(msg.sender);
         emit Filled(msg.sender, auction, epochId, usdgSpent, f.price, revenue);
     }
 
@@ -144,9 +149,9 @@ contract AuctionFiller is ReentrancyGuard {
         revenue = usdg.balanceOf(msg.sender) - before;
     }
 
-    /// @dev Sends what is left of this fill back to the caller. Returns the USDG refunded.
-    function _refund(Fill memory f) private returns (uint256 usdgLeft) {
-        usdgLeft = usdg.balanceOf(address(this)) - f.usdgStart;
+    /// @dev Sends what is left of this fill back to the caller.
+    function _refund(Fill memory f) private {
+        uint256 usdgLeft = usdg.balanceOf(address(this)) - f.usdgStart;
         if (usdgLeft > 0) usdg.safeTransfer(msg.sender, usdgLeft);
         uint256 assetLeft = f.asset.balanceOf(address(this)) - f.assetStart;
         if (assetLeft > 0) f.asset.safeTransfer(msg.sender, assetLeft);
