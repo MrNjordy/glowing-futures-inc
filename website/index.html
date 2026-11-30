@@ -130,11 +130,8 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .terminal .cell span { display: block; font-size: 13px; letter-spacing: .12em; color: #8fb366; }
 .terminal .cell b { font-size: 26px; font-variant-numeric: tabular-nums; }
 .terminal .log { margin: 0; white-space: pre-wrap; }
-.terminal .shift-row { grid-template-columns: 2fr 1fr 1fr; margin-bottom: 0; }
 .terminal .cell.wide b { font-size: 22px; }
-.terminal .jp-row { grid-template-columns: 1fr 2fr; margin-bottom: 0; }
 .terminal .group { margin-top: 44px; }
-.terminal .jp-row #t-pot { color: var(--cream); }
 .terminal .cell b a { color: inherit; text-decoration: none; border-bottom: 1px dotted #3c5a2a; }
 .t-msg { margin: 14px 0 0; padding: 12px 14px; border-left: 3px solid var(--glow); background: #071a12; color: var(--cream); font-size: 15px; overflow-wrap: anywhere; }
 .t-msg::before { content: "\201C"; } .t-msg::after { content: "\201D"; }
@@ -149,8 +146,6 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .board .what::before { content: "\201C"; } .board .what::after { content: "\201D"; }
 .board .empty { color: #8fb366; font-size: 13px; margin: 8px 0 0; }
 @media (max-width: 600px) { .board li { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .terminal .row.jp-row { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .terminal .shift-row { grid-template-columns: 1fr 1fr; } .terminal .cell.wide { grid-column: 1 / -1; } .terminal .cell.wide b { font-size: 18px; } }
 .p-note { margin: 10px 0 0; font-size: 14px; color: #8fb366; }
 .p-file { margin-top: 44px; border-top: 2px dashed #3c5a2a; padding-top: 28px; }
 .p-file h3 { margin: 0 0 12px; font-family: var(--type); font-weight: 400; font-size: 13px; letter-spacing: .12em; color: #8fb366; }
@@ -502,13 +497,32 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .p-link { font-family: var(--body); font-size: 16px; color: var(--cream-dim); }
 .board { border: 1px solid rgba(239,230,207,.12); border-radius: 10px; background: rgba(239,230,207,.025); padding: 16px 18px; }
 .board li { padding: 12px 0; border-top: 1px solid rgba(239,230,207,.08); font-family: var(--body); }
-.board .who { font-family: var(--display); font-size: 15px; letter-spacing: .08em; color: var(--cream-dim); }
+.board .who { font-family: var(--body); font-size: 15px; letter-spacing: .02em; color: var(--cream-dim); }
 .board .who a { color: var(--glow); border-bottom: 0; }
 .board .what { font-size: 18px; color: var(--cream); }
 .board .what.none { font-size: 15px; color: rgba(239,230,207,.35); }
 .p-file { border-top: 1px solid rgba(239,230,207,.12); }
 .m-quote b { white-space: nowrap; }
 @media (max-width: 600px) { .terminal { padding: 18px; } .terminal .cell b { font-size: 24px; } .m-quote b { font-size: 21px; } .terminal .cell.wide b { font-size: 20px; } }
+
+/* Shift tab: worker and the take panel side by side, records on their own tab */
+.s-tabs { max-width: 520px; margin: 18px 0 22px; border: 1px solid rgba(239,230,207,.12); border-radius: 8px; overflow: hidden; }
+.s-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 22px; align-items: start; }
+.s-side { display: grid; gap: 12px; }
+.s-side .t-msg { margin: 10px 0 0; font-size: 17px; }
+.s-jp { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
+.s-jp .cell b { font-size: 24px; }
+.s-jp[hidden] { display: none; }
+.w-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.you-tag { font-style: normal; font-family: var(--display); font-size: 15px; letter-spacing: .12em; color: #04110f; background: var(--glow); border-radius: 4px; padding: 3px 8px 1px; margin-top: 4px; }
+.you-tag[hidden] { display: none; }
+/* phones: connect from the Shift and Pension panels, not the header */
+@media (max-width: 600px) { .nav .wallet-btn { display: none; } }
+.m-desk { margin: 0; max-width: none; }
+.m-status:empty { display: none; }
+.terminal .row.s-records { grid-template-columns: repeat(4, 1fr); margin-top: 0; }
+@media (max-width: 860px) { .s-grid { grid-template-columns: minmax(0, 1fr); } .s-tabs { max-width: none; } .s-side { display: contents; } .s-side .cell.wide { order: 1; } .m-desk { order: 2; } .s-jp { order: 3; } }
+@media (max-width: 600px) { .terminal .row.s-records { grid-template-columns: 1fr 1fr; } .s-jp { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -720,42 +734,53 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <p class="log" id="t-log">&gt; GLOWING FUTURES INC. SHIFT TERMINAL v0.1
 &gt; CONNECTING TO MINE............ <span class="blink">STANDBY</span>
 &gt; This terminal activates at launch. Please remain at your post.</p>
-      <div class="row shift-row">
-        <div class="cell wide"><span>WORKER ON SHIFT</span><b id="t-worker">VACANT</b></div>
-        <div class="cell"><span>SHIFT PRICE</span><b id="t-price">--</b></div>
-        <div class="cell"><span>SHIFTS WORKED</span><b id="t-shifts">0</b></div>
-      </div>
-      <p class="t-msg" id="t-msg" hidden></p>
-      <div class="row jp-row" id="t-jp" hidden>
-        <div class="cell"><span>SHIFT JACKPOT <button type="button" class="help" data-help="help-jackpot" aria-label="How the Shift Jackpot works">?</button></span><b id="t-pot">--</b></div>
-        <div class="cell wide"><span>LAST WINNER</span><b id="t-winner">NONE YET</b></div>
+      <div class="p-tabs s-tabs" role="tablist">
+        <button type="button" role="tab" id="s-tab-shift" aria-selected="true" aria-controls="s-shift">The shift</button>
+        <button type="button" role="tab" id="s-tab-records" aria-selected="false" aria-controls="s-records">Mine data</button>
       </div>
 
-      <div class="p-desk m-desk">
-        <h3 class="m-title">Take the shift</h3>
-        <div class="p-panel">
-          <div class="m-quote">
-            <div><span>YOU PAY</span><b id="m-pay">--</b></div>
-            <div><span>YOU EARN</span><b id="m-earn">--</b><small class="p-sub" id="m-worth"></small></div>
+      <div id="s-shift" role="tabpanel">
+        <div class="s-grid">
+          <div class="s-side">
+            <div class="cell wide"><span>WORKER ON SHIFT</span><div class="w-line"><b id="t-worker">VACANT</b><em class="you-tag" id="t-you" hidden>You</em></div><p class="t-msg" id="t-msg" hidden></p></div>
+            <div class="s-jp" id="t-jp" hidden>
+              <div class="cell"><span>SHIFT JACKPOT <button type="button" class="help" data-help="help-jackpot" aria-label="How the Shift Jackpot works">?</button></span><b id="t-pot">--</b></div>
+              <div class="cell"><span>LAST WINNER</span><b id="t-winner">NONE YET</b></div>
+            </div>
           </div>
-          <div class="p-amount">
-            <div class="p-amount-top"><label for="m-msg">MESSAGE (OPTIONAL)</label><span id="m-count">0/50</span></div>
-            <input class="m-msg" id="m-msg" maxlength="50" autocomplete="off" placeholder="Left in the mine for the next worker">
+          <div class="p-desk m-desk">
+            <h3 class="m-title">Take the shift</h3>
+            <div class="p-panel">
+              <div class="m-quote">
+                <div><span>YOU PAY</span><b id="m-pay">--</b></div>
+                <div><span>YOU EARN</span><b id="m-earn">--</b><small class="p-sub" id="m-worth"></small></div>
+              </div>
+              <div class="p-amount">
+                <div class="p-amount-top"><label for="m-msg">MESSAGE (OPTIONAL)</label><span id="m-count">0/50</span></div>
+                <input class="m-msg" id="m-msg" maxlength="50" autocomplete="off" placeholder="Left in the mine for the next worker">
+              </div>
+              <p class="p-note" id="m-hint">The price falls every second until someone takes the shift. Your wallet approves exactly the price shown, never more, and if another worker gets there first, nothing is charged.</p>
+              <button type="button" class="p-btn main p-go" id="m-go">Connect wallet</button>
+              <p class="p-note m-owed" id="m-owed" hidden>From your last shift: <b id="m-owed-amt"></b> <button type="button" class="p-link" id="m-claim">Claim</button></p>
+              <p class="log m-status" id="m-status"></p>
+            </div>
           </div>
-          <p class="p-note" id="m-hint">The price falls every second until someone takes the shift. Your wallet approves exactly the price shown, never more, and if another worker gets there first, nothing is charged.</p>
-          <button type="button" class="p-btn main p-go" id="m-go">Connect wallet</button>
-          <p class="p-note m-owed" id="m-owed" hidden>From your last shift: <b id="m-owed-amt"></b> <button type="button" class="p-link" id="m-claim">Claim</button></p>
         </div>
+        <div class="board group" id="board" hidden><h3>LAST 5 SHIFTS</h3><ol id="board-list"></ol></div>
       </div>
-      <p class="log m-status" id="m-status"></p>
 
-      <div class="board group" id="board" hidden><h3>LAST 5 SHIFTS</h3><ol id="board-list"></ol></div>
-
-      <div class="row group">
-        <div class="cell"><span>EMISSION RATE</span><b id="t-rate">64 /s</b></div>
-        <div class="cell"><span>NEXT HALF-LIFE</span><b id="t-hl">--</b></div>
-        <div class="cell"><span>CAPS MINED</span><b id="t-mined">--</b></div>
-        <div class="cell"><span>DECOMMISSIONED</span><b id="t-burn">0</b></div>
+      <div id="s-records" role="tabpanel" hidden>
+        <div class="row s-records">
+          <div class="cell"><span>SHIFT PRICE</span><b id="t-price">--</b></div>
+          <div class="cell"><span>SHIFTS WORKED</span><b id="t-shifts">0</b></div>
+          <div class="cell"><span>EMISSION RATE</span><b id="t-rate">64 /s</b></div>
+          <div class="cell"><span>NEXT HALF-LIFE</span><b id="t-hl">--</b></div>
+          <div class="cell"><span>CAPS MINED</span><b id="t-mined">--</b></div>
+          <div class="cell"><span>DECOMMISSIONED</span><b id="t-burn">0</b></div>
+          <div class="cell"><span>JACKPOTS WON</span><b id="t-wins">0</b></div>
+          <div class="cell"><span>BIGGEST JACKPOT</span><b id="t-best">NONE YET</b><small class="p-sub" id="t-best-sub"></small></div>
+        </div>
+        <p class="p-note">Every shift pays out 64 CAPS a second to the worker on shift, halving every 69 days. Decommissioned CAPS have been burned or retired to the vault for good.</p>
       </div>
     </div>
   </div>
@@ -1083,7 +1108,8 @@ const LIVE = {
         const changed = LIVE.epoch !== epoch;
         LIVE.epoch = epoch; LIVE.worker = vacant ? null : miner;
         if (changed) { window.dispatchEvent(new Event("shift-change")); board(); }
-        const mm = $("t-msg"); if (msg && !vacant) { mm.textContent = msg.slice(0, 200); mm.hidden = false; } else mm.hidden = true;
+        const own = msg && !["ATTENTION SHAREHOLDER", "The surface sends its regards"].some(d => msg.trim().startsWith(d));
+        const mm = $("t-msg"); if (own && !vacant) { mm.textContent = msg.slice(0, 200); mm.hidden = false; } else mm.hidden = true;
       } catch (e) { /* leave last values */ }
     }
     if (r.usdg && usdgDec == null) {
@@ -1110,7 +1136,7 @@ const LIVE = {
       const owed = big(r.spOwed) || 0n, waiting = (big(r.spMine) || 0n) + (big(r.spBal) || 0n) - owed;
       const share = waiting > 0n ? (waiting * (big(r.spBps) || 0n)) / 10000n : 0n;
       const pot = units((big(r.pot) || 0n) + owed + share, usdgDec);
-      if (pot != null) set("t-pot", "$" + fmt(pot, pot >= 100 ? 0 : 2));
+      if (pot != null) set("t-pot", "$" + (pot >= 100 ? fmt(pot, 0) : pot.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
       $("t-jp").hidden = false;
     }
     if (VAULT) {
@@ -1273,7 +1299,7 @@ const LIVE = {
 
   // Jackpot winners: the latest JackpotWon event
   const JACKPOT_WON = "0xf75adeadf04a8ca4130d3774f98bdb151c71b80eb8ee92a224bced1c538e9408";
-  let wonScanned = (LIVE.jackpotFromBlock || 0) - 1, lastWin = null, winBusy = false;
+  let wonScanned = (LIVE.jackpotFromBlock || 0) - 1, lastWin = null, bestWin = null, winCount = 0, winBusy = false;
   async function winners() {
     if (!LIVE.jackpot || !LIVE.jackpotFromBlock || winBusy || document.hidden || usdgDec == null) return;
     winBusy = true;
@@ -1281,9 +1307,13 @@ const LIVE = {
       const res = await scanLogs(LIVE.jackpot, JACKPOT_WON, wonScanned + 1);
       if (!res) return;
       wonScanned = res.to;
-      const last = res.logs[res.logs.length - 1];
-      if (last) lastWin = { epoch: parseInt(last.topics[1], 16), worker: "0x" + last.topics[2].slice(26),
-        amount: units(BigInt(last.data.slice(0, 66)), usdgDec), tx: last.transactionHash };
+      const wins = res.logs.map(l => ({ epoch: parseInt(l.topics[1], 16), worker: "0x" + l.topics[2].slice(26),
+        amount: units(BigInt(l.data.slice(0, 66)), usdgDec), tx: l.transactionHash }));
+      if (wins.length) lastWin = wins[wins.length - 1];
+      winCount += wins.length;
+      wins.forEach(w => { if (!bestWin || w.amount > bestWin.amount) bestWin = w; });
+      set("t-wins", fmt(winCount, 0));
+      if (bestWin) { set("t-best", "$" + fmt(bestWin.amount, bestWin.amount >= 100 ? 0 : 2)); set("t-best-sub", "Shift " + bestWin.epoch + " \u00b7 " + short(bestWin.worker)); }
       if (!lastWin) return;
       const el = $("t-winner"); el.textContent = "";
       const a = document.createElement("a"); a.href = LIVE.explorer + "/tx/" + lastWin.tx; a.target = "_blank"; a.rel = "noopener";
@@ -1301,6 +1331,17 @@ const LIVE = {
     document.addEventListener("visibilitychange", () => { if (!document.hidden) { chain(); market(); board(); winners(); } });
     window.addEventListener("shift-taken", () => { chain(); board(); });
   }
+})();
+
+// Shift tab: "The shift" and "Mine records"
+(function () {
+  const tabs = [["s-tab-shift", "s-shift"], ["s-tab-records", "s-records"]];
+  tabs.forEach(([tab]) => document.getElementById(tab).addEventListener("click", () =>
+    tabs.forEach(([t, panel]) => {
+      const on = t === tab;
+      document.getElementById(t).setAttribute("aria-selected", on);
+      document.getElementById(panel).hidden = !on;
+    })));
 })();
 
 // Take the shift: pay the current price through GlazeCorp's helper contract, which also pays the outgoing worker
@@ -1367,9 +1408,10 @@ const LIVE = {
     if (owed) $("m-owed-amt").textContent = dollars(me.owed, dec);
     $("m-claim").disabled = busy;
 
-    if (!account) { go.textContent = "Connect wallet"; go.disabled = false; return; }
+    if (!account) { $("t-you").hidden = true; go.textContent = "Connect wallet"; go.disabled = false; return; }
     const needed = price == null ? null : BigInt(Math.ceil(price));
     const yours = LIVE.worker && LIVE.worker.toLowerCase() === account.toLowerCase();
+    $("t-you").hidden = !yours;
     const short = me && needed != null && me.bal < needed;
     go.textContent = yours ? "You're on shift" : short ? "Not enough USDG" : me && needed != null && me.allow < needed ? "Approve + take the shift" : "Take the shift";
     go.disabled = busy || !me || needed == null || short || yours || new TextEncoder().encode(text).length > MAX_BYTES;
