@@ -522,6 +522,12 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 @media (max-width: 600px) { .nav .wallet-btn { display: none; } }
 .m-desk { margin: 0; max-width: none; }
 .m-status:empty { display: none; }
+.m-pay-with { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.m-switch { display: inline-grid; grid-template-columns: 1fr 1fr; border: 1px solid rgba(239,230,207,.14); border-radius: 6px; overflow: hidden; }
+.m-switch button { font-family: var(--display); font-size: 17px; letter-spacing: .12em; padding: 7px 18px 5px; background: transparent; color: var(--cream-dim); border: 0; cursor: pointer; }
+.m-switch button + button { border-left: 1px solid rgba(239,230,207,.14); }
+.m-switch button[aria-checked="true"] { background: rgba(200,255,122,.12); color: var(--glow); }
+.m-bal { font-size: 15px; color: var(--cream-dim); font-variant-numeric: tabular-nums; }
 .terminal .row.s-records { grid-template-columns: repeat(4, 1fr); margin-top: 0; }
 @media (max-width: 860px) { .s-grid { grid-template-columns: minmax(0, 1fr); } .s-tabs { max-width: none; } .s-side { display: contents; } .s-side .cell.wide { order: 1; } .m-desk { order: 2; } .s-jp { order: 3; } }
 @media (max-width: 600px) { .terminal .row.s-records { grid-template-columns: 1fr 1fr; } .s-jp { grid-template-columns: 1fr; } }
@@ -752,15 +758,22 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
           <div class="p-desk m-desk">
             <h3 class="m-title">Take the shift</h3>
             <div class="p-panel">
+              <div class="m-pay-with">
+                <div class="m-switch" role="radiogroup" aria-label="Pay with">
+                  <button type="button" role="radio" id="m-with-usdg" aria-checked="true">USDG</button>
+                  <button type="button" role="radio" id="m-with-eth" aria-checked="false">ETH</button>
+                </div>
+                <span class="m-bal" id="m-bal"></span>
+              </div>
               <div class="m-quote">
-                <div><span>YOU PAY</span><b id="m-pay">--</b></div>
+                <div><span>YOU PAY</span><b id="m-pay">--</b><small class="p-sub" id="m-pay-sub"></small></div>
                 <div><span>YOU EARN</span><b id="m-earn">--</b><small class="p-sub" id="m-worth"></small></div>
               </div>
               <div class="p-amount">
                 <div class="p-amount-top"><label for="m-msg">MESSAGE (OPTIONAL)</label><span id="m-count">0/50</span></div>
                 <input class="m-msg" id="m-msg" maxlength="50" autocomplete="off" placeholder="Left in the mine for the next worker">
               </div>
-              <p class="p-note" id="m-hint">The price falls every second until someone takes the shift. Your wallet approves exactly the price shown, never more, and if another worker gets there first, nothing is charged.</p>
+              <p class="p-note" id="m-hint"></p>
               <button type="button" class="p-btn main p-go" id="m-go">Connect wallet</button>
               <p class="p-note m-owed" id="m-owed" hidden>From your last shift: <b id="m-owed-amt"></b> <button type="button" class="p-link" id="m-claim">Claim</button></p>
               <p class="log m-status" id="m-status"></p>
@@ -1359,22 +1372,39 @@ const LIVE = {
     })));
 })();
 
-// Take the shift: pay the current price through GlazeCorp's helper contract, which also pays the outgoing worker
+// Take the shift: pay the current price through GlazeCorp's helper contract, which also pays the outgoing worker.
+// Pay in USDG, or in ETH: the shortfall is bought first on Uniswap's ETH/USDG pool, then the shift is taken in USDG.
 (function () {
   if (!LIVE.mine || !LIVE.periphery) return;
   const $ = id => document.getElementById(id);
   const MAX_CHARS = 50, MAX_BYTES = 280, DEADLINE = 600;
   const EPOCH_MISMATCH = "0x2b278876";   // the Mine's error when the shift changed hands before the transaction landed
+  // Uniswap on Robinhood Chain: the deepest ETH/USDG pool (native ETH, 0.05% fee) and its router and quoter
+  const ROUTER = "0x204FAca1764B154221e35c0d20aBb3c525710498", QUOTER = "0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94";
+  const ETH = "0x0000000000000000000000000000000000000000", POOL_FEE = 500, TICK_SPACING = 10;
+  const SWAP_SLIPPAGE = 1005n, GAS_RESERVE = 3n * 10n ** 14n;   // pay at most 0.5% over the quote; keep 0.0003 ETH for gas
+
   const word = (hex, i) => BigInt("0x" + ((hex || "0x").slice(2 + i * 64, 2 + i * 64 + 64) || "0"));
-  const arg = v => BigInt(v).toString(16).padStart(64, "0");
-  const addr = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  const W = v => BigInt(v).toString(16).padStart(64, "0");
+  const A = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  const B = hex => { hex = hex.replace(/^0x/, ""); return W(hex.length / 2) + hex.padEnd(Math.ceil(hex.length / 64) * 64, "0"); };
+  // ABI tuple from { hex, dyn } parts: head words first, dynamic tails after
+  function tuple(parts) {
+    let head = "", tail = "";
+    const size = parts.length * 32;
+    parts.forEach(p => { if (p.dyn) { head += W(size + tail.length / 2); tail += p.hex; } else head += p.hex; });
+    return head + tail;
+  }
+  const bytesArr = list => W(list.length) + tuple(list.map(h => ({ hex: B(h), dyn: true })));
+  const POOL_KEY = A(ETH) + A(LIVE.usdg) + W(POOL_FEE) + W(TICK_SPACING) + A(ETH);
+
   const fmt = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
   const dollars = (v, dec) => "$" + fmt(Number(v) / Math.pow(10, dec), 2);
+  const ethText = wei => fmt(Number(wei) / 1e18, Number(wei) >= 1e17 ? 4 : 5) + " ETH";
   const msgInput = $("m-msg"), go = $("m-go");
-  let account = null, me = null, busy = false;
+  let account = null, me = null, busy = false, payWith = "usdg", ethPerUsdg = null;
 
-  async function read(calls) {
-    const batch = Object.entries(calls).map(([id, [to, data]]) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, "latest"] }));
+  async function rpc(batch) {
     for (const url of LIVE.rpcs) {
       try {
         const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
@@ -1386,50 +1416,92 @@ const LIVE = {
     }
     return null;
   }
+  const read = calls => rpc(Object.entries(calls).map(([id, [to, data]]) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, "latest"] })));
 
-  // The message as UTF-8 bytes, ABI-encoded as the string argument's tail
+  // ETH needed to receive exactly `usdg` units of USDG (the quoter reports the swap's input for a fixed output)
+  async function quoteEth(usdg) {
+    const data = "0x58733073" + W(32) + POOL_KEY + W(1) + W(usdg) + W(8 * 32) + W(0);
+    const r = await read({ q: [QUOTER, data] });
+    return r ? word(r.q, 0) : null;
+  }
+  // Router call: swap at most maxIn ETH for at least usdgOut USDG, paid to the connected wallet
+  function swapCall(maxIn, usdgOut) {
+    const swap = W(32) + POOL_KEY + W(1) + W(maxIn) + W(usdgOut) + W(0) + W(10 * 32) + W(0);   // SWAP_EXACT_IN_SINGLE
+    const settle = A(ETH) + W(maxIn);                                                          // SETTLE_ALL from the ETH sent
+    const take = A(LIVE.usdg) + A(account) + W(0);                                             // TAKE all USDG to the wallet
+    const v4 = tuple([{ hex: B("060c0e"), dyn: true }, { hex: bytesArr([swap, settle, take]), dyn: true }]);
+    const deadline = Math.floor(Date.now() / 1000) + DEADLINE;
+    return "0x3593564c" + tuple([{ hex: B("10"), dyn: true }, { hex: bytesArr([v4]), dyn: true }, { hex: W(deadline), dyn: false }]);
+  }
   function encodeMessage(text) {
     const bytes = new TextEncoder().encode(text);
     const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
-    return arg(bytes.length) + hex.padEnd(Math.ceil(hex.length / 64) * 64, "0");
+    return W(bytes.length) + hex.padEnd(Math.ceil(hex.length / 64) * 64, "0");
   }
   function mineCall(epoch, maximum, text) {
     const deadline = Math.floor(Date.now() / 1000) + DEADLINE;
     // mine(uint256 launchId, address miner, uint256 expectedEpochId, uint256 deadline, uint256 maximumPayment, string message)
-    return "0xd95878c9" + arg(LIVE.launchId) + addr(account) + arg(epoch) + arg(deadline) + arg(maximum) + arg(6 * 32) + encodeMessage(text);
+    return "0xd95878c9" + W(LIVE.launchId) + A(account) + W(epoch) + W(deadline) + W(maximum) + W(6 * 32) + encodeMessage(text);
   }
 
   async function loadMe() {
-    if (!account || !LIVE.usdg || document.hidden) return;
-    const r = await read({ bal: [LIVE.usdg, "0x70a08231" + addr(account)], allow: [LIVE.usdg, "0xdd62ed3e" + addr(account) + addr(LIVE.periphery)],
-      owed: [LIVE.mine, "0xe7452fbe" + addr(account)] });
+    if (!account || document.hidden) return;
+    const r = await rpc([
+      { jsonrpc: "2.0", id: "bal", method: "eth_call", params: [{ to: LIVE.usdg, data: "0x70a08231" + A(account) }, "latest"] },
+      { jsonrpc: "2.0", id: "allow", method: "eth_call", params: [{ to: LIVE.usdg, data: "0xdd62ed3e" + A(account) + A(LIVE.periphery) }, "latest"] },
+      { jsonrpc: "2.0", id: "owed", method: "eth_call", params: [{ to: LIVE.mine, data: "0xe7452fbe" + A(account) }, "latest"] },
+      { jsonrpc: "2.0", id: "eth", method: "eth_getBalance", params: [account, "latest"] }]);
     if (!r) return;
-    me = { bal: word(r.bal, 0), allow: word(r.allow, 0), owed: word(r.owed, 0) };
+    me = { bal: word(r.bal, 0), allow: word(r.allow, 0), owed: word(r.owed, 0), eth: BigInt(r.eth) };
     refresh();
   }
+  // ETH per USDG unit, refreshed every 30 seconds while paying in ETH, to show the ETH price as it falls
+  async function loadQuote() {
+    if (payWith !== "eth" || document.hidden || !LIVE.usdgDec) return;
+    const ref = 10n ** BigInt(LIVE.usdgDec) * 10n;   // quote $10 and scale
+    const q = await quoteEth(ref);
+    if (q) { ethPerUsdg = { wei: q, per: ref }; refresh(); }
+  }
 
-  // Price, earnings and the button follow the live shift every second
   function refresh() {
     const dec = LIVE.usdgDec, price = LIVE.shiftPrice ? LIVE.shiftPrice() : null;
-    $("m-pay").textContent = price == null || dec == null ? "--" : dollars(Math.round(price), dec);
+    const needed = price == null ? null : BigInt(Math.ceil(price));
+    const eth = payWith === "eth";
+    $("m-with-usdg").setAttribute("aria-checked", !eth); $("m-with-eth").setAttribute("aria-checked", eth);
+    $("m-pay").textContent = needed == null || dec == null ? "--" : dollars(needed, dec);
+    const ethCost = eth && needed != null && ethPerUsdg ? needed * ethPerUsdg.wei / ethPerUsdg.per : null;
+    $("m-pay-sub").textContent = ethCost != null ? "≈ " + ethText(ethCost) : "";
     const rate = parseFloat(($("t-rate").textContent || "").replace(/[^\d.]/g, "")) || 0;
     $("m-earn").textContent = rate ? rate + " CAPS/S" : "--";
     $("m-worth").textContent = rate && LIVE.capsUsd ? "≈ $" + fmt(rate * 3600 * LIVE.capsUsd, 2) + " an hour at today's price" : "";
-    const text = msgInput.value, chars = Array.from(text).length;
-    $("m-count").textContent = chars + "/" + MAX_CHARS;
+    const text = msgInput.value;
+    $("m-count").textContent = Array.from(text).length + "/" + MAX_CHARS;
+    $("m-hint").textContent = eth
+      ? "Your ETH buys the USDG first on Uniswap (within 0.5% of the quote), then takes the shift: up to three confirmations. Any USDG already in your wallet is used first."
+      : "The price falls every second until someone takes the shift. Your wallet approves exactly the price shown, never more, and if another worker gets there first, nothing is charged.";
 
     const owed = me && me.owed > 0n && dec != null;
     $("m-owed").hidden = !owed;
     if (owed) $("m-owed-amt").textContent = dollars(me.owed, dec);
     $("m-claim").disabled = busy;
 
-    if (!account) { $("t-you").hidden = true; go.textContent = "Connect wallet"; go.disabled = false; return; }
-    const needed = price == null ? null : BigInt(Math.ceil(price));
-    const yours = LIVE.worker && LIVE.worker.toLowerCase() === account.toLowerCase();
-    $("t-you").hidden = !yours;
-    const short = me && needed != null && me.bal < needed;
-    go.textContent = yours ? "You're on shift" : short ? "Not enough USDG" : me && needed != null && me.allow < needed ? "Approve + take the shift" : "Take the shift";
-    go.disabled = busy || !me || needed == null || short || yours || new TextEncoder().encode(text).length > MAX_BYTES;
+    $("t-you").hidden = !(account && LIVE.worker && LIVE.worker.toLowerCase() === account.toLowerCase());
+    if (!account) { $("m-bal").textContent = ""; go.textContent = "Connect wallet"; go.disabled = false; return; }
+    $("m-bal").textContent = !me ? "" : "Balance: " + (eth ? ethText(me.eth) : fmt(Number(me.bal) / Math.pow(10, dec || 6), 2) + " USDG");
+    let short = false, label = "Take the shift";
+    if (me && needed != null) {
+      if (eth) {
+        const gap = needed > me.bal ? needed - me.bal : 0n;
+        const cost = gap && ethPerUsdg ? gap * ethPerUsdg.wei / ethPerUsdg.per * SWAP_SLIPPAGE / 1000n : 0n;
+        short = gap > 0n && (!ethPerUsdg || me.eth < cost + GAS_RESERVE);
+        label = short ? "Not enough ETH" : gap > 0n ? "Swap + take the shift" : me.allow < needed ? "Approve + take the shift" : "Take the shift";
+      } else {
+        short = me.bal < needed;
+        label = short ? "Not enough USDG" : me.allow < needed ? "Approve + take the shift" : "Take the shift";
+      }
+    }
+    go.textContent = label;
+    go.disabled = busy || !me || needed == null || short || new TextEncoder().encode(text).length > MAX_BYTES;
   }
 
   const status = text => { $("m-status").textContent = text ? "> " + text : ""; };
@@ -1443,24 +1515,35 @@ const LIVE = {
   async function take() {
     if (busy) return;
     busy = true; refresh();
+    let swapped = false;
     try {
       // Fresh figures from the chain, so the maximum and the shift number are the ones the contract will see
-      const r = await read({ slot: [LIVE.mine, "0x1a88bc66"], price: [LIVE.mine, "0x9d1b464a"], bal: [LIVE.usdg, "0x70a08231" + addr(account)],
-        allow: [LIVE.usdg, "0xdd62ed3e" + addr(account) + addr(LIVE.periphery)] });
+      const r = await read({ slot: [LIVE.mine, "0x1a88bc66"], price: [LIVE.mine, "0x9d1b464a"], bal: [LIVE.usdg, "0x70a08231" + A(account)],
+        allow: [LIVE.usdg, "0xdd62ed3e" + A(account) + A(LIVE.periphery)] });
       if (!r) throw new Error("No answer from the chain. Try again in a moment.");
       const epoch = word(r.slot, Number(word(r.slot, 0) / 32n)), price = word(r.price, 0);   // slot() is a tuple behind one offset word
       // Within a shift the price only falls, so today's price is the most it can cost; the approval is exactly that
-      const maximum = price, text = msgInput.value.trim();
-      if (word(r.bal, 0) < price) throw new Error("Not enough USDG for the current price.");
+      const maximum = price, text = msgInput.value.trim(), usdgBal = word(r.bal, 0);
+      if (usdgBal < price) {
+        if (payWith !== "eth") throw new Error("Not enough USDG for the current price.");
+        const gap = price - usdgBal, quote = await quoteEth(gap);
+        if (!quote) throw new Error("No ETH quote from Uniswap. Try again in a moment.");
+        const maxIn = quote * SWAP_SLIPPAGE / 1000n;
+        status("Swap " + ethText(maxIn) + " for USDG: confirm in your wallet, then wait for the block…");
+        await window.GFWallet.send({ to: ROUTER, data: swapCall(maxIn, gap), value: maxIn });
+        swapped = true;
+      }
       if (word(r.allow, 0) < maximum) {
         status("Approve USDG: confirm in your wallet, then wait for the block…");
-        await window.GFWallet.send({ to: LIVE.usdg, data: "0x095ea7b3" + addr(LIVE.periphery) + arg(maximum) });
+        await window.GFWallet.send({ to: LIVE.usdg, data: "0x095ea7b3" + A(LIVE.periphery) + W(maximum) });
       }
       status("Take the shift: confirm in your wallet, then wait for the block…");
       await window.GFWallet.send({ to: LIVE.periphery, data: mineCall(epoch, maximum, text) });
       msgInput.value = "";
       status("Welcome to your shift, employee. You are earning CAPS every second until someone relieves you.");
-    } catch (e) { status(reason(e)); }
+    } catch (e) {
+      status(reason(e) + (swapped ? " The USDG you bought is in your wallet." : ""));
+    }
     busy = false;
     window.dispatchEvent(new Event("shift-taken"));
     await loadMe();
@@ -1471,20 +1554,23 @@ const LIVE = {
     busy = true; refresh();
     try {
       status("Claim: confirm in your wallet, then wait for the block…");
-      await window.GFWallet.send({ to: LIVE.mine, data: "0x31b0459f" + addr(account) });
+      await window.GFWallet.send({ to: LIVE.mine, data: "0x31b0459f" + A(account) });
       status("Your pay from the last shift is in your wallet.");
     } catch (e) { status(reason(e)); }
     busy = false;
     await loadMe();
   }
 
+  const setPay = m => { payWith = m; refresh(); loadQuote(); };
+  $("m-with-usdg").addEventListener("click", () => setPay("usdg"));
+  $("m-with-eth").addEventListener("click", () => setPay("eth"));
   go.addEventListener("click", () => account ? take() : window.GFWallet && window.GFWallet.open());
   $("m-claim").addEventListener("click", claim);
   msgInput.addEventListener("input", refresh);
   window.addEventListener("wallet-change", e => { account = e.detail.address; me = null; status(""); refresh(); loadMe(); });
   window.addEventListener("shift-change", loadMe);
-  setInterval(refresh, 1000); setInterval(loadMe, 30000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) loadMe(); });
+  setInterval(refresh, 1000); setInterval(loadMe, 30000); setInterval(loadQuote, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadMe(); loadQuote(); } });
   refresh();
 })();
 

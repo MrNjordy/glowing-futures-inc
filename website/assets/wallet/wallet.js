@@ -4917,20 +4917,21 @@ var Yn = {
 dn($, { onChange: tr }), window.GFWallet = {
 	open: () => er.open(),
 	address: () => X($).address || null,
-	async send({ to: e, data: t }) {
-		let n = X($);
-		if (!n.address) throw Error("Connect a wallet first.");
-		n.chainId !== Q.id && await ln($, { chainId: Q.id });
-		let r = await sn($, {
+	async send({ to: e, data: t, value: n }) {
+		let r = X($);
+		if (!r.address) throw Error("Connect a wallet first.");
+		r.chainId !== Q.id && await ln($, { chainId: Q.id });
+		let i = await sn($, {
 			to: e,
 			data: t,
+			value: n ? BigInt(n) : void 0,
 			chainId: Q.id
 		});
 		if ((await un($, {
-			hash: r,
+			hash: i,
 			chainId: Q.id,
 			timeout: 18e4
 		})).status !== "success") throw Error("The transaction failed on-chain.");
-		return r;
+		return i;
 	}
 }, tr(), window.dispatchEvent(new Event("wallet-ready"));
