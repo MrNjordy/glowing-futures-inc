@@ -51,12 +51,12 @@ window.GFWallet = {
   /** Opens the connect modal, or the account view when already connected. */
   open: () => modal.open(),
   address: () => getAccount(config).address || null,
-  /** Sends one transaction on Robinhood Chain (optionally with ETH attached) and waits for it. Throws if it fails or is rejected. */
-  async send({ to, data, value }) {
+  /** Sends one transaction on Robinhood Chain (optionally with ETH attached or a gas limit) and waits for it. Throws if it fails or is rejected. */
+  async send({ to, data, value, gas }) {
     const account = getAccount(config)
     if (!account.address) throw new Error('Connect a wallet first.')
     if (account.chainId !== robinhood.id) await switchChain(config, { chainId: robinhood.id })
-    const hash = await sendTransaction(config, { to, data, value: value ? BigInt(value) : undefined, chainId: robinhood.id })
+    const hash = await sendTransaction(config, { to, data, value: value ? BigInt(value) : undefined, gas: gas ? BigInt(gas) : undefined, chainId: robinhood.id })
     const receipt = await waitForTransactionReceipt(config, { hash, chainId: robinhood.id, timeout: 180_000 })
     if (receipt.status !== 'success') throw new Error('The transaction failed on-chain.')
     return hash

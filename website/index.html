@@ -534,6 +534,39 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .terminal .row.s-records { grid-template-columns: repeat(4, 1fr); margin-top: 0; }
 @media (max-width: 860px) { .s-grid { grid-template-columns: minmax(0, 1fr); } .s-tabs { max-width: none; } .s-side { display: contents; } .s-side .cell.wide { order: 1; } .m-desk { order: 2; } .s-jp { order: 3; } }
 @media (max-width: 600px) { .terminal .row.s-records { grid-template-columns: 1fr 1fr; } .s-jp { grid-template-columns: 1fr; } }
+
+/* Vault: readout moved here, auctions and operations */
+.v-tabs { margin: 0 0 22px; max-width: 640px; grid-template-columns: repeat(3, 1fr); }
+.v-tag { margin: 0 0 12px; }
+.v-tag .tag { font-family: var(--display); letter-spacing: .25em; color: var(--orange); font-size: 16px; }
+.auctions { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; }
+.a-empty { color: var(--cream-dim); }
+.a-row { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)) auto; gap: 12px; align-items: center; padding: 14px 16px;
+  border: 1px solid rgba(239,230,207,.12); border-radius: 8px; background: rgba(239,230,207,.035); }
+.a-row span { display: block; font-family: var(--display); font-size: 14px; letter-spacing: .1em; color: var(--cream-dim); }
+.a-row b { display: block; font-family: var(--body); font-weight: 600; font-size: 22px; color: var(--cream); font-variant-numeric: tabular-nums; }
+.a-row small { display: block; font-size: 14px; color: var(--cream-dim); font-variant-numeric: tabular-nums; }
+.a-row .a-name b { font-family: var(--display); font-weight: 400; font-size: 28px; letter-spacing: .06em; }
+.a-row .good { color: var(--glow); } .a-row .bad { color: #e08a6a; }
+.a-row .p-btn { font-size: 17px; padding: 8px 14px 6px; }
+.ops { display: grid; gap: 10px; margin-top: 18px; }
+.o-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 16px; border: 1px solid rgba(239,230,207,.12); border-radius: 8px; background: rgba(239,230,207,.035); }
+.o-row b { font-family: var(--display); font-weight: 400; font-size: 20px; letter-spacing: .08em; color: var(--cream); }
+.o-row em { font-style: normal; font-weight: 600; font-size: 20px; color: var(--cream); font-variant-numeric: tabular-nums; text-align: right; }
+.o-row small { grid-column: 1 / -1; font-size: 15px; color: var(--cream-dim); }
+.o-row.ready em { color: var(--glow); }
+.o-run { margin: 22px auto 0; max-width: 560px; display: grid; gap: 10px; text-align: center; }
+.menu-btn { display: none; }
+@media (max-width: 860px) { .a-row { grid-template-columns: 1fr 1fr; } .a-row .a-name { grid-column: 1 / -1; } .a-row .p-btn { grid-column: 1 / -1; } }
+@media (max-width: 600px) {
+  .menu-btn { display: block; margin: 0 0 10px auto; font-family: var(--display); font-size: 18px; letter-spacing: .12em; background: var(--plate-2); color: var(--cream);
+    border: 2px solid var(--line); border-radius: 8px; padding: 7px 14px 5px; cursor: pointer; }
+  .nav .tabs { display: none; width: 100%; flex-direction: column; gap: 4px; padding-bottom: 10px; }
+  .nav .tabs.open { display: flex; }
+  .nav .tabs .tab { top: 0; border-radius: 8px; border-bottom: 2px solid var(--line); text-align: left; }
+  .nav .tabs .tab small { display: inline; margin-right: 10px; }
+  .v-tabs button { font-size: 18px; }
+}
 </style>
 </head>
 <body>
@@ -550,11 +583,13 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 <nav class="nav" aria-label="Departments">
   <div class="wrap">
     <a class="brand" href="#home"><img src="assets/logo.webp" alt="">Glowing Futures Inc.</a>
-    <div class="tabs">
+    <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="tabs"><span id="menu-cur">Home</span> &#9662;</button>
+    <div class="tabs" id="tabs">
       <a class="tab" href="#home" data-tab="home"><small>Lobby</small>Home</a>
       <a class="tab" href="#company" data-tab="company"><small>Prospectus</small>Company</a>
       <a class="tab" href="#shift" data-tab="shift"><small>Mining</small>Shift</a>
       <a class="tab" href="#pension" data-tab="pension"><small>Benefits</small>Pension</a>
+      <a class="tab" href="#vault" data-tab="vault"><small>Treasury</small>Vault</a>
     </div>
     <button type="button" class="wallet-btn" data-wallet>Connect wallet</button>
   </div>
@@ -578,27 +613,6 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
   </div>
 </header>
 
-<section>
-  <div class="wrap">
-    <div class="sec-head"><h2>Vault readout</h2><span class="tag" id="ro-tag">Pre-launch · figures go live at launch</span></div>
-    <div class="market" id="mkt" hidden>
-      <div><span>CAPS price</span><b id="m-price">--</b></div>
-      <div><span>Market cap</span><b id="m-cap">--</b></div>
-      <div><span>CAPS supply</span><b id="m-sup">--</b></div>
-      <div><span>24h</span><b id="m-chg">--</b></div>
-    </div>
-    <div class="readout">
-      <div><span>Vault value</span><b class="g" id="ro-value">--</b></div>
-      <div><span>Caps mined</span><b class="dim" id="ro-mined">Standby</b></div>
-      <div><span>Caps decommissioned</span><b class="dim" id="ro-burn">0</b></div>
-      <div><span>Liquidity</span><b id="m-liq">--</b></div>
-    </div>
-    <div class="holdings" id="holdings" hidden></div>
-    <div class="readout-foot">
-      <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Welcome aboard, shareholder! The numbers only go one way. Up, mostly."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure>
-    </div>
-  </div>
-</section>
 
 <section class="broadcast">
   <div class="wrap">
@@ -806,6 +820,61 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 
 </main>
 
+<main class="view" id="view-vault" data-view="vault">
+<header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Company treasury</div><h1 style="font-size:clamp(56px,8vw,104px)">The Vault</h1><p class="lede" style="max-width:50ch">What the company owns, the auctions that buy it, and the upkeep that keeps the money moving.</p></div></div></header>
+<section id="vault">
+  <div class="wrap">
+    <div class="p-tabs s-tabs v-tabs" role="tablist">
+      <button type="button" role="tab" id="v-tab-readout" aria-selected="true" aria-controls="v-readout">Readout</button>
+      <button type="button" role="tab" id="v-tab-auctions" aria-selected="false" aria-controls="v-auctions">Auctions</button>
+      <button type="button" role="tab" id="v-tab-ops" aria-selected="false" aria-controls="v-ops">Operations</button>
+    </div>
+
+    <div id="v-readout" role="tabpanel">
+<p class="v-tag"><span class="tag" id="ro-tag">Pre-launch · figures go live at launch</span></p>
+    <div class="market" id="mkt" hidden>
+      <div><span>CAPS price</span><b id="m-price">--</b></div>
+      <div><span>Market cap</span><b id="m-cap">--</b></div>
+      <div><span>CAPS supply</span><b id="m-sup">--</b></div>
+      <div><span>24h</span><b id="m-chg">--</b></div>
+    </div>
+    <div class="readout">
+      <div><span>Vault value</span><b class="g" id="ro-value">--</b></div>
+      <div><span>Caps mined</span><b class="dim" id="ro-mined">Standby</b></div>
+      <div><span>Caps decommissioned</span><b class="dim" id="ro-burn">0</b></div>
+      <div><span>Liquidity</span><b id="m-liq">--</b></div>
+    </div>
+    <div class="holdings" id="holdings" hidden></div>
+    <div class="readout-foot">
+      <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Welcome aboard, shareholder! The numbers only go one way. Up, mostly."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure>
+    </div>
+    </div>
+
+    <div id="v-auctions" role="tabpanel" hidden>
+      <div class="terminal">
+        <p class="log">&gt; Every asset the vault buys has an auction. The fund's USDG for that asset sits in it, and the price asked
+&gt; in the asset falls every second until someone fills it. Fill it and the USDG is yours; the asset goes to the vault.</p>
+        <ol class="auctions" id="a-list"><li class="a-empty">Reading the auctions&hellip;</li></ol>
+        <p class="log m-status" id="a-status"></p>
+      </div>
+    </div>
+
+    <div id="v-ops" role="tabpanel" hidden>
+      <div class="terminal">
+        <p class="log">&gt; The fund's money moves in steps anyone can trigger: fees go to the payout stream, the stream feeds the
+&gt; auctions, workers and fee recipients get paid, and CAPS returned to the vault is burned.</p>
+        <div class="ops" id="o-list"><p class="a-empty">Reading the vault&hellip;</p></div>
+        <div class="o-run">
+          <p class="p-note" id="o-summary"></p>
+          <button type="button" class="p-btn main p-go" id="o-go" disabled>Run maintenance</button>
+          <p class="log m-status" id="o-status"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
 <main class="view" id="view-pension" data-view="pension">
 <header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Employee benefits</div><h1 style="font-size:clamp(56px,8vw,104px)">The Employee Pension</h1><p class="lede" style="max-width:50ch">Stake your CAPS and draw USDG from every shift worked at the mine. Stay longer, earn more.</p></div>
     <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Your pension is in safe hands. Mostly yours."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure></div></header>
@@ -937,9 +1006,9 @@ const crackle = (function () {
 })();
 document.querySelectorAll(".tab, .brand").forEach(el => el.addEventListener("click", () => crackle()));
 
-// Departments: route on #home / #company / #shift / #pension
+// Departments: route on #home / #company / #shift / #pension / #vault
 (function () {
-  const views = ["home", "company", "shift", "pension"];
+  const views = ["home", "company", "shift", "pension", "vault"];
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let first = true;
   function show() {
@@ -953,11 +1022,19 @@ document.querySelectorAll(".tab, .brand").forEach(el => el.addEventListener("cli
     });
     document.querySelectorAll(".tab").forEach(t => t.toggleAttribute("aria-current", t.dataset.tab === name) || t.setAttribute("aria-current", t.dataset.tab === name ? "page" : "false"));
     document.querySelectorAll(".tab").forEach(t => { if (t.dataset.tab === name) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current"); });
+    const cur = document.querySelector('.tab[data-tab="' + name + '"]');
+    document.getElementById("menu-cur").textContent = cur ? cur.lastChild.textContent : "Home";
+    document.getElementById("tabs").classList.remove("open"); document.getElementById("menu-btn").setAttribute("aria-expanded", "false");
     if (!first) window.scrollTo(0, 0);
     if (name === "company") window.dispatchEvent(new Event("resize"));
     first = false;
   }
   window.addEventListener("hashchange", show);
+  // Phones: the departments fold into a menu
+  document.getElementById("menu-btn").addEventListener("click", e => {
+    const tabs = document.getElementById("tabs"), open = !tabs.classList.contains("open");
+    tabs.classList.toggle("open", open); e.currentTarget.setAttribute("aria-expanded", open);
+  });
   show();
 })();
 
@@ -1172,7 +1249,7 @@ const LIVE = {
   let stockPrices = {};
   async function loadPrices() {
     if (!LIVE.launchTime || document.hidden) return;
-    try { const res = await fetch("/prices"); if (res.ok) { stockPrices = await res.json(); showHoldings(); } } catch (e) { /* keep last prices */ }
+    try { const res = await fetch("/prices"); if (res.ok) { stockPrices = await res.json(); LIVE.stockPrices = stockPrices; showHoldings(); window.dispatchEvent(new Event("stock-prices")); } } catch (e) { /* keep last prices */ }
   }
   function showHoldings() {
     if (!LIVE.held) return;
@@ -1584,6 +1661,231 @@ const LIVE = {
   setInterval(refresh, 1000); setInterval(loadMe, 30000); setInterval(loadQuote, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadMe(); loadQuote(); } });
   refresh();
+})();
+
+// The Vault: sub-tabs, the asset auctions and fund maintenance
+(function () {
+  const $ = id => document.getElementById(id);
+  const panels = [["v-tab-readout", "v-readout"], ["v-tab-auctions", "v-auctions"], ["v-tab-ops", "v-ops"]];
+  let active = "v-readout";
+  panels.forEach(([tab]) => $(tab).addEventListener("click", () => panels.forEach(([t, panel]) => {
+    const on = t === tab;
+    $(t).setAttribute("aria-selected", on); $(panel).hidden = !on;
+    if (on) { active = panel; refreshNow(); }
+  })));
+
+  const FUND = "0xc1Ef638D273dA79F3C2A51652eE0Fe3b9F490FEE", RESONANCE = "0x2e501353e21fD7C11aa6bf07aB18F9d7d3c94A99";
+  const ROUTER = "0xc82D7e56711b7af194DD518e9A041483414cC2C9", OPERATIONS = "0x14A22eEFD1C342A27dA6a9104a4B90701DE3e032";
+  const LAUNCHPAD = "0x6ff3828435e96E343678E58F4677Da1dcEEE0C17", SPLITTER = LIVE.splitter;
+  const CAPS = "0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9";
+  // One auction per asset the fund buys (its strategy contract), and the token a buyer pays in
+  const AUCTIONS = [
+    { t: "OKLO", name: "Oklo", a: "0x89074599E56De1708873a195B893FCe2e071233a", pay: "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774" },
+    { t: "LMT", name: "Lockheed Martin", a: "0xDAD0D89Ba590A803670D76bb4eDe31eA937a1dAd", pay: "0x329fcACEb9AD6F9580DD5F643fed0646900D043c" },
+    { t: "PLTR", name: "Palantir", a: "0x9cE76BF30a61884dE251c36D828329fEf07C6a07", pay: "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A" },
+    { t: "NNE", name: "NANO Nuclear", a: "0xF6095a4632B26Ccfdc0E7C95EE48c62069F28725", pay: "0xBEF75684C43c4ea7BD18Dd532a2244674Ee8b926" },
+    { t: "ANT", name: "Anthropic", a: "0xbb5edE211a5d3A4c9DA972f39137e478A934A534", pay: "0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373" },
+    { t: "CAPS", name: "CAPS buyback", a: "0x108B5bc057360bfBA1dfA520a27C7f119fE7119f", pay: CAPS },
+    { t: "LP", name: "CAPS/WETH liquidity", a: "0xfe44bcdc2391AA76d5d942B763c009269846F8fe", pay: "0xdF49F9B857E0F32CF0056cbE3C1c6177Fe7F4288" },
+  ];
+  const BUY_GAS = 2500000;   // the helper routes waiting revenue into the auction before and after the fill; give it room
+
+  const word = (hex, i) => BigInt("0x" + ((hex || "0x").slice(2 + i * 64, 2 + i * 64 + 64) || "0"));
+  const W = v => BigInt(v).toString(16).padStart(64, "0");
+  const A = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  const fmt = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
+  const usd = v => v == null || !isFinite(v) ? "--" : (v < 0 ? "−$" : "$") + fmt(Math.abs(v), Math.abs(v) >= 1000 ? 0 : 2);
+  const amount = (v, dec) => { const n = Number(v) / Math.pow(10, dec); return n >= 1e6 ? fmt(n / 1e6, 2) + "M" : n >= 1000 ? fmt(n, 0) : fmt(n, n >= 1 ? 4 : 6); };
+  const span = s => s >= 86400 ? Math.floor(s / 86400) + "d " + Math.floor(s % 86400 / 3600) + "h" : s >= 3600 ? Math.floor(s / 3600) + "h " + Math.floor(s % 3600 / 60) + "m" : Math.max(1, Math.ceil(s / 60)) + "m";
+  const now = () => Math.floor(Date.now() / 1000);
+
+  async function rpc(batch) {
+    for (const url of LIVE.rpcs) {
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
+        if (!r.ok) continue;
+        const j = await r.json(); if (!Array.isArray(j)) continue;
+        const out = {}; j.forEach(x => { if (typeof x.result === "string") out[x.id] = x.result; });
+        if (Object.keys(out).length === batch.length) return out;
+      } catch (e) { /* next endpoint */ }
+    }
+    return null;
+  }
+  const calls = list => list.map(([id, to, data]) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, "latest"] }));
+  async function read(list) {   // batches of 20, the proxy's limit
+    const out = {};
+    for (let i = 0; i < list.length; i += 20) { const r = await rpc(calls(list.slice(i, i + 20))); if (!r) return null; Object.assign(out, r); }
+    return out;
+  }
+
+  let account = null, busy = false, auctions = null, dec = {}, ops = null;
+  window.addEventListener("wallet-change", e => { account = e.detail.address; refreshNow(); });
+
+  // ---- auctions
+  async function loadAuctions() {
+    const list = [];
+    AUCTIONS.forEach((x, i) => {
+      list.push(["e" + i, x.a, "0xaa9bbc0c"], ["s" + i, x.a, "0x9c4fbe4b"], ["p" + i, x.a, "0x1d0806ae"], ["d" + i, x.a, "0x4ff0876a"],
+                ["h" + i, LIVE.usdg, "0x70a08231" + A(x.a)], ["r" + i, RESONANCE, "0x954da27f" + A(x.a)]);
+      if (dec[x.pay] == null) list.push(["k" + i, x.pay, "0x313ce567"]);
+      if (account) list.push(["b" + i, x.pay, "0x70a08231" + A(account)], ["l" + i, x.pay, "0xdd62ed3e" + A(account) + A(LIVE.periphery)]);
+    });
+    const r = await read(list);
+    if (!r) { $("a-status").textContent = "> Signal lost. Retrying…"; return; }
+    auctions = AUCTIONS.map((x, i) => {
+      if (r["k" + i]) dec[x.pay] = Number(word(r["k" + i], 0));
+      return { ...x, epoch: word(r["e" + i], 0), start: Number(word(r["s" + i], 0)), initial: word(r["p" + i], 0), duration: Number(word(r["d" + i], 0)),
+               offer: word(r["h" + i], 0) + word(r["r" + i], 0), bal: account ? word(r["b" + i], 0) : null, allow: account ? word(r["l" + i], 0) : null };
+    });
+    renderAuctions();
+  }
+  // The asked price falls in a straight line to zero over the epoch
+  const priceNow = x => { const el = now() - x.start; return !x.duration || el >= x.duration ? 0n : x.initial - x.initial * BigInt(el) / BigInt(x.duration); };
+  const tokenUsd = x => x.t === "CAPS" ? LIVE.capsUsd : (LIVE.stockPrices || {})[x.pay.toLowerCase()];
+  function deal(x) {
+    const p = priceNow(x), d = dec[x.pay] ?? 18, px = tokenUsd(x), offer = Number(x.offer) / 1e6;
+    const cost = px ? Number(p) / Math.pow(10, d) * px : null;
+    let even = null;   // seconds until the price falls to the value on offer
+    if (cost != null && cost > offer && x.initial > 0n) {
+      const target = offer / px * Math.pow(10, d), init = Number(x.initial) / 1;
+      const tEven = x.start + x.duration * (1 - target / init);
+      even = Math.max(0, tEven - now());
+    }
+    return { p, d, offer, cost, profit: cost == null ? null : offer - cost, even };
+  }
+  function renderAuctions() {
+    if (!auctions) return;
+    const list = $("a-list"); list.textContent = "";
+    const rows = auctions.map(x => ({ x, q: deal(x) }))
+      .sort((a, b) => (b.q.profit ?? -1e9) - (a.q.profit ?? -1e9));
+    rows.forEach(({ x, q }) => {
+      const li = document.createElement("li"); li.className = "a-row";
+      const cell = (cls, label, val, sub, valCls) => {
+        const d = document.createElement("div"); if (cls) d.className = cls;
+        const s = document.createElement("span"), b = document.createElement("b"), m = document.createElement("small");
+        s.textContent = label; b.textContent = val; if (valCls) b.className = valCls; m.textContent = sub || "";
+        d.append(s, b, m); return d;
+      };
+      li.append(cell("a-name", "AUCTION " + Number(x.epoch), x.t, x.name));
+      li.append(cell("", "ON OFFER", usd(q.offer), "USDG"));
+      li.append(cell("", "PRICE", amount(q.p, q.d) + " " + (x.t === "LP" ? "LP" : x.t), q.cost != null ? "≈ " + usd(q.cost) : x.t === "LP" ? "liquidity token" : "no price yet"));
+      li.append(cell("", "DEAL", q.profit == null ? "N/A" : usd(q.profit), q.even != null && q.even > 0 ? "break-even in " + span(q.even) : q.profit != null && q.profit > 0 ? "profit if filled now" : "", q.profit == null ? "" : q.profit > 0 ? "good" : "bad"));
+      const btn = document.createElement("button"); btn.type = "button"; btn.className = "p-btn";
+      if (!account) { btn.textContent = "Connect"; btn.onclick = () => window.GFWallet && window.GFWallet.open(); }
+      else {
+        const enough = x.bal != null && x.bal >= q.p;
+        btn.textContent = q.offer <= 0 ? "Empty" : enough ? "Fill" : "No " + (x.t === "LP" ? "LP" : x.t);
+        btn.disabled = busy || q.offer <= 0 || !enough;
+        btn.onclick = () => fill(x);
+        if (x.bal != null) btn.title = "Your balance: " + amount(x.bal, q.d) + " " + x.t;
+      }
+      li.append(btn); list.appendChild(li);
+    });
+  }
+  const status = (id, text) => { $(id).textContent = text ? "> " + text : ""; };
+  function reason(e) {
+    const s = String((e && (e.shortMessage || e.message)) || e);
+    if (e && (e.code === 4001 || /reject|denied|cancel/i.test(s))) return "Cancelled in your wallet.";
+    return s;
+  }
+  async function fill(x) {
+    if (busy) return;
+    busy = true; renderAuctions();
+    try {
+      // Fresh state: the epoch must not have moved and the price is read now (it only falls from here)
+      const r = await read([["e", x.a, "0xaa9bbc0c"], ["p", x.a, "0x9d1b464a"], ["b", x.pay, "0x70a08231" + A(account)], ["l", x.pay, "0xdd62ed3e" + A(account) + A(LIVE.periphery)]]);
+      if (!r) throw new Error("No answer from the chain. Try again in a moment.");
+      const epoch = word(r.e, 0), price = word(r.p, 0);
+      if (epoch !== x.epoch) throw new Error("Someone filled this auction first. The list has been refreshed.");
+      if (word(r.b, 0) < price) throw new Error("Your balance no longer covers the price.");
+      const steps = word(r.l, 0) < price ? 2 : 1;
+      if (steps === 2) {
+        status("a-status", "Step 1 of 2: confirm in your wallet…");
+        await window.GFWallet.send({ to: x.pay, data: "0x095ea7b3" + A(LIVE.periphery) + W(price) });
+      }
+      status("a-status", "Step " + steps + " of " + steps + ": confirm in your wallet…");
+      const deadline = now() + 600;
+      // buy(launchId, auction, revenueReceiver, expectedEpochId, deadline, maximumPayment)
+      await window.GFWallet.send({ to: LIVE.periphery, gas: BUY_GAS,
+        data: "0x445837f3" + W(LIVE.launchId) + A(x.a) + A(account) + W(epoch) + W(deadline) + W(price) });
+      status("a-status", "Auction filled. The USDG is in your wallet and the " + x.t + " is in the vault.");
+    } catch (e) { status("a-status", reason(e)); }
+    busy = false;
+    await loadAuctions();
+  }
+
+  // ---- operations
+  async function loadOps() {
+    const list = [["router", LIVE.usdg, "0x70a08231" + A(ROUTER)], ["remaining", RESONANCE, "0x2364abae"], ["fundCaps", CAPS, "0x70a08231" + A(FUND)],
+                  ["proto", LAUNCHPAD, "0x64df049e"], ["slot", LIVE.mine, "0x1a88bc66"]];
+    AUCTIONS.forEach((x, i) => list.push(["r" + i, RESONANCE, "0x954da27f" + A(x.a)]));
+    const r = await read(list);
+    if (!r) return;
+    const proto = "0x" + r.proto.slice(-40), slot = r.slot, miner = "0x" + slot.slice(2 + (Number(word(slot, 0) / 32n) + 4) * 64 + 24, 2 + (Number(word(slot, 0) / 32n) + 5) * 64);
+    const who = [["Fee splitter (pension + jackpot)", SPLITTER], ["GlazeCorp protocol fee", proto], ["Worker on shift", miner]];
+    if (account) who.push(["You", account]);
+    const uniq = []; who.forEach(([n, a]) => { if (!/^0x0{40}$/.test(a) && !uniq.some(u => u[1].toLowerCase() === a.toLowerCase())) uniq.push([n, a]); });
+    const pay = await read(uniq.map(([, a], i) => ["c" + i, LIVE.mine, "0xe7452fbe" + A(a)]));
+    ops = { router: word(r.router, 0), remaining: word(r.remaining, 0), fundCaps: word(r.fundCaps, 0),
+            strategies: AUCTIONS.map((x, i) => ({ ...x, earned: word(r["r" + i], 0) })),
+            payments: uniq.map(([n, a], i) => ({ n, a, owed: pay ? word(pay["c" + i], 0) : 0n })) };
+    renderOps();
+  }
+  function renderOps() {
+    if (!ops) return;
+    const box = $("o-list"); box.textContent = "";
+    const row = (title, value, note, ready) => {
+      const d = document.createElement("div"); d.className = "o-row" + (ready ? " ready" : "");
+      const b = document.createElement("b"), e = document.createElement("em"), s = document.createElement("small");
+      b.textContent = title; e.textContent = value; s.textContent = note; d.append(b, e, s); box.appendChild(d);
+    };
+    const target = ops.remaining > 604800n ? ops.remaining : 604800n;
+    const routeReady = ops.router >= target && ops.router > 0n;
+    row("Fees waiting", usd(Number(ops.router) / 1e6), routeReady ? "Ready to send to the payout stream." : "Sent on to the payout stream once they reach " + usd(Number(target) / 1e6) + ".", routeReady);
+    row("Paying out now", usd(Number(ops.remaining) / 1e6), "Streaming to the asset auctions over the payout period.", false);
+    const readyStrats = ops.strategies.filter(s => s.earned > 0n);
+    const total = readyStrats.reduce((t, s) => t + s.earned, 0n);
+    row("Ready for the auctions", usd(Number(total) / 1e6), readyStrats.length ? readyStrats.map(s => s.t + " " + usd(Number(s.earned) / 1e6)).join(" · ") : "Nothing streamed out yet.", readyStrats.length > 0);
+    const owed = ops.payments.filter(p => p.owed > 0n);
+    row("Payments waiting", usd(Number(owed.reduce((t, p) => t + p.owed, 0n)) / 1e6), owed.length ? owed.map(p => p.n + " " + usd(Number(p.owed) / 1e6)).join(" · ") : "Everyone has been paid.", owed.length > 0);
+    row("CAPS to retire", ops.fundCaps > 0n ? amount(ops.fundCaps, 18) + " CAPS" : "0", ops.fundCaps > 0n ? "CAPS returned to the vault, burned for good." : "Nothing to burn.", ops.fundCaps > 0n);
+    const n = (routeReady ? 1 : 0) + readyStrats.length + owed.length + (ops.fundCaps > 0n ? 1 : 0);
+    $("o-summary").textContent = n ? n + (n === 1 ? " action" : " actions") + " ready. Anyone can run them; you only pay the gas." : "All caught up. No maintenance needed right now.";
+    const go = $("o-go");
+    go.textContent = account ? "Run maintenance" : "Connect wallet";
+    go.disabled = busy || (account && !n);
+  }
+  function runCall() {
+    const strategies = ops.strategies.filter(s => s.earned > 0n).map(s => s.a.toLowerCase()).sort();
+    const benef = ops.payments.filter(p => p.owed > 0n).map(p => p.a.toLowerCase()).sort();
+    const arr = list => W(list.length) + list.map(A).join("");
+    const head = 5 * 32, s1 = arr(strategies), s2 = arr(benef);
+    // run(launchId, strategies[], beneficiaries[], burnAmount, deadline)
+    return "0xd0b775af" + W(LIVE.launchId) + W(head) + W(head + s1.length / 2) + W(ops.fundCaps) + W(now() + 1200) + s1 + s2;
+  }
+  async function runOps() {
+    if (!account) { if (window.GFWallet) window.GFWallet.open(); return; }
+    if (busy || !ops) return;
+    busy = true; renderOps();
+    try {
+      const data = runCall();
+      // Check it would do something before asking the wallet (the helper reverts with NothingReady otherwise)
+      const sim = await rpc([{ jsonrpc: "2.0", id: "s", method: "eth_call", params: [{ from: account, to: OPERATIONS, data }, "latest"] }]);
+      if (!sim || word(sim.s, 0) === 0n) throw new Error("Nothing can complete right now. Refresh and try again.");
+      status("o-status", "Confirm in your wallet…");
+      await window.GFWallet.send({ to: OPERATIONS, data });
+      status("o-status", "Maintenance done. Thank you for your service, employee.");
+    } catch (e) { status("o-status", reason(e)); }
+    busy = false;
+    await loadOps();
+  }
+  $("o-go").addEventListener("click", runOps);
+
+  function refreshNow() { if (active === "v-auctions") loadAuctions(); else if (active === "v-ops") loadOps(); }
+  setInterval(() => { if (!document.hidden && location.hash === "#vault") refreshNow(); }, 30000);
+  setInterval(() => { if (active === "v-auctions" && location.hash === "#vault") renderAuctions(); }, 1000);
+  window.addEventListener("stock-prices", renderAuctions); window.addEventListener("caps-price", renderAuctions);
+  window.addEventListener("hashchange", () => { if (location.hash === "#vault") refreshNow(); });
 })();
 
 // Employee Pension: figures for everyone, and stake / withdraw / claim through the visitor's own wallet
