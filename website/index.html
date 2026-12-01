@@ -518,6 +518,14 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .s-jp[hidden] { display: none; }
 .w-paid { font-size: 15px; margin-top: 6px; }
 .w-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.w-addr { display: block; margin-top: 2px; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; letter-spacing: 0; color: var(--cream-dim); overflow-wrap: anywhere; }
+.w-addr a { color: inherit; text-decoration: none; }
+.board .b-addr { display: block; font-family: var(--mono, ui-monospace, monospace); font-size: 11px; letter-spacing: 0; color: var(--cream-dim); opacity: .75; overflow-wrap: anywhere; white-space: normal; }
+.m-name .p-amount-row { display: flex; align-items: center; margin-top: 8px; }
+.m-name .p-amount-row { gap: 10px; }
+.m-name .p-amount-row input.m-msg { flex: 1 1 auto; min-width: 0; margin-top: 0; font-family: var(--body); font-weight: 400; font-size: 19px; color: var(--cream); }
+.m-name-save { flex: 0 0 auto; width: auto; padding: 8px 16px; margin: 0; }
+#m-name-note.bad { color: #ff8a6a; } #m-name-note.ok { color: var(--amber); }
 .you-tag { font-style: normal; font-family: var(--display); font-size: 15px; letter-spacing: .12em; color: var(--plate); background: var(--amber); border-radius: 4px; padding: 3px 8px 1px; margin-top: 4px; }
 .you-tag[hidden] { display: none; }
 /* phones: connect from the Shift and Pension panels, not the header */
@@ -533,7 +541,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .m-with-l { font-family: var(--display); font-size: 16px; letter-spacing: .1em; color: var(--cream-dim); }
 .m-bal { font-size: 15px; color: var(--cream-dim); font-variant-numeric: tabular-nums; }
 .terminal .row.s-records { grid-template-columns: repeat(4, 1fr); margin-top: 0; }
-@media (max-width: 860px) { .s-grid { grid-template-columns: minmax(0, 1fr); } .s-tabs { max-width: none; } .s-side { display: contents; } .s-side .cell.wide { order: 1; } .m-desk { order: 2; } .s-jp { order: 3; } }
+@media (max-width: 860px) { .s-grid { grid-template-columns: minmax(0, 1fr); } .s-tabs { max-width: none; } .s-side { display: contents; } .s-side .cell.wide { order: 1; } .m-desk { order: 2; } .s-jp { order: 3; } .s-side .cell.wide.m-name { order: 4; } }
 @media (max-width: 600px) { .terminal .row.s-records { grid-template-columns: 1fr 1fr; } .s-jp { grid-template-columns: 1fr; } }
 
 /* Vault: readout moved here, auctions and operations */
@@ -875,10 +883,14 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <div id="s-shift" role="tabpanel">
         <div class="s-grid">
           <div class="s-side">
-            <div class="cell wide"><span>WORKER ON SHIFT</span><div class="w-line"><b id="t-worker">VACANT</b><em class="you-tag" id="t-you" hidden>You</em></div><small class="p-sub w-paid" id="t-paid"></small><p class="t-msg" id="t-msg" hidden></p></div>
+            <div class="cell wide"><span>WORKER ON SHIFT</span><div class="w-line"><b id="t-worker">VACANT</b><em class="you-tag" id="t-you" hidden>You</em></div><small class="w-addr" id="t-worker-addr" hidden></small><small class="p-sub w-paid" id="t-paid"></small><p class="t-msg" id="t-msg" hidden></p></div>
             <div class="s-jp" id="t-jp" hidden>
               <div class="cell"><span>SHIFT JACKPOT <button type="button" class="help" data-help="help-jackpot" aria-label="How the Shift Jackpot works">?</button></span><b id="t-pot">--</b><span class="jp-heat" id="t-heat" hidden><i></i></span><small class="p-sub" id="t-heat-sub"></small></div>
               <div class="cell"><span>LAST WINNER</span><b id="t-winner">NONE YET</b></div>
+            </div>
+            <div class="cell wide m-name" id="m-name-box" hidden>
+              <div class="p-amount-top"><label for="m-name">YOUR NAME ON THE TERMINAL</label><span id="m-name-note"></span></div>
+              <div class="p-amount-row"><input class="m-msg" id="m-name" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Shown instead of your wallet"><button type="button" class="p-btn m-name-save" id="m-name-save" disabled>Save</button></div>
             </div>
           </div>
           <div class="p-desk m-desk">
@@ -1232,7 +1244,12 @@ const ACCOUNTS = [
   { name: "The vault", note: "Treasury holding the fund's stocks", address: "0xc1Ef638D273dA79F3C2A51652eE0Fe3b9F490FEE" },
   { name: "Employee Pension", note: "Staking contract: 1% of mining, paid to stakers", address: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c" },
   { name: "Shift Jackpot", note: "Jackpot contract: 1% of mining builds the pot", address: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8" },
-  { name: "Fee Splitter", note: "Receives the 2% mining fee and splits it", address: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264" }
+  { name: "Fee Splitter", note: "Receives the 2% mining fee and splits it", address: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264" },
+  { name: "Auction Filler", note: "Fills the fund's auctions with USDG", address: "0x973D0A1BF631988b3f950a7480900fC66B267F42" },
+  { name: "Shift Scheduler", note: "Takes your scheduled shifts at your price", address: "0xB87f713E9d17f86Fe9F96e7F0F38c7B31B692fDf" },
+  { name: "Dev Vesting", note: "Dev supply: locked until June 2027, then vests over 12 months", address: "0x2F4C87497a712d1e3B6528455283213823038F46" },
+  { name: "Treasury Lock", note: "Company CAPS: whitelisted transfers only, 500k a day at most", address: "0xBB394BC14408515be572F95feEE0C15651b865F4" },
+  { name: "Shift Names", note: "Workers' names on the shift terminal", address: "0x0cB8e2872974a8472C138a203F82e6A88A8FC70b" }
 ];
 (function () {
   const box = document.getElementById("accounts");
@@ -1300,6 +1317,7 @@ const LIVE = {
   launchId: 35,               // CAPS on the GlazeCorp launchpad
   filler: "0x973d0a1bf631988b3f950a7480900fc66b267f42",   // Auction Filler: fills auctions with USDG (empty turns it off)
   scheduler: "0xB87f713E9d17f86Fe9F96e7F0F38c7B31B692fDf",              // Shift Scheduler (schedule your shift); empty hides the Schedule tab
+  names: "0x0cB8e2872974a8472C138a203F82e6A88A8FC70b",                  // Shift Names: workers' names on the terminal; empty shows wallets only and hides "Your name"
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
   splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
   pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
@@ -1333,6 +1351,143 @@ const LIVE = {
   },   // CAPS/WETH full-range liquidity token held by the vault
   lpPoolId: "6cd3a046a0c44dfd348c3874f4b4aac9f5eecb5f9034a3ac71f84dbdc4d6b560"
 };
+// Workers' names (Shift Names contract): read in batches, kept in this browser so they show at once next time,
+// and drawn in place of the wallet, with the wallet in small letters under it.
+window.GFNames = (function () {
+  const KEY = "gf-names-v1", TTL = 10 * 60 * 1000;
+  let cache = {};
+  try { cache = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { cache = {}; }
+  const pending = new Set();
+  let timer = null;
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { /* private mode */ } };
+  const short = a => a.slice(0, 6) + "\u2026" + a.slice(-4);
+  const W = v => BigInt(v).toString(16).padStart(64, "0");
+  const A = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  function decodeStrings(hex) {
+    const h = hex.replace(/^0x/, ""), word = i => parseInt(h.slice(i * 64, i * 64 + 64), 16);
+    const base = word(0) / 32, n = word(base), out = [];
+    for (let i = 0; i < n; i++) {
+      const at = base + 1 + word(base + 1 + i) / 32, len = word(at);
+      const bytes = h.slice((at + 1) * 64, (at + 1) * 64 + len * 2);
+      out.push(len ? new TextDecoder().decode(new Uint8Array(bytes.match(/../g).map(x => parseInt(x, 16)))) : "");
+    }
+    return out;
+  }
+  async function fetchNames() {
+    timer = null;
+    const list = [...pending].slice(0, 100); list.forEach(a => pending.delete(a));
+    if (!list.length || !LIVE.names) return;
+    const data = "0x5dcf4950" + W(32) + W(list.length) + list.map(A).join("");
+    for (const url of LIVE.rpcs) {
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: LIVE.names, data }, "latest"] }) });
+        if (!r.ok) continue;
+        const j = await r.json(); if (typeof j.result !== "string" || j.result.length < 130) continue;
+        const names = decodeStrings(j.result), now = Date.now();
+        let changed = false;
+        list.forEach((a, i) => { const n = names[i] || ""; if (!cache[a] || cache[a].n !== n) changed = true; cache[a] = { n, t: now }; });
+        save();
+        if (changed) window.dispatchEvent(new Event("names-change"));
+        break;
+      } catch (e) { /* next endpoint */ }
+    }
+    if (pending.size) timer = setTimeout(fetchNames, 50);
+  }
+  const api = {
+    // The name set for a wallet ("" if none or not known yet); asks the chain when it has not looked lately
+    get(addr) {
+      if (!addr || !LIVE.names) return "";
+      const a = addr.toLowerCase(), c = cache[a];
+      if (!c || Date.now() - c.t > TTL) { pending.add(a); if (!timer) timer = setTimeout(fetchNames, 50); }
+      return c ? c.n : "";
+    },
+    // After setting a name: show it straight away
+    put(addr, name) { cache[addr.toLowerCase()] = { n: name, t: Date.now() }; save(); window.dispatchEvent(new Event("names-change")); },
+    short,
+    // An address link for a worker: their name, or the short wallet
+    label(addr) { const n = api.get(addr); return n || short(addr); },
+    drawWorker(miner) {
+      const wk = document.getElementById("t-worker"), sub = document.getElementById("t-worker-addr");
+      if (!wk) return;
+      wk.textContent = ""; sub.textContent = ""; sub.hidden = true;
+      if (!miner) { wk.textContent = "VACANT"; return; }
+      const link = text => { const a = document.createElement("a"); a.href = LIVE.explorer + "/address/" + miner; a.target = "_blank"; a.rel = "noopener"; a.textContent = text; return a; };
+      const name = api.get(miner);
+      if (name) { wk.appendChild(link(name)); sub.appendChild(link(miner)); sub.hidden = false; }
+      else wk.appendChild(link(short(miner)));
+    }
+  };
+  window.addEventListener("names-change", () => api.drawWorker(LIVE.worker));
+  return api;
+})();
+// "Your name on the terminal": each wallet sets its own name on the Shift Names contract (one transaction)
+(function () {
+  const box = document.getElementById("m-name-box"), input = document.getElementById("m-name");
+  const note = document.getElementById("m-name-note"), save = document.getElementById("m-name-save");
+  if (!box) return;
+  const RX = /^[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*$/, MAX = 20;
+  const W = v => BigInt(v).toString(16).padStart(64, "0");
+  const A = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  const str = s => { const hex = Array.from(new TextEncoder().encode(s), b => b.toString(16).padStart(2, "0")).join("");
+    return W(hex.length / 2) + hex.padEnd(Math.ceil(hex.length / 64) * 64, "0"); };
+  let account = null, current = "", busy = false, seq = 0, timer = null;
+  const say = (text, cls) => { note.textContent = text; note.className = cls || ""; };
+  async function call(data) {
+    for (const url of LIVE.rpcs) {
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: LIVE.names, data }, "latest"] }) });
+        if (!r.ok) continue; const j = await r.json(); if (typeof j.result === "string") return j.result;
+      } catch (e) { /* next endpoint */ }
+    }
+    return null;
+  }
+  const readString = hex => { const h = hex.slice(2), len = parseInt(h.slice(64, 128), 16) || 0;
+    return len ? new TextDecoder().decode(new Uint8Array(h.slice(128, 128 + len * 2).match(/../g).map(x => parseInt(x, 16)))) : ""; };
+  async function loadMine() {
+    box.hidden = !(LIVE.names && account);
+    if (box.hidden) return;
+    const r = await call("0xf5c57382" + A(account));   // nameOf(account)
+    if (r == null) return;
+    current = readString(r); input.value = current; window.GFNames.put(account, current); check();
+  }
+  function check() {
+    const v = input.value.trim(), mine = ++seq;
+    clearTimeout(timer); save.disabled = true; save.textContent = v || !current ? "Save" : "Clear";
+    if (busy) return;
+    if (v === current) return say(current ? "Your name" : "");
+    if (!v) { save.disabled = false; return say("Clears your name"); }
+    if (v.length > MAX || !RX.test(input.value)) return say("Letters, digits, spaces, - _ . (up to 20)", "bad");
+    say("Checking…");
+    timer = setTimeout(async () => {
+      // available(name, account)
+      const r = await call("0x4842052f" + W(64) + A(account) + str(v));
+      if (mine !== seq) return;
+      if (r == null) return say("No answer from the chain", "bad");
+      if (BigInt(r) === 1n) { save.disabled = false; say("Available", "ok"); } else say("Taken", "bad");
+    }, 300);
+  }
+  async function submit() {
+    const v = input.value.trim();
+    if (busy || v === current) return;
+    busy = true; save.disabled = true; say("Confirm in your wallet…");
+    try {
+      await window.GFWallet.send({ to: LIVE.names, data: "0xc47f0027" + W(32) + str(v) });   // setName(string)
+      current = v; window.GFNames.put(account, v); busy = false; say(v ? "Saved" : "Cleared", "ok");
+    } catch (e) {
+      busy = false;
+      const s = String((e && (e.shortMessage || e.message)) || e);
+      say(e && (e.code === 4001 || /reject|denied|cancel/i.test(s)) ? "Cancelled" : /NameTaken|0xedf7405f/.test(s) ? "Taken" : "Not saved", "bad");
+      save.disabled = false;
+    }
+  }
+  input.addEventListener("input", check);
+  input.addEventListener("keydown", e => { if (e.key === "Enter" && !save.disabled) submit(); });
+  save.addEventListener("click", submit);
+  window.addEventListener("wallet-change", e => { account = e.detail.address; current = ""; input.value = ""; say(""); loadMine(); });
+  window.addEventListener("wallet-ready", () => { if (window.GFWallet && window.GFWallet.address) { account = window.GFWallet.address(); loadMine(); } });
+})();
 // A token's round logo; a lettered badge if the image does not load. Two addresses make a pair (a liquidity token).
 function tokenLogo(addrs, label, size) {
   const box = document.createElement("span"); box.className = "tk" + (size ? " " + size : "") + (addrs.length > 1 ? " pair" : "");
@@ -1420,10 +1575,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
         const bytes = hx.slice((so + 1) * 64, (so + 1) * 64 + len * 2);
         const msg = len ? new TextDecoder().decode(new Uint8Array(bytes.match(/../g).map(x => parseInt(x, 16)))) : "";
         const vacant = /^0x0{40}$/.test(miner);
-        const wk = $("t-worker"); wk.textContent = "";
-        if (vacant) wk.textContent = "VACANT";
-        else { const a = document.createElement("a"); a.href = LIVE.explorer + "/address/" + miner; a.target = "_blank"; a.rel = "noopener";
-               a.textContent = miner.slice(0, 6) + "…" + miner.slice(-4); wk.appendChild(a); }
+        window.GFNames.drawWorker(vacant ? null : miner);
         set("t-shifts", fmt(epoch, 0));
         lastSlot = { init: sInit, start: sStart };
         const changed = LIVE.epoch !== epoch;
@@ -1633,15 +1785,18 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
       const li = document.createElement("li"), who = document.createElement("span"), what = document.createElement("span");
       who.className = "who"; what.className = p.msg ? "what" : "what none";
       const a = document.createElement("a"); a.href = LIVE.explorer + "/tx/" + p.tx; a.target = "_blank"; a.rel = "noopener";
-      a.textContent = "SHIFT " + p.epoch + " · " + short(p.miner);
+      const name = window.GFNames.get(p.miner);
+      a.textContent = "SHIFT " + p.epoch + " · " + (name || short(p.miner));
       const paid = usdgDec == null ? "" : " · $" + fmt(units(p.paid, usdgDec), 2);
       const when = blockTimes[p.block] ? " · " + ago(Date.now() / 1000 - blockTimes[p.block]) : "";
       who.append(a, paid + when);
+      if (name) { const w = document.createElement("small"); w.className = "b-addr"; w.textContent = p.miner; who.append(w); }
       what.textContent = p.msg ? p.msg.slice(0, 140) : "No message";
       li.append(who, what); list.appendChild(li);
     });
     $("board").hidden = !past.length;
   }
+  window.addEventListener("names-change", renderBoard);
   // Logs of one event between two blocks, newest chunk first, in batches the proxy accepts
   async function logsBetween(address, topic, from, to) {
     const batch = [];
@@ -1727,11 +1882,11 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
       winCount += wins.length;
       wins.forEach(w => { if (!bestWin || w.amount > bestWin.amount) bestWin = w; });
       set("t-wins", fmt(winCount, 0));
-      if (bestWin) { set("t-best", "$" + fmt(bestWin.amount, bestWin.amount >= 100 ? 0 : 2)); set("t-best-sub", "Shift " + bestWin.epoch + " \u00b7 " + short(bestWin.worker)); }
+      if (bestWin) { set("t-best", "$" + fmt(bestWin.amount, bestWin.amount >= 100 ? 0 : 2)); set("t-best-sub", "Shift " + bestWin.epoch + " \u00b7 " + window.GFNames.label(bestWin.worker)); }
       if (!lastWin) return;
       const el = $("t-winner"); el.textContent = "";
       const a = document.createElement("a"); a.href = LIVE.explorer + "/tx/" + lastWin.tx; a.target = "_blank"; a.rel = "noopener";
-      a.textContent = short(lastWin.worker) + " \u00b7 $" + fmt(lastWin.amount, lastWin.amount >= 100 ? 0 : 2) + " \u00b7 SHIFT " + lastWin.epoch;
+      a.textContent = window.GFNames.label(lastWin.worker) + " \u00b7 $" + fmt(lastWin.amount, lastWin.amount >= 100 ? 0 : 2) + " \u00b7 SHIFT " + lastWin.epoch;
       el.appendChild(a);
     } catch (e) { /* keep last winner */ } finally { winBusy = false; heat(); }
   }

@@ -25,6 +25,7 @@ GlazeCorp Mine --(2% creator fee)--> FeeSplitter --(1%)--> EmployeePension --> s
 | [`ShiftScheduler`](contracts/src/ShiftScheduler.sol) | "Schedule your shift": set the most you'll pay for a shift, a budget and an expiry. Whenever the price is at or under your limit, anyone (in practice our keeper) can take the shift in your name for a small fixed tip, one shift at a time, until the budget runs out, the order expires or you cancel. The USDG stays in your wallet until a shift is taken, and the CAPS mined go straight to you. No admin. |
 | [`DevVesting`](contracts/src/DevVesting.sol) | Locks the dev supply: nothing can be released for 182 days after deployment, then it vests evenly over 365 days (OpenZeppelin `VestingWallet`). Cannot be renounced. |
 | [`TreasuryLock`](contracts/src/TreasuryLock.sol) | Holds the company's CAPS. They can only go to whitelisted addresses, at most 500,000 CAPS in any rolling 24 hours, and any amount can be burned. See [Supply locks](#supply-locks). |
+| [`ShiftNames`](contracts/src/ShiftNames.sol) | A name for your wallet on the shift terminal. Each wallet sets its own; names are unique whatever the capitals, 1 to 20 plain characters. No owner. |
 
 ### Deployments (Robinhood Chain, chain id 4663)
 
@@ -41,6 +42,7 @@ GlazeCorp Mine --(2% creator fee)--> FeeSplitter --(1%)--> EmployeePension --> s
 | ShiftScheduler | [`0xB87f713E9d17f86Fe9F96e7F0F38c7B31B692fDf`](https://robin.etherscan.io/address/0xB87f713E9d17f86Fe9F96e7F0F38c7B31B692fDf) |
 | DevVesting | [`0x2F4C87497a712d1e3B6528455283213823038F46`](https://robin.etherscan.io/address/0x2F4C87497a712d1e3B6528455283213823038F46) |
 | TreasuryLock | [`0xBB394BC14408515be572F95feEE0C15651b865F4`](https://robin.etherscan.io/address/0xBB394BC14408515be572F95feEE0C15651b865F4) |
+| ShiftNames | [`0x0cB8e2872974a8472C138a203F82e6A88A8FC70b`](https://robin.etherscan.io/address/0x0cB8e2872974a8472C138a203F82e6A88A8FC70b) |
 
 ## Supply locks
 
@@ -95,7 +97,7 @@ behind real time, a worker could learn a roll before mining.
 ```
 contracts/      Foundry project
   src/          EmployeePension, FeeSplitter, Jackpot, AuctionFiller, ShiftScheduler, DevVesting,
-                TreasuryLock, interfaces, vendored drand BLS library
+                TreasuryLock, ShiftNames, interfaces, vendored drand BLS library
   test/         unit, edge-case, invariant and mainnet fork tests
   script/       deployment
 keepers/        harvest, jackpot and shift-scheduler keepers (Python)
