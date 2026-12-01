@@ -124,7 +124,6 @@ contract ShiftSchedulerReview2Test is Test {
         uint256 id = s.place(maxPrice, 1_000e6, block.timestamp + 30 days, "");
         uint256 ownerStart = usdg.balanceOf(owner);
         directMine(attacker);
-        vm.warp(mine.slot().auctionStartedAt + 30 minutes + 1); // the order waits for what the attacker paid
         vm.prank(attacker);
         uint256 first = s.take(id);
         directMine(attacker); // takes the shift back straight away
@@ -172,10 +171,10 @@ contract ShiftSchedulerReview2Test is Test {
         vm.prank(keeper);
         s.take(id);
         uint256 started = mine.slot().auctionStartedAt;
-        vm.warp(started + 20 minutes);
+        vm.warp(started + 20 minutes - 1);
         (bool ok,) = s.ready(id);
-        assertFalse(ok); // 20 minutes passed, but the price is still above what she paid
-        vm.warp(started + 30 minutes + 1);
+        assertFalse(ok); // her shift has not run 20 minutes yet
+        vm.warp(started + 20 minutes);
         (ok,) = s.ready(id);
         assertTrue(ok);
         vm.prank(keeper);

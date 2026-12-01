@@ -927,7 +927,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
               <p class="log m-status" id="sc-status"></p>
               <h4 class="sc-h">Your scheduled shifts</h4>
               <ul class="sc-list" id="sc-list"><li class="sc-empty">Connect your wallet to see your orders.</li></ul>
-              <p class="p-note sc-fine">A shift is taken once its price is at or under your limit and back down to what the last worker paid. At most one every 20 minutes for you.</p>
+              <p class="p-note sc-fine">A shift is taken as soon as its price is at or under your limit, so set the limit to what you're happy to pay. At most one every 20 minutes for you.</p>
             </div>
           </div>
         </div>
@@ -1123,7 +1123,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
   <ul>
     <li><b>Your limit and budget.</b> Set the most you'll pay for one shift and a budget. Each shift costs its price plus a $0.05 tip, and the order keeps going until the budget runs out, the time is up or you cancel.</li>
     <li><b>Your money stays with you.</b> USDG stays in your wallet. You approve exactly what your orders can spend, and each shift pulls only its price and the tip.</li>
-    <li><b>When it fires.</b> Once the price is at or under your limit and has fallen back to what the last worker paid (at least half an hour into their shift). So nobody can cheaply push the price up to your limit to make you pay it.</li>
+    <li><b>When it fires.</b> As soon as the shift price is at or under your limit. Treat your limit as what you're happy to pay: someone can push the price up to it and trigger your order straight away.</li>
     <li><b>One every 20 minutes.</b> At most one shift is taken for you every 20 minutes, across all your orders. If you're already on shift it can be taken again for you later: you get 80% back as the outgoing worker, so each retake costs about 20% plus the tip.</li>
     <li><b>Who presses the button.</b> Anyone can trigger an order once it's due and earns the tip. Our own bot checks every few seconds. Nobody can make it pay more than your limit or your budget.</li>
     <li><b>Stop any time.</b> Cancel the order (and lower the approval in the same go), or let it run out.</li>
@@ -1879,7 +1879,6 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
       else if (o.ready && o.ready.why === "approval too small") { state = "APPROVAL TOO SMALL"; cls = "warn"; }
       else if (o.ready && o.ready.why === "balance too small") { state = "NOT ENOUGH USDG"; cls = "warn"; }
       else if (o.ready && o.ready.why === "on shift, too soon to retake") { state = LIVE.worker && LIVE.worker.toLowerCase() === account.toLowerCase() ? "ON SHIFT" : "NEXT SHIFT SOON"; cls = "on"; }
-      else if (o.ready && o.ready.why === "above what the last worker paid") { state = "WAITING FOR THE PRICE"; cls = "on"; }
       else if (o.ready && o.ready.ok) { state = "TAKING THE SHIFT"; cls = "on"; }
       else { state = "WAITING FOR " + usd(Number(o.maxPrice) / 1e6); cls = "on"; }
       em.textContent = state; if (cls) em.className = cls;

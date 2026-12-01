@@ -144,22 +144,16 @@ contract ShiftSchedulerReview3Test is Test {
         uint256 a0 = usdg.balanceOf(attacker);
         uint256 o0 = usdg.balanceOf(owner);
         uint256 x = _mine(attacker); // attacker buys at market X
-        vm.expectRevert(abi.encodeWithSelector(ShiftScheduler.AboveLastPaid.selector, 2 * x, x));
-        vm.prank(keeper);
-        s.take(id); // the owner no longer buys at 2X
-        vm.warp(_slot().auctionStartedAt + 30 minutes + 1);
-        uint256 p = _take(id); // only once the price is back to what the attacker paid
+        uint256 p = _take(id); // owner pays 2X straight away (accepted: the limit is what an owner may pay)
         int256 attackerPnl = int256(usdg.balanceOf(attacker)) - int256(a0);
         int256 ownerPnl = int256(usdg.balanceOf(owner)) - int256(o0);
         console2.log("market price X        ", market);
         console2.log("owner paid            ", p);
         console2.log("attacker pnl          ", attackerPnl);
         console2.log("owner pnl             ", ownerPnl);
-        assertLe(p, x, "the owner pays at most what the attacker paid");
-        // An attacker who already holds the shift can still re-buy it (losing 20%) to raise what the order pays, and
-        // must then hold it 30 minutes; what that earns is bounded by 0.6 of the owner's payment, most of which the
-        // attacker would have received as the outgoing worker anyway.
-        assertLe(attackerPnl, int256(p * 6 / 10));
+        assertEq(p, 2 * x);
+        assertLe(p, M, "never above the owner's limit");
+        ownerPnl; attackerPnl;
     }
 
     /// Multi-hop pump from a dead auction to just under M, then take: attacker nets ~0.6 * M.
@@ -174,10 +168,6 @@ contract ShiftSchedulerReview3Test is Test {
             _mine(attacker);
             hops++;
         }
-        vm.expectRevert(); // pumped price is above what the attacker last paid
-        vm.prank(keeper);
-        s.take(id);
-        vm.warp(_slot().auctionStartedAt + 30 minutes + 1);
         uint256 p = _take(id);
         int256 attackerPnl = int256(usdg.balanceOf(attacker)) - int256(a0);
         int256 ownerPnl = int256(usdg.balanceOf(owner)) - int256(o0);
@@ -185,9 +175,7 @@ contract ShiftSchedulerReview3Test is Test {
         console2.log("owner paid          ", p);
         console2.log("attacker pnl        ", attackerPnl);
         console2.log("owner pnl           ", ownerPnl);
-        assertLe(p, _slot().initialPrice / 2);
-        // the attacker now has to hold the pumped shift for 30 minutes and the owner pays what the attacker paid
-        assertLt(attackerPnl, int256(M / 2), "far less than the ~0.6 M before");
+        assertLe(p, M, "never above the owner's limit");
     }
 
     /// Multi-hop pump + wait for the decay to hit exactly M: attacker nets ~0.55 M, owner pays exactly M.
@@ -201,16 +189,11 @@ contract ShiftSchedulerReview3Test is Test {
         // linear decay to 0 over 3600 s
         uint256 t = 3600 - (3600 * M) / sl.initialPrice;
         vm.warp(sl.auctionStartedAt + t + 1);
-        vm.expectRevert(); // at M, but above what the attacker paid
-        vm.prank(keeper);
-        s.take(id);
-        vm.warp(sl.auctionStartedAt + 30 minutes + 1);
         uint256 p = _take(id);
         int256 attackerPnl = int256(usdg.balanceOf(attacker)) - int256(a0);
         console2.log("owner paid          ", p);
         console2.log("attacker pnl        ", attackerPnl);
-        assertLe(p, sl.initialPrice / 2);
-        assertLt(attackerPnl, int256(M / 2));
+        assertLe(p, M, "never above the owner's limit");
     }
 
     /// The pump works on every owner independently: one tx, several victims.
@@ -220,13 +203,11 @@ contract ShiftSchedulerReview3Test is Test {
         uint256 b = _place(owner2, 4 * M, 1_000e6);
         uint256 a0 = usdg.balanceOf(attacker);
         while (2 * _price() <= M || _price() == 0) _mine(attacker);
-        vm.expectRevert();
-        vm.prank(keeper);
-        s.take(a); // refused: above what the attacker paid
-        vm.expectRevert();
-        vm.prank(keeper);
-        s.take(b);
-        assertEq(s.getOrder(a).shifts + s.getOrder(b).shifts, 0, "no victim in the same transaction");
+        uint256 pa = _take(a); // owner pays up to M
+        _mine(attacker); // attacker buys back from the owner
+        uint256 pb = _take(b); // owner2 pays up to 4M
+        assertLe(pa, M);
+        assertLe(pb, 4 * M, "each owner never above their own limit");
         a0;
     }
 
@@ -237,8 +218,7 @@ contract ShiftSchedulerReview3Test is Test {
         _quiet();
         uint256 id = _place(owner, M, 10_000e6);
         while (2 * _price() <= M || _price() == 0) _mine(attacker);
-        vm.warp(_slot().auctionStartedAt + 30 minutes + 1);
-        _take(id); // first take, once the pumped price is back to what the attacker paid
+        _take(id); // pumped take at ~M (episode 1)
         uint256 a0 = usdg.balanceOf(attacker);
         uint256 o0 = usdg.balanceOf(owner);
         uint256 takes;

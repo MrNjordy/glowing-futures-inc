@@ -80,7 +80,6 @@ contract ShiftSchedulerAttackTest is Test {
     /// warp until the Mine price is <= target
     function _warpTo(uint256 target) internal {
         IMineSlot.Slot memory sl = mine.slot();
-        if (target > sl.initialPrice / 2) target = sl.initialPrice / 2; // orders wait for what the last worker paid
         if (mine.currentPrice() <= target) return;
         // linear: price = init * (1 - dt/3600)
         uint256 dt = 3600 - (target * 3600) / sl.initialPrice;
@@ -172,7 +171,8 @@ contract ShiftSchedulerAttackTest is Test {
         vm.prank(taker);
         vm.expectRevert(); // straight away: above what she paid, and too soon
         s.take(id);
-        _warpTo(10e6); // back down to what she paid (30+ minutes in, past the 20-minute rule too)
+        vm.warp(mine.slot().auctionStartedAt + 20 minutes); // her shift has run 20 minutes
+        assertLe(mine.currentPrice(), 10e6);
         uint256 p = mine.currentPrice();
         vm.prank(taker);
         s.take(id);

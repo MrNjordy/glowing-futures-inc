@@ -27,8 +27,8 @@ interface IShiftPeriphery {
 /// @notice Schedule your shift: set the most you will pay for a shift, a budget and an expiry. Whenever the shift
 ///         price falls to your limit, anyone can take the shift in your name and is paid a small fixed tip for it.
 ///         It repeats, one shift at a time, until the budget runs out, the order expires or you cancel it.
-///         A shift is only taken once its price has fallen to what the last worker paid (half its start price,
-///         at least 30 minutes in), so nobody can push the price up to your limit and then make you buy.
+///         Your limit is what you may pay: anyone can take the shift for you as soon as the price is at or under
+///         it, including right after pushing the price up to it.
 /// @dev The owner's USDG stays in their wallet. They approve this contract, and each shift pulls exactly the price
 ///      plus the tip. The owner is the miner, so the handover and the CAPS mined go straight to them. Nothing is
 ///      held here between transactions and there is no admin.
@@ -91,7 +91,6 @@ contract ShiftScheduler is ReentrancyGuard {
     error BudgetTooLow(uint256 needed, uint256 budget);
     error PaidTooMuch(uint256 spent, uint256 price);
     error TooSoonToRetake(uint256 readyAt);
-    error AboveLastPaid(uint256 price, uint256 lastPaid);
 
     constructor(address usdg_, address mine_, address periphery_, uint256 launchId_, uint256 tip_) {
         if (usdg_ == address(0) || mine_ == address(0) || periphery_ == address(0)) revert ZeroAddress();
@@ -151,7 +150,6 @@ contract ShiftScheduler is ReentrancyGuard {
         if (cost > o.budget) revert BudgetTooLow(cost, o.budget);
         IShiftMine.Slot memory current = mine.slot();
         uint256 epochId = current.epochId;
-        if (price > current.initialPrice / 2) revert AboveLastPaid(price, current.initialPrice / 2);
         uint256 readyAt = _readyAt(owner, current);
         if (block.timestamp < readyAt) revert TooSoonToRetake(readyAt);
         lastTakeAt[owner] = block.timestamp;
@@ -202,9 +200,7 @@ contract ShiftScheduler is ReentrancyGuard {
         if (price > o.maxPrice) return (false, "price above limit");
         uint256 cost = price + tip;
         if (cost > o.budget) return (false, "budget spent");
-        IShiftMine.Slot memory current = mine.slot();
-        if (price > current.initialPrice / 2) return (false, "above what the last worker paid");
-        if (block.timestamp < _readyAt(o.owner, current)) return (false, "on shift, too soon to retake");
+        if (block.timestamp < _readyAt(o.owner, mine.slot())) return (false, "on shift, too soon to retake");
         if (usdg.allowance(o.owner, address(this)) < cost) return (false, "approval too small");
         if (usdg.balanceOf(o.owner) < cost) return (false, "balance too small");
         return (true, "");
