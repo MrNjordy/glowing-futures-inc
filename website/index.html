@@ -275,7 +275,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .market div:last-child { border-right: 0; }
 .market span { display: block; font-family: var(--display); letter-spacing: .18em; font-size: 14px; color: var(--cream-dim); }
 .market b { font-family: var(--type); font-weight: 700; font-size: 24px; color: var(--cream); font-variant-numeric: tabular-nums; }
-.market b.up, .terminal b.up { color: var(--amber); } .market b.down, .terminal b.down { color: #ff8a5c; }
+.market b.up, .terminal b.up { color: #8fe06a; } .market b.down, .terminal b.down { color: #ff6b5c; }
 @media (max-width: 600px) { .market { grid-template-columns: 1fr 1fr; } .market div:nth-child(2n) { border-right: 0; } .market div:nth-child(-n+2) { border-bottom: 2px solid var(--line); } .market b { font-size: 18px; } .market div { padding: 12px 14px; } }
 /* vault readout */
 .readout { display: grid; grid-template-columns: repeat(4, 1fr); border: 2px solid var(--line); background: #081a19; }
@@ -658,6 +658,12 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .market span, .readout span, .holdings span { color: var(--orange); }
 .holdings b { color: var(--amber); }
 .m-tabs[hidden], .p-tabs[hidden] { display: none; }
+/* Vault readout: separate cards inside the terminal frame, like the other tabs */
+.ro-term .market, .ro-term .readout, .ro-term .holdings { border: 0; background: transparent; gap: 12px; margin-bottom: 12px; }
+.ro-term .holdings { margin-bottom: 0; }
+.ro-term .market[hidden], .ro-term .holdings[hidden] { display: none; }
+.ro-term .market > div, .ro-term .readout > div, .ro-term .holdings > div { background: var(--plate-2); border: 2px solid var(--line); border-radius: 8px; }
+.ro-term .market > div:last-child, .ro-term .readout > div:last-child, .ro-term .holdings > div:last-child { border-right: 2px solid var(--line); }
 </style>
 </head>
 <body>
@@ -959,6 +965,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 
     <div id="v-readout" role="tabpanel">
 <p class="v-tag"><span class="tag" id="ro-tag">Pre-launch · figures go live at launch</span></p>
+    <div class="terminal ro-term">
     <div class="market" id="mkt" hidden>
       <div><span>CAPS price</span><b id="m-price">--</b></div>
       <div><span>Market cap</span><b id="m-cap">--</b></div>
@@ -972,6 +979,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <div><span>Liquidity</span><b id="m-liq">--</b></div>
     </div>
     <div class="holdings" id="holdings" hidden></div>
+    </div>
     <div class="readout-foot">
       <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Welcome aboard, shareholder! The numbers only go one way. Up, mostly."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure>
     </div>
