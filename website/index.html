@@ -1580,7 +1580,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
         lastSlot = { init: sInit, start: sStart };
         const changed = LIVE.epoch !== epoch;
         LIVE.epoch = epoch; LIVE.worker = vacant ? null : miner;
-        if (changed) { window.dispatchEvent(new Event("shift-change")); board(); }
+        if (changed) { window.dispatchEvent(new Event("shift-change")); board(); setTimeout(board, 20000); }   // again once the new shift's log is past the lag
         const own = msg && !["ATTENTION SHAREHOLDER", "The surface sends its regards"].some(d => msg.trim().startsWith(d));
         const mm = $("t-msg"); if (own && !vacant) { mm.textContent = msg.slice(0, 200); mm.hidden = false; } else mm.hidden = true;
       } catch (e) { /* leave last values */ }
@@ -1761,6 +1761,9 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   const MINED = "0x1370903d27242f38e218dd67602b91c750a7d6ad0fbd80f0e3a1e8eed7e9c6b6";
   const DEFAULT_MSGS = ["ATTENTION SHAREHOLDER", "The surface sends its regards"];   // default mine messages, shown as no message
   const SPAN = 200000, KEEP = 6;   // the current shift plus the five before it
+  // Logs come from the public endpoint first (the private one only allows tiny log ranges), and stop a few blocks
+  // short of the head: endpoints run a little apart, and one that is behind refuses a range past its own head
+  const LOG_RPCS = [...LIVE.rpcs].reverse(), LOG_LAG = 64;
   let scanned = null, shifts = [], boardBusy = false;
   const blockTimes = {};
   const short = a => a.slice(0, 6) + "…" + a.slice(-4);
@@ -1803,7 +1806,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     for (let hi = to, i = 0; hi >= from && i < 20; hi -= SPAN, i++)
       batch.push({ jsonrpc: "2.0", id: "g" + i, method: "eth_getLogs", params: [{ address, topics: [topic],
         fromBlock: "0x" + Math.max(from, hi - SPAN + 1).toString(16), toBlock: "0x" + hi.toString(16) }] });
-    for (const url of LIVE.rpcs) {
+    for (const url of LOG_RPCS) {
       try {
         const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
         if (!res.ok) continue; const j = await res.json(); if (!Array.isArray(j)) continue;
@@ -1819,7 +1822,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     boardBusy = true;
     try {
       const h = await rpc([{ jsonrpc: "2.0", id: "blk", method: "eth_blockNumber", params: [] }]);
-      const head = h && h.blk ? parseInt(h.blk, 16) : 0; if (!head) return;
+      const head = h && h.blk ? parseInt(h.blk, 16) - LOG_LAG : 0; if (head <= 0) return;
       const found = [];
       if (scanned == null) {
         // First load: walk back from the head until five shifts turn up
@@ -1849,12 +1852,12 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   // One event's logs from `from` to the head, at most 20 chunks per call. null if no endpoint answered.
   async function scanLogs(address, topic, from) {
     const h = await rpc([{ jsonrpc: "2.0", id: "blk", method: "eth_blockNumber", params: [] }]);
-    const head = h && h.blk ? parseInt(h.blk, 16) : 0; if (!head || head < from) return null;
+    const head = h && h.blk ? parseInt(h.blk, 16) - LOG_LAG : 0; if (head <= 0 || head < from) return null;
     const batch = [];
     for (let b = from, i = 0; b <= head && i < 20; b += SPAN, i++)
       batch.push({ jsonrpc: "2.0", id: "g" + i, method: "eth_getLogs", params: [{ address, topics: [topic],
         fromBlock: "0x" + b.toString(16), toBlock: "0x" + Math.min(head, b + SPAN - 1).toString(16) }] });
-    for (const url of LIVE.rpcs) {   // try each endpoint; a proxy that rejects logs falls through to the next
+    for (const url of LOG_RPCS) {   // try each endpoint; a proxy that rejects logs falls through to the next
       try {
         const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
         if (!res.ok) continue; const j = await res.json(); if (!Array.isArray(j)) continue;
