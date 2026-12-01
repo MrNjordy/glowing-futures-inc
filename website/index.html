@@ -1102,7 +1102,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     <li><b>Nothing is locked.</b> Your CAPS can always come out, even if something upstream breaks.</li>
     <li><b>APR is an estimate</b> from the past week's fees, today's stakers and today's CAPS price. It moves with all three.</li>
   </ul>
-  <p class="howto-foot">Contract: <a href="https://robinhoodchain.blockscout.com/address/0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c" target="_blank" rel="noopener">0xf9Bf&hellip;fa1c</a>. No owner: nobody can pause it or move your CAPS.</p>
+  <p class="howto-foot">Contract: <a href="https://robin.etherscan.io/address/0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c" target="_blank" rel="noopener">0xf9Bf&hellip;fa1c</a>. No owner: nobody can pause it or move your CAPS.</p>
 </dialog>
 
 <dialog class="howto" id="help-jackpot" aria-labelledby="help-jackpot-t">
@@ -1114,7 +1114,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     <li><b>Paid automatically.</b> The pot goes straight to the wallet that worked that shift. Nothing to claim. The latest winner shows on the Shift Terminal.</li>
     <li><b>Fair by design.</b> Each roll uses drand, a public random beacon run by independent organisations, and is checked on-chain. Nobody can predict or steer a roll, management included.</li>
   </ul>
-  <p class="howto-foot">Contract: <a href="https://robinhoodchain.blockscout.com/address/0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8" target="_blank" rel="noopener">0xFA7e&hellip;22E8</a></p>
+  <p class="howto-foot">Contract: <a href="https://robin.etherscan.io/address/0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8" target="_blank" rel="noopener">0xFA7e&hellip;22E8</a></p>
 </dialog>
 
 <dialog class="howto" id="help-schedule" aria-labelledby="help-schedule-t">
@@ -1279,7 +1279,7 @@ const LIVE = {
   launchTime: 1795034280,
   mine: "0x01AFa96Afccde2039073039B00A9631b74aE7465",
   mineFromBlock: 117686000,   // block just before shift No. 1 (message board scans from here)
-  explorer: "https://robinhoodchain.blockscout.com",
+  explorer: "https://robin.etherscan.io",
   seeded: 50001000,           // 50M pool seed + 1,000 creator allocation, not mined
   dexscreener: "https://api.dexscreener.com/latest/dex/tokens/",
   glazeUrl: "https://www.glazecorp.io/coins/0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9/",   // fund page on GlazeCorp
@@ -1410,7 +1410,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
         const vacant = /^0x0{40}$/.test(miner);
         const wk = $("t-worker"); wk.textContent = "";
         if (vacant) wk.textContent = "VACANT";
-        else { const a = document.createElement("a"); a.href = "https://robinhoodchain.blockscout.com/address/" + miner; a.target = "_blank"; a.rel = "noopener";
+        else { const a = document.createElement("a"); a.href = LIVE.explorer + "/address/" + miner; a.target = "_blank"; a.rel = "noopener";
                a.textContent = miner.slice(0, 6) + "…" + miner.slice(-4); wk.appendChild(a); }
         set("t-shifts", fmt(epoch, 0));
         lastSlot = { init: sInit, start: sStart };
