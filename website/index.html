@@ -456,13 +456,14 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .divs { grid-template-columns: repeat(6, 1fr); }
 .div-card { grid-column: span 2; }
 .div-card:nth-child(n+4) { grid-column: span 3; }
-.holdings { grid-template-columns: repeat(5, 1fr); }
+.holdings { grid-template-columns: repeat(7, 1fr); }
+.holdings div { padding: 12px 14px; }
 @media (max-width: 900px) {
   .divs { grid-template-columns: 1fr 1fr; }
   .div-card, .div-card:nth-child(n+4) { grid-column: auto; }
   .div-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
-@media (max-width: 600px) {
+@media (max-width: 900px) {
   .holdings { grid-template-columns: 1fr 1fr; }
   .holdings div:nth-child(n) { border-right: 2px solid var(--line); border-bottom: 2px solid var(--line); }
   .holdings div:nth-child(2n) { border-right: 0; }
@@ -542,14 +543,45 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .v-tag .tag { font-family: var(--display); letter-spacing: .25em; color: var(--orange); font-size: 16px; }
 .auctions { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; }
 .a-empty { color: var(--cream-dim); }
-.a-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) auto; gap: 12px; align-items: center; padding: 14px 16px;
+.a-row { display: grid; grid-template-columns: 190px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 96px; gap: 14px; align-items: center; padding: 12px 16px;
   border: 1px solid rgba(239,230,207,.12); border-radius: 8px; background: rgba(239,230,207,.035); }
-.a-row span { display: block; font-family: var(--display); font-size: 14px; letter-spacing: .1em; color: var(--cream-dim); }
-.a-row b { display: block; font-family: var(--body); font-weight: 600; font-size: 22px; color: var(--cream); font-variant-numeric: tabular-nums; }
-.a-row small { display: block; font-size: 14px; color: var(--cream-dim); font-variant-numeric: tabular-nums; }
-.a-row .a-name b { font-family: var(--display); font-weight: 400; font-size: 28px; letter-spacing: .06em; }
+.a-row span { display: block; font-family: var(--display); font-size: 12px; letter-spacing: .1em; color: var(--cream-dim); }
+.a-row b { display: block; font-family: var(--body); font-weight: 600; font-size: 18px; color: var(--cream); font-variant-numeric: tabular-nums; }
+.a-row small { display: block; font-size: 13px; color: var(--cream-dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.a-row .a-name { display: grid; grid-template-columns: 36px 1fr; column-gap: 10px; align-items: center; }
+.a-row .a-name .tk { grid-row: 1 / 4; }
+.a-row .a-name b { font-family: var(--display); font-weight: 400; font-size: 22px; letter-spacing: .06em; }
+.a-row .p-btn { width: 100%; }
+.tk { position: relative; display: inline-block; width: 36px; height: 36px; flex: none; }
+.tk img, .tk i { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #0b1f18; }
+.tk i { display: grid; place-items: center; font-style: normal; font-family: var(--display); font-size: 13px; color: var(--glow); border: 1px solid #3c5a2a; }
+.tk.pair img:first-child, .tk.pair i:first-child { width: 70%; height: 70%; }
+.tk.pair img:last-child, .tk.pair i:last-child { width: 70%; height: 70%; left: 30%; top: 30%; box-shadow: 0 0 0 2px #0b1f18; }
+.tk.sm { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
+.tk.md { width: 28px; height: 28px; vertical-align: -6px; margin-right: 8px; }
 .a-row .good { color: var(--glow); } .a-row .bad { color: #e08a6a; }
-.a-row .p-btn { font-size: 17px; padding: 8px 14px 6px; }
+.a-row .p-btn { font-size: 16px; padding: 7px 10px 5px; }
+.fd { max-width: 480px; }
+.fd h3 span { color: var(--cream); }
+.fd-with { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.fd-with > span { font-family: var(--display); letter-spacing: .1em; color: var(--cream-dim); font-size: 15px; }
+.fd-with div { display: flex; gap: 8px; }
+.fd-with button { font-family: var(--display); font-size: 17px; letter-spacing: .08em; background: transparent; color: var(--cream); border: 2px solid #3c5a2a; border-radius: 6px; padding: 6px 12px 4px; cursor: pointer; }
+.fd-with button[aria-pressed="true"] { border-color: var(--glow); color: var(--glow); }
+.fd-with button small { display: block; font-family: var(--type); font-size: 12px; letter-spacing: 0; color: var(--cream-dim); }
+.fd-box { border: 2px solid #23361d; border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; background: #06140f; }
+.fd-label { display: block; font-family: var(--display); letter-spacing: .1em; color: var(--cream-dim); font-size: 15px; }
+.fd-big { display: block; font-family: var(--body); font-weight: 600; font-size: 34px; color: var(--cream); font-variant-numeric: tabular-nums; margin: 2px 0; }
+.fd-line { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.fd-line small { font-size: 14px; color: var(--cream-dim); }
+.fd-swap[hidden] { display: none; }
+.fd-swap { border-top: 1px solid #23361d; margin-top: 8px; padding-top: 8px; display: grid; gap: 6px; }
+.fd-slip button { font-family: var(--type); font-size: 13px; background: transparent; color: var(--cream-dim); border: 1px solid #3c5a2a; border-radius: 4px; padding: 2px 7px; margin-left: 4px; cursor: pointer; }
+.fd-slip button[aria-pressed="true"] { color: var(--glow); border-color: var(--glow); }
+.fd-deal b { display: block; font-family: var(--body); font-weight: 600; font-size: 20px; margin-bottom: 4px; }
+.fd-deal b.good { color: var(--glow); } .fd-deal b.bad { color: #e08a6a; }
+.fd-deal small { display: block; font-size: 14px; color: var(--cream-dim); }
+.fd-go { width: 100%; margin-top: 4px; }
 .ops { display: grid; gap: 10px; margin-top: 18px; }
 .o-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 16px; border: 1px solid rgba(239,230,207,.12); border-radius: 8px; background: rgba(239,230,207,.035); }
 .o-row b { font-family: var(--display); font-weight: 400; font-size: 20px; letter-spacing: .08em; color: var(--cream); }
@@ -559,6 +591,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .o-run { margin: 22px auto 0; max-width: 560px; display: grid; gap: 10px; text-align: center; }
 .menu-btn { display: none; }
 @media (max-width: 860px) { .a-row { grid-template-columns: 1fr 1fr; } .a-row .a-name { grid-column: 1 / -1; } .a-row .p-btn { grid-column: 1 / -1; } }
+.holdings span .tk { margin-right: 6px; }
 @media (max-width: 600px) {
   .menu-btn { display: block; margin: 0 0 10px auto; font-family: var(--display); font-size: 18px; letter-spacing: .12em; background: var(--plate-2); color: var(--cream);
     border: 2px solid var(--line); border-radius: 8px; padding: 7px 14px 5px; cursor: pointer; }
@@ -858,6 +891,32 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
         <ol class="auctions" id="a-list"><li class="a-empty">Reading the auctions&hellip;</li></ol>
         <p class="log m-status" id="a-status"></p>
       </div>
+      <dialog class="howto fd" id="fill-dlg" aria-labelledby="fd-title">
+        <button type="button" class="howto-x" aria-label="Close">&times;</button>
+        <h3 id="fd-title">Fill auction <span id="fd-asset"></span></h3>
+        <div class="fd-with"><span>Pay with</span><div id="fd-with"></div></div>
+        <div class="fd-box">
+          <span class="fd-label">You pay</span>
+          <b class="fd-big" id="fd-pay">--</b>
+          <div class="fd-line"><small id="fd-pay-usd"></small><small id="fd-bal"></small></div>
+          <div class="fd-swap" id="fd-swap">
+            <div class="fd-line"><small id="fd-buys"></small><small id="fd-route"></small></div>
+            <div class="fd-line"><small>Max slippage</small><span class="fd-slip" id="fd-slip"></span></div>
+          </div>
+        </div>
+        <div class="fd-box">
+          <span class="fd-label">You receive</span>
+          <b class="fd-big" id="fd-get">--</b>
+          <div class="fd-line"><small>USDG, straight to your wallet</small></div>
+        </div>
+        <div class="fd-box fd-deal" id="fd-deal">
+          <b id="fd-result">--</b>
+          <small id="fd-worst"></small>
+          <small id="fd-even"></small>
+        </div>
+        <button type="button" class="p-btn main fd-go" id="fd-go">Fill</button>
+        <p class="log m-status" id="fd-status"></p>
+      </dialog>
     </div>
 
     <div id="v-ops" role="tabpanel" hidden>
@@ -1112,7 +1171,7 @@ const LIVE = {
   usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
   periphery: "0xFc3268a6723C00F016C25648e1aB57db7F993f11",   // GlazeCorp helper: takes the shift and pays the outgoing worker
   launchId: 35,               // CAPS on the GlazeCorp launchpad
-  filler: "0x973d0a1bf631988b3f950a7480900fc66b267f42",                 // Auction Filler (fills auctions with USDG); empty until deployed
+  filler: "0x973d0a1bf631988b3f950a7480900fc66b267f42",                 // Auction Filler: fills auctions with USDG (empty turns it off)
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
   splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
   pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
@@ -1124,8 +1183,43 @@ const LIVE = {
     { t: "PLTR", a: "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A" },
     { t: "NNE",  a: "0xBEF75684C43c4ea7BD18Dd532a2244674Ee8b926" },
     { t: "ANT",  a: "0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373" }
-  ]
+  ],
+  // The fund's USDG before it is spent: Resonance and its router, and the USDG each auction is offering
+  usdgHeldBy: [
+    "0x2e501353e21fd7c11aa6bf07ab18f9d7d3c94a99",   // Resonance
+    "0xc82d7e56711b7af194dd518e9a041483414cc2c9",   // Resonance router
+    "0x89074599e56de1708873a195b893fce2e071233a", "0xdad0d89ba590a803670d76bb4ede31ea937a1dad", "0x9ce76bf30a61884de251c36d828329fef07c6a07",
+    "0xf6095a4632b26ccfdc0e7c95ee48c62069f28725", "0xbb5ede211a5d3a4c9da972f39137e478a934a534", "0x108b5bc057360bfba1dfa520a27c7f119fe7119f",
+    "0xfe44bcdc2391aa76d5d942b763c009269846f8fe"    // the seven auctions
+  ],
+  lp: "0xdf49f9b857e0f32cf0056cbe3c1c6177fe7f4288",
+  logos: {
+    "0x8b2f88497f15a18e9d4ffa1a8ffb8538399ae774": "https://coin-images.coingecko.com/coins/images/102175396/large/OKLO.png",
+    "0x329fcaceb9ad6f9580dd5f643fed0646900d043c": "https://coin-images.coingecko.com/coins/images/102175412/large/LMT.png",
+    "0x894e1ec2d74ffe5aef8dc8a9e84686accb964f2a": "https://coin-images.coingecko.com/coins/images/102174117/large/0x894e1ec2d74ffe5aef8dc8a9e84686accb964f2a.png",
+    "0xbef75684c43c4ea7bd18dd532a2244674ee8b926": "https://coin-images.coingecko.com/coins/images/102174203/large/0xbef75684c43c4ea7bd18dd532a2244674ee8b926.png",
+    "0xbbb6c29bcc3a1028a2b54310df73f4f7a3bcb373": "https://coin-images.coingecko.com/coins/images/102180312/large/ANT.png",
+    "0x5fc5360d0400a0fd4f2af552add042d716f1d168": "https://coin-images.coingecko.com/coins/images/51281/large/GDN_USDG_Token_200x200.png",
+    "0x0bd7d308f8e1639fab988df18a8011f41eacad73": "https://coin-images.coingecko.com/coins/images/102174283/large/weth-robinhood.jpeg",
+    "0xa8614a2307c7abb82db0ab5193391ded5beb6ef9": "assets/logo.webp"
+  },   // CAPS/WETH full-range liquidity token held by the vault
+  lpPoolId: "6cd3a046a0c44dfd348c3874f4b4aac9f5eecb5f9034a3ac71f84dbdc4d6b560"
 };
+// A token's round logo; a lettered badge if the image does not load. Two addresses make a pair (a liquidity token).
+function tokenLogo(addrs, label, size) {
+  const box = document.createElement("span"); box.className = "tk" + (size ? " " + size : "") + (addrs.length > 1 ? " pair" : "");
+  addrs.forEach((a, i) => {
+    const src = LIVE.logos[a.toLowerCase()];
+    const badge = () => { const e = document.createElement("i"); e.textContent = (label[i] || label[0] || "?").slice(0, i || addrs.length > 1 ? 1 : 2); return e; };
+    if (!src) { box.appendChild(badge()); return; }
+    const img = document.createElement("img"); img.src = src; img.alt = ""; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
+    img.onerror = () => img.replaceWith(badge());
+    box.appendChild(img);
+  });
+  return box;
+}
+const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e1639fab988df18a8011f41eacad73"];
+
 (function () {
   const acct = n => (ACCOUNTS.find(a => a.name === n) || {}).address || "";
   const CAPS = acct("CAPS token"), VAULT = acct("The vault");
@@ -1175,6 +1269,7 @@ const LIVE = {
       call("spOwed", LIVE.splitter, "0xe2016d20"), call("spBps", LIVE.splitter, "0xc0395821"));
     if (!decimals) { b.push(call("dc", CAPS, "0x313ce567")); LIVE.holdings.forEach((h, i) => b.push(call("d" + i, h.a, "0x313ce567"))); }
     if (VAULT) LIVE.holdings.forEach((h, i) => b.push(call("h" + i, h.a, "0x70a08231" + pad(VAULT))));
+    if (VAULT) { b.push(call("lp", LIVE.lp, "0x70a08231" + pad(VAULT))); [VAULT, ...LIVE.usdgHeldBy].forEach((a, i) => b.push(call("u" + i, LIVE.usdg, "0x70a08231" + pad(a)))); }
     const r = await rpc(b);
     if (!r) { set("t-tag", "Signal lost · retrying"); return; }
     if (!decimals) decimals = { caps: Number(big(r.dc) ?? 18n), h: LIVE.holdings.map((_, i) => Number(big(r["d" + i]) ?? 18n)) };
@@ -1239,6 +1334,8 @@ const LIVE = {
     }
     if (VAULT) {
       LIVE.held = LIVE.holdings.map((h, i) => units(big(r["h" + i]), decimals.h[i]) || 0);
+      LIVE.lpHeld = units(big(r.lp), 18) || 0;
+      LIVE.usdgHeld = [VAULT, ...LIVE.usdgHeldBy].reduce((s, _, i) => s + (units(big(r["u" + i]), 6) || 0), 0);
       showHoldings();
     }
     const blk = big(r.blk);
@@ -1257,7 +1354,21 @@ const LIVE = {
     { a: "0xBEF75684C43c4ea7BD18Dd532a2244674Ee8b926", v4: [10000, 100] },          // NNE, v4 1%
   ];
   const V3_QUOTER = "0x33e885eD0Ec9bF04EcfB19341582aADCb4c8A9E7", V4_QUOTER = "0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94";
-  const ONE_CENT_OF_A_SHARE = 10n ** 16n;   // 0.01 of a stock token (18 decimals): small enough not to move the price
+  const ONE_CENT_OF_A_SHARE = 10n ** 16n;
+  const OKLO = "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774", STATE_VIEW = "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b";
+  // Like rpc(), but one call that fails (a pool with no liquidity) does not sink the rest
+  async function rpcLoose(batch) {
+    for (const url of LIVE.rpcs) {
+      try {
+        const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
+        if (!res.ok) continue;
+        const j = await res.json(); if (!Array.isArray(j)) continue;
+        const out = {}; j.forEach(x => { if (typeof x.result === "string" && x.result.length > 2) out[x.id] = x.result; });
+        return out;
+      } catch (e) { /* next endpoint */ }
+    }
+    return null;
+  }   // 0.01 of a stock token (18 decimals): small enough not to move the price
   async function chainPrices() {
     const P = v => BigInt(v).toString(16).padStart(64, "0"), Ad = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
     const batch = QUOTES.map((q, i) => {
@@ -1269,9 +1380,23 @@ const LIVE = {
       }
       return { jsonrpc: "2.0", id: "q" + i, method: "eth_call", params: [{ to: q.v3 ? V3_QUOTER : V4_QUOTER, data }, "latest"] };
     });
-    const r = await rpc(batch); if (!r) return {};
+    // OKLO only trades against ETH: 0.01 OKLO into ETH, and 0.01 ETH into USDG on the main ETH/USDG pool
+    const v4In = (c0, c1, fee, ts, zeroForOne, amount) => "0xaa9d21cb" + P(32) + Ad(c0) + Ad(c1) + P(fee) + P(ts) + Ad("0x0") + P(zeroForOne ? 1 : 0) + P(amount) + P(8 * 32) + P(0);
+    batch.push({ jsonrpc: "2.0", id: "oklo", method: "eth_call", params: [{ to: V4_QUOTER, data: v4In("0x0", OKLO, 50000, 500, false, ONE_CENT_OF_A_SHARE) }, "latest"] });
+    batch.push({ jsonrpc: "2.0", id: "eth", method: "eth_call", params: [{ to: V4_QUOTER, data: v4In("0x0", LIVE.usdg, 500, 10, true, ONE_CENT_OF_A_SHARE) }, "latest"] });
+    batch.push({ jsonrpc: "2.0", id: "slot0", method: "eth_call", params: [{ to: STATE_VIEW, data: "0xc815641c" + LIVE.lpPoolId }, "latest"] });
+    const r = await rpcLoose(batch); if (!r) return {};
     const out = {};
     QUOTES.forEach((q, i) => { const h = r["q" + i]; if (h && h.length >= 66) { const usdgOut = Number(BigInt(h.slice(0, 66))); if (usdgOut > 0) out[q.a.toLowerCase()] = usdgOut / 1e6 * 100; } });
+    const word0 = h => h && h.length >= 66 ? Number(BigInt(h.slice(0, 66))) : 0;
+    const ethUsd = word0(r.eth) / 1e6 * 100;
+    if (ethUsd > 0) {
+      const okloEth = word0(r.oklo) / 1e16;
+      if (okloEth > 0) out[OKLO.toLowerCase()] = okloEth * ethUsd;
+      // Full-range pool, WETH first: each liquidity token holds 2^96 / sqrtPrice WETH and the same value in CAPS
+      const sqrtP = word0(r.slot0);
+      if (sqrtP > 0) out.lp = 2 * (2 ** 96 / sqrtP) * ethUsd;
+    }
     return out;
   }
   async function loadPrices() {
@@ -1279,7 +1404,7 @@ const LIVE = {
     let explorer = {};
     try { const res = await fetch("/prices"); if (res.ok) explorer = await res.json(); } catch (e) { /* fall back to the pools */ }
     const pools = await chainPrices().catch(() => ({}));
-    const merged = { ...pools, ...explorer };   // the explorer's market price where it has one, the pools otherwise
+    const merged = { ...pools, ...explorer };   // a market price where the site found one, the pools otherwise
     if (!Object.keys(merged).length) return;
     stockPrices = merged; LIVE.stockPrices = stockPrices; showHoldings(); window.dispatchEvent(new Event("stock-prices"));
   }
@@ -1290,12 +1415,25 @@ const LIVE = {
     LIVE.holdings.forEach((h, i) => {
       const v = LIVE.held[i], px = stockPrices[h.a.toLowerCase()];
       const d = document.createElement("div"), sp = document.createElement("span"), bb = document.createElement("b"), sm = document.createElement("small");
-      sp.textContent = h.t + " held"; bb.textContent = v > 0 ? fmt(v, v < 1 ? 4 : 2) : "0"; if (!v) bb.className = "zero";
+      sp.append(tokenLogo([h.a], h.t, "sm"), h.t + " held"); bb.textContent = v > 0 ? fmt(v, v < 1 ? 4 : 2) : "0"; if (!v) bb.className = "zero";
       if (px) { total += v * px; priced++; sm.textContent = "$" + fmt(v * px, 2); }
       d.append(sp, bb, sm); box.appendChild(d);
     });
+    const extra = (label, amount, value, note) => {
+      const d = document.createElement("div"), sp = document.createElement("span"), bb = document.createElement("b"), sm = document.createElement("small");
+      sp.append(tokenLogo(label === "USDG held" ? [LIVE.usdg] : LP_PAIR, label === "USDG held" ? "USDG" : "CW", "sm"), label); bb.textContent = amount > 0 ? fmt(amount, 2) : "0"; if (!amount) bb.className = "zero";
+      sm.textContent = value != null ? "$" + fmt(value, 2) : note || "";
+      d.append(sp, bb, sm); box.appendChild(d);
+    };
+    if (LIVE.usdgHeld != null) { total += LIVE.usdgHeld; priced++; extra("USDG held", LIVE.usdgHeld, LIVE.usdgHeld); }
+    if (LIVE.lpHeld != null) {
+      const lpPx = stockPrices.lp, lpVal = lpPx ? LIVE.lpHeld * lpPx : null;
+      if (lpVal != null) { total += lpVal; priced++; }
+      extra("CAPS/WETH LP", LIVE.lpHeld, lpVal, "no price yet");
+    }
     if (priced) set("ro-value", "$" + fmt(total, total >= 1000 ? 0 : 2), "g");
     const missing = LIVE.holdings.filter((h, i) => LIVE.held[i] > 0 && !stockPrices[h.a.toLowerCase()]).map(h => h.t);
+    if (LIVE.lpHeld > 0 && !stockPrices.lp) missing.push("LP");
     set("ro-value-note", priced && missing.length ? "excl. " + missing.join(", ") + " (no price)" : "");
   }
 
@@ -1729,7 +1867,7 @@ const LIVE = {
   const A = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
   const fmt = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
   const usd = v => v == null || !isFinite(v) ? "--" : (v < 0 ? "−$" : "$") + fmt(Math.abs(v), Math.abs(v) >= 1000 ? 0 : 2);
-  const amount = (v, dec) => { const n = Number(v) / Math.pow(10, dec); return n >= 1e6 ? fmt(n / 1e6, 2) + "M" : n >= 1000 ? fmt(n, 0) : fmt(n, n >= 1 ? 4 : 6); };
+  const amount = (v, dec) => { const n = Number(v) / Math.pow(10, dec); if (!n) return "0"; return n >= 1e6 ? fmt(n / 1e6, 2) + "M" : n >= 1000 ? fmt(n, 0) : fmt(n, n >= 1 ? 4 : 6); };
   const span = s => s >= 86400 ? Math.floor(s / 86400) + "d " + Math.floor(s % 86400 / 3600) + "h" : s >= 3600 ? Math.floor(s / 3600) + "h " + Math.floor(s % 3600 / 60) + "m" : Math.max(1, Math.ceil(s / 60)) + "m";
   const now = () => Math.floor(Date.now() / 1000);
 
@@ -1763,7 +1901,8 @@ const LIVE = {
   const STATE_VIEW = "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b", ETH = "0x0000000000000000000000000000000000000000";
   const WETH = "0x0bd7d308f8e1639fab988df18a8011f41eacad73", FULL_RANGE_HOOK = "0x07b80789253ae7a4c5bc3d56b84ac9e639f92800";
   const CAPS_WETH_POOL = "6cd3a046a0c44dfd348c3874f4b4aac9f5eecb5f9034a3ac71f84dbdc4d6b560";
-  const SLIPPAGE = 100n, FILL_GAS = 3000000;   // pay at most 1% over the quote; the fill routes revenue too, so give it room
+  const FILL_GAS = 3000000;   // the fill routes revenue too, so give it room
+  let slipBps = 50;           // most the swap may cost over the quote, in hundredths of a percent (0.5% unless changed)
   const V3_FEES = [500, 3000, 10000];
   const V4_DIRECT = [[100, 1], [500, 10], [1000, 10], [1100, 11], [3000, 60], [5000, 50], [10000, 100], [10000, 200], [20000, 200]];
   const V4_VIA_ETH = [[3000, 60], [10000, 200], [45000, 450], [50000, 500]];
@@ -1857,13 +1996,14 @@ const LIVE = {
       x.routes.forEach((route, k) => { const h = r[i + "_" + k]; if (!h) return; const cost = word(h, 0); if (cost > 0n && (!best || cost < best.cost)) best = { route, cost, for: priceNow(x) }; });
       x.best = best;
     });
+    quoted = true;
     // The CAPS/WETH liquidity token: full range, so each token is worth 2 x (2^96 / sqrtPrice) WETH
     if (r.lp && r.eth) {
       const sqrtP = Number(word(r.lp, 0)), ethUsd = Number(word(r.eth, 0)) / 1e6 * 100;
       if (sqrtP > 0) lpUsd = 2 * (2 ** 96 / sqrtP) * ethUsd;
     }
   }
-  let lpUsd = null;
+  let lpUsd = null, quoted = false;
 
   async function loadAuctions() {
     const list = [];
@@ -1886,9 +2026,9 @@ const LIVE = {
                offer: word(r["h" + i], 0) + word(r["r" + i], 0), bal: account ? word(r["b" + i], 0) : null, allow: account ? word(r["l" + i], 0) : null,
                best: prev && prev.best, routes: prev && prev.routes };
     });
-    renderAuctions();
+    renderAuctions(); renderFill();
     await quoteAll();
-    renderAuctions();
+    renderAuctions(); renderFill();
   }
   let me = null;
   // The asked price falls in a straight line to zero over the epoch
@@ -1915,24 +2055,15 @@ const LIVE = {
         d.append(s, b, m); return d;
       };
       const unit = x.t === "LP" ? "LP" : x.t;
-      li.append(cell("a-name", "AUCTION " + Number(x.epoch), x.t, x.name));
+      const nm = cell("a-name", "AUCTION " + Number(x.epoch), x.t, x.name);
+      nm.prepend(tokenLogo(x.t === "LP" ? LP_PAIR : [x.pay], x.t === "LP" ? "CW" : x.t));
+      li.append(nm);
       if (q.pay != null) li.append(cell("", "YOU PAY", usd(q.pay), "USDG · buys " + amount(q.p, q.d) + " " + unit));
-      else li.append(cell("", "YOU PAY", amount(q.p, q.d) + " " + unit, q.worth != null ? "≈ " + usd(q.worth) + (x.t === "LP" ? "" : " · no USDG route") : "no price yet"));
+      else li.append(cell("", "YOU PAY", amount(q.p, q.d) + " " + unit, q.worth != null ? "≈ " + usd(q.worth) + (x.t === "LP" ? "" : quoted ? " · no USDG route" : " · quoting…") : "no price yet"));
       li.append(cell("", "YOU GET", usd(q.offer), "USDG"));
       li.append(cell("", "DEAL", q.profit == null ? "N/A" : usd(q.profit), q.profit == null ? "" : q.profit > 0 ? "profit if filled now" : "price still falling", q.profit == null ? "" : q.profit > 0 ? "good" : "bad"));
       const btn = document.createElement("button"); btn.type = "button"; btn.className = "p-btn";
-      if (!account) { btn.textContent = "Connect"; btn.onclick = () => window.GFWallet && window.GFWallet.open(); }
-      else if (x.best && FILLER) {
-        const enough = me && q.pay != null && me.usdg >= BigInt(Math.ceil(q.pay * 1.01 * 1e6));
-        btn.textContent = q.offer <= 0 ? "Empty" : enough ? "Fill" : "Not enough USDG";
-        btn.disabled = busy || q.offer <= 0 || !enough;
-        btn.onclick = () => fillUsdg(x);
-      } else {
-        const enough = x.bal != null && x.bal >= q.p;
-        btn.textContent = q.offer <= 0 ? "Empty" : enough ? "Fill with " + unit : x.best ? "Soon" : "No " + unit;
-        btn.disabled = busy || q.offer <= 0 || !enough;
-        btn.onclick = () => fill(x);
-      }
+      btn.textContent = "Fill"; btn.onclick = () => openFill(x);
       li.append(btn); list.appendChild(li);
     });
   }
@@ -1942,10 +2073,98 @@ const LIVE = {
     if (e && (e.code === 4001 || /reject|denied|cancel/i.test(s))) return "Cancelled in your wallet.";
     return s;
   }
+  // ---- the fill panel: pick how to pay, see the quote, the deal and when it breaks even
+  const dlg = $("fill-dlg");
+  let open = null, payWith = "usdg", live = null;   // live: a fresh quote for the price asked right now
+  function openFill(x) {
+    open = x; payWith = x.best && FILLER ? "usdg" : "asset"; live = null;
+    status("fd-status", "");
+    if (!dlg.open) dlg.showModal();
+    renderFill(); requote();
+  }
+  dlg.addEventListener("close", () => { open = null; });
+  async function requote() {
+    const x = open && auctions.find(a => a.a === open.a);
+    if (!x || !x.best || payWith !== "usdg") return;
+    const p = priceNow(x);
+    if (p <= 0n) return;
+    const [to, data] = quoteData(x, x.best.route, p);
+    const r = await rpcLoose([{ jsonrpc: "2.0", id: "q", method: "eth_call", params: [{ to, data }, "latest"] }]);
+    if (r && r.q && open && open.a === x.a) { live = { cost: word(r.q, 0), for: p }; renderFill(); }
+  }
+  setInterval(() => { if (open && !document.hidden) requote(); }, 10000);
+  setInterval(() => { if (open) renderFill(); }, 1000);
+  const dur = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + "h " + m + "m" : m ? m + "m" : "under a minute"; };
+  function renderFill() {
+    if (!open) return;
+    const x = auctions.find(a => a.a === open.a) || open; open = x;
+    const p = priceNow(x), d = dec[x.pay] ?? 18, offer = Number(x.offer) / 1e6, unit = x.t;
+    const canUsdg = !!(x.best && FILLER);
+    if (!canUsdg) payWith = "asset";
+    const fa = $("fd-asset"); if (fa.dataset.for !== x.a) { fa.textContent = ""; fa.append(tokenLogo(x.t === "LP" ? LP_PAIR : [x.pay], x.t === "LP" ? "CW" : x.t, "md"), unit); fa.dataset.for = x.a; }
+    // pay-with choices with balances
+    const w = $("fd-with"); w.textContent = "";
+    const opt = (key, label, bal) => {
+      const bt = document.createElement("button"); bt.type = "button"; bt.setAttribute("aria-pressed", payWith === key ? "true" : "false");
+      const s = document.createElement("small"); s.textContent = account ? "Balance " + bal : "";
+      bt.append(label, s); bt.onclick = () => { payWith = key; live = null; renderFill(); requote(); }; w.appendChild(bt);
+    };
+    if (canUsdg) opt("usdg", "USDG", me ? fmt(Number(me.usdg) / 1e6, 2) : "--");
+    opt("asset", unit, x.bal != null ? amount(x.bal, d) : "--");
+    let pay = null, worst = null, enough = null, label;
+    if (payWith === "usdg") {
+      const q = live && live.for > 0n ? live : x.best && x.best.for > 0n ? x.best : null;
+      pay = q ? Number(q.cost * p / q.for) / 1e6 : null;
+      worst = pay != null ? pay * (1 + slipBps / 10000) : null;
+      $("fd-pay").textContent = pay != null ? fmt(pay, 2) + " USDG" : "Quoting\u2026";
+      $("fd-pay-usd").textContent = pay != null ? usd(pay) : "";
+      $("fd-bal").textContent = account && me ? "Balance " + fmt(Number(me.usdg) / 1e6, 2) : "";
+      $("fd-buys").textContent = "Swaps to " + amount(p, d) + " " + unit;
+      $("fd-route").textContent = x.best ? x.best.route.name : "";
+      const sl = $("fd-slip"); sl.textContent = "";
+      [50, 100, 300].forEach(bps => { const b = document.createElement("button"); b.type = "button"; b.textContent = bps / 100 + "%"; b.setAttribute("aria-pressed", slipBps === bps ? "true" : "false"); b.onclick = () => { slipBps = bps; renderFill(); }; sl.appendChild(b); });
+      $("fd-swap").hidden = false;
+      enough = me && worst != null ? Number(me.usdg) / 1e6 >= worst : null;
+    } else {
+      const px = tokenUsd(x);
+      pay = px ? Number(p) / Math.pow(10, d) * px : null; worst = pay;
+      $("fd-pay").textContent = amount(p, d) + " " + unit;
+      $("fd-pay-usd").textContent = pay != null ? "\u2248 " + usd(pay) : "no price yet";
+      $("fd-bal").textContent = account && x.bal != null ? "Balance " + amount(x.bal, d) : "";
+      $("fd-swap").hidden = true;
+      enough = x.bal != null ? x.bal >= p : null;
+    }
+    $("fd-get").textContent = fmt(offer, 2) + " USDG";
+    const res = $("fd-result");
+    if (pay == null) { res.textContent = "Deal: no price yet"; res.className = ""; $("fd-worst").textContent = ""; $("fd-even").textContent = ""; }
+    else {
+      const gain = offer - pay, pct = pay > 0 ? Math.abs(gain) / pay * 100 : 0;
+      res.textContent = (gain >= 0 ? "You gain " : "You lose ") + usd(Math.abs(gain)) + " (" + fmt(pct, 1) + "%)";
+      res.className = gain >= 0 ? "good" : "bad";
+      $("fd-worst").textContent = payWith === "usdg" ? "Worst case, with full slippage: " + usd(offer - worst) : "";
+      // The price falls in a straight line: it breaks even when it has fallen to offer / pay of today's
+      if (gain < 0 && offer > 0 && x.duration && x.initial > 0n) {
+        const pNeeded = Number(p) * offer / pay, perSec = Number(x.initial) / x.duration;
+        $("fd-even").textContent = "Breaks even in about " + dur((Number(p) - pNeeded) / perSec);
+      } else $("fd-even").textContent = "";
+    }
+    const go = $("fd-go");
+    if (!account) { go.textContent = "Connect wallet"; go.disabled = false; go.onclick = () => window.GFWallet && window.GFWallet.open(); return; }
+    if (offer <= 0) { go.textContent = "Nothing to win yet"; go.disabled = true; return; }
+    const loss = pay != null && offer < pay;
+    // Always clickable: a short balance is explained on click rather than greying the button out
+    label = payWith === "usdg" ? "Swap and fill" : "Fill with " + unit;
+    go.textContent = label + (loss ? " at a loss" : "");
+    go.disabled = busy || (payWith === "usdg" && pay == null);
+    if (enough === false && !busy && !$("fd-status").textContent) $("fd-status").textContent = "> Your " + (payWith === "usdg" ? "USDG" : unit) + " balance is short of this.";
+    if (enough !== false && /balance is short/.test($("fd-status").textContent)) $("fd-status").textContent = "";
+    go.onclick = () => payWith === "usdg" ? fillUsdg(x) : fill(x);
+  }
+
   // Pay in USDG through the Auction Filler: one approval (exactly the cap), one transaction
   async function fillUsdg(x) {
     if (busy) return;
-    busy = true; renderAuctions();
+    busy = true; renderAuctions(); renderFill();
     try {
       const r = await read([["e", x.a, "0xaa9bbc0c"], ["p", x.a, "0x9d1b464a"]]);
       if (!r) throw new Error("No answer from the chain. Try again in a moment.");
@@ -1954,46 +2173,46 @@ const LIVE = {
       const [to, data] = quoteData(x, x.best.route, price);
       const qr = await rpcLoose([{ jsonrpc: "2.0", id: "q", method: "eth_call", params: [{ to, data }, "latest"] }]);
       if (!qr || !qr.q) throw new Error("Uniswap could not quote this fill right now. Try again in a moment.");
-      const cost = word(qr.q, 0), maxIn = cost + cost * SLIPPAGE / 10000n + 1n;
+      const cost = word(qr.q, 0), maxIn = cost + cost * BigInt(slipBps) / 10000n + 1n;
       const bal = await read([["b", LIVE.usdg, "0x70a08231" + A(account)], ["l", LIVE.usdg, "0xdd62ed3e" + A(account) + A(FILLER)]]);
       if (!bal || word(bal.b, 0) < maxIn) throw new Error("Not enough USDG: this fill needs up to " + usd(Number(maxIn) / 1e6) + ".");
       const steps = word(bal.l, 0) < maxIn ? 2 : 1;
       if (steps === 2) {
-        status("a-status", "Step 1 of 2: confirm in your wallet…");
+        status("fd-status", "Step 1 of 2: confirm in your wallet…");
         await window.GFWallet.send({ to: LIVE.usdg, data: "0x095ea7b3" + A(FILLER) + W(maxIn) });
       }
-      status("a-status", "Step " + steps + " of " + steps + ": confirm in your wallet…");
+      status("fd-status", "Step " + steps + " of " + steps + ": confirm in your wallet…");
       const [cmd, input] = swapCall(x, x.best.route, price, maxIn);
       const deadline = now() + 600;
       // fill(auction, epochId, maxPayment, maxUsdgIn, commands, inputs, deadline)
       const call = "0xb4387ca9" + tuple([{ hex: A(x.a) }, { hex: W(epoch) }, { hex: W(price) }, { hex: W(maxIn) }, { hex: B(cmd), dyn: true }, { hex: bytesArr([input]), dyn: true }, { hex: W(deadline) }]);
       await window.GFWallet.send({ to: FILLER, data: call, gas: FILL_GAS });
-      status("a-status", "Auction filled. The USDG is in your wallet and the " + x.t + " is in the vault.");
-    } catch (e) { status("a-status", reason(e)); }
+      status("fd-status", "Auction filled. The USDG is in your wallet and the " + x.t + " is in the vault.");
+    } catch (e) { status("fd-status", reason(e)); }
     busy = false;
     await loadAuctions();
   }
   // Pay in the asset itself, for auctions without a USDG route (or before the filler is live)
   async function fill(x) {
     if (busy) return;
-    busy = true; renderAuctions();
+    busy = true; renderAuctions(); renderFill();
     try {
       const r = await read([["e", x.a, "0xaa9bbc0c"], ["p", x.a, "0x9d1b464a"], ["b", x.pay, "0x70a08231" + A(account)], ["l", x.pay, "0xdd62ed3e" + A(account) + A(LIVE.periphery)]]);
       if (!r) throw new Error("No answer from the chain. Try again in a moment.");
       const epoch = word(r.e, 0), price = word(r.p, 0);
       if (epoch !== x.epoch) throw new Error("Someone filled this auction first. The list has been refreshed.");
-      if (word(r.b, 0) < price) throw new Error("Your balance no longer covers the price.");
+      if (word(r.b, 0) < price) throw new Error("Not enough " + x.t + ": this fill needs " + amount(price, dec[x.pay] ?? 18) + " " + x.t + ".");
       const steps = word(r.l, 0) < price ? 2 : 1;
       if (steps === 2) {
-        status("a-status", "Step 1 of 2: confirm in your wallet…");
+        status("fd-status", "Step 1 of 2: confirm in your wallet…");
         await window.GFWallet.send({ to: x.pay, data: "0x095ea7b3" + A(LIVE.periphery) + W(price) });
       }
-      status("a-status", "Step " + steps + " of " + steps + ": confirm in your wallet…");
+      status("fd-status", "Step " + steps + " of " + steps + ": confirm in your wallet…");
       // buy(launchId, auction, revenueReceiver, expectedEpochId, deadline, maximumPayment)
       await window.GFWallet.send({ to: LIVE.periphery, gas: BUY_GAS,
         data: "0x445837f3" + W(LIVE.launchId) + A(x.a) + A(account) + W(epoch) + W(now() + 600) + W(price) });
-      status("a-status", "Auction filled. The USDG is in your wallet and the " + x.t + " is in the vault.");
-    } catch (e) { status("a-status", reason(e)); }
+      status("fd-status", "Auction filled. The USDG is in your wallet and the " + x.t + " is in the vault.");
+    } catch (e) { status("fd-status", reason(e)); }
     busy = false;
     await loadAuctions();
   }
@@ -2028,10 +2247,7 @@ const LIVE = {
     row("Fees waiting", usd(Number(ops.router) / 1e6), routeReady ? "Ready to send to the payout stream." : "Sent on to the payout stream once they reach " + usd(Number(target) / 1e6) + ".", routeReady);
     row("Paying out now", usd(Number(ops.remaining) / 1e6), "Streaming to the asset auctions over the payout period.", false);
     const readyStrats = ops.strategies.filter(s => s.earned > 0n);
-    const total = readyStrats.reduce((t, s) => t + s.earned, 0n);
-    row("Ready for the auctions", usd(Number(total) / 1e6), readyStrats.length ? readyStrats.map(s => s.t + " " + usd(Number(s.earned) / 1e6)).join(" · ") : "Nothing streamed out yet.", readyStrats.length > 0);
     const owed = ops.payments.filter(p => p.owed > 0n);
-    row("Payments waiting", usd(Number(owed.reduce((t, p) => t + p.owed, 0n)) / 1e6), owed.length ? owed.map(p => p.n + " " + usd(Number(p.owed) / 1e6)).join(" · ") : "Everyone has been paid.", owed.length > 0);
     row("CAPS to retire", ops.fundCaps > 0n ? amount(ops.fundCaps, 18) + " CAPS" : "0", ops.fundCaps > 0n ? "CAPS returned to the vault, burned for good." : "Nothing to burn.", ops.fundCaps > 0n);
     const n = (routeReady ? 1 : 0) + readyStrats.length + owed.length + (ops.fundCaps > 0n ? 1 : 0);
     $("o-summary").textContent = n ? n + (n === 1 ? " action" : " actions") + " ready. Anyone can run them; you only pay the gas." : "All caught up. No maintenance needed right now.";

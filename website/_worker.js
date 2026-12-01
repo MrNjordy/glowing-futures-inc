@@ -35,6 +35,7 @@ const HOLDINGS = [
   "0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373",   // ANT
 ];
 const EXPLORER_API = "https://robinhoodchain.blockscout.com/api/v2/tokens/";
+const GECKO_API = "https://api.geckoterminal.com/api/v2/networks/robinhood/tokens/multi/";
 const PRICE_TTL = 300;
 
 async function prices(req, ctx) {
@@ -49,6 +50,15 @@ async function prices(req, ctx) {
       if (rate > 0) out[a.toLowerCase()] = rate;
     } catch { /* leave it out; the page shows the holding without a value */ }
   }));
+  // GeckoTerminal for any the explorer has no price for (OKLO trades only in a small ETH pool)
+  const missing = HOLDINGS.filter(a => !out[a.toLowerCase()]);
+  if (missing.length) {
+    try {
+      const r = await fetch(GECKO_API + missing.join(","), { headers: { accept: "application/json", "user-agent": "glowingfutures.xyz price reader" } });
+      const list = r.ok ? (await r.json()).data || [] : [];
+      for (const tk of list) { const at = tk.attributes || {}; if (Number(at.price_usd) > 0 && at.address) out[at.address.toLowerCase()] = Number(at.price_usd); }
+    } catch { /* the page falls back to the pools */ }
+  }
   const res = new Response(JSON.stringify(out), { headers: { "content-type": "application/json", "cache-control": "public, max-age=" + PRICE_TTL } });
   if (Object.keys(out).length) ctx.waitUntil(cache.put(key, res.clone()));
   return res;

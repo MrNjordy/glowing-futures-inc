@@ -16,3 +16,6 @@ __pycache__/
 .DS_Store
 contracts/broadcast/
 wallet/node_modules/
+
+# Site uploads
+*.zip
