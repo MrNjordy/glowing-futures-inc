@@ -538,16 +538,22 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 
 /* Vault: readout moved here, auctions and operations */
 .v-tabs { margin: 0 0 22px; max-width: 640px; grid-template-columns: repeat(3, 1fr); }
-.s-tabs.three { grid-template-columns: repeat(3, 1fr); max-width: 640px; }
-.s-tabs.three button { font-size: 19px; }
-.sc-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+.m-tabs button { font-size: 20px; }
+.m-desk .p-panel[hidden] { display: none; }
+.sc-top { flex-wrap: wrap; }
+.sc-h { font-family: var(--display); font-weight: 400; font-size: 18px; letter-spacing: .12em; color: var(--glow); margin: 10px 0 0; }
+.sc-fine { font-size: 13px; }
+.sc-dur .p-amount-row { flex-wrap: wrap; }
+.sc-dur .p-amount-row input { flex: 1 1 60px; font-size: 24px; }
+.sc-units { margin-left: auto; grid-template-columns: repeat(3, auto); }
+.sc-units button { padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+#t-pot { transition: color .6s, text-shadow .6s; }
+.jp-heat { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: linear-gradient(90deg, hsl(215,95%,64%), hsl(265,95%,63%), hsl(310,95%,61%), hsl(360,95%,58%)); position: relative; }
+.jp-heat i { position: absolute; top: -3px; width: 2px; height: 10px; background: var(--cream); box-shadow: 0 0 6px var(--cream); transition: left .6s; }
 .sc-intro { margin: 0 0 4px; font-size: 15px; line-height: 1.45; }
 .sc-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sc-two .p-amount-row input { font-size: 24px; }
 .sc-unit { color: #8fb366; font-size: 13px; letter-spacing: .1em; }
-.sc-for { justify-content: space-between; }
-#sc-for { grid-template-columns: repeat(3, auto); display: grid; }
-#sc-for button { white-space: nowrap; padding-left: 14px; padding-right: 14px; }
 .sc-side .m-title { margin-top: 0; }
 .sc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .sc-list li { border: 1px solid #3c5a2a; padding: 10px 12px; background: #071a12; }
@@ -561,7 +567,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .sc-acts { display: flex; gap: 8px; margin-top: 8px; }
 .sc-acts button { font-family: var(--display); font-size: 15px; letter-spacing: .1em; background: transparent; color: #8fb366; border: 1px solid #3c5a2a; padding: 4px 10px 2px; cursor: pointer; }
 .sc-acts button:hover { color: var(--glow); border-color: var(--glow); }
-@media (max-width: 860px) { .sc-grid { grid-template-columns: minmax(0, 1fr); } .sc-two { grid-template-columns: 1fr; } .s-tabs.three button { font-size: 16px; letter-spacing: .08em; } }
+@media (max-width: 860px) { .sc-two { grid-template-columns: 1fr; } }
 .v-tag { margin: 0 0 12px; }
 .ro-note { display: block; font-size: 14px; color: var(--cream-dim); }
 .v-tag .tag { font-family: var(--display); letter-spacing: .25em; color: var(--orange); font-size: 16px; }
@@ -818,7 +824,6 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 &gt; This terminal activates at launch. Please remain at your post.</p>
       <div class="p-tabs s-tabs" role="tablist">
         <button type="button" role="tab" id="s-tab-shift" aria-selected="true" aria-controls="s-shift">The shift</button>
-        <button type="button" role="tab" id="s-tab-sched" aria-selected="false" aria-controls="s-sched" hidden>Schedule</button>
         <button type="button" role="tab" id="s-tab-records" aria-selected="false" aria-controls="s-records">Production report</button>
       </div>
 
@@ -827,13 +832,17 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
           <div class="s-side">
             <div class="cell wide"><span>WORKER ON SHIFT</span><div class="w-line"><b id="t-worker">VACANT</b><em class="you-tag" id="t-you" hidden>You</em></div><small class="p-sub w-paid" id="t-paid"></small><p class="t-msg" id="t-msg" hidden></p></div>
             <div class="s-jp" id="t-jp" hidden>
-              <div class="cell"><span>SHIFT JACKPOT <button type="button" class="help" data-help="help-jackpot" aria-label="How the Shift Jackpot works">?</button></span><b id="t-pot">--</b></div>
+              <div class="cell"><span>SHIFT JACKPOT <button type="button" class="help" data-help="help-jackpot" aria-label="How the Shift Jackpot works">?</button></span><b id="t-pot">--</b><span class="jp-heat" id="t-heat" hidden><i></i></span><small class="p-sub" id="t-heat-sub"></small></div>
               <div class="cell"><span>LAST WINNER</span><b id="t-winner">NONE YET</b></div>
             </div>
           </div>
           <div class="p-desk m-desk">
-            <h3 class="m-title">Take the shift</h3>
-            <div class="p-panel">
+            <h3 class="m-title" id="m-title">Take the shift</h3>
+            <div class="p-tabs m-tabs" role="tablist" id="m-tabs" hidden>
+              <button type="button" role="tab" id="m-tab-take" aria-selected="true" aria-controls="m-take">Take the shift</button>
+              <button type="button" role="tab" id="m-tab-sched" aria-selected="false" aria-controls="m-sched">Schedule</button>
+            </div>
+            <div class="p-panel" id="m-take" role="tabpanel">
               <div class="m-pay-with">
                 <div class="m-with"><span class="m-with-l" id="m-with-l">PAY WITH</span>
                 <div class="m-switch" role="radiogroup" aria-labelledby="m-with-l">
@@ -855,17 +864,8 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
               <p class="p-note m-owed" id="m-owed" hidden>From your last shift: <b id="m-owed-amt"></b> <button type="button" class="p-link" id="m-claim">Claim</button></p>
               <p class="log m-status" id="m-status"></p>
             </div>
-          </div>
-        </div>
-        <div class="board group" id="board" hidden><h3>LAST 5 SHIFTS</h3><ol id="board-list"></ol></div>
-      </div>
-
-      <div id="s-sched" role="tabpanel" hidden>
-        <div class="s-grid sc-grid">
-          <div class="p-desk sc-desk">
-            <h3 class="m-title">Schedule your shift</h3>
-            <div class="p-panel">
-              <p class="p-note sc-intro">Pick the most you'll pay for a shift and a budget. Whenever the price falls to your limit, the shift is taken in your name, again and again until the budget runs out. Your USDG stays in your wallet until each shift is taken.</p>
+            <div class="p-panel" id="m-sched" role="tabpanel" hidden>
+              <p class="p-note sc-intro">Pick the most you'll pay for a shift and a budget. When the price falls to your limit, the shift is taken in your name, again and again until the budget runs out. Your USDG stays in your wallet until each shift is taken. <button type="button" class="help" data-help="help-schedule" aria-label="How scheduled shifts work">?</button></p>
               <div class="sc-two">
                 <div class="p-amount">
                   <div class="p-amount-top"><label for="sc-limit">MAX PER SHIFT</label><button type="button" id="sc-now">Now: --</button></div>
@@ -876,12 +876,15 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
                   <div class="p-amount-row"><input id="sc-budget" inputmode="decimal" autocomplete="off" placeholder="0.00"><span class="sc-unit">USDG</span></div>
                 </div>
               </div>
-              <div class="m-with sc-for"><span class="m-with-l" id="sc-for-l">RUNS FOR</span>
-                <div class="m-switch" role="radiogroup" aria-labelledby="sc-for-l" id="sc-for">
-                  <button type="button" role="radio" data-days="1" aria-checked="false">1 day</button>
-                  <button type="button" role="radio" data-days="7" aria-checked="true">1 week</button>
-                  <button type="button" role="radio" data-days="30" aria-checked="false">30 days</button>
-                </div></div>
+              <div class="p-amount sc-dur">
+                <div class="p-amount-top"><label for="sc-len">RUNS FOR</label><span id="sc-ends"></span></div>
+                <div class="p-amount-row"><input id="sc-len" inputmode="numeric" autocomplete="off" value="7">
+                  <div class="m-switch sc-units" role="radiogroup" aria-label="Unit" id="sc-unit">
+                    <button type="button" role="radio" data-sec="60" aria-checked="false">Min</button>
+                    <button type="button" role="radio" data-sec="3600" aria-checked="false">Hours</button>
+                    <button type="button" role="radio" data-sec="86400" aria-checked="true">Days</button>
+                  </div></div>
+              </div>
               <div class="p-amount">
                 <div class="p-amount-top"><label for="sc-msg">MESSAGE (OPTIONAL)</label><span id="sc-count">0/50</span></div>
                 <input class="m-msg" id="sc-msg" maxlength="50" autocomplete="off" placeholder="Left on every shift you take">
@@ -889,14 +892,13 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
               <p class="p-note" id="sc-sum"></p>
               <button type="button" class="p-btn main p-go" id="sc-go">Connect wallet</button>
               <p class="log m-status" id="sc-status"></p>
+              <h4 class="sc-h">Your scheduled shifts</h4>
+              <ul class="sc-list" id="sc-list"><li class="sc-empty">Connect your wallet to see your orders.</li></ul>
+              <p class="p-note sc-fine">A shift is taken once its price is at or under your limit and back down to what the last worker paid. At most one every 20 minutes for you.</p>
             </div>
           </div>
-          <div class="sc-side">
-            <h3 class="m-title">Your scheduled shifts</h3>
-            <ul class="sc-list" id="sc-list"><li class="sc-empty">Connect your wallet to see your orders.</li></ul>
-            <p class="p-note">Anyone can run a scheduled order once its price is reached, and is paid the tip for it; our own bot watches every few seconds. If you are already on shift, it is taken again once your shift has run 20 minutes, and you get 80% back as the outgoing worker.</p>
-          </div>
         </div>
+        <div class="board group" id="board" hidden><h3>LAST 5 SHIFTS</h3><ol id="board-list"></ol></div>
       </div>
 
       <div id="s-records" role="tabpanel" hidden>
@@ -1078,6 +1080,20 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     <li><b>Fair by design.</b> Each roll uses drand, a public random beacon run by independent organisations, and is checked on-chain. Nobody can predict or steer a roll, management included.</li>
   </ul>
   <p class="howto-foot">Contract: <a href="https://robinhoodchain.blockscout.com/address/0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8" target="_blank" rel="noopener">0xFA7e&hellip;22E8</a></p>
+</dialog>
+
+<dialog class="howto" id="help-schedule" aria-labelledby="help-schedule-t">
+  <button type="button" class="howto-x" aria-label="Close">&times;</button>
+  <h3 id="help-schedule-t">How scheduled shifts work</h3>
+  <ul>
+    <li><b>Your limit and budget.</b> Set the most you'll pay for one shift and a budget. Each shift costs its price plus a $0.05 tip, and the order keeps going until the budget runs out, the time is up or you cancel.</li>
+    <li><b>Your money stays with you.</b> USDG stays in your wallet. You approve exactly what your orders can spend, and each shift pulls only its price and the tip.</li>
+    <li><b>When it fires.</b> Once the price is at or under your limit and has fallen back to what the last worker paid (at least half an hour into their shift). So nobody can cheaply push the price up to your limit to make you pay it.</li>
+    <li><b>One every 20 minutes.</b> At most one shift is taken for you every 20 minutes, across all your orders. If you're already on shift it can be taken again for you later: you get 80% back as the outgoing worker, so each retake costs about 20% plus the tip.</li>
+    <li><b>Who presses the button.</b> Anyone can trigger an order once it's due and earns the tip. Our own bot checks every few seconds. Nobody can make it pay more than your limit or your budget.</li>
+    <li><b>Stop any time.</b> Cancel the order (and lower the approval in the same go), or let it run out.</li>
+  </ul>
+  <p class="howto-foot" id="help-schedule-c" hidden>Contract: <a id="help-schedule-a" target="_blank" rel="noopener"></a></p>
 </dialog>
 
 <footer>
@@ -1670,8 +1686,28 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
       const a = document.createElement("a"); a.href = LIVE.explorer + "/tx/" + lastWin.tx; a.target = "_blank"; a.rel = "noopener";
       a.textContent = short(lastWin.worker) + " \u00b7 $" + fmt(lastWin.amount, lastWin.amount >= 100 ? 0 : 2) + " \u00b7 SHIFT " + lastWin.epoch;
       el.appendChild(a);
-    } catch (e) { /* keep last winner */ } finally { winBusy = false; }
+    } catch (e) { /* keep last winner */ } finally { winBusy = false; heat(); }
   }
+
+  // Jackpot heat: blue right after a hit, turning red as shifts go by without one (red at `odds` shifts,
+  // the 1-in-odds chance per shift).
+  let jpOdds = null, jpFirst = null;
+  async function heat() {
+    if (!LIVE.jackpot || LIVE.epoch == null) return;
+    if (jpOdds == null) {
+      const r = await rpc([call("odds", LIVE.jackpot, "0x233de126"), call("first", LIVE.jackpot, "0xddf0b009" + "0".repeat(64))]);
+      if (!r || !r.odds) return;
+      jpOdds = Number(big(r.odds)); jpFirst = r.first && r.first.length > 2 ? Number(big(r.first)) : null;
+    }
+    const from = lastWin ? lastWin.epoch : jpFirst;
+    if (from == null || !jpOdds) return;
+    const since = Math.max(0, Number(LIVE.epoch) - from), h = Math.min(1, since / jpOdds);
+    const hue = Math.round(215 + 145 * h) % 360, color = "hsl(" + hue + ", 95%, " + (64 - h * 6) + "%)";   // blue, violet, magenta, red
+    const pot = $("t-pot"); pot.style.color = color; pot.style.textShadow = "0 0 " + (10 + h * 14) + "px hsla(" + hue + ", 95%, 55%, " + (0.25 + h * 0.35) + ")";
+    const bar = $("t-heat"); bar.hidden = false; bar.firstChild.style.left = "calc(" + (h * 100).toFixed(1) + "% - 1px)";
+    set("t-heat-sub", since + " shift" + (since === 1 ? "" : "s") + (lastWin ? " since the last hit" : " without a hit") + " \u00b7 1 in " + jpOdds + " each");
+  }
+  window.addEventListener("shift-change", heat);
 
   if (LIVE.launchTime) {
     const sc = $("shift-chet");
@@ -1686,8 +1722,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
 
 // Shift tab: "The shift" and "Mine records"
 (function () {
-  const tabs = [["s-tab-shift", "s-shift"], ["s-tab-sched", "s-sched"], ["s-tab-records", "s-records"]];
-  if (LIVE.scheduler) { document.getElementById("s-tab-sched").hidden = false; document.querySelector("#s-shift").parentElement.querySelector(".s-tabs").classList.add("three"); }
+  const tabs = [["s-tab-shift", "s-shift"], ["s-tab-records", "s-records"]];
   tabs.forEach(([tab]) => document.getElementById(tab).addEventListener("click", () =>
     tabs.forEach(([t, panel]) => {
       const on = t === tab;
@@ -1709,7 +1744,16 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   const usd = n => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const toUnits = s => { const m = String(s || "").trim().replace(/,/g, "").match(/^(\d*)(?:\.(\d{0,6})\d*)?$/); if (!m || (m[1] === "" && !m[2])) return null; return BigInt(m[1] || "0") * 1000000n + BigInt((m[2] || "").padEnd(6, "0")); };
   let account = window.GFWallet && window.GFWallet.address ? window.GFWallet.address() : null;
-  let tip = null, mine = [], bal = null, allowance = 0n, days = 7, busy = false;
+  let tip = null, mine = [], bal = null, allowance = 0n, unit = 86400, busy = false;
+  const ca = $("help-schedule-a"); ca.href = LIVE.explorer + "/address/" + LIVE.scheduler; ca.textContent = LIVE.scheduler.slice(0, 6) + "\u2026" + LIVE.scheduler.slice(-4); $("help-schedule-c").hidden = false;
+  // Take the shift / Schedule, inside the panel
+  $("m-tabs").hidden = false; $("m-title").hidden = true;
+  [["m-tab-take", "m-take"], ["m-tab-sched", "m-sched"]].forEach(([tab], _, all) => $(tab).addEventListener("click", () => {
+    all.forEach(([x, panel]) => { $(x).setAttribute("aria-selected", x === tab); $(panel).hidden = x !== tab; });
+    if (tab === "m-tab-sched") load();
+  }));
+  const MAX_LEN = 365 * 86400;
+  const duration = () => { const n = Number(String($("sc-len").value).trim()); return Number.isFinite(n) && n > 0 ? Math.round(n * unit) : null; };
 
   async function rpc(calls) {
     const body = JSON.stringify(calls.map(([id, to, data]) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, "latest"] })));
@@ -1771,13 +1815,18 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     if (limit && budget && limit > 0n && budget > t) {
       const n = budget / (limit + t);
       sum.textContent = n > 0n
-        ? "About " + n + " shift" + (n === 1n ? "" : "s") + " at your limit (each " + usd(Number(limit) / 1e6) + " + " + usd(Number(t) / 1e6) + " tip), more if they're taken below it."
+        ? "Up to " + n + " shift" + (n === 1n ? "" : "s") + " at your limit (each " + usd(Number(limit) / 1e6) + " + " + usd(Number(t) / 1e6) + " tip), more if they're taken below it."
         : "The budget is less than one shift at this limit plus the " + usd(Number(t) / 1e6) + " tip.";
     } else sum.textContent = tip != null ? "Each scheduled shift adds a " + usd(Number(t) / 1e6) + " tip for whoever takes it." : "";
+    const len = duration(), ends = $("sc-ends");
+    if (len == null) ends.textContent = "";
+    else if (len < 60 || len > MAX_LEN) ends.textContent = len < 60 ? "AT LEAST 1 MINUTE" : "AT MOST 365 DAYS";
+    else ends.textContent = "ENDS " + new Date(Date.now() + len * 1000).toLocaleString("en-NZ", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).toUpperCase();
     if (!account) { go.textContent = "Connect wallet"; go.disabled = false; go.onclick = () => window.GFWallet && window.GFWallet.open(); }
     else {
       go.textContent = allowance >= committed() + (budget || 0n) ? "Schedule" : "Approve and schedule";
-      go.disabled = busy || !limit || !budget || limit <= 0n || budget < limit + t;
+      const len = duration();
+      go.disabled = busy || !limit || !budget || limit <= 0n || budget < limit + t || len == null || len < 60 || len > MAX_LEN;
       go.onclick = place;
     }
     // your orders
@@ -1794,7 +1843,8 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
       else if (!isOpen(o)) state = "BUDGET SPENT";
       else if (o.ready && o.ready.why === "approval too small") { state = "APPROVAL TOO SMALL"; cls = "warn"; }
       else if (o.ready && o.ready.why === "balance too small") { state = "NOT ENOUGH USDG"; cls = "warn"; }
-      else if (o.ready && o.ready.why === "on shift, too soon to retake") { state = "ON SHIFT"; cls = "on"; }
+      else if (o.ready && o.ready.why === "on shift, too soon to retake") { state = LIVE.worker && LIVE.worker.toLowerCase() === account.toLowerCase() ? "ON SHIFT" : "NEXT SHIFT SOON"; cls = "on"; }
+      else if (o.ready && o.ready.why === "above what the last worker paid") { state = "WAITING FOR THE PRICE"; cls = "on"; }
       else if (o.ready && o.ready.ok) { state = "TAKING THE SHIFT"; cls = "on"; }
       else { state = "WAITING FOR " + usd(Number(o.maxPrice) / 1e6); cls = "on"; }
       em.textContent = state; if (cls) em.className = cls;
@@ -1846,7 +1896,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
         await window.GFWallet.send({ to: U, data: "0x095ea7b3" + A(S) + W(need) });
       }
       status("Step " + steps + " of " + steps + ": confirm the order in your wallet…");
-      const expires = Math.floor(Date.now() / 1000) + days * 86400;
+      const expires = Math.floor(Date.now() / 1000) + duration();
       // place(uint256 maxPrice, uint256 budget, uint256 expiresAt, string message)
       await window.GFWallet.send({ to: S, data: "0xff575e65" + W(limit) + W(budget) + W(expires) + W(4 * 32) + encodeString(msg) });
       status("Scheduled. The shift will be taken in your name whenever the price falls to " + usd(Number(limit) / 1e6) + ".");
@@ -1870,18 +1920,19 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     busy = false; await load();
   }
 
-  $("sc-for").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
-    days = Number(b.dataset.days);
-    $("sc-for").querySelectorAll("button").forEach(x => x.setAttribute("aria-checked", x === b ? "true" : "false"));
+  $("sc-unit").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    unit = Number(b.dataset.sec);
+    $("sc-unit").querySelectorAll("button").forEach(x => x.setAttribute("aria-checked", x === b ? "true" : "false"));
+    render();
   }));
+  $("sc-len").addEventListener("input", render);
   $("sc-now").addEventListener("click", () => { const p = LIVE.shiftPrice ? LIVE.shiftPrice() : null; if (p != null) { $("sc-limit").value = (Math.floor(p / 1e4) / 100).toFixed(2); render(); } });
   ["sc-limit", "sc-budget"].forEach(id => $(id).addEventListener("input", render));
   $("sc-msg").addEventListener("input", () => { $("sc-count").textContent = [...$("sc-msg").value].length + "/50"; });
   window.addEventListener("wallet-change", e => { account = e.detail.address; mine = []; status(""); load(); });
   window.addEventListener("shift-change", load);
-  setInterval(() => { if (!$("s-sched").hidden) render(); }, 1000);
-  setInterval(() => { if (!$("s-sched").hidden) load(); }, 20000);
-  $("s-tab-sched").addEventListener("click", load);
+  setInterval(() => { if (!$("m-sched").hidden) render(); }, 1000);
+  setInterval(() => { if (!$("m-sched").hidden) load(); }, 20000);
   load();
 })();
 

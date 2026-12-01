@@ -46,8 +46,11 @@ contract ShiftSchedulerTest is Test {
     }
 
     /// Lets the current shift price fall to (or just under) `target`
+    /// Lets the current shift price fall to (or just under) `target`, and to what the last worker paid
     function _waitFor(uint256 target) internal {
-        for (uint256 i; i < 400 && mine.currentPrice() > target; i++) vm.warp(block.timestamp + 10);
+        for (uint256 i; i < 400 && (mine.currentPrice() > target || mine.currentPrice() > mine.slot().initialPrice / 2); i++) {
+            vm.warp(block.timestamp + 10);
+        }
         assertLe(mine.currentPrice(), target, "price never reached the target");
     }
 
@@ -156,23 +159,28 @@ contract ShiftSchedulerTest is Test {
         s.take(id);
         uint256 started = mine.slot().auctionStartedAt;
         assertLe(mine.currentPrice(), 50e6, "price is still under the limit");
-        vm.expectRevert(abi.encodeWithSelector(ShiftScheduler.TooSoonToRetake.selector, started + 20 minutes));
+        vm.expectRevert(); // above what she just paid, and too soon
         s.take(id);
+        vm.warp(started + 20 minutes);
         (bool ok, string memory why) = s.ready(id);
         assertFalse(ok);
-        assertEq(why, "on shift, too soon to retake");
-        vm.warp(started + 20 minutes);
-        s.take(id); // allowed once her shift has run 20 minutes
+        assertEq(why, "above what the last worker paid");
+        vm.warp(started + 30 minutes + 1);
+        s.take(id); // allowed once the price is back to what she paid
         assertEq(s.getOrder(id).shifts, 2);
     }
 
-    function test_SomeoneElseOnShift_NoWait() public {
-        // The 20-minute wait only applies to the owner's own shift
+    function test_OtherOwnerWaitsOnlyForThePrice() public {
+        // Alice's 20 minutes do not hold Bob back; Bob waits only for the price to fall to what Alice paid
         uint256 a = _place(alice, 50e6, 500e6);
         uint256 b = _place(bob, 50e6, 500e6);
         _waitFor(1e6);
-        s.take(a);
-        s.take(b); // bob takes over from alice straight away
+        uint256 paid = s.take(a);
+        vm.expectRevert();
+        s.take(b);
+        _waitFor(50e6);
+        assertLe(mine.currentPrice(), paid < 1e6 ? 1e6 : paid);
+        s.take(b);
         assertEq(mine.slot().miner, bob);
     }
 

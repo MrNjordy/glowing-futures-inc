@@ -27,6 +27,8 @@ interface IShiftPeriphery {
 /// @notice Schedule your shift: set the most you will pay for a shift, a budget and an expiry. Whenever the shift
 ///         price falls to your limit, anyone can take the shift in your name and is paid a small fixed tip for it.
 ///         It repeats, one shift at a time, until the budget runs out, the order expires or you cancel it.
+///         A shift is only taken once its price has fallen to what the last worker paid (half its start price,
+///         at least 30 minutes in), so nobody can push the price up to your limit and then make you buy.
 /// @dev The owner's USDG stays in their wallet. They approve this contract, and each shift pulls exactly the price
 ///      plus the tip. The owner is the miner, so the handover and the CAPS mined go straight to them. Nothing is
 ///      held here between transactions and there is no admin.
@@ -45,9 +47,11 @@ contract ShiftScheduler is ReentrancyGuard {
 
     uint256 public constant MAX_MESSAGE = 200;
     uint256 public constant MAX_DURATION = 365 days;
-    /// @notice An owner already on shift is only re-taken once their shift has run this long. A shift bought at the
-    ///         limit takes about 30 minutes to fall back to it, so this never delays a normal retake; it stops a
-    ///         chain of retakes in one go when the price is far under the limit.
+    /// @notice At most one scheduled shift per owner in this time, across all their orders, and an owner already on
+    ///         shift is only re-taken once their shift has run this long. A shift bought at the limit takes about
+    ///         30 minutes to fall back to it (longer if someone else takes it in between), so this never delays a
+    ///         normal take; it stops a chain of takes when the price is far under the limit, including one where
+    ///         someone else slips their own shift in between.
     uint256 public constant MIN_RETAKE_AGE = 20 minutes;
 
     IERC20 public immutable usdg;
@@ -58,6 +62,8 @@ contract ShiftScheduler is ReentrancyGuard {
     uint256 public immutable tip;
 
     mapping(uint256 id => Order) internal _orders;
+    /// @notice When each owner last had a shift taken for them.
+    mapping(address owner => uint256) public lastTakeAt;
     uint256 public orderCount;
 
     event OrderPlaced(
@@ -85,6 +91,7 @@ contract ShiftScheduler is ReentrancyGuard {
     error BudgetTooLow(uint256 needed, uint256 budget);
     error PaidTooMuch(uint256 spent, uint256 price);
     error TooSoonToRetake(uint256 readyAt);
+    error AboveLastPaid(uint256 price, uint256 lastPaid);
 
     constructor(address usdg_, address mine_, address periphery_, uint256 launchId_, uint256 tip_) {
         if (usdg_ == address(0) || mine_ == address(0) || periphery_ == address(0)) revert ZeroAddress();
@@ -144,9 +151,10 @@ contract ShiftScheduler is ReentrancyGuard {
         if (cost > o.budget) revert BudgetTooLow(cost, o.budget);
         IShiftMine.Slot memory current = mine.slot();
         uint256 epochId = current.epochId;
-        if (current.miner == owner && block.timestamp < current.auctionStartedAt + MIN_RETAKE_AGE) {
-            revert TooSoonToRetake(current.auctionStartedAt + MIN_RETAKE_AGE);
-        }
+        if (price > current.initialPrice / 2) revert AboveLastPaid(price, current.initialPrice / 2);
+        uint256 readyAt = _readyAt(owner, current);
+        if (block.timestamp < readyAt) revert TooSoonToRetake(readyAt);
+        lastTakeAt[owner] = block.timestamp;
 
         o.budget -= uint128(cost);
         o.shifts += 1;
@@ -171,6 +179,16 @@ contract ShiftScheduler is ReentrancyGuard {
         emit ShiftTaken(id, owner, epochId, price, msg.sender, o.budget);
     }
 
+    /// @dev The earliest time a shift can be taken for `owner`: 20 minutes after their last scheduled shift, and,
+    ///      if they are on shift now (however they got it), 20 minutes into it.
+    function _readyAt(address owner, IShiftMine.Slot memory current) private view returns (uint256 at) {
+        uint256 last = lastTakeAt[owner];
+        if (last != 0) at = last + MIN_RETAKE_AGE;
+        if (current.miner == owner && current.auctionStartedAt + MIN_RETAKE_AGE > at) {
+            at = current.auctionStartedAt + MIN_RETAKE_AGE;
+        }
+    }
+
     function getOrder(uint256 id) external view returns (Order memory) {
         return _orders[id];
     }
@@ -185,9 +203,8 @@ contract ShiftScheduler is ReentrancyGuard {
         uint256 cost = price + tip;
         if (cost > o.budget) return (false, "budget spent");
         IShiftMine.Slot memory current = mine.slot();
-        if (current.miner == o.owner && block.timestamp < current.auctionStartedAt + MIN_RETAKE_AGE) {
-            return (false, "on shift, too soon to retake");
-        }
+        if (price > current.initialPrice / 2) return (false, "above what the last worker paid");
+        if (block.timestamp < _readyAt(o.owner, current)) return (false, "on shift, too soon to retake");
         if (usdg.allowance(o.owner, address(this)) < cost) return (false, "approval too small");
         if (usdg.balanceOf(o.owner) < cost) return (false, "balance too small");
         return (true, "");
