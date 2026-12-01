@@ -37,12 +37,6 @@ contract LocksReviewTest is Test {
         return CAPS.balanceOf(address(l));
     }
 
-    function _start() internal {
-        uint256 balance = caps_balance(lock); // read first: an external call would use up the prank
-        vm.prank(owner);
-        lock.start(balance);
-    }
-
     function _whitelist(address a) internal {
         vm.prank(owner);
         lock.announceWhitelist(a);
@@ -58,17 +52,12 @@ contract LocksReviewTest is Test {
 
     // ------------------------------------------------------------------ basics / access
 
-    function test_startFixesLimits() public {
-        _start();
-        assertEq(lock.dailyLimit(), LOCKED / 100);
-        assertEq(lock.maxDailyLimit(), LOCKED / 50);
-        vm.prank(owner);
-        vm.expectRevert(TreasuryLock.AlreadyStarted.selector);
-        lock.start(1);
+    function test_fixedLimits() public {
+        assertEq(lock.dailyLimit(), 500_000e18);
+        assertEq(lock.MAX_DAILY_LIMIT(), 1_000_000e18);
     }
 
     function test_nonOwnerCannotDoAnything() public {
-        _start();
         vm.startPrank(stranger);
         vm.expectRevert();
         lock.transfer(stranger, 1);
@@ -84,7 +73,6 @@ contract LocksReviewTest is Test {
     }
 
     function test_nonWhitelistedAndTimelock() public {
-        _start();
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(TreasuryLock.NotWhitelisted.selector, friend));
         lock.transfer(friend, 1);
@@ -117,17 +105,9 @@ contract LocksReviewTest is Test {
         lock.transfer(friend, 1);
     }
 
-    function test_transferBeforeStartImpossible() public {
-        _whitelist(friend);
-        vm.prank(owner);
-        vm.expectRevert(TreasuryLock.NotStarted.selector);
-        lock.transfer(friend, 1);
-    }
-
     // ------------------------------------------------------------------ recover / token paths
 
     function test_recoverNeverCaps() public {
-        _start();
         vm.prank(owner);
         vm.expectRevert(TreasuryLock.NotCaps.selector);
         lock.recover(address(CAPS), owner, 1);
@@ -142,7 +122,6 @@ contract LocksReviewTest is Test {
     /// A fake "token" passed to recover() only receives transfer(to, amount) from the lock; a callback into the
     /// lock comes from the fake token, not the owner, so onlyOwner stops it.
     function test_recoverMaliciousTokenCannotReenter() public {
-        _start();
         _whitelist(friend);
         Reenterer evil = new Reenterer(lock, friend);
         vm.prank(owner);
@@ -175,7 +154,6 @@ contract LocksReviewTest is Test {
     // ------------------------------------------------------------------ burn
 
     function test_burnHasNoSideEffectsAndKeepsLimit() public {
-        _start();
         uint256 supply = CAPS.totalSupply();
         uint256 usdgBefore = USDG.balanceOf(address(lock));
         uint256 ethBefore = address(lock).balance;
@@ -187,7 +165,8 @@ contract LocksReviewTest is Test {
         assertEq(USDG.balanceOf(address(lock)), usdgBefore, "no USDG refund");
         assertEq(address(lock).balance, ethBefore, "no ETH refund");
         assertEq(CAPS.balanceOf(owner), ownerCaps);
-        // by design: limit stays 100k, which is now 100% of what is left
+        // the limit stays 500k, but only the 100k left can be sent
+        assertEq(lock.dailyLimit(), 500_000e18);
         assertEq(lock.availableNow(), 100_000e18);
     }
 
@@ -197,41 +176,20 @@ contract LocksReviewTest is Test {
         assertEq(CAPS.balanceOf(address(lock)), 0);
     }
 
-    // ------------------------------------------------------------------ start() timing
+    // ------------------------------------------------------------------ deposits
 
-    /// Fixed: start() takes the expected balance, so starting with dust by mistake is refused.
-    function test_startTooEarlyRefused() public {
-        TreasuryLock l2 = new TreasuryLock(address(CAPS), owner);
-        deal(address(CAPS), address(l2), 49, true);
-        vm.prank(owner);
-        vm.expectRevert(abi.encodeWithSelector(TreasuryLock.BalanceBelowExpected.selector, 49, LOCKED));
-        l2.start(LOCKED);
-        vm.prank(owner);
-        vm.expectRevert(TreasuryLock.NothingToLock.selector);
-        l2.start(0);
-    }
-
-    /// Anyone can donate before start() and inflate the fixed limit (they lose the tokens doing so).
-    function test_donationBeforeStartRaisesLimit() public {
+    /// Deposits, by anyone, never change the limit; adding CAPS later is fine.
+    function test_depositsDoNotChangeLimit() public {
         deal(address(CAPS), stranger, LOCKED, true);
         vm.prank(stranger);
         CAPS.transfer(address(lock), LOCKED);
-        _start();
-        assertEq(lock.dailyLimit(), (2 * LOCKED) / 100);
-    }
-
-    /// Deposits after start() do not raise the limit.
-    function test_depositAfterStartDoesNotRaiseLimit() public {
-        _start();
         deal(address(CAPS), address(lock), 3 * LOCKED, true);
-        assertEq(lock.dailyLimit(), LOCKED / 100);
-        assertEq(lock.maxDailyLimit(), LOCKED / 50);
+        assertEq(lock.dailyLimit(), 500_000e18);
     }
 
     // ------------------------------------------------------------------ rolling window
 
     function test_windowEdges() public {
-        _start();
         _whitelist(friend);
         uint256 lim = lock.dailyLimit();
         _send(friend, lim);
@@ -252,7 +210,6 @@ contract LocksReviewTest is Test {
     /// Fuzz: random gaps and amounts; for every transfer time t, the sum over (t-24h, t] never exceeds the limit
     /// in force (limit only lowered here, or raised through the timelock).
     function testFuzz_rollingWindowNeverExceeded(uint256 seed) public {
-        _start();
         _whitelist(friend);
         uint256 lim = lock.dailyLimit();
         uint256[] memory at = new uint256[](40);
@@ -286,8 +243,7 @@ contract LocksReviewTest is Test {
     // ------------------------------------------------------------------ limit raise / lower ordering
 
     function test_raiseCapAndTimelock() public {
-        _start();
-        uint256 max = lock.maxDailyLimit();
+        uint256 max = lock.MAX_DAILY_LIMIT();
         vm.startPrank(owner);
         vm.expectRevert(TreasuryLock.BadLimit.selector);
         lock.announceLimitRaise(max + 1);
@@ -309,8 +265,7 @@ contract LocksReviewTest is Test {
     /// notice after the lowering. Still bounded by the earlier public announcement and the 2% cap.
     /// Fixed: lowering cancels a pending raise.
     function test_lowerCancelsPendingRaise() public {
-        _start();
-        uint256 max = lock.maxDailyLimit();
+        uint256 max = lock.MAX_DAILY_LIMIT();
         vm.startPrank(owner);
         lock.announceLimitRaise(max);
         lock.lowerLimit(1);
@@ -323,8 +278,7 @@ contract LocksReviewTest is Test {
 
     /// Announcements never expire: a raise or whitelist announced once can be applied a year later, instantly.
     function test_staleAnnouncementsApplyMuchLater() public {
-        _start();
-        uint256 max = lock.maxDailyLimit();
+        uint256 max = lock.MAX_DAILY_LIMIT();
         vm.startPrank(owner);
         lock.announceLimitRaise(max);
         lock.announceWhitelist(friend);
@@ -343,17 +297,16 @@ contract LocksReviewTest is Test {
 
     /// Whitelisting the lock itself only burns daily allowance; balance unchanged.
     function test_whitelistSelf() public {
-        _start();
         _whitelist(address(lock));
         _send(address(lock), lock.dailyLimit());
         assertEq(CAPS.balanceOf(address(lock)), LOCKED);
+        assertEq(lock.sentInLast24h(), lock.dailyLimit());
         assertEq(lock.availableNow(), 0);
     }
 
     /// A whitelisted forwarder contract (owner-controlled) can pass CAPS anywhere, but only what the lock sent it,
     /// i.e. still within the daily limit. Holders must inspect announced addresses.
     function test_whitelistedForwarderStillLimited() public {
-        _start();
         Forwarder fwd = new Forwarder(owner);
         _whitelist(address(fwd));
         uint256 lim = lock.dailyLimit();
@@ -369,7 +322,6 @@ contract LocksReviewTest is Test {
     // ------------------------------------------------------------------ ownership
 
     function test_ownershipTwoStepNoRenounce() public {
-        _start();
         vm.startPrank(owner);
         vm.expectRevert(TreasuryLock.CannotRenounce.selector);
         lock.renounceOwnership();
@@ -392,7 +344,6 @@ contract LocksReviewTest is Test {
     /// Many dust transfers in one window make _window() O(n): first the in-window sum loop, then (24h later) the
     /// expired-skip loop, both in one call. Measures gas per entry to extrapolate a permanent freeze.
     function test_gasGriefWindowLoop() public {
-        _start();
         _whitelist(friend);
         uint256 N = 49; // fixed: at most 50 transfers in any 24 hours, so the loops stay short
         vm.startPrank(owner);

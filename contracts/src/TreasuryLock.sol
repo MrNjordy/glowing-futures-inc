@@ -13,12 +13,12 @@ interface IBurnable {
 /// @title Treasury Lock
 /// @author Glowing Futures Inc.
 /// @notice Holds the company's CAPS. They can only go to whitelisted addresses, and no more than a daily limit in
-///         any 24 hours. Adding an address to the whitelist is announced first and takes effect 48 hours later,
+///         any 24 hours (500,000 CAPS to begin with). Adding an address to the whitelist is announced first and takes effect 48 hours later,
 ///         so anyone can review it. Any amount can be burned at any time.
 ///         Announcements must be acted on within 7 days of becoming ready. At most 50 transfers in any 24 hours.
-/// @dev Once started, the daily limit is 1% of the balance at that moment and stays a fixed amount (it does not
-///      shrink as the balance does). The owner can lower it at once, or raise it after a 48-hour notice, never
-///      above 2% of that starting balance. Removing an address from the whitelist is immediate. Ownership moves in
+/// @dev The daily limit is a fixed number of CAPS, whatever the balance, so CAPS can be added at any time. The owner
+///      can lower it at once, or raise it after a 48-hour notice, never above 1,000,000 CAPS. Other tokens sent here
+///      by mistake can be sent back out; CAPS can only leave through transfer() or burn(). Removing an address from the whitelist is immediate. Ownership moves in
 ///      two steps and cannot be renounced.
 contract TreasuryLock is Ownable2Step {
     using SafeERC20 for IERC20;
@@ -29,6 +29,10 @@ contract TreasuryLock is Ownable2Step {
     uint256 public constant APPLY_WITHIN = 7 days;
     /// @notice At most this many transfers in any 24 hours (keeps every transfer cheap to check).
     uint256 public constant MAX_TRANSFERS_PER_WINDOW = 50;
+    /// @notice The daily limit when the lock is deployed.
+    uint256 public constant INITIAL_DAILY_LIMIT = 500_000e18;
+    /// @notice The daily limit can never be raised above this.
+    uint256 public constant MAX_DAILY_LIMIT = 1_000_000e18;
 
     struct Sent {
         uint64 at;
@@ -37,13 +41,8 @@ contract TreasuryLock is Ownable2Step {
 
     IERC20 public immutable caps;
 
-    /// @notice CAPS held when the lock started; the limits are fixed fractions of it.
-    uint256 public startBalance;
-    uint256 public startedAt;
     /// @notice Most CAPS that can leave in any 24 hours.
     uint256 public dailyLimit;
-    /// @notice The daily limit can never be raised above this (2% of the starting balance).
-    uint256 public maxDailyLimit;
 
     uint256 public pendingLimit;
     uint256 public pendingLimitReadyAt;
@@ -55,7 +54,6 @@ contract TreasuryLock is Ownable2Step {
     Sent[] internal _sent;
     uint256 internal _firstInWindow;
 
-    event Started(uint256 startBalance, uint256 dailyLimit, uint256 maxDailyLimit);
     event Transferred(address indexed to, uint256 amount, uint256 sentInLast24h);
     event Burned(uint256 amount);
     event WhitelistAnnounced(address indexed account, uint256 readyAt);
@@ -69,16 +67,12 @@ contract TreasuryLock is Ownable2Step {
     event Recovered(address indexed token, address indexed to, uint256 amount);
 
     error ZeroAddress();
-    error AlreadyStarted();
-    error NotStarted();
-    error NothingToLock();
     error NotWhitelisted(address account);
     error AlreadyWhitelisted(address account);
     error NotAnnounced(address account);
     error TooEarly(uint256 readyAt);
     error Lapsed(uint256 lapsedAt);
     error TooManyTransfers();
-    error BalanceBelowExpected(uint256 balance, uint256 expected);
     error OverDailyLimit(uint256 amount, uint256 available);
     error BadLimit();
     error NothingPending();
@@ -89,30 +83,13 @@ contract TreasuryLock is Ownable2Step {
     constructor(address caps_, address owner_) Ownable(owner_) {
         if (caps_ == address(0)) revert ZeroAddress();
         caps = IERC20(caps_);
-    }
-
-    // ---------------------------------------------------------------- start
-
-    /// @notice Starts the lock once the CAPS are in: fixes the daily limit at 1% of the balance now (2% at most later).
-    /// @param expectedBalance The CAPS you expect to be locked; starting refuses if less is here (so it cannot be
-    ///        started too early by mistake, which would fix the limit near zero).
-    function start(uint256 expectedBalance) external onlyOwner {
-        if (startedAt != 0) revert AlreadyStarted();
-        if (expectedBalance == 0) revert NothingToLock();
-        uint256 balance = caps.balanceOf(address(this));
-        if (balance < expectedBalance) revert BalanceBelowExpected(balance, expectedBalance);
-        startBalance = balance;
-        startedAt = block.timestamp;
-        dailyLimit = balance / 100;
-        maxDailyLimit = (balance * 2) / 100;
-        emit Started(balance, dailyLimit, maxDailyLimit);
+        dailyLimit = INITIAL_DAILY_LIMIT;
     }
 
     // ---------------------------------------------------------------- moving CAPS
 
     /// @notice Sends CAPS to a whitelisted address, within the daily limit.
     function transfer(address to, uint256 amount) external onlyOwner {
-        if (startedAt == 0) revert NotStarted();
         if (amount == 0) revert ZeroAmount();
         if (!whitelisted[to]) revert NotWhitelisted(to);
         (uint256 first, uint256 spent) = _window();
@@ -181,7 +158,6 @@ contract TreasuryLock is Ownable2Step {
 
     /// @notice Lowers the daily limit, effective at once. Also cancels any announced raise.
     function lowerLimit(uint256 newLimit) external onlyOwner {
-        if (startedAt == 0) revert NotStarted();
         if (newLimit >= dailyLimit) revert BadLimit();
         if (pendingLimitReadyAt != 0) {
             emit LimitRaiseCancelled(pendingLimit);
@@ -192,10 +168,9 @@ contract TreasuryLock is Ownable2Step {
         dailyLimit = newLimit;
     }
 
-    /// @notice Announces a higher daily limit, at most 2% of the starting balance; it applies after 48 hours.
+    /// @notice Announces a higher daily limit, at most 1,000,000 CAPS; it applies after 48 hours.
     function announceLimitRaise(uint256 newLimit) external onlyOwner {
-        if (startedAt == 0) revert NotStarted();
-        if (newLimit <= dailyLimit || newLimit > maxDailyLimit) revert BadLimit();
+        if (newLimit <= dailyLimit || newLimit > MAX_DAILY_LIMIT) revert BadLimit();
         pendingLimit = newLimit;
         pendingLimitReadyAt = block.timestamp + TIMELOCK;
         emit LimitRaiseAnnounced(newLimit, pendingLimitReadyAt);
@@ -228,10 +203,12 @@ contract TreasuryLock is Ownable2Step {
         return spent;
     }
 
-    /// @notice CAPS that can still be sent right now.
+    /// @notice CAPS that can still be sent right now (the rest of the daily limit, or the balance if that is less).
     function availableNow() external view returns (uint256) {
         (, uint256 spent) = _window();
-        return dailyLimit > spent ? dailyLimit - spent : 0;
+        uint256 left = dailyLimit > spent ? dailyLimit - spent : 0;
+        uint256 balance = caps.balanceOf(address(this));
+        return left < balance ? left : balance;
     }
 
     function transferCount() external view returns (uint256) {

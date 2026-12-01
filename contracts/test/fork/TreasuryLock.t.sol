@@ -11,8 +11,8 @@ import {TreasuryLock} from "../../src/TreasuryLock.sol";
 ///         forge test --match-path test/fork/TreasuryLock.t.sol --fork-url $ROBINHOOD_RPC_URL
 contract TreasuryLockTest is Test {
     IERC20 constant CAPS = IERC20(0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9);
-    uint256 constant AMOUNT = 10_000_000e18;
-    uint256 constant ONE_PCT = 100_000e18;
+    uint256 constant AMOUNT = 50_000_000e18;
+    uint256 constant LIMIT = 500_000e18;
 
     TreasuryLock lock;
     address owner = makeAddr("owner");
@@ -23,11 +23,6 @@ contract TreasuryLockTest is Test {
         vm.createSelectFork(vm.envString("ROBINHOOD_RPC_URL"));
         lock = new TreasuryLock(address(CAPS), owner);
         deal(address(CAPS), address(lock), AMOUNT, true);
-    }
-
-    function _start() internal {
-        vm.prank(owner);
-        lock.start(AMOUNT);
     }
 
     function _whitelist(address a) internal {
@@ -43,46 +38,28 @@ contract TreasuryLockTest is Test {
         lock.transfer(to, amount);
     }
 
-    // ---- start
+    // ---- limits
 
-    function test_StartFixesLimits() public {
-        _start();
-        assertEq(lock.startBalance(), AMOUNT);
-        assertEq(lock.dailyLimit(), ONE_PCT);
-        assertEq(lock.maxDailyLimit(), 2 * ONE_PCT);
-        vm.prank(owner);
-        vm.expectRevert(TreasuryLock.AlreadyStarted.selector);
-        lock.start(AMOUNT);
+    function test_FixedLimitsFromDeployment() public {
+        assertEq(lock.dailyLimit(), 500_000e18);
+        assertEq(lock.MAX_DAILY_LIMIT(), 1_000_000e18);
+        _whitelist(bonds);
+        _send(bonds, LIMIT); // usable at once, no start step
+        assertEq(CAPS.balanceOf(bonds), LIMIT);
     }
 
-    function test_StartNeedsCapsAndOwner() public {
-        TreasuryLock empty = new TreasuryLock(address(CAPS), owner);
-        vm.prank(owner);
-        vm.expectRevert(abi.encodeWithSelector(TreasuryLock.BalanceBelowExpected.selector, 0, AMOUNT));
-        empty.start(AMOUNT);
-        vm.prank(owner);
-        vm.expectRevert(abi.encodeWithSelector(TreasuryLock.BalanceBelowExpected.selector, AMOUNT, AMOUNT + 1));
-        lock.start(AMOUNT + 1);
-        vm.prank(stranger);
-        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
-        lock.start(AMOUNT);
-    }
-
-    function test_NoTransferBeforeStart() public {
-        vm.prank(owner);
-        lock.announceWhitelist(bonds);
-        vm.warp(block.timestamp + 48 hours);
-        vm.prank(owner);
-        lock.addWhitelist(bonds);
-        vm.prank(owner);
-        vm.expectRevert(TreasuryLock.NotStarted.selector);
-        lock.transfer(bonds, 1);
+    function test_AvailableNeverAboveBalance() public {
+        TreasuryLock small = new TreasuryLock(address(CAPS), owner);
+        assertEq(small.availableNow(), 0, "empty");
+        deal(address(CAPS), address(small), 1000e18, true);
+        assertEq(small.availableNow(), 1000e18);
+        deal(address(CAPS), address(small), 5_000_000e18, true);
+        assertEq(small.availableNow(), LIMIT);
     }
 
     // ---- whitelist
 
     function test_WhitelistWaits48h() public {
-        _start();
         vm.prank(owner);
         lock.announceWhitelist(bonds);
         uint256 readyAt = block.timestamp + 48 hours;
@@ -106,14 +83,12 @@ contract TreasuryLockTest is Test {
     }
 
     function test_NotWhitelistedRefused() public {
-        _start();
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(TreasuryLock.NotWhitelisted.selector, stranger));
         lock.transfer(stranger, 1);
     }
 
     function test_CancelAndRemove() public {
-        _start();
         vm.prank(owner);
         lock.announceWhitelist(bonds);
         vm.prank(owner);
@@ -142,7 +117,6 @@ contract TreasuryLockTest is Test {
     }
 
     function test_ReannouncingRestartsTheClock() public {
-        _start();
         vm.prank(owner);
         lock.announceWhitelist(bonds);
         vm.warp(block.timestamp + 47 hours);
@@ -157,39 +131,36 @@ contract TreasuryLockTest is Test {
     // ---- daily limit, rolling 24 hours
 
     function test_DailyLimitExact() public {
-        _start();
         _whitelist(bonds);
-        _send(bonds, ONE_PCT);
+        _send(bonds, LIMIT);
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(TreasuryLock.OverDailyLimit.selector, 1, 0));
         lock.transfer(bonds, 1);
     }
 
     function test_RollingWindow() public {
-        _start();
         _whitelist(bonds);
-        _send(bonds, 60_000e18); // 0.6% at t0
+        _send(bonds, 300_000e18); // at t0
         vm.warp(block.timestamp + 12 hours);
-        _send(bonds, 40_000e18); // 0.4% at t0 + 12h: the full 1% is used
+        _send(bonds, 200_000e18); // at t0 + 12h: the full limit is used
         assertEq(lock.availableNow(), 0);
         // Just before midnight-style resets: still nothing, the window is rolling
         vm.warp(block.timestamp + 12 hours - 1);
         assertEq(lock.availableNow(), 0);
-        // Exactly 24h after the first transfer it still counts; one second later its 0.6% is free again
+        // Exactly 24h after the first transfer it still counts; one second later its 300k are free again
         vm.warp(block.timestamp + 1);
         assertEq(lock.availableNow(), 0);
         vm.warp(block.timestamp + 1);
-        assertEq(lock.availableNow(), 60_000e18);
+        assertEq(lock.availableNow(), 300_000e18);
         vm.prank(owner);
-        vm.expectRevert(abi.encodeWithSelector(TreasuryLock.OverDailyLimit.selector, 60_000e18 + 1, 60_000e18));
-        lock.transfer(bonds, 60_000e18 + 1);
-        _send(bonds, 60_000e18);
+        vm.expectRevert(abi.encodeWithSelector(TreasuryLock.OverDailyLimit.selector, 300_000e18 + 1, 300_000e18));
+        lock.transfer(bonds, 300_000e18 + 1);
+        _send(bonds, 300_000e18);
         vm.warp(block.timestamp + 12 hours);
-        assertEq(lock.availableNow(), 40_000e18);
+        assertEq(lock.availableNow(), 200_000e18);
     }
 
     function test_NeverMoreThanLimitInAny24h(uint256 seed) public {
-        _start();
         _whitelist(bonds);
         uint256[] memory at = new uint256[](40);
         uint256[] memory amt = new uint256[](40);
@@ -197,7 +168,7 @@ contract TreasuryLockTest is Test {
         for (uint256 i; i < 40; i++) {
             seed = uint256(keccak256(abi.encode(seed, i)));
             vm.warp(block.timestamp + (seed % 10 hours));
-            uint256 want = (seed >> 64) % (ONE_PCT + 1);
+            uint256 want = (seed >> 64) % (LIMIT + 1);
             uint256 can = lock.availableNow();
             if (want > can) want = can;
             if (want == 0) continue;
@@ -210,65 +181,61 @@ contract TreasuryLockTest is Test {
         for (uint256 i; i < n; i++) {
             uint256 sum;
             for (uint256 k = i; k < n && at[k] < at[i] + 24 hours; k++) sum += amt[k];
-            assertLe(sum, ONE_PCT);
+            assertLe(sum, LIMIT);
         }
     }
 
     function test_LimitStaysFixedAsBalanceFalls() public {
-        _start();
         vm.prank(owner);
         lock.burn(AMOUNT / 2);
-        assertEq(lock.dailyLimit(), ONE_PCT, "1% of the starting balance, not of what is left");
+        assertEq(lock.dailyLimit(), LIMIT, "a fixed amount, not a share of what is left");
         deal(address(CAPS), address(lock), CAPS.balanceOf(address(lock)) + AMOUNT, true);
-        assertEq(lock.dailyLimit(), ONE_PCT, "later deposits do not change it either");
+        assertEq(lock.dailyLimit(), LIMIT, "later deposits do not change it either");
     }
 
-    function test_LowerAtOnce_RaiseAfter48hUpTo2Pct() public {
-        _start();
+    function test_LowerAtOnce_RaiseAfter48hUpTo1M() public {
         vm.prank(owner);
-        lock.lowerLimit(ONE_PCT / 2);
-        assertEq(lock.dailyLimit(), ONE_PCT / 2);
+        lock.lowerLimit(LIMIT / 2);
+        assertEq(lock.dailyLimit(), LIMIT / 2);
         vm.prank(owner);
         vm.expectRevert(TreasuryLock.BadLimit.selector);
-        lock.announceLimitRaise(2 * ONE_PCT + 1); // above 2%
+        lock.announceLimitRaise(2 * LIMIT + 1); // above 1M
         vm.prank(owner);
-        lock.announceLimitRaise(2 * ONE_PCT);
+        lock.announceLimitRaise(2 * LIMIT);
         vm.warp(block.timestamp + 48 hours - 1);
         vm.prank(owner);
         vm.expectRevert();
         lock.applyLimitRaise();
-        assertEq(lock.dailyLimit(), ONE_PCT / 2);
+        assertEq(lock.dailyLimit(), LIMIT / 2);
         vm.warp(block.timestamp + 1);
         vm.prank(owner);
         lock.applyLimitRaise();
-        assertEq(lock.dailyLimit(), 2 * ONE_PCT);
+        assertEq(lock.dailyLimit(), 2 * LIMIT);
         vm.prank(owner);
         vm.expectRevert(TreasuryLock.BadLimit.selector);
-        lock.announceLimitRaise(2 * ONE_PCT + 1);
+        lock.announceLimitRaise(2 * LIMIT + 1);
     }
 
     function test_CancelLimitRaise() public {
-        _start();
         vm.prank(owner);
-        lock.announceLimitRaise(15 * ONE_PCT / 10);
+        lock.announceLimitRaise(15 * LIMIT / 10);
         vm.prank(owner);
         lock.cancelLimitRaise();
         vm.warp(block.timestamp + 48 hours);
         vm.prank(owner);
         vm.expectRevert(TreasuryLock.NothingPending.selector);
         lock.applyLimitRaise();
-        assertEq(lock.dailyLimit(), ONE_PCT);
+        assertEq(lock.dailyLimit(), LIMIT);
     }
 
     // ---- burn and other tokens
 
     function test_BurnAnyAmount() public {
-        _start();
         uint256 supply = IERC20(address(CAPS)).totalSupply();
         vm.prank(owner);
-        lock.burn(5 * ONE_PCT); // more than the daily limit
-        assertEq(CAPS.balanceOf(address(lock)), AMOUNT - 5 * ONE_PCT);
-        assertEq(IERC20(address(CAPS)).totalSupply(), supply - 5 * ONE_PCT, "really burned");
+        lock.burn(5 * LIMIT); // more than the daily limit
+        assertEq(CAPS.balanceOf(address(lock)), AMOUNT - 5 * LIMIT);
+        assertEq(IERC20(address(CAPS)).totalSupply(), supply - 5 * LIMIT, "really burned");
         vm.prank(stranger);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
         lock.burn(1);
@@ -288,7 +255,6 @@ contract TreasuryLockTest is Test {
     // ---- owner
 
     function test_OnlyOwner() public {
-        _start();
         vm.startPrank(stranger);
         bytes memory err = abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger);
         vm.expectRevert(err);
@@ -302,7 +268,7 @@ contract TreasuryLockTest is Test {
         vm.expectRevert(err);
         lock.lowerLimit(0);
         vm.expectRevert(err);
-        lock.announceLimitRaise(ONE_PCT + 1);
+        lock.announceLimitRaise(LIMIT + 1);
         vm.expectRevert(err);
         lock.recover(bonds, stranger, 1);
         vm.stopPrank();
@@ -324,7 +290,6 @@ contract TreasuryLockTest is Test {
     // ---- fixes from the review
 
     function test_AnnouncementsLapseAfter7Days() public {
-        _start();
         vm.prank(owner);
         lock.announceWhitelist(bonds);
         uint256 readyAt = block.timestamp + 48 hours;
@@ -334,7 +299,7 @@ contract TreasuryLockTest is Test {
         lock.addWhitelist(bonds);
         // the same goes for a limit raise
         vm.prank(owner);
-        lock.announceLimitRaise(2 * ONE_PCT);
+        lock.announceLimitRaise(2 * LIMIT);
         readyAt = block.timestamp + 48 hours;
         vm.warp(readyAt + 7 days + 1);
         vm.prank(owner);
@@ -349,9 +314,8 @@ contract TreasuryLockTest is Test {
     }
 
     function test_LoweringCancelsAPendingRaise() public {
-        _start();
         vm.prank(owner);
-        lock.announceLimitRaise(2 * ONE_PCT);
+        lock.announceLimitRaise(2 * LIMIT);
         vm.prank(owner);
         lock.lowerLimit(1);
         vm.warp(block.timestamp + 48 hours);
@@ -362,7 +326,6 @@ contract TreasuryLockTest is Test {
     }
 
     function test_AtMost50TransfersPer24h() public {
-        _start();
         _whitelist(bonds);
         for (uint256 i; i < 50; i++) _send(bonds, 1e18);
         vm.prank(owner);
