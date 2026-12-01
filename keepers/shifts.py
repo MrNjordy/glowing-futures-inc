@@ -18,14 +18,19 @@ from __future__ import annotations
 import json
 import sys
 import time
+import urllib.parse
+import urllib.request
 
 from eth_account import Account
 from web3 import Web3
 
-from common import STATE_DIR, Sender, StatusFile, connect, load_config, load_env, setup_logging
+from common import ROOT, STATE_DIR, Sender, StatusFile, connect, load_config, load_env, setup_logging
 
 STATE_FILE = STATE_DIR / "shifts-state.json"
 STATUS_EVERY = 30  # seconds between status writes
+FAIL_ALERT_EVERY = 15 * 60  # at most one alert per order about failed takes in this time
+GAS_ALERT_EVERY = 6 * 3600
+DOWN_ALERT_AFTER = 5 * 60  # loop errors for this long before saying so
 ORDERS_EVERY = 60  # seconds between full re-reads of the orders
 
 ORDER_TUPLE = {
@@ -99,6 +104,12 @@ class ShiftsKeeper:
         self.last_read = 0.0
         self.last_reason: dict[int, str] = {}
 
+        self.telegram = self.load_telegram()
+        self.fail_alerted: dict[int, float] = {}
+        self.gas_alerted = 0.0
+        self.failing_since: float | None = None
+        self.down_alerted = False
+
         self.sender = None
         self.status = None
         if with_wallet:
@@ -111,6 +122,29 @@ class ShiftsKeeper:
 
         default = {"takes": 0, "tips_usdg": 0.0, "last_take": None}
         self.state = {**default, **(json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {})}
+
+    def load_telegram(self) -> tuple[str, str] | None:
+        """The chat the Chet agent reports to: the agents' bot and chat from the app's .env (one folder up), or the
+        same names in keepers/.env. Only these two values are read from the app's file."""
+        values = dict(self.env)
+        app_env = ROOT.parent / ".env"
+        if app_env.exists():
+            for line in app_env.read_text().splitlines():
+                key, _, value = line.strip().partition("=")
+                if key in ("TELEGRAM_AGENTS_BOT_TOKEN", "TELEGRAM_CHAT_ID") and value and key not in values:
+                    values[key] = value.strip().strip('"').strip("'")
+        token, chat = values.get("TELEGRAM_AGENTS_BOT_TOKEN"), values.get("TELEGRAM_CHAT_ID")
+        return (token, chat) if token and chat else None
+
+    def notify(self, text: str) -> None:
+        if not self.telegram or (self.sender and self.sender.dry_run):
+            return
+        token, chat = self.telegram
+        data = urllib.parse.urlencode({"chat_id": chat, "text": "SHIFTS \u00b7 " + text, "disable_web_page_preview": "true"}).encode()
+        try:
+            urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data=data, timeout=10)
+        except Exception as error:
+            self.log.warning("telegram message failed: %s", str(error)[:120])
 
     def save_state(self) -> None:
         STATE_FILE.write_text(json.dumps(self.state, indent=2))
@@ -165,11 +199,19 @@ class ShiftsKeeper:
                 price / 1e6,
                 order["max_price"] / 1e6,
             )
+            failure = None
             try:
                 receipt = self.sender.send(self.scheduler.functions.take(order["id"]), f"take({order['id']})")
+                if not receipt:
+                    failure = "the transaction reverted"
             except Exception as error:  # someone else took the shift first, or the price moved: try next loop
                 self.log.warning("take(%d) not sent: %s", order["id"], str(error)[:200])
-                receipt = None
+                receipt, failure = None, str(error)[:160]
+            if failure and time.time() - self.fail_alerted.get(order["id"], 0) > FAIL_ALERT_EVERY:
+                still_ok, _ = self.scheduler.functions.ready(order["id"]).call()
+                if still_ok:  # not just beaten to it: the order is still due and the take did not go through
+                    self.fail_alerted[order["id"]] = time.time()
+                    self.notify(f"Could not take the shift for order {order['id']} ({order['owner'][:6]}\u2026{order['owner'][-4:]}) at ${price / 1e6:.2f}: {failure}. Will keep trying.")
             if receipt:
                 self.state.update(
                     takes=self.state["takes"] + 1,
@@ -183,6 +225,10 @@ class ShiftsKeeper:
                     },
                 )
                 self.save_state()
+                self.notify(
+                    f"Shift taken for order {order['id']} ({order['owner'][:6]}\u2026{order['owner'][-4:]}) at ${price / 1e6:.2f}"
+                    f" (limit ${order['max_price'] / 1e6:.2f}). https://robin.etherscan.io/tx/0x{receipt.transactionHash.hex().removeprefix('0x')}"
+                )
             self.read_orders()  # budgets changed and the shift moved on
             return  # one shift at a time: the price has just doubled
 
@@ -229,15 +275,26 @@ def main() -> None:
         while True:
             try:
                 keeper.check()
+                if keeper.down_alerted:
+                    keeper.notify("Back to normal: reading the chain again.")
+                keeper.failing_since, keeper.down_alerted = None, False
                 if time.time() - last_balance_check > 300:
                     last_balance_check = time.time()
-                    if keeper.sender.eth_balance() < config["low_eth_warning"]:
+                    eth = keeper.sender.eth_balance()
+                    if eth < config["low_eth_warning"]:
                         keeper.log.warning("shifts keeper wallet is low on gas")
+                        if time.time() - keeper.gas_alerted > GAS_ALERT_EVERY:
+                            keeper.gas_alerted = time.time()
+                            keeper.notify(f"Keeper wallet {keeper.sender.account.address} is low on gas: {eth:.5f} ETH. Top it up so scheduled shifts keep being taken.")
                 if time.time() - last_status >= STATUS_EVERY:
                     last_status = time.time()
                     keeper.status.write(keeper.snapshot())
             except Exception as error:  # keep the loop alive through RPC hiccups
                 keeper.log.error("loop failed: %s", str(error)[:300])
+                keeper.failing_since = keeper.failing_since or time.time()
+                if not keeper.down_alerted and time.time() - keeper.failing_since > DOWN_ALERT_AFTER:
+                    keeper.down_alerted = True
+                    keeper.notify(f"Not working for 5 minutes, scheduled shifts are not being taken: {str(error)[:160]}")
             if command == "once":
                 break
             time.sleep(config.get("shifts_poll_seconds", 2))
