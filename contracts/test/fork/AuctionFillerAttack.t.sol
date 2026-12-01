@@ -6,7 +6,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {AuctionFiller, IAuction, IGlazePeriphery} from "../../src/AuctionFiller.sol";
 
-/// Hostile review of AuctionFiller on a Robinhood Chain fork. Each test is one attempted attack; a test passing
+/// Attack tests of AuctionFiller on a Robinhood Chain fork. Each test is one attempted attack; a test passing
 /// means the attack FAILED (or, where noted, documents a low-severity behaviour).
 
 interface IPermit2Full {

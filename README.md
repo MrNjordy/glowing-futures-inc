@@ -21,17 +21,53 @@ GlazeCorp Mine --(2% creator fee)--> FeeSplitter --(1%)--> EmployeePension --> s
 | [`EmployeePension`](contracts/src/EmployeePension.sol) | CAPS staking paying USDG over a rolling 7-day stream. Weight grows with time staked: 1x, 1.5x after 3 days, 2x after 7, 2.5x after 14, 3x after 28. Any withdrawal restarts the clock; claiming doesn't; topping up averages the clock by amount. Nothing is locked and there is no owner. |
 | [`FeeSplitter`](contracts/src/FeeSplitter.sol) | Receives the creator fee and splits it between the pension and the jackpot. The owner can move the jackpot's share between 0% and 50% of the fee and nothing else. |
 | [`Jackpot`](contracts/src/Jackpot.sol) | Every shift gets one roll at 1-in-`odds` (150 at launch). A hit pays the whole pot to that shift's worker. Randomness is drand's evmnet beacon, verified on-chain. The owner can change the odds for future shifts (100 to 1,000) and can't touch the pot. |
+| [`AuctionFiller`](contracts/src/AuctionFiller.sol) | Fills the fund's asset auctions with USDG in one transaction: it buys exactly the asset the auction asks for on Uniswap, fills the auction in the buyer's name and returns anything left over. The buyer caps both the USDG spent and the auction price. Holds nothing between calls and has no owner. |
+| [`ShiftScheduler`](contracts/src/ShiftScheduler.sol) | "Schedule your shift": set the most you'll pay for a shift, a budget and an expiry. Whenever the price is at or under your limit, anyone (in practice our keeper) can take the shift in your name for a small fixed tip, one shift at a time, until the budget runs out, the order expires or you cancel. The USDG stays in your wallet until a shift is taken, and the CAPS mined go straight to you. No admin. |
+| [`DevVesting`](contracts/src/DevVesting.sol) | Locks the dev supply: nothing can be released for 182 days after deployment, then it vests evenly over 365 days (OpenZeppelin `VestingWallet`). Cannot be renounced. |
+| [`TreasuryLock`](contracts/src/TreasuryLock.sol) | Holds the company's CAPS. They can only go to whitelisted addresses, at most 500,000 CAPS in any rolling 24 hours, and any amount can be burned. See [Supply locks](#supply-locks). |
 
 ### Deployments (Robinhood Chain, chain id 4663)
 
 | | Address |
 | --- | --- |
-| GlazeCorp Mine | `0x01AFa96Afccde2039073039B00A9631b74aE7465` |
-| CAPS | `0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9` |
-| USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` |
-| FeeSplitter | [`0xF0B86628962695C6cb2d8c4f01e711E3fef3A264`](https://robinhoodchain.blockscout.com/address/0xF0B86628962695C6cb2d8c4f01e711E3fef3A264) |
-| EmployeePension | [`0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c`](https://robinhoodchain.blockscout.com/address/0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c) |
-| Jackpot | [`0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8`](https://robinhoodchain.blockscout.com/address/0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8) |
+| GlazeCorp Mine | [`0x01AFa96Afccde2039073039B00A9631b74aE7465`](https://robin.etherscan.io/address/0x01AFa96Afccde2039073039B00A9631b74aE7465) |
+| CAPS | [`0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9`](https://robin.etherscan.io/address/0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9) |
+| USDG | [`0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`](https://robin.etherscan.io/address/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168) |
+| Fund vault | [`0xC1ef638D273dA79f3c2a51652eE0FE3b9F490FEe`](https://robin.etherscan.io/address/0xC1ef638D273dA79f3c2a51652eE0FE3b9F490FEe) |
+| FeeSplitter | [`0xF0B86628962695C6cb2d8c4f01e711E3fef3A264`](https://robin.etherscan.io/address/0xF0B86628962695C6cb2d8c4f01e711E3fef3A264) |
+| EmployeePension | [`0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c`](https://robin.etherscan.io/address/0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c) |
+| Jackpot | [`0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8`](https://robin.etherscan.io/address/0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8) |
+| AuctionFiller | [`0x973D0A1BF631988b3f950a7480900fC66B267F42`](https://robin.etherscan.io/address/0x973D0A1BF631988b3f950a7480900fC66B267F42) |
+| ShiftScheduler | [`0xB87f713E9d17f86Fe9F96e7F0F38c7B31B692fDf`](https://robin.etherscan.io/address/0xB87f713E9d17f86Fe9F96e7F0F38c7B31B692fDf) |
+| DevVesting | [`0x2F4C87497a712d1e3B6528455283213823038F46`](https://robin.etherscan.io/address/0x2F4C87497a712d1e3B6528455283213823038F46) |
+| TreasuryLock | [`0xBB394BC14408515be572F95feEE0C15651b865F4`](https://robin.etherscan.io/address/0xBB394BC14408515be572F95feEE0C15651b865F4) |
+
+## Supply locks
+
+The team's CAPS are held in two contracts, both owned by the CEO wallet
+[`0xAB496a50D488B5b6A9591cfDec3C9daAa60298CE`](https://robin.etherscan.io/address/0xAB496a50D488B5b6A9591cfDec3C9daAa60298CE).
+
+**Dev Vesting** holds the dev supply (10,000,000 CAPS at deployment). Nothing can leave before
+2 June 2027 (08:55 NZT); it then vests evenly until 1 June 2028. Anything added later follows the same dates.
+
+**Treasury Lock** holds the company's CAPS (20,000,000 at deployment, to be topped up). Its rules are enforced by
+the contract and can't be changed:
+
+- CAPS can only be sent to **whitelisted** addresses. Adding an address is announced on-chain first and takes
+  effect **48 hours** later, so anyone can check it; an announcement not acted on within 7 days lapses.
+  Removing an address is immediate.
+- At most **500,000 CAPS in any rolling 24 hours**, a fixed amount whatever the balance. It can be lowered at
+  once, or raised after a 48-hour announcement, never above **1,000,000**.
+- **Burning** is open: any amount, at any time.
+- Other tokens sent there by mistake can be returned; CAPS can only leave by a whitelisted transfer or a burn.
+- At most 50 transfers in any 24 hours. Ownership moves in two steps and can't be renounced.
+
+To watch it: `whitelistReadyAt(address)`, `whitelisted(address)`, `dailyLimit()`, `pendingLimit()`,
+`sentInLast24h()` and `availableNow()` on its explorer page, or its `WhitelistAnnounced` and
+`LimitRaiseAnnounced` events.
+
+Both contracts are covered by mainnet fork tests, including adversarial ones, in
+[`contracts/test/fork`](contracts/test/fork).
 
 ## How the pieces work
 
@@ -58,10 +94,11 @@ behind real time, a worker could learn a roll before mining.
 
 ```
 contracts/      Foundry project
-  src/          EmployeePension, FeeSplitter, Jackpot, interfaces, vendored drand BLS library
+  src/          EmployeePension, FeeSplitter, Jackpot, AuctionFiller, ShiftScheduler, DevVesting,
+                TreasuryLock, interfaces, vendored drand BLS library
   test/         unit, edge-case, invariant and mainnet fork tests
   script/       deployment
-keepers/        harvest and jackpot keepers (Python)
+keepers/        harvest, jackpot and shift-scheduler keepers (Python)
 website/        glowingfutures.xyz (Cloudflare Pages)
 ```
 

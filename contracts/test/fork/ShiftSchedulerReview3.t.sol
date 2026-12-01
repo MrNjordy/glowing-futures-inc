@@ -6,7 +6,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ShiftScheduler, IShiftMine, IShiftPeriphery} from "../../src/ShiftScheduler.sol";
 import {IMineSlot} from "../../src/interfaces/IMine.sol";
 
-/// @notice Independent review #3 of ShiftScheduler: rate limit, interleaving, pump attacks, steady-state cost.
+/// @notice Adversarial tests of ShiftScheduler (third set): rate limit, interleaving, pump attacks, steady-state cost.
 contract ShiftSchedulerReview3Test is Test {
     address constant USDG = 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168;
     address constant MINE = 0x01AFa96Afccde2039073039B00A9631b74aE7465;

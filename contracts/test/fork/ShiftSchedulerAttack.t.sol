@@ -39,7 +39,7 @@ contract ReentrantTaker {
     }
 }
 
-/// Hostile review of ShiftScheduler on a Robinhood Chain fork. A test passing means the attack FAILED unless its
+/// Attack tests of ShiftScheduler on a Robinhood Chain fork. A test passing means the attack FAILED unless its
 /// name starts with test_FINDING_, which documents a behaviour that works against the owner.
 contract ShiftSchedulerAttackTest is Test {
     address constant USDG = 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168;

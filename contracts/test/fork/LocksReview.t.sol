@@ -16,7 +16,7 @@ interface ICapsFull is IERC20 {
     function permit(address, address, uint256, uint256, uint8, bytes32, bytes32) external;
 }
 
-/// Independent review of TreasuryLock + DevVesting against the real CAPS token on Robinhood Chain.
+/// Adversarial tests of TreasuryLock + DevVesting against the real CAPS token on Robinhood Chain.
 contract LocksReviewTest is Test {
     ICapsFull constant CAPS = ICapsFull(0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9);
     IERC20 constant USDG = IERC20(0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168);
