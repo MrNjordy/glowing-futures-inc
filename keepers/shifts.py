@@ -102,10 +102,10 @@ class ShiftsKeeper:
         self.sender = None
         self.status = None
         if with_wallet:
-            # Its own wallet: sharing the harvest/jackpot key would make their transactions trip over each other.
-            key = self.env.get("SHIFTS_PRIVATE_KEY")
+            # Its own wallet if SHIFTS_PRIVATE_KEY is set, otherwise the keepers' shared wallet.
+            key = self.env.get("SHIFTS_PRIVATE_KEY") or self.env.get("KEEPER_PRIVATE_KEY")
             if not key:
-                sys.exit("Missing SHIFTS_PRIVATE_KEY in keepers/.env (its own wallet, with a little ETH for gas).")
+                sys.exit("Missing KEEPER_PRIVATE_KEY (or SHIFTS_PRIVATE_KEY) in keepers/.env.")
             self.sender = Sender(self.w3, Account.from_key(key), self.log, config.get("dry_run", True))
             self.status = StatusFile("shifts", self.log, self.sender, STATUS_EVERY)
 

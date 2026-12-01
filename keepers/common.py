@@ -99,16 +99,26 @@ class Sender:
             self.log.info("[dry run] would send %s", label)
             return None
 
-        tx = call.build_transaction(
-            {
-                "from": self.account.address,
-                "chainId": self.chain_id,
-                "nonce": self.w3.eth.get_transaction_count(self.account.address, "pending"),
-            }
-        )
-        tx["gas"] = int(self.w3.eth.estimate_gas(tx) * 1.3)
-        signed = self.account.sign_transaction(tx)
-        tx_hash = self.w3.eth.send_raw_transaction(signed.raw_transaction)
+        # Several keepers can share one wallet: if another one just used the same nonce, fetch it again and resend.
+        for attempt in range(3):
+            tx = call.build_transaction(
+                {
+                    "from": self.account.address,
+                    "chainId": self.chain_id,
+                    "nonce": self.w3.eth.get_transaction_count(self.account.address, "pending"),
+                }
+            )
+            tx["gas"] = int(self.w3.eth.estimate_gas(tx) * 1.3)
+            signed = self.account.sign_transaction(tx)
+            try:
+                tx_hash = self.w3.eth.send_raw_transaction(signed.raw_transaction)
+                break
+            except Exception as error:
+                text = str(error).lower()
+                if attempt == 2 or not ("nonce" in text or "replacement" in text or "already known" in text):
+                    raise
+                self.log.warning("%s: nonce taken by another sender, retrying", label)
+                time.sleep(1.5)
         receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=180)
 
         if receipt.status != 1:
