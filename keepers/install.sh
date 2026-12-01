@@ -19,6 +19,11 @@ mkdir -p "$DIR/.cache"
 echo "Status check (read only):"
 "$PYTHON" "$DIR/harvest.py" status
 "$PYTHON" "$DIR/jackpot.py" status
+SHIFTS=""
+if grep -q '"scheduler": "0x' "$DIR/config.json"; then
+    "$PYTHON" "$DIR/shifts.py" status
+    SHIFTS=glowing-shifts
+fi
 
 install_service() {
     local name="$1" script="$2" description="$3"
@@ -42,7 +47,8 @@ UNIT
 
 install_service glowing-harvest harvest.py "Glowing Futures pension harvest keeper"
 install_service glowing-jackpot jackpot.py "Glowing Futures jackpot keeper"
+[[ -n "$SHIFTS" ]] && install_service glowing-shifts shifts.py "Glowing Futures scheduled shifts keeper"
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now glowing-harvest glowing-jackpot
-echo "Running. Logs: journalctl -u glowing-harvest -f / journalctl -u glowing-jackpot -f (also in $DIR/.cache/)"
+sudo systemctl enable --now glowing-harvest glowing-jackpot $SHIFTS
+echo "Running. Logs: journalctl -u glowing-harvest -f / journalctl -u glowing-jackpot -f${SHIFTS:+ / journalctl -u glowing-shifts -f} (also in $DIR/.cache/)"

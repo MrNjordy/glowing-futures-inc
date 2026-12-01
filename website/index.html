@@ -538,6 +538,30 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 
 /* Vault: readout moved here, auctions and operations */
 .v-tabs { margin: 0 0 22px; max-width: 640px; grid-template-columns: repeat(3, 1fr); }
+.s-tabs.three { grid-template-columns: repeat(3, 1fr); max-width: 640px; }
+.s-tabs.three button { font-size: 19px; }
+.sc-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+.sc-intro { margin: 0 0 4px; font-size: 15px; line-height: 1.45; }
+.sc-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sc-two .p-amount-row input { font-size: 24px; }
+.sc-unit { color: #8fb366; font-size: 13px; letter-spacing: .1em; }
+.sc-for { justify-content: space-between; }
+#sc-for { grid-template-columns: repeat(3, auto); display: grid; }
+#sc-for button { white-space: nowrap; padding-left: 14px; padding-right: 14px; }
+.sc-side .m-title { margin-top: 0; }
+.sc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.sc-list li { border: 1px solid #3c5a2a; padding: 10px 12px; background: #071a12; }
+.sc-list .sc-empty { color: #8fb366; font-size: 14px; }
+.sc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sc-top b { font-family: var(--display); font-weight: 400; font-size: 22px; letter-spacing: .06em; color: var(--glow); }
+.sc-top em { font-style: normal; font-size: 13px; letter-spacing: .08em; color: #8fb366; }
+.sc-top em.on { color: var(--glow); } .sc-top em.warn { color: #e0b46a; }
+.sc-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; font-size: 14px; color: var(--cream-dim); font-variant-numeric: tabular-nums; }
+.sc-facts q { quotes: none; font-style: italic; }
+.sc-acts { display: flex; gap: 8px; margin-top: 8px; }
+.sc-acts button { font-family: var(--display); font-size: 15px; letter-spacing: .1em; background: transparent; color: #8fb366; border: 1px solid #3c5a2a; padding: 4px 10px 2px; cursor: pointer; }
+.sc-acts button:hover { color: var(--glow); border-color: var(--glow); }
+@media (max-width: 860px) { .sc-grid { grid-template-columns: minmax(0, 1fr); } .sc-two { grid-template-columns: 1fr; } .s-tabs.three button { font-size: 16px; letter-spacing: .08em; } }
 .v-tag { margin: 0 0 12px; }
 .ro-note { display: block; font-size: 14px; color: var(--cream-dim); }
 .v-tag .tag { font-family: var(--display); letter-spacing: .25em; color: var(--orange); font-size: 16px; }
@@ -794,6 +818,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 &gt; This terminal activates at launch. Please remain at your post.</p>
       <div class="p-tabs s-tabs" role="tablist">
         <button type="button" role="tab" id="s-tab-shift" aria-selected="true" aria-controls="s-shift">The shift</button>
+        <button type="button" role="tab" id="s-tab-sched" aria-selected="false" aria-controls="s-sched" hidden>Schedule</button>
         <button type="button" role="tab" id="s-tab-records" aria-selected="false" aria-controls="s-records">Production report</button>
       </div>
 
@@ -833,6 +858,45 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
           </div>
         </div>
         <div class="board group" id="board" hidden><h3>LAST 5 SHIFTS</h3><ol id="board-list"></ol></div>
+      </div>
+
+      <div id="s-sched" role="tabpanel" hidden>
+        <div class="s-grid sc-grid">
+          <div class="p-desk sc-desk">
+            <h3 class="m-title">Schedule your shift</h3>
+            <div class="p-panel">
+              <p class="p-note sc-intro">Pick the most you'll pay for a shift and a budget. Whenever the price falls to your limit, the shift is taken in your name, again and again until the budget runs out. Your USDG stays in your wallet until each shift is taken.</p>
+              <div class="sc-two">
+                <div class="p-amount">
+                  <div class="p-amount-top"><label for="sc-limit">MAX PER SHIFT</label><button type="button" id="sc-now">Now: --</button></div>
+                  <div class="p-amount-row"><input id="sc-limit" inputmode="decimal" autocomplete="off" placeholder="0.00"><span class="sc-unit">USDG</span></div>
+                </div>
+                <div class="p-amount">
+                  <div class="p-amount-top"><label for="sc-budget">BUDGET</label><span id="sc-bal"></span></div>
+                  <div class="p-amount-row"><input id="sc-budget" inputmode="decimal" autocomplete="off" placeholder="0.00"><span class="sc-unit">USDG</span></div>
+                </div>
+              </div>
+              <div class="m-with sc-for"><span class="m-with-l" id="sc-for-l">RUNS FOR</span>
+                <div class="m-switch" role="radiogroup" aria-labelledby="sc-for-l" id="sc-for">
+                  <button type="button" role="radio" data-days="1" aria-checked="false">1 day</button>
+                  <button type="button" role="radio" data-days="7" aria-checked="true">1 week</button>
+                  <button type="button" role="radio" data-days="30" aria-checked="false">30 days</button>
+                </div></div>
+              <div class="p-amount">
+                <div class="p-amount-top"><label for="sc-msg">MESSAGE (OPTIONAL)</label><span id="sc-count">0/50</span></div>
+                <input class="m-msg" id="sc-msg" maxlength="50" autocomplete="off" placeholder="Left on every shift you take">
+              </div>
+              <p class="p-note" id="sc-sum"></p>
+              <button type="button" class="p-btn main p-go" id="sc-go">Connect wallet</button>
+              <p class="log m-status" id="sc-status"></p>
+            </div>
+          </div>
+          <div class="sc-side">
+            <h3 class="m-title">Your scheduled shifts</h3>
+            <ul class="sc-list" id="sc-list"><li class="sc-empty">Connect your wallet to see your orders.</li></ul>
+            <p class="p-note">Anyone can run a scheduled order once its price is reached, and is paid the tip for it; our own bot watches every few seconds. If you are already on shift, it is taken again once your shift has run 20 minutes, and you get 80% back as the outgoing worker.</p>
+          </div>
+        </div>
       </div>
 
       <div id="s-records" role="tabpanel" hidden>
@@ -1171,7 +1235,8 @@ const LIVE = {
   usdg: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
   periphery: "0xFc3268a6723C00F016C25648e1aB57db7F993f11",   // GlazeCorp helper: takes the shift and pays the outgoing worker
   launchId: 35,               // CAPS on the GlazeCorp launchpad
-  filler: "0x973d0a1bf631988b3f950a7480900fc66b267f42",                 // Auction Filler: fills auctions with USDG (empty turns it off)
+  filler: "0x973d0a1bf631988b3f950a7480900fc66b267f42",   // Auction Filler: fills auctions with USDG (empty turns it off)
+  scheduler: "",              // Shift Scheduler (schedule your shift); empty hides the Schedule tab
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
   splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
   pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
@@ -1621,13 +1686,203 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
 
 // Shift tab: "The shift" and "Mine records"
 (function () {
-  const tabs = [["s-tab-shift", "s-shift"], ["s-tab-records", "s-records"]];
+  const tabs = [["s-tab-shift", "s-shift"], ["s-tab-sched", "s-sched"], ["s-tab-records", "s-records"]];
+  if (LIVE.scheduler) { document.getElementById("s-tab-sched").hidden = false; document.querySelector("#s-shift").parentElement.querySelector(".s-tabs").classList.add("three"); }
   tabs.forEach(([tab]) => document.getElementById(tab).addEventListener("click", () =>
     tabs.forEach(([t, panel]) => {
       const on = t === tab;
       document.getElementById(t).setAttribute("aria-selected", on);
       document.getElementById(panel).hidden = !on;
     })));
+})();
+
+// Schedule your shift: orders on the Shift Scheduler. Whenever the price falls to an order's limit, anyone (our bot
+// included) takes the shift in the owner's name and is paid a small tip. USDG stays in the owner's wallet: the
+// scheduler is approved for what the open orders can still spend.
+(function () {
+  if (!LIVE.scheduler) return;
+  const $ = id => document.getElementById(id);
+  const S = LIVE.scheduler.toLowerCase(), U = LIVE.usdg.toLowerCase();
+  const W = v => BigInt(v).toString(16).padStart(64, "0");
+  const A = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  const word = (h, i) => BigInt("0x" + (h.replace(/^0x/, "").slice(i * 64, i * 64 + 64) || "0"));
+  const usd = n => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const toUnits = s => { const m = String(s || "").trim().replace(/,/g, "").match(/^(\d*)(?:\.(\d{0,6})\d*)?$/); if (!m || (m[1] === "" && !m[2])) return null; return BigInt(m[1] || "0") * 1000000n + BigInt((m[2] || "").padEnd(6, "0")); };
+  let account = window.GFWallet && window.GFWallet.address ? window.GFWallet.address() : null;
+  let tip = null, mine = [], bal = null, allowance = 0n, days = 7, busy = false;
+
+  async function rpc(calls) {
+    const body = JSON.stringify(calls.map(([id, to, data]) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, "latest"] })));
+    for (const url of LIVE.rpcs) {
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body });
+        if (!r.ok) continue;
+        const j = await r.json(); if (!Array.isArray(j)) continue;
+        const out = {}; j.forEach(x => { if (typeof x.result === "string") out[x.id] = x.result; });
+        return out;
+      } catch (e) { /* next endpoint */ }
+    }
+    return null;
+  }
+  function decodeOrder(h) {
+    const b = 1;   // the struct sits behind one offset word
+    const msgAt = Number(word(h, b + 6)) / 32 + b, len = Number(word(h, msgAt));
+    const hex = h.replace(/^0x/, "").slice((msgAt + 1) * 64, (msgAt + 1) * 64 + len * 2);
+    const bytes = new Uint8Array((hex.match(/../g) || []).map(x => parseInt(x, 16)));
+    return { owner: "0x" + word(h, b).toString(16).padStart(40, "0"), expiresAt: Number(word(h, b + 1)), cancelled: word(h, b + 2) === 1n,
+             maxPrice: word(h, b + 3), budget: word(h, b + 4), shifts: Number(word(h, b + 5)), message: new TextDecoder().decode(bytes) };
+  }
+  const decodeReady = h => { const ok = word(h, 0) === 1n, at = Number(word(h, 1)) / 32, len = Number(word(h, at));
+    const hex = h.replace(/^0x/, "").slice((at + 1) * 64, (at + 1) * 64 + len * 2);
+    return { ok, why: (hex.match(/../g) || []).map(x => String.fromCharCode(parseInt(x, 16))).join("") }; };
+
+  async function load() {
+    if (document.hidden) return;
+    const r = await rpc([["n", S, "0x2453ffa8"], ["t", S, "0x2755cd2d"]].concat(account ? [["b", U, "0x70a08231" + A(account)], ["a", U, "0xdd62ed3e" + A(account) + A(S)]] : []));
+    if (!r || !r.n) return;
+    tip = word(r.t, 0);
+    if (account) { bal = word(r.b, 0); allowance = word(r.a, 0); }
+    const n = Number(word(r.n, 0)), list = [];
+    for (let i = 0; i < n; i += 60) {
+      const calls = [];
+      for (let k = i; k < Math.min(n, i + 60); k++) calls.push(["o" + k, S, "0xd09ef241" + W(k)]);
+      const part = await rpc(calls); if (!part) return;
+      for (let k = i; k < Math.min(n, i + 60); k++) if (part["o" + k]) { const o = decodeOrder(part["o" + k]); o.id = k; list.push(o); }
+    }
+    mine = account ? list.filter(o => o.owner.toLowerCase() === account.toLowerCase()).reverse() : [];
+    const open = mine.filter(o => isOpen(o));
+    if (open.length) {
+      const rr = await rpc(open.map(o => ["r" + o.id, S, "0xf0bd2b9e" + W(o.id)]));
+      if (rr) open.forEach(o => { if (rr["r" + o.id]) o.ready = decodeReady(rr["r" + o.id]); });
+    }
+    render();
+  }
+  const isOpen = o => !o.cancelled && Date.now() / 1000 <= o.expiresAt && tip != null && o.budget > tip;
+  // What the open orders can still spend: the approval the scheduler needs
+  const committed = () => mine.filter(isOpen).reduce((s, o) => s + o.budget, 0n);
+  const left = s => { s = Math.max(0, Math.round(s)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? d + "d " + h + "h" : h ? h + "h " + m + "m" : m + "m"; };
+
+  function render() {
+    const price = LIVE.shiftPrice ? LIVE.shiftPrice() : null;
+    $("sc-now").textContent = price != null ? "Now: " + usd(price / 1e6) : "Now: --";
+    $("sc-bal").textContent = account && bal != null ? "BALANCE " + usd(Number(bal) / 1e6) : "";
+    const limit = toUnits($("sc-limit").value), budget = toUnits($("sc-budget").value), t = tip ?? 0n;
+    const sum = $("sc-sum"), go = $("sc-go");
+    if (limit && budget && limit > 0n && budget > t) {
+      const n = budget / (limit + t);
+      sum.textContent = n > 0n
+        ? "About " + n + " shift" + (n === 1n ? "" : "s") + " at your limit (each " + usd(Number(limit) / 1e6) + " + " + usd(Number(t) / 1e6) + " tip), more if they're taken below it."
+        : "The budget is less than one shift at this limit plus the " + usd(Number(t) / 1e6) + " tip.";
+    } else sum.textContent = tip != null ? "Each scheduled shift adds a " + usd(Number(t) / 1e6) + " tip for whoever takes it." : "";
+    if (!account) { go.textContent = "Connect wallet"; go.disabled = false; go.onclick = () => window.GFWallet && window.GFWallet.open(); }
+    else {
+      go.textContent = allowance >= committed() + (budget || 0n) ? "Schedule" : "Approve and schedule";
+      go.disabled = busy || !limit || !budget || limit <= 0n || budget < limit + t;
+      go.onclick = place;
+    }
+    // your orders
+    const ul = $("sc-list"); ul.textContent = "";
+    if (!account) { const li = document.createElement("li"); li.className = "sc-empty"; li.textContent = "Connect your wallet to see your orders."; ul.appendChild(li); return; }
+    if (!mine.length) { const li = document.createElement("li"); li.className = "sc-empty"; li.textContent = "No scheduled shifts yet."; ul.appendChild(li); return; }
+    const now = Date.now() / 1000;
+    mine.slice(0, 12).forEach(o => {
+      const li = document.createElement("li"), top = document.createElement("div"), b = document.createElement("b"), em = document.createElement("em");
+      top.className = "sc-top"; b.textContent = "Up to " + usd(Number(o.maxPrice) / 1e6);
+      let state, cls = "";
+      if (o.cancelled) state = "CANCELLED";
+      else if (now > o.expiresAt) state = "EXPIRED";
+      else if (!isOpen(o)) state = "BUDGET SPENT";
+      else if (o.ready && o.ready.why === "approval too small") { state = "APPROVAL TOO SMALL"; cls = "warn"; }
+      else if (o.ready && o.ready.why === "balance too small") { state = "NOT ENOUGH USDG"; cls = "warn"; }
+      else if (o.ready && o.ready.why === "on shift, too soon to retake") { state = "ON SHIFT"; cls = "on"; }
+      else if (o.ready && o.ready.ok) { state = "TAKING THE SHIFT"; cls = "on"; }
+      else { state = "WAITING FOR " + usd(Number(o.maxPrice) / 1e6); cls = "on"; }
+      em.textContent = state; if (cls) em.className = cls;
+      top.append(b, em);
+      const facts = document.createElement("div"); facts.className = "sc-facts";
+      const f = s => { const sp = document.createElement("span"); sp.textContent = s; facts.appendChild(sp); };
+      f(o.shifts + " shift" + (o.shifts === 1 ? "" : "s") + " taken");
+      f(usd(Number(o.budget) / 1e6) + " budget left");
+      if (!o.cancelled && now <= o.expiresAt) f("ends in " + left(o.expiresAt - now));
+      if (o.message) { const q = document.createElement("q"); q.textContent = "“" + o.message + "”"; facts.appendChild(q); }
+      li.append(top, facts);
+      if (isOpen(o)) {
+        const acts = document.createElement("div"); acts.className = "sc-acts";
+        if (o.ready && o.ready.why === "approval too small") {
+          const fix = document.createElement("button"); fix.type = "button"; fix.textContent = "Approve " + usd(Number(committed()) / 1e6);
+          fix.disabled = busy; fix.onclick = () => approve(committed()); acts.appendChild(fix);
+        }
+        const c = document.createElement("button"); c.type = "button"; c.textContent = "Cancel"; c.disabled = busy; c.onclick = () => cancel(o);
+        acts.appendChild(c); li.appendChild(acts);
+      }
+      ul.appendChild(li);
+    });
+  }
+  const status = text => { $("sc-status").textContent = text ? "> " + text : ""; };
+  const reason = e => { const s = String((e && (e.shortMessage || e.message)) || e); return e && (e.code === 4001 || /reject|denied|cancel/i.test(s)) ? "Cancelled in your wallet." : s; };
+  function encodeString(text) {
+    const bytes = new TextEncoder().encode(text);
+    const hex = Array.from(bytes, x => x.toString(16).padStart(2, "0")).join("");
+    return W(bytes.length) + hex.padEnd(Math.ceil(hex.length / 64) * 64, "0");
+  }
+  async function approve(amount) {
+    if (busy) return; busy = true; render();
+    try { status("Confirm the approval in your wallet…"); await window.GFWallet.send({ to: U, data: "0x095ea7b3" + A(S) + W(amount) }); status("Approved."); }
+    catch (e) { status(reason(e)); }
+    busy = false; await load();
+  }
+  async function place() {
+    if (busy) return;
+    const limit = toUnits($("sc-limit").value), budget = toUnits($("sc-budget").value), msg = $("sc-msg").value.trim();
+    if (!limit || !budget) return;
+    busy = true; render();
+    try {
+      await load();
+      const need = committed() + budget;
+      const steps = allowance < need ? 2 : 1;
+      if (steps === 2) {
+        // Approve exactly what your open orders plus this one can spend, never more
+        status("Step 1 of 2: approve " + usd(Number(need) / 1e6) + " USDG in your wallet…");
+        await window.GFWallet.send({ to: U, data: "0x095ea7b3" + A(S) + W(need) });
+      }
+      status("Step " + steps + " of " + steps + ": confirm the order in your wallet…");
+      const expires = Math.floor(Date.now() / 1000) + days * 86400;
+      // place(uint256 maxPrice, uint256 budget, uint256 expiresAt, string message)
+      await window.GFWallet.send({ to: S, data: "0xff575e65" + W(limit) + W(budget) + W(expires) + W(4 * 32) + encodeString(msg) });
+      status("Scheduled. The shift will be taken in your name whenever the price falls to " + usd(Number(limit) / 1e6) + ".");
+      $("sc-budget").value = "";
+    } catch (e) { status(reason(e)); }
+    busy = false; await load();
+  }
+  async function cancel(o) {
+    if (busy) return; busy = true; render();
+    try {
+      status("Confirm the cancellation in your wallet…");
+      await window.GFWallet.send({ to: S, data: "0x40e58ee5" + W(o.id) });
+      // Lower the approval to what the other open orders still need
+      o.cancelled = true;
+      const need = committed();
+      if (allowance > need) { status("Cancelled. Confirm in your wallet to lower the USDG approval to " + usd(Number(need) / 1e6) + " (optional)…");
+        try { await window.GFWallet.send({ to: U, data: "0x095ea7b3" + A(S) + W(need) }); status("Cancelled, and the approval lowered."); }
+        catch (e) { status("Cancelled. The approval was left as it was."); } }
+      else status("Cancelled.");
+    } catch (e) { status(reason(e)); }
+    busy = false; await load();
+  }
+
+  $("sc-for").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    days = Number(b.dataset.days);
+    $("sc-for").querySelectorAll("button").forEach(x => x.setAttribute("aria-checked", x === b ? "true" : "false"));
+  }));
+  $("sc-now").addEventListener("click", () => { const p = LIVE.shiftPrice ? LIVE.shiftPrice() : null; if (p != null) { $("sc-limit").value = (Math.floor(p / 1e4) / 100).toFixed(2); render(); } });
+  ["sc-limit", "sc-budget"].forEach(id => $(id).addEventListener("input", render));
+  $("sc-msg").addEventListener("input", () => { $("sc-count").textContent = [...$("sc-msg").value].length + "/50"; });
+  window.addEventListener("wallet-change", e => { account = e.detail.address; mine = []; status(""); load(); });
+  window.addEventListener("shift-change", load);
+  setInterval(() => { if (!$("s-sched").hidden) render(); }, 1000);
+  setInterval(() => { if (!$("s-sched").hidden) load(); }, 20000);
+  $("s-tab-sched").addEventListener("click", load);
+  load();
 })();
 
 // Take the shift: pay the current price through GlazeCorp's helper contract, which also pays the outgoing worker.
