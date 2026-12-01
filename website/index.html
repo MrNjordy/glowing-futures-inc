@@ -664,6 +664,18 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .ro-term .market[hidden], .ro-term .holdings[hidden] { display: none; }
 .ro-term .market > div, .ro-term .readout > div, .ro-term .holdings > div { background: var(--plate-2); border: 2px solid var(--line); border-radius: 8px; }
 .ro-term .market > div:last-child, .ro-term .readout > div:last-child, .ro-term .holdings > div:last-child { border-right: 2px solid var(--line); }
+
+/* Phones: two even columns that never grow past the screen */
+@media (max-width: 600px) {
+  .m-quote, .p-file .row, .p-file .row.p-stats, .terminal .row.p-fund { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .m-quote > div, .terminal .cell, .p-file .cell { min-width: 0; }
+  .m-quote b, .p-file .cell b { font-size: 19px; }
+  .p-file .cell b { white-space: nowrap; }
+  .p-file .cell span { font-size: 13px; }
+  .p-claim-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .p-claim-cell .p-btn { margin: 0; }
+  .p-btn.main, .p-go { width: calc(100% - 5px); }
+}
 </style>
 </head>
 <body>
