@@ -1069,7 +1069,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     <div class="terminal">
       <div class="row p-fund">
         <div class="cell"><span>CAPS IN THE PENSION</span><b id="p-total">--</b></div>
-        <div class="cell"><span>PAID TO STAKERS</span><b id="p-week">--</b></div>
+        <div class="cell"><span>PAID TO PENSIONERS</span><b id="p-paid">--</b></div>
         <div class="cell"><span>EST. APR 1X&ndash;3X</span><b id="p-apr">--</b></div>
       </div>
 
@@ -2843,6 +2843,42 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
 
   // ---- The pension as a whole ----
   let fund = null;
+  // Paid to pensioners: USDG already claimed (RewardPaid events) plus what stakers have earned and not claimed yet
+  // (USDG on record minus what is still to stream). Counts up every second while the stream runs.
+  const PENSION_FROM = 126079289, REWARD_PAID = "0xe2403640ba68fed3a2f88b7557551d1993f84b99bb10ff833f0cf8db0c5e0486";
+  let claimedTotal = null, claimedTo = PENSION_FROM - 1, paidBusy = false;
+  async function loadPaid() {
+    if (paidBusy) return; paidBusy = true;
+    try {
+      for (const url of [...LIVE.rpcs].reverse()) {   // the public endpoint first: the private one allows only tiny log ranges
+        try {
+          const h = await (await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }) })).json();
+          const head = parseInt(h.result, 16) - 64; if (!(head > claimedTo)) break;
+          let sum = claimedTotal || 0n, from = claimedTo + 1, ok = true;
+          while (from <= head && ok) {
+            const batch = [];
+            for (let b = from, i = 0; b <= head && i < 20; b += 200000, i++)
+              batch.push({ jsonrpc: "2.0", id: i, method: "eth_getLogs", params: [{ address: PENSION, topics: [REWARD_PAID],
+                fromBlock: "0x" + b.toString(16), toBlock: "0x" + Math.min(head, b + 199999).toString(16) }] });
+            const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
+            const j = r.ok ? await r.json() : null;
+            if (!Array.isArray(j) || j.length !== batch.length || j.some(x => !Array.isArray(x.result))) { ok = false; break; }
+            j.forEach(x => x.result.forEach(l => { sum += BigInt(l.data.slice(0, 66)); }));
+            from = Math.min(head, from + batch.length * 200000 - 1) + 1;
+          }
+          if (!ok) continue;
+          claimedTotal = sum; claimedTo = head; showPaid(); break;
+        } catch (e) { /* next endpoint */ }
+      }
+    } finally { paidBusy = false; }
+  }
+  function showPaid() {
+    if (!fund || claimedTotal == null) return;
+    const left = Math.max(0, fund.finish - now());
+    const toStream = Number(fund.rate) / 1e18 * left;
+    $("p-paid").textContent = usd((Number(claimedTotal) + Number(fund.owed) - toStream) / 1e6);
+  }
   // USDG a year for one CAPS at a given multiplier (in tenths), over today's CAPS price
   // Percent a year at multiplier m (in tenths), or null while nothing is streaming or the price is unknown
   function aprAt(m) {
@@ -2861,14 +2897,13 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   async function loadFund() {
     if (document.hidden) return;
     const r = await read({ total: [PENSION, "0x817b1cd2"], weight: [PENSION, "0x96c82e57"], week: [PENSION, "0x6946a235"],
-      rate: [PENSION, "0x7b0a47ee"], finish: [PENSION, "0xebe2b12b"] });
+      rate: [PENSION, "0x7b0a47ee"], finish: [PENSION, "0xebe2b12b"], owed: [PENSION, "0xbe05d3fb"] });
     if (!r) { $("p-tag").textContent = "Signal lost · retrying"; return; }
     $("p-tag").textContent = "";
-    fund = { total: word(r.total, 0), weight: word(r.weight, 0), week: word(r.week, 0), rate: word(r.rate, 0), finish: Number(word(r.finish, 0)) };
-    const streaming = fund.finish > now();
+    fund = { total: word(r.total, 0), weight: word(r.weight, 0), week: word(r.week, 0), rate: word(r.rate, 0), finish: Number(word(r.finish, 0)),
+      owed: word(r.owed, 0), at: now() };
     $("p-total").textContent = capsShort(fund.total);
-    $("p-week").textContent = streaming ? usd(Number(fund.week) / 1e6) + " / WEEK" : "NEXT HARVEST";
-    showApr();
+    showApr(); loadPaid(); showPaid();
   }
 
   // ---- Wallet (connected through the site-wide wallet button, see assets/wallet) ----
@@ -2987,7 +3022,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   $("p-exit").addEventListener("click", () => act(() => [[PENSION, "0xe9fad8ee", "Withdraw all"]], "All CAPS and USDG sent to your wallet. Thank you for your service."));
 
   loadFund();
-  setInterval(loadFund, 30000); setInterval(loadMe, 30000); setInterval(tick, 1000);
+  setInterval(loadFund, 30000); setInterval(loadMe, 30000); setInterval(tick, 1000); setInterval(showPaid, 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadFund(); loadMe(); } });
 })();
 
