@@ -4,6 +4,7 @@ pragma solidity 0.8.28;
 import {Test} from "forge-std/Test.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {ReactorBonds, IPositionManager} from "../src/ReactorBonds.sol";
+import {ReactorVault} from "../src/ReactorVault.sol";
 
 contract Tok is ERC20 {
     uint8 private immutable _d;
@@ -53,12 +54,17 @@ contract MockRouter {
 }
 
 /// Position manager stand-in: one liquidity unit = 1 unit of currency0 + `ratio` units of currency1.
+/// Supports INCREASE (0x00), DECREASE (0x01), MINT (0x02), SETTLE_PAIR (0x0d), TAKE_PAIR (0x11). Fees set by the
+/// test are paid out on the next DECREASE of that position.
 contract MockPM {
     MockPermit2 public p2;
     uint256 public ratio = 1;
+    uint256 public nextTokenId = 100;
     mapping(uint256 => IPositionManager.PoolKey) public keys;
     mapping(uint256 => uint128) public liq;
-    address public feeTo;
+    mapping(uint256 => uint256[2]) public fees;
+    uint256 internal owed0;
+    uint256 internal owed1;
 
     constructor(MockPermit2 p) {
         p2 = p;
@@ -68,8 +74,8 @@ contract MockPM {
         keys[id] = IPositionManager.PoolKey(c0, c1, 3000, 60, address(0));
     }
 
-    function setRatio(uint256 r) external {
-        ratio = r;
+    function setFees(uint256 id, uint256 f0, uint256 f1) external {
+        fees[id] = [f0, f1];
     }
 
     function getPoolAndPositionInfo(uint256 id) external view returns (IPositionManager.PoolKey memory, uint256) {
@@ -81,16 +87,44 @@ contract MockPM {
     }
 
     function modifyLiquidities(bytes calldata data, uint256) external {
-        (, bytes[] memory params) = abi.decode(data, (bytes, bytes[]));
-        (,, feeTo) = abi.decode(params[1], (address, address, address));
-        (uint256 id, uint256 l, uint128 max0, uint128 max1,) = abi.decode(params[2], (uint256, uint256, uint128, uint128, bytes));
-        uint256 a0 = l;
-        uint256 a1 = l * ratio;
-        require(a0 <= max0 && a1 <= max1, "max");
-        IPositionManager.PoolKey memory k = keys[id];
-        p2.pull(k.currency0, msg.sender, address(this), a0);
-        p2.pull(k.currency1, msg.sender, address(this), a1);
-        liq[id] += uint128(l);
+        (bytes memory actions, bytes[] memory params) = abi.decode(data, (bytes, bytes[]));
+        for (uint256 i; i < actions.length; i++) {
+            uint8 a = uint8(actions[i]);
+            if (a == 0x00) {
+                (uint256 id, uint256 l, uint128 max0, uint128 max1,) =
+                    abi.decode(params[i], (uint256, uint256, uint128, uint128, bytes));
+                _pull(keys[id], l, max0, max1);
+                liq[id] += uint128(l);
+            } else if (a == 0x01) {
+                (uint256 id, uint256 l,,,) = abi.decode(params[i], (uint256, uint256, uint128, uint128, bytes));
+                liq[id] -= uint128(l);
+                IPositionManager.PoolKey memory k = keys[id];
+                Tok(k.currency0).mint(address(this), fees[id][0]);
+                Tok(k.currency1).mint(address(this), fees[id][1]);
+                owed0 += l + fees[id][0];
+                owed1 += l * ratio + fees[id][1];
+                delete fees[id];
+            } else if (a == 0x02) {
+                (IPositionManager.PoolKey memory k,,, uint256 l, uint128 max0, uint128 max1,,) = abi.decode(
+                    params[i], (IPositionManager.PoolKey, int24, int24, uint256, uint128, uint128, address, bytes)
+                );
+                uint256 id = nextTokenId++;
+                keys[id] = k;
+                _pull(k, l, max0, max1);
+                liq[id] = uint128(l);
+            } else if (a == 0x11) {
+                (address c0, address c1, address to) = abi.decode(params[i], (address, address, address));
+                ERC20(c0).transfer(to, owed0);
+                ERC20(c1).transfer(to, owed1);
+                owed0 = owed1 = 0;
+            }
+        }
+    }
+
+    function _pull(IPositionManager.PoolKey memory k, uint256 l, uint128 max0, uint128 max1) internal {
+        require(l <= max0 && l * ratio <= max1, "max");
+        p2.pull(k.currency0, msg.sender, address(this), l);
+        p2.pull(k.currency1, msg.sender, address(this), l * ratio);
     }
 }
 
@@ -103,6 +137,7 @@ contract ReactorBondsTest is Test {
     MockRouter router;
     MockPM pm;
     ReactorBonds bonds;
+    ReactorVault rv;
 
     address owner = makeAddr("owner");
     address keeper = makeAddr("keeper");
@@ -125,12 +160,17 @@ contract ReactorBondsTest is Test {
         pm.setKey(2, address(oklo), address(usdg));
 
         caps.mint(address(this), 1_000_000_000e18);
+        rv = new ReactorVault(
+            address(caps), address(usdg), address(0xF00D), address(pm), address(router), address(p2), fund, owner
+        );
         bonds = new ReactorBonds(
-            address(caps), address(usdg), address(pm), address(router), address(p2), fund, owner, keeper
+            address(caps), address(usdg), address(pm), address(router), address(p2), address(rv), owner, keeper
         );
         vm.startPrank(owner);
-        bonds.setReactor(0, 1, address(nne), true);
-        bonds.setReactor(1, 2, address(oklo), true);
+        rv.setPosition(0, 1, address(nne));
+        rv.setPosition(1, 2, address(oklo));
+        bonds.setReactor(0, address(nne), true);
+        bonds.setReactor(1, address(oklo), true);
         vm.stopPrank();
         caps.transfer(address(bonds), 20_000_000e18);
 
@@ -289,6 +329,15 @@ contract ReactorBondsTest is Test {
         assertEq(nne.balanceOf(address(bonds)), 0);
     }
 
+    function test_FeesGoToWelfareFundNotBonder() public {
+        pm.setFees(2, 7e18, 9e6); // OKLO pool: currency0 OKLO, currency1 USDG
+        vm.prank(alice);
+        bonds.bondWithLiquidity(1, 10e18, 100e6, 100e6, 0, block.timestamp);
+        assertEq(oklo.balanceOf(fund), 7e18);
+        assertEq(usdg.balanceOf(fund), 9e6);
+        assertEq(bonds.notes(alice)[0].amount, bonds.quote(100e6 + uint256(100e6) * 50e6 / 1e18));
+    }
+
     function test_SwapRoutedElsewhereEarnsNothing() public {
         // the swap pays the stock to alice directly; the bond then adds no stock → reverts in the mock (max),
         // and with stock 0 nothing of the swapped USDG is counted
@@ -345,7 +394,7 @@ contract ReactorBondsTest is Test {
         bonds.bondWithLiquidity(1, 1e18, 1e6, 1e6, 0, block.timestamp);
         vm.startPrank(owner);
         bonds.setPaused(false);
-        bonds.setReactor(1, 2, address(oklo), false);
+        bonds.setReactor(1, address(oklo), false);
         vm.stopPrank();
         vm.prank(alice);
         vm.expectRevert(ReactorBonds.ReactorOff.selector);
@@ -355,7 +404,7 @@ contract ReactorBondsTest is Test {
     function test_WrongPoolRejected() public {
         vm.prank(owner);
         vm.expectRevert(ReactorBonds.BadReactor.selector);
-        bonds.setReactor(0, 2, address(nne), true); // position 2 is OKLO/USDG
+        bonds.setReactor(0, address(oklo), true); // reactor 0's position is NNE/USDG
     }
 
     // ----------------------------------------------------------- vesting

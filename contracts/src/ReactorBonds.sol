@@ -27,6 +27,12 @@ interface IPositionManager {
     function getPositionLiquidity(uint256 tokenId) external view returns (uint128);
 }
 
+/// @notice The Reactor Vault, which holds the positions and sends their fees to the Welfare Fund.
+interface IReactorVault {
+    function positionOf(uint256 reactor) external view returns (uint256);
+    function collectFees(uint256 reactor) external;
+}
+
 interface IUniversalRouter {
     function execute(bytes calldata commands, bytes[] calldata inputs, uint256 deadline) external payable;
 }
@@ -38,7 +44,7 @@ interface IPermit2 {
 /// @title Reactor Bonds
 /// @author Glowing Futures Inc.
 /// @notice Buy CAPS at a discount by adding liquidity to the company's reactors: the NNE/USDG and OKLO/USDG
-///         Uniswap v4 positions held by the Employee Welfare Fund. Pay with USDG (part of it is swapped into the
+///         Uniswap v4 positions held by the Reactor Vault, which CAPS holders can redeem a share of. Pay with USDG (part of it is swapped into the
 ///         stock and both go into the position) or bring the stock and USDG yourself. The CAPS vest over 3 days.
 ///
 ///         How much can be bonded each day:
@@ -48,6 +54,7 @@ interface IPermit2 {
 ///           floor, the split (anything from 100/0 to 0/100), the vesting time, the discount. The owner can also set
 ///           a manual amount for the day, which replaces the automatic one, or switch automatic mode off.
 ///
+///         Trading fees on the positions go to the Welfare Fund (collected by the Reactor Vault before each bond).
 ///         Bonded CAPS come from CAPS already held by this contract (sent from the company treasury). They are never
 ///         minted, and no CAPS ever goes into a pool.
 /// @dev Status: written and unit-tested; not deployed. Fork tests against the live reactor positions come before
@@ -63,9 +70,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
 
     // Uniswap v4 periphery action codes (v4-periphery src/libraries/Actions.sol)
     uint8 internal constant INCREASE_LIQUIDITY = 0x00;
-    uint8 internal constant DECREASE_LIQUIDITY = 0x01;
     uint8 internal constant SETTLE_PAIR = 0x0d;
-    uint8 internal constant TAKE_PAIR = 0x11;
 
     // ------------------------------------------------------------------ fixed addresses
     ICaps public immutable caps;
@@ -76,7 +81,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
 
     // ------------------------------------------------------------------ reactors
     struct Reactor {
-        uint256 tokenId; // the v4 position (owned by the Welfare Fund, which approves this contract on it)
+        uint256 tokenId; // the v4 position, read from the Reactor Vault at each bond (it changes when the range moves)
         address stock; // the stock token in the pool, next to USDG
         address currency0; // pool currencies, in pool order
         address currency1;
@@ -85,8 +90,8 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
 
     /// @notice 0 = NNE/USDG, 1 = OKLO/USDG.
     Reactor[2] public reactors;
-    /// @notice Where the position's accrued trading fees go when a bond adds to it (the Welfare Fund).
-    address public feeRecipient;
+    /// @notice Holds the positions; collects their fees to the Welfare Fund before each bond.
+    IReactorVault public immutable reactorVault;
 
     // ------------------------------------------------------------------ prices (set by the keeper)
     /// @notice USDG (6 decimals) per whole token, for CAPS, reactor 0's stock and reactor 1's stock.
@@ -175,7 +180,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         address positionManager_,
         address router_,
         address permit2_,
-        address feeRecipient_,
+        address reactorVault_,
         address owner_,
         address keeper_
     ) Ownable(owner_) {
@@ -184,7 +189,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         positionManager = IPositionManager(positionManager_);
         router = IUniversalRouter(router_);
         permit2 = IPermit2(permit2_);
-        feeRecipient = feeRecipient_;
+        reactorVault = IReactorVault(reactorVault_);
         keeper = keeper_;
         snapDay = prevSnapDay = _today();
         snapBurned = prevSnapBurned = caps.lifetimeBurned();
@@ -309,6 +314,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         internal
         returns (uint256)
     {
+        reactorVault.collectFees(reactor); // otherwise the fees would count towards this bond
         (uint256 stockUsed, uint256 usdgUsed) = _addLiquidity(r, liquidity, stockMax, usdgMax, deadline);
         _refund(IERC20(r.stock), stockMax - stockUsed);
         _refund(usdg, usdgMax - usdgUsed);
@@ -321,6 +327,9 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         if (reactor > 1) revert BadReactor();
         r = reactors[reactor];
         if (!r.enabled) revert ReactorOff();
+        r.tokenId = reactorVault.positionOf(reactor);
+        (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(r.tokenId);
+        if (key.currency0 != r.currency0 || key.currency1 != r.currency1) revert BadReactor();
         if (block.timestamp > pricesUpdatedAt + maxPriceAge) revert PricesStale();
         _snapshot();
     }
@@ -355,7 +364,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         emit Bonded(msg.sender, reactor, noteId, value, out, zap);
     }
 
-    /// @dev Collects the position's accrued fees to the fee recipient, then adds `liquidity` paying at most the given
+    /// @dev Adds `liquidity` paying at most the given
     ///      amounts. Returns what was actually used, measured by balance.
     function _addLiquidity(Reactor memory r, uint128 liquidity, uint256 stockMax, uint256 usdgMax, uint256 deadline)
         internal
@@ -368,12 +377,10 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         bool stockIs0 = r.currency0 == r.stock;
         (uint256 max0, uint256 max1) = stockIs0 ? (stockMax, usdgMax) : (usdgMax, stockMax);
 
-        bytes memory actions = abi.encodePacked(DECREASE_LIQUIDITY, TAKE_PAIR, INCREASE_LIQUIDITY, SETTLE_PAIR);
-        bytes[] memory params = new bytes[](4);
-        params[0] = abi.encode(r.tokenId, uint256(0), uint128(0), uint128(0), bytes("")); // collect fees only
-        params[1] = abi.encode(r.currency0, r.currency1, feeRecipient);
-        params[2] = abi.encode(r.tokenId, uint256(liquidity), uint128(max0), uint128(max1), bytes(""));
-        params[3] = abi.encode(r.currency0, r.currency1);
+        bytes memory actions = abi.encodePacked(INCREASE_LIQUIDITY, SETTLE_PAIR);
+        bytes[] memory params = new bytes[](2);
+        params[0] = abi.encode(r.tokenId, uint256(liquidity), uint128(max0), uint128(max1), bytes(""));
+        params[1] = abi.encode(r.currency0, r.currency1);
         positionManager.modifyLiquidities(abi.encode(actions, params), deadline);
 
         stockUsed = s0 - stock.balanceOf(address(this));
@@ -486,15 +493,10 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         emit SettingsChanged();
     }
 
-    function setFeeRecipient(address r) external onlyOwner {
-        if (r == address(0)) revert BadSetting();
-        feeRecipient = r;
-        emit SettingsChanged();
-    }
-
-    /// @notice Points a reactor at a v4 position. The position's owner must approve this contract on it.
-    function setReactor(uint256 reactor, uint256 tokenId, address stock, bool enabled) external onlyOwner {
+    /// @notice Sets a reactor's stock and switches it on or off. The position comes from the Reactor Vault.
+    function setReactor(uint256 reactor, address stock, bool enabled) external onlyOwner {
         if (reactor > 1) revert BadReactor();
+        uint256 tokenId = reactorVault.positionOf(reactor);
         (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(tokenId);
         bool ok = (key.currency0 == stock && key.currency1 == address(usdg)) || (key.currency1 == stock && key.currency0 == address(usdg));
         if (!ok) revert BadReactor();

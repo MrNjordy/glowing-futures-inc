@@ -27,6 +27,7 @@ GlazeCorp Mine --(2% creator fee)--> FeeSplitter --(1%)--> EmployeePension --> s
 | [`TreasuryLock`](contracts/src/TreasuryLock.sol) | Holds the company's CAPS. They can only go to whitelisted addresses, at most 500,000 CAPS in any rolling 24 hours, and any amount can be burned. See [Supply locks](#supply-locks). |
 | [`ShiftNames`](contracts/src/ShiftNames.sol) | A name for your wallet on the shift terminal. Each wallet sets its own; names are unique whatever the capitals, 1 to 20 plain characters. No owner. |
 | [`ReactorBonds`](contracts/src/ReactorBonds.sol) | **In development, not deployed.** Buy CAPS at a discount by adding liquidity to the NNE/USDG and OKLO/USDG reactors (pay USDG, or bring both tokens). CAPS vest over 3 days. |
+| [`ReactorVault`](contracts/src/ReactorVault.sol) | **In development, not deployed.** Holds the two reactors. Redeem burns CAPS once through the fund vault and pays your share of the vault and of both reactors in one transaction. Fees to the Welfare Fund. |
 
 ### Deployments (Robinhood Chain, chain id 4663)
 
@@ -74,8 +75,19 @@ Both contracts are covered by mainnet fork tests, including adversarial ones, in
 
 ## Reactor bonds (in development)
 
-Not deployed yet. [`ReactorBonds`](contracts/src/ReactorBonds.sol) sells CAPS at a discount in exchange for liquidity
-in the company's two reactors, the NNE/USDG and OKLO/USDG Uniswap v4 positions held by the Employee Welfare Fund.
+Not deployed yet. Two contracts:
+
+- [`ReactorBonds`](contracts/src/ReactorBonds.sol) sells CAPS at a discount in exchange for liquidity in the
+  company's two reactors, the NNE/USDG and OKLO/USDG Uniswap v4 positions.
+- [`ReactorVault`](contracts/src/ReactorVault.sol) holds those positions as an add-on to the fund vault. Redeeming
+  through it burns your CAPS once, through the fund vault (which pays its usual share to you), and pays you the
+  same share of both reactors, as NNE, OKLO and USDG, in the same transaction. Liquidity only leaves through
+  redemptions. Trading fees go to the Welfare Fund (collected before every redemption and every bond, so no
+  redeemer or bonder takes them). The owner can move a reactor to a new price range in one transaction; the tokens
+  never leave the contract. Addresses whose CAPS don't share the reactors (locks, treasury, bonds) are set with a
+  48-hour notice and can't redeem.
+
+Bonds:
 
 - **Two ways to pay.** USDG alone (the contract swaps part of it into the stock and adds both to the position, like
   the auction filler does for auctions), or the stock and USDG directly. Whatever the position doesn't take is sent
@@ -90,9 +102,9 @@ in the company's two reactors, the NNE/USDG and OKLO/USDG Uniswap v4 positions h
   goes into a pool. CAPS owed to bonders can't be withdrawn.
 - **Prices.** A keeper posts CAPS and stock prices (time-averaged, never the CAPS spot price in the same
   transaction); bonds stop if the prices are more than 2 hours old.
-- **Fees.** Each bond first collects the position's trading fees to the Welfare Fund.
 
-Before deployment: fork tests against the live reactor positions, the keeper, and the website's bond room.
+Before deployment: fork tests against the live reactor positions and the fund vault, the keeper, a review, and the
+website's reactor room.
 
 ## How the pieces work
 
@@ -120,7 +132,7 @@ behind real time, a worker could learn a roll before mining.
 ```
 contracts/      Foundry project
   src/          EmployeePension, FeeSplitter, Jackpot, AuctionFiller, ShiftScheduler, DevVesting,
-                TreasuryLock, ShiftNames, ReactorBonds, interfaces, vendored drand BLS library
+                TreasuryLock, ShiftNames, ReactorBonds, ReactorVault, interfaces, vendored drand BLS library
   test/         unit, edge-case, invariant and mainnet fork tests
   script/       deployment
 keepers/        harvest, jackpot and shift-scheduler keepers (Python)
