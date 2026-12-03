@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whitepaper · Glowing Futures Inc.</title>
+<meta name="description" content="How Glowing Futures Inc. ($CAPS) works: the mine, the vault, burns, the pension, the jackpot, the reactors and the flywheel that ties them together.">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="canonical" href="https://glowingfutures.xyz/whitepaper">
+<meta name="theme-color" content="#0c2624">
+<meta property="og:title" content="Whitepaper · Glowing Futures Inc.">
+<meta property="og:description" content="The mine, the vault, burns, the pension, the jackpot, the reactors, and the flywheel.">
+<meta property="og:image" content="https://glowingfutures.xyz/assets/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@GlowingFutures">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Alfa+Slab+One&family=Courier+Prime:wght@400;700&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --plate: #0c2624; --plate-2: #133b38; --cream: #efe6cf; --cream-dim: #bfb6a0;
+  --amber: #f6b443; --orange: #e07a26; --glow: #c8ff7a; --line: #2f6c64;
+  --display: "Bebas Neue", Impact, sans-serif; --stamp: "Alfa Slab One", Georgia, serif;
+  --body: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif; --type: "Courier Prime", "Courier New", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+html, body { margin: 0; }
+body { background: var(--plate); color: var(--cream); font: 18px/1.6 var(--body); }
+a { color: var(--amber); }
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px; padding: 12px 24px; background: #081b19; border-bottom: 3px solid var(--orange); }
+.top a.brand { font: 26px var(--display); letter-spacing: 2px; color: var(--cream); text-decoration: none; display: flex; align-items: center; gap: 10px; }
+.top a.brand img { width: 34px; height: 34px; }
+.top .tag { font: 13px var(--type); color: var(--cream-dim); letter-spacing: 2px; }
+.top .grow { flex: 1; }
+.top a.home { font: 14px var(--type); letter-spacing: 1px; color: var(--cream-dim); text-decoration: none; }
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); max-width: 1200px; margin: 0 auto; }
+nav.side { position: sticky; top: 64px; align-self: start; height: calc(100vh - 64px); overflow-y: auto; padding: 28px 18px 40px 24px; border-right: 1px solid var(--line); }
+nav.side h4 { font: 13px var(--type); letter-spacing: 2px; color: var(--orange); margin: 20px 0 6px; text-transform: uppercase; }
+nav.side h4:first-child { margin-top: 0; }
+nav.side a { display: block; color: var(--cream-dim); text-decoration: none; padding: 4px 10px; border-left: 2px solid transparent; font-size: 16px; }
+nav.side a:hover, nav.side a.on { color: var(--cream); border-left-color: var(--glow); background: rgba(200,255,122,.05); }
+main { padding: 36px 48px 80px; min-width: 0; }
+section { padding-top: 12px; margin-bottom: 44px; scroll-margin-top: 76px; }
+.eyebrow { font: 14px var(--type); letter-spacing: 3px; color: var(--orange); text-transform: uppercase; }
+h1 { font: clamp(56px, 7vw, 92px)/0.95 var(--display); letter-spacing: 3px; margin: 8px 0 14px; }
+h2 { font: 44px/1.05 var(--display); letter-spacing: 2px; margin: 6px 0 12px; }
+h3 { font: 26px var(--display); letter-spacing: 1.5px; margin: 24px 0 6px; color: var(--amber); }
+.lede { font-size: 21px; color: var(--cream); max-width: 62ch; }
+p, li { max-width: 72ch; }
+.memo { background: #efe6cf; color: #23201a; padding: 30px 34px; position: relative; font: 17px/1.65 var(--type); box-shadow: 8px 8px 0 var(--orange); margin: 18px 0 8px; }
+.memo .hdr { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; border-bottom: 2px solid #23201a; padding-bottom: 12px; margin-bottom: 16px; }
+.memo .stamp { position: absolute; top: 22px; right: 24px; font: 22px var(--stamp); color: #b3261e; border: 3px solid #b3261e; padding: 2px 10px; transform: rotate(8deg); opacity: .85; }
+.memo p { margin: 0 0 12px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { border: 1px solid var(--line); background: rgba(239,230,207,.04); padding: 16px 18px; }
+.card b { font: 22px var(--display); letter-spacing: 1.5px; display: block; color: var(--glow); }
+.card span { color: var(--cream-dim); font-size: 16px; }
+.steps { counter-reset: s; list-style: none; padding: 0; }
+.steps li { counter-increment: s; position: relative; padding: 0 0 14px 52px; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border: 2px solid var(--orange); color: var(--orange); font: 20px/32px var(--display); text-align: center; }
+table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 16px; }
+th, td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; vertical-align: top; }
+th { background: var(--plate-2); font: 14px var(--type); letter-spacing: 1px; color: var(--cream-dim); }
+td code, p code, li code { font: 14px var(--type); word-break: break-all; color: var(--cream); }
+.note { border-left: 4px solid var(--amber); background: rgba(246,180,67,.07); padding: 12px 16px; margin: 16px 0; }
+.note.dev { border-color: #8fb3c9; background: rgba(143,179,201,.08); }
+.flywheel { max-width: 640px; margin: 10px 0; }
+.next { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 18px; font-family: var(--type); }
+footer { color: var(--cream-dim); font: 14px var(--type); padding-top: 30px; border-top: 1px solid var(--line); }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; }
+  nav.side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 22px; columns: 2; }
+  nav.side h4 { break-after: avoid; }
+  main { padding: 26px 22px 60px; }
+  .top .tag { display: none; } .top { padding: 10px 16px; gap: 12px; } .top a.brand { font-size: 20px; white-space: nowrap; } .top a.brand img { width: 26px; height: 26px; } .top a.home { white-space: nowrap; font-size: 12px; }
+  .memo { padding: 24px 20px; } .memo .stamp { position: static; display: inline-block; margin-bottom: 10px; }
+}
+</style>
+</head>
+<body>
+<div class="top">
+  <a class="brand" href="/#home"><img src="assets/logo.webp" alt="">Glowing Futures Inc.</a>
+  <span class="tag">WHITEPAPER · v1.0 · DECEMBER 2026</span>
+  <span class="grow"></span>
+  <a class="home" href="/bulletin">BULLETIN</a>
+  <a class="home" href="/#home">LOBBY &rarr;</a>
+</div>
+<div class="layout">
+<nav class="side" id="side">
+  <h4>Introduction</h4>
+  <a href="#lore">The founding memo</a>
+  <a href="#overview">What is Glowing Futures?</a>
+  <a href="#how">How it works</a>
+  <h4>Mechanics</h4>
+  <a href="#mine">The mine</a>
+  <a href="#vault">The vault</a>
+  <a href="#burns">Buybacks &amp; burns</a>
+  <a href="#pension">The pension</a>
+  <a href="#jackpot">The shift jackpot</a>
+  <a href="#flywheel">The flywheel</a>
+  <h4>Token</h4>
+  <a href="#supply">Supply &amp; emissions</a>
+  <a href="#locks">Team &amp; treasury locks</a>
+  <h4>What's next</h4>
+  <a href="#reactors">Reactors &amp; bonds</a>
+  <a href="#roadmap">Roadmap</a>
+  <h4>Reference</h4>
+  <a href="#contracts">Contracts</a>
+  <a href="#risks">Risks</a>
+</nav>
+<main>
+
+<section id="lore">
+  <div class="eyebrow">Introduction</div>
+  <h1>A glowing future for every shareholder</h1>
+  <p class="lede">The whitepaper of Glowing Futures Inc. ($CAPS), a fund on GlazeCorp, Robinhood Chain. It starts with a story, then explains exactly how everything works.</p>
+  <article class="memo">
+    <div class="stamp">DECLASSIFIED</div>
+    <div class="hdr">
+      <b>FROM:</b><span>Office of the Chairman, Bunker 69, Sublevel 6</span>
+      <b>TO:</b><span>All employees, present and future</span>
+      <b>RE:</b><span>Why we are still in business</span>
+    </div>
+    <p>Founded in 1957, Glowing Futures Inc. was the most optimistic company in America. We sold the future: clean atomic power, a reactor in every home, a shelter in every garden. Then the future arrived, all at once, and it was very bright.</p>
+    <p>The money did not survive. The banks went quiet, the paper burned, and the old fortunes turned out to be made of things that do not keep. What survived was what people needed: power, protection, someone keeping an eye on things, and someone to do the thinking. And bottle caps. Caps do not rot, cannot be printed, and everyone agrees they are worth something.</p>
+    <p>So the company went underground and kept working. Employees take shifts at the mine. Every shift pays the last worker, feeds the company vault, and pulls new caps out of the ground. The vault buys stakes in the companies that will still matter when the lights come back on. Caps that come back to Management are decommissioned for good.</p>
+    <p>Old money hid. We dug. The surface sends its regards.</p>
+    <p>Report for your shift.<br>— The Chairman</p>
+  </article>
+</section>
+
+<section id="overview">
+  <div class="eyebrow">Introduction</div>
+  <h2>What is Glowing Futures?</h2>
+  <p>Glowing Futures Inc. is a fund built on <a href="https://www.glazecorp.io/coins/0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9/" target="_blank" rel="noopener">GlazeCorp</a>, the fund launchpad on Robinhood Chain. Its token, <b>CAPS</b>, is a claim on a shared vault of tokenised stocks: nuclear power, defence, data and AI.</p>
+  <p>CAPS enters the world in one way only: <b>mining</b>. Miners pay USDG to take a shift; most of that payment goes to the previous miner, part of it goes into the vault, and the miner on shift earns newly mined CAPS every second. The vault turns that revenue into stock holdings and CAPS buybacks, which are burned. Any holder can hand CAPS back to the vault and receive their share of what it holds.</p>
+  <div class="cards">
+    <div class="card"><b>Mine</b><span>Pay USDG to take the shift, earn CAPS every second until someone replaces you.</span></div>
+    <div class="card"><b>Vault</b><span>Holds OKLO, NNE, LMT, PLTR, ANT and CAPS liquidity. Redeemable by burning CAPS.</span></div>
+    <div class="card"><b>Pension</b><span>Stake CAPS, earn USDG from mining fees. Your share grows the longer you stay.</span></div>
+    <div class="card"><b>Jackpot</b><span>Every shift gets a 1-in-150 roll at a growing USDG pot.</span></div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="eyebrow">Introduction</div>
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li><b>Take a shift.</b> The mine always has one worker. To replace them you pay the current shift price in USDG. The price starts at twice what the last worker paid and falls to zero over an hour.</li>
+    <li><b>Mine CAPS.</b> While you're on shift, the mine pays you newly minted CAPS every second. When someone replaces you, you receive 80% of what they paid.</li>
+    <li><b>Grow the vault.</b> 17.5% of every shift payment goes to the vault, which buys tokenised stocks, CAPS liquidity and CAPS (to burn) through daily auctions.</li>
+    <li><b>Hold, stake, or redeem.</b> Stake CAPS in the pension for USDG, hold it as a claim on the vault, or burn it at the vault for your share of the holdings.</li>
+  </ol>
+</section>
+
+<section id="mine">
+  <div class="eyebrow">Mechanics</div>
+  <h2>The mine</h2>
+  <p>The mine is a continuous auction for one seat. Whoever holds the seat (the "shift") earns all of the mine's emission until they are replaced.</p>
+  <h3>Shift price</h3>
+  <p>After every takeover, the price resets to <b>2&times;</b> what was just paid and decays linearly to <b>zero over 60 minutes</b>. Taking over early costs more; waiting is cheaper but someone else may step in first. The price paid determines nothing about your emission rate, only how much the previous worker receives.</p>
+  <h3>Where each payment goes</h3>
+  <table>
+    <tr><th>SHARE</th><th>RECIPIENT</th><th>PURPOSE</th></tr>
+    <tr><td>80%</td><td>The previous worker</td><td>Mining pays for itself: you get most of your cost back when replaced.</td></tr>
+    <tr><td>17.5%</td><td>The vault</td><td>Buys stock holdings, CAPS liquidity and CAPS buybacks.</td></tr>
+    <tr><td>2%</td><td>Creator fee</td><td>Split between the pension (stakers) and the shift jackpot.</td></tr>
+    <tr><td>0.5%</td><td>GlazeCorp</td><td>Protocol fee.</td></tr>
+  </table>
+  <h3>Emission</h3>
+  <p>The mine emits <b>64 CAPS per second</b> to the worker on shift (115,200 CAPS per half hour). The rate <b>halves every 69 days</b>, down to a floor of <b>1 CAPS per second</b>, which then continues indefinitely.</p>
+  <h3>Shift Names and the board</h3>
+  <p>Workers can register a name for their wallet (onchain, unique, no owner). Names appear on the Shift Terminal, the recent-shift board and the jackpot winners list. Each shift can also carry a short message.</p>
+</section>
+
+<section id="vault">
+  <div class="eyebrow">Mechanics</div>
+  <h2>The vault</h2>
+  <p>The vault is the company treasury, run by GlazeCorp's fund contracts. Its revenue is the 17.5% share of every shift payment.</p>
+  <h3>Strategy auctions</h3>
+  <p>Revenue is spent through <b>strategy auctions</b> that run in 24-hour epochs. Each strategy has a weight, and anyone can fill an auction by delivering the target asset in exchange for USDG at the auction's price. Over time the vault accumulates its holdings without trusting any single buyer.</p>
+  <table>
+    <tr><th>DIVISION</th><th>HOLDING</th></tr>
+    <tr><td>Division of Fission</td><td>OKLO (Oklo)</td></tr>
+    <tr><td>Division of Fission · R&amp;D</td><td>NNE (NANO Nuclear Energy)</td></tr>
+    <tr><td>Division of Deterrence</td><td>LMT (Lockheed Martin)</td></tr>
+    <tr><td>Division of Observation</td><td>PLTR (Palantir)</td></tr>
+    <tr><td>Division of Thinking Machines</td><td>ANT (Anthropic, tokenised)</td></tr>
+    <tr><td>Liquidity</td><td>CAPS/WETH liquidity</td></tr>
+    <tr><td>Buybacks</td><td>CAPS, bought and burned</td></tr>
+  </table>
+  <p>Live weights and balances are shown on the <a href="https://www.glazecorp.io/coins/0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9/" target="_blank" rel="noopener">GlazeCorp fund page</a> and in the Vault section of the website.</p>
+  <h3>Redemption</h3>
+  <p>Any holder can burn CAPS at the vault and receive their pro-rata share of every holding. This gives CAPS a backing value: the vault's holdings divided by the CAPS that share them.</p>
+</section>
+
+<section id="burns">
+  <div class="eyebrow">Mechanics</div>
+  <h2>Buybacks &amp; burns</h2>
+  <p>CAPS leaves circulation in three ways, all through the CAPS contract's own <code>burn</code> function, so every burn is counted onchain in <code>lifetimeBurned()</code>:</p>
+  <ul>
+    <li><b>Vault buybacks.</b> The buyback strategy buys CAPS with vault revenue and burns it.</li>
+    <li><b>Redemptions.</b> CAPS handed back to the vault is burned.</li>
+    <li><b>Company burns.</b> CAPS bought back by the company is burned from the holding wallet (never sent to a dead address).</li>
+  </ul>
+  <p>As of early December 2026, <b>18.9 million CAPS</b> have been burned, against a total supply of about 114 million.</p>
+</section>
+
+<section id="pension">
+  <div class="eyebrow">Mechanics</div>
+  <h2>The pension</h2>
+  <p>Stake CAPS in the Employee Pension and earn <b>USDG</b> from the mine's creator fee. Rewards stream over a rolling 7-day window, topped up as fees arrive. Nothing is locked, and the contract has no owner.</p>
+  <h3>Seniority</h3>
+  <p>Your share of the rewards is your stake multiplied by a seniority multiplier that grows the longer you stay:</p>
+  <table>
+    <tr><th>TIME STAKED</th><td>Day 0</td><td>3 days</td><td>7 days</td><td>14 days</td><td>28 days</td></tr>
+    <tr><th>MULTIPLIER</th><td>1&times;</td><td>1.5&times;</td><td>2&times;</td><td>2.5&times;</td><td>3&times;</td></tr>
+  </table>
+  <p>Claiming never resets your clock. Any withdrawal restarts it. Adding to your stake averages the clock by amount. An emergency exit always returns your CAPS.</p>
+</section>
+
+<section id="jackpot">
+  <div class="eyebrow">Mechanics</div>
+  <h2>The shift jackpot</h2>
+  <p>Part of the creator fee builds a USDG pot. Every shift gets one roll, about 90 seconds after it starts: <b>1 in 150</b> wins the whole pot for that shift's worker, whatever the shift cost.</p>
+  <p>Randomness comes from <a href="https://drand.love" target="_blank" rel="noopener">drand</a> (the League of Entropy), verified onchain. Each shift is bound to a future drand round before that round is published, so nobody, including the company, can know the result in advance. The owner can only change the odds for future shifts, within 1 in 100 to 1 in 1,000, and can never touch the pot.</p>
+  <table>
+    <tr><th>SHIFTS SINCE LAST HIT</th><td>50</td><td>100</td><td>150</td><td>200</td><td>250</td></tr>
+    <tr><th>CHANCE OF A HIT BY THEN</th><td>28%</td><td>49%</td><td>63%</td><td>74%</td><td>81%</td></tr>
+  </table>
+</section>
+
+<section id="flywheel">
+  <div class="eyebrow">Mechanics</div>
+  <h2>The flywheel</h2>
+  <p>Each part of the company feeds the next:</p>
+  <svg class="flywheel" viewBox="0 0 640 420" role="img" aria-label="Flywheel: miners pay USDG, the vault grows and burns CAPS, backing per CAPS rises, CAPS is worth more to mine, more miners pay more">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e07a26"/></marker></defs>
+    <circle cx="320" cy="210" r="150" fill="none" stroke="#2f6c64" stroke-width="2" stroke-dasharray="4 6"/>
+    <g font-family="Barlow Semi Condensed, sans-serif" font-size="16" fill="#efe6cf" text-anchor="middle">
+      <g><rect x="225" y="28" width="190" height="56" fill="#133b38" stroke="#c8ff7a"/><text x="320" y="52" font-weight="600">Miners pay USDG</text><text x="320" y="72" fill="#bfb6a0" font-size="14">for shifts</text></g>
+      <g><rect x="440" y="150" width="190" height="56" fill="#133b38" stroke="#c8ff7a"/><text x="535" y="174" font-weight="600">17.5% to the vault</text><text x="535" y="194" fill="#bfb6a0" font-size="14">stocks, liquidity, buybacks</text></g>
+      <g><rect x="380" y="320" width="210" height="56" fill="#133b38" stroke="#c8ff7a"/><text x="485" y="344" font-weight="600">Backing per CAPS rises</text><text x="485" y="364" fill="#bfb6a0" font-size="14">holdings up, supply burned</text></g>
+      <g><rect x="50" y="320" width="210" height="56" fill="#133b38" stroke="#c8ff7a"/><text x="155" y="344" font-weight="600">Mined CAPS worth more</text><text x="155" y="364" fill="#bfb6a0" font-size="14">each shift earns more value</text></g>
+      <g><rect x="10" y="150" width="190" height="56" fill="#133b38" stroke="#c8ff7a"/><text x="105" y="174" font-weight="600">More demand for shifts</text><text x="105" y="194" fill="#bfb6a0" font-size="14">higher shift prices</text></g>
+      <text x="320" y="200" font-family="Bebas Neue, sans-serif" font-size="30" fill="#f6b443" letter-spacing="2">CAPS</text>
+      <text x="320" y="226" fill="#bfb6a0" font-size="14">2% fee: pension + jackpot</text>
+    </g>
+    <g fill="none" stroke="#e07a26" stroke-width="3" marker-end="url(#ar)">
+      <path d="M418 70 Q500 90 520 144"/><path d="M540 210 Q545 270 520 316"/><path d="M378 350 L266 350"/><path d="M110 316 Q90 270 100 212"/><path d="M120 146 Q150 80 220 62"/>
+    </g>
+  </svg>
+  <ul>
+    <li><b>Mining funds the vault.</b> Every shift adds 17.5% of its price to the treasury, whatever the CAPS price.</li>
+    <li><b>The vault raises backing and shrinks supply.</b> Holdings grow and buybacks burn CAPS, so each remaining CAPS is backed by more.</li>
+    <li><b>Higher value pulls in miners.</b> When mined CAPS is worth more, shifts are worth more, so more people pay more for them, which feeds the vault again.</li>
+    <li><b>Holders and miners share the fees.</b> The 2% creator fee pays stakers in USDG and builds the jackpot that every shift has a chance at.</li>
+    <li><b>Emissions fall over time.</b> The 69-day halvings slow new supply while burns continue.</li>
+  </ul>
+  <div class="note">The flywheel also turns the other way: fewer miners means less revenue and fewer buybacks. Nothing here guarantees growth; see <a href="#risks">Risks</a>.</div>
+</section>
+
+<section id="supply">
+  <div class="eyebrow">Token</div>
+  <h2>Supply &amp; emissions</h2>
+  <table>
+    <tr><th>ITEM</th><th>DETAIL</th></tr>
+    <tr><td>Token</td><td>CAPS, 18 decimals, on Robinhood Chain. No transfer tax.</td></tr>
+    <tr><td>Launch</td><td>19 November 2026, on GlazeCorp</td></tr>
+    <tr><td>Initial liquidity</td><td>50,000,000 CAPS against 0.25 WETH, locked permanently</td></tr>
+    <tr><td>Creator allocation</td><td>1,000 CAPS</td></tr>
+    <tr><td>New supply</td><td>Mining only: 64 CAPS/s, halving every 69 days to a 1 CAPS/s floor</td></tr>
+    <tr><td>Supply leaving</td><td>Buybacks, redemptions and company burns</td></tr>
+    <tr><td>Total supply (early Dec 2026)</td><td>~114 million, with 18.9 million burned to date</td></tr>
+    <tr><td>Swap fee</td><td>1% on the CAPS/WETH pool, shared between the Employee Welfare Fund and GlazeCorp</td></tr>
+  </table>
+</section>
+
+<section id="locks">
+  <div class="eyebrow">Token</div>
+  <h2>Team &amp; treasury locks</h2>
+  <p>Team and treasury CAPS sit in two public contracts, with limits that the company cannot bypass.</p>
+  <h3>Dev Vesting</h3>
+  <p>10,000,000 CAPS. Nothing can be released before <b>2 June 2027</b>; after that, linear vesting until 1 June 2028.</p>
+  <h3>Treasury Lock</h3>
+  <p>20,000,000 CAPS at launch of the lock, with a target of about 50 million. CAPS can only go to approved addresses (48 hours' public notice to add one), at most <b>500,000 CAPS per 24 hours</b>. The limit can be lowered at once but only raised with 48 hours' notice, to a hard ceiling of 1,000,000 per day. Treasury CAPS are used for initiatives that grow the vault, such as reactor bonds.</p>
+</section>
+
+<section id="reactors">
+  <div class="eyebrow">What's next</div>
+  <h2>Reactors &amp; bonds</h2>
+  <div class="note dev"><b>In development, not deployed.</b> Written and tested; the details below may change before launch.</div>
+  <p><b>The reactors</b> are two company-owned liquidity positions: NNE/USDG and OKLO/USDG. They earn trading fees and back CAPS alongside the vault.</p>
+  <p><b>Reactor bonds</b> let anyone buy CAPS from the treasury at a discount by adding liquidity to the reactors, paying with USDG (converted automatically) or with the stock and USDG directly. Bonded CAPS vest over 3 days.</p>
+  <ul>
+    <li><b>Sized from burns.</b> Each day's bond capacity is half of the CAPS burned the day before, split between the two reactors, and only while the CAPS market cap is above $50,000. Circulating supply still shrinks.</li>
+    <li><b>Priced safely.</b> Bond prices never come from the CAPS spot price in the same transaction.</li>
+    <li><b>One redemption for everything.</b> A reactor vault add-on holds the positions: burning CAPS through it pays your share of the fund vault and of both reactors in a single transaction.</li>
+  </ul>
+</section>
+
+<section id="roadmap">
+  <div class="eyebrow">What's next</div>
+  <h2>Roadmap</h2>
+  <table>
+    <tr><th>STATUS</th><th>ITEM</th></tr>
+    <tr><td>Live</td><td>Mine, vault, pension, shift jackpot, Shift Names, supply locks, DefiLlama tracking</td></tr>
+    <tr><td>In development</td><td>Reactor bonds and the reactor vault</td></tr>
+    <tr><td>Planned</td><td>The bunker website (every section a room), mining directly from the site, the Company Store</td></tr>
+    <tr><td>Exploring</td><td>A wasteland crawler game you can play while on shift</td></tr>
+  </table>
+  <p>Progress is logged on the <a href="/bulletin">Company Bulletin</a>. All code is public on <a href="https://github.com/MrNjordy/glowing-futures-inc" target="_blank" rel="noopener">GitHub</a>.</p>
+</section>
+
+<section id="contracts">
+  <div class="eyebrow">Reference</div>
+  <h2>Contracts</h2>
+  <p>All on Robinhood Chain.</p>
+  <table>
+    <tr><th>CONTRACT</th><th>ADDRESS</th></tr>
+    <tr><td>CAPS token</td><td><code>0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9</code></td></tr>
+    <tr><td>Mine</td><td><code>0x01AFa96Afccde2039073039B00A9631b74aE7465</code></td></tr>
+    <tr><td>Vault</td><td><code>0xC1ef638D273dA79f3c2a51652eE0FE3b9F490FEe</code></td></tr>
+    <tr><td>Fee Splitter</td><td><code>0xF0B86628962695C6cb2d8c4f01e711E3fef3A264</code></td></tr>
+    <tr><td>Employee Pension</td><td><code>0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c</code></td></tr>
+    <tr><td>Shift Jackpot</td><td><code>0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8</code></td></tr>
+    <tr><td>Shift Names</td><td><code>0x0cB8e2872974a8472C138a203F82e6A88A8FC70b</code></td></tr>
+    <tr><td>Dev Vesting</td><td><code>0x2F4C87497a712d1e3B6528455283213823038F46</code></td></tr>
+    <tr><td>Treasury Lock</td><td><code>0xBB394BC14408515be572F95feEE0C15651b865F4</code></td></tr>
+    <tr><td>Employee Welfare Fund</td><td><code>0x1197453c8b3e140852F8350C3AD3027e6360c15B</code></td></tr>
+  </table>
+  <p>Source, tests and deployment details: <a href="https://github.com/MrNjordy/glowing-futures-inc" target="_blank" rel="noopener">github.com/MrNjordy/glowing-futures-inc</a>.</p>
+</section>
+
+<section id="risks">
+  <div class="eyebrow">Reference</div>
+  <h2>Risks</h2>
+  <ul>
+    <li><b>Market risk.</b> CAPS and the vault's holdings can fall in value. Tokenised stocks follow their underlying shares and add their own risks.</li>
+    <li><b>Smart contract risk.</b> The contracts are tested but not audited. Bugs are possible in our contracts, GlazeCorp's, Uniswap's or the chain itself.</li>
+    <li><b>Mining risk.</b> If you are replaced quickly you may earn few CAPS, and the 80% refund depends on someone taking over.</li>
+    <li><b>Activity risk.</b> Revenue, buybacks and pension rewards all depend on mining activity, which can slow.</li>
+    <li><b>Jackpot.</b> Each roll is independent; a long run without a hit is possible.</li>
+  </ul>
+  <div class="note">CAPS is a fund token, not a share in any company. Nothing here is financial advice and no returns are promised. The fund is not affiliated with Oklo, Lockheed Martin, Palantir, NANO Nuclear Energy, Anthropic, Robinhood, or any game studio.</div>
+</section>
+
+<footer>Glowing Futures Inc. · Whitepaper v1.0 · December 2026 · <a href="/#home">Lobby</a> · <a href="/bulletin">Bulletin</a> · <a href="https://x.com/GlowingFutures" target="_blank" rel="noopener">X</a> · ☢️</footer>
+</main>
+</div>
+<script>
+// highlight the section in view
+const links = [...document.querySelectorAll("#side a")];
+const obs = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) links.forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id));
+}), { rootMargin: "-30% 0px -60% 0px" });
+document.querySelectorAll("main section").forEach(s => obs.observe(s));
+</script>
+</body>
+</html>
