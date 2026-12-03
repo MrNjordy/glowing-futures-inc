@@ -557,6 +557,9 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .sc-units button { padding-left: 10px; padding-right: 10px; white-space: nowrap; }
 #t-pot { transition: color .6s, text-shadow .6s; }
 .jp-heat { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: linear-gradient(90deg, hsl(215,95%,64%), hsl(265,95%,63%), hsl(310,95%,61%), hsl(360,95%,58%)); position: relative; }
+.jp-odds { border-collapse: collapse; margin: 8px 0; font-size: .9em; }
+.jp-odds th, .jp-odds td { padding: 3px 8px; border: 1px solid rgba(255,255,255,.15); text-align: center; }
+.jp-odds th { text-align: left; font-weight: 600; }
 .jp-heat i { position: absolute; top: -3px; width: 2px; height: 10px; background: var(--cream); box-shadow: 0 0 6px var(--cream); transition: left .6s; }
 .sc-intro { margin: 0 0 4px; font-size: 15px; line-height: 1.45; }
 .sc-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -1136,6 +1139,9 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     <li><b>The pot.</b> 1% of every shift's price goes into the pot. It grows until someone hits.</li>
     <li><b>One roll per shift.</b> About 90 seconds after a shift starts, it is rolled. 1 in 150 takes the whole pot.</li>
     <li><b>Paid automatically.</b> The pot goes straight to the wallet that worked that shift. Nothing to claim. The latest winner shows on the Shift Terminal.</li>
+    <li><b>The odds add up.</b> Every roll is a fresh 1 in 150, with no countdown, but over many shifts a hit becomes likely. Chance the pot has gone off within:
+      <table class="jp-odds" id="jp-odds"><tr><th>Shifts</th><td>50</td><td>100</td><td>150</td><td>200</td><td>250</td></tr><tr><th>Chance</th><td>28%</td><td>49%</td><td>63%</td><td>74%</td><td>81%</td></tr></table>
+      The bar under the pot follows these odds: blue right after a hit, red at 250 shifts.</li>
     <li><b>Fair by design.</b> Each roll uses drand, a public random beacon run by independent organisations, and is checked on-chain. Nobody can predict or steer a roll, management included.</li>
   </ul>
   <p class="howto-foot">Contract: <a href="https://robin.etherscan.io/address/0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8" target="_blank" rel="noopener">0xFA7e&hellip;22E8</a></p>
@@ -1894,8 +1900,8 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     } catch (e) { /* keep last winner */ } finally { winBusy = false; heat(); }
   }
 
-  // Jackpot heat: blue right after a hit, turning red as shifts go by without one (red at `odds` shifts,
-  // the 1-in-odds chance per shift).
+  // Jackpot heat: blue right after a hit, turning red as the chance of a hit by now builds up: 1 - (1 - 1/odds)^shifts,
+  // full red at odds x 5/3 shifts (250 at 1 in 150, when a hit was ~81% likely). The help table follows the same odds.
   let jpOdds = null, jpFirst = null;
   async function heat() {
     if (!LIVE.jackpot || LIVE.epoch == null) return;
@@ -1903,10 +1909,15 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
       const r = await rpc([call("odds", LIVE.jackpot, "0x233de126"), call("first", LIVE.jackpot, "0xddf0b009" + "0".repeat(64))]);
       if (!r || !r.odds) return;
       jpOdds = Number(big(r.odds)); jpFirst = r.first && r.first.length > 2 ? Number(big(r.first)) : null;
+      const t = $("jp-odds");
+      if (t) { const n = [1, 2, 3, 4, 5].map(k => Math.round(jpOdds * k / 3));
+        t.innerHTML = "<tr><th>Shifts</th>" + n.map(x => "<td>" + x + "</td>").join("") + "</tr><tr><th>Chance</th>" +
+          n.map(x => "<td>" + Math.round(100 * (1 - Math.pow(1 - 1 / jpOdds, x))) + "%</td>").join("") + "</tr>"; }
     }
     const from = lastWin ? lastWin.epoch : jpFirst;
     if (from == null || !jpOdds) return;
-    const since = Math.max(0, Number(LIVE.epoch) - from), h = Math.min(1, since / jpOdds);
+    const since = Math.max(0, Number(LIVE.epoch) - from), q = 1 - 1 / jpOdds;
+    const h = Math.min(1, (1 - Math.pow(q, since)) / (1 - Math.pow(q, Math.round(jpOdds * 5 / 3))));
     const hue = Math.round(215 + 145 * h) % 360, color = "hsl(" + hue + ", 95%, " + (64 - h * 6) + "%)";   // blue, violet, magenta, red
     const pot = $("t-pot"); pot.style.color = color; pot.style.textShadow = "0 0 " + (10 + h * 14) + "px hsla(" + hue + ", 95%, 55%, " + (0.25 + h * 0.35) + ")";
     const bar = $("t-heat"); bar.hidden = false; bar.firstChild.style.left = "calc(" + (h * 100).toFixed(1) + "% - 1px)";
