@@ -45,8 +45,6 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         uint256 minStockOut;
     }
 
-    uint256 public constant TIMELOCK = 48 hours;
-    uint256 public constant MAX_EXCLUDED = 20;
 
     uint8 internal constant DECREASE_LIQUIDITY = 0x01;
     uint8 internal constant MINT_POSITION = 0x02;
@@ -67,26 +65,16 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     /// @notice Trading fees go here (the Welfare Fund).
     address public feeRecipient;
 
-    /// @notice Addresses whose CAPS don't count in the redemption supply (locks, treasury, bonds); they can't redeem.
-    address[] internal _excluded;
-    mapping(address => bool) public isExcluded;
-    address[] internal _pendingExcluded;
-    uint256 public pendingExcludedAt; // 0 = nothing pending
-
     event Redeemed(address indexed holder, uint256 capsBurned, uint256 usdgOut, uint256 stock0Out, uint256 stock1Out);
     event FeesCollected(uint256 indexed reactor, address to);
     event Reranged(uint256 indexed reactor, uint256 oldTokenId, uint256 newTokenId, int24 tickLower, int24 tickUpper);
     event PositionSet(uint256 indexed reactor, uint256 tokenId, address stock);
-    event ExcludedAnnounced(address[] list, uint256 applicableAt);
-    event ExcludedApplied(address[] list);
     event FeeRecipientSet(address to);
 
     error BadReactor();
     error BadSetting();
-    error Excluded();
     error Expired();
     error Slippage(uint256 index, uint256 got, uint256 minimum);
-    error NotReady();
     error CannotRenounce();
     error ZeroAmount();
 
@@ -111,19 +99,11 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
 
     // ================================================================== views
 
-    /// @notice CAPS that share the reactors: the supply the fund vault divides by (total supply plus CAPS mined but
-    ///         not yet minted), less the excluded addresses' balances (locks, treasury, bonds, the fund vault).
-    function redemptionSupply() public view returns (uint256 supply) {
-        supply = IMineSupply(ICapsMinter(address(caps)).minter()).effectiveTotalSupply();
-        for (uint256 i; i < _excluded.length; i++) supply -= caps.balanceOf(_excluded[i]);
-    }
-
-    function excluded() external view returns (address[] memory) {
-        return _excluded;
-    }
-
-    function pendingExcluded() external view returns (address[] memory) {
-        return _pendingExcluded;
+    /// @notice CAPS that share the reactors: exactly the supply the fund vault divides by (total supply plus CAPS
+    ///         mined but not yet minted), so one CAPS gets the same share of the reactors as of the fund vault. Locked
+    ///         and treasury CAPS count, as they do in the fund vault: they become redeemable when released.
+    function redemptionSupply() public view returns (uint256) {
+        return IMineSupply(ICapsMinter(address(caps)).minter()).effectiveTotalSupply();
     }
 
     /// @notice Liquidity of each reactor's position.
@@ -148,7 +128,6 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     ) external nonReentrant returns (uint256[3] memory out) {
         if (block.timestamp > deadline) revert Expired();
         if (amount == 0) revert ZeroAmount();
-        if (isExcluded[msg.sender]) revert Excluded();
         uint256 supply = redemptionSupply(); // before the burn
         caps.safeTransferFrom(msg.sender, address(this), amount);
 
@@ -280,29 +259,6 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         if (to == address(0)) revert BadSetting();
         feeRecipient = to;
         emit FeeRecipientSet(to);
-    }
-
-    /// @notice Announces a new excluded list; it can be applied after 48 hours.
-    function announceExcluded(address[] calldata list) external onlyOwner {
-        if (list.length > MAX_EXCLUDED) revert BadSetting();
-        _pendingExcluded = list;
-        pendingExcludedAt = block.timestamp + TIMELOCK;
-        emit ExcludedAnnounced(list, pendingExcludedAt);
-    }
-
-    function applyExcluded() external onlyOwner {
-        if (pendingExcludedAt == 0 || block.timestamp < pendingExcludedAt) revert NotReady();
-        for (uint256 i; i < _excluded.length; i++) isExcluded[_excluded[i]] = false;
-        _excluded = _pendingExcluded;
-        for (uint256 i; i < _excluded.length; i++) isExcluded[_excluded[i]] = true;
-        delete _pendingExcluded;
-        pendingExcludedAt = 0;
-        emit ExcludedApplied(_excluded);
-    }
-
-    function cancelExcluded() external onlyOwner {
-        delete _pendingExcluded;
-        pendingExcludedAt = 0;
     }
 
     function onERC721Received(address, address, uint256, bytes calldata) external pure returns (bytes4) {

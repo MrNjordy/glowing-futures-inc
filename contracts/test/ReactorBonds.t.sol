@@ -485,7 +485,7 @@ contract ReactorBondsTest is Test {
     }
 
     function test_BackingPerCapsSumsFundAndReactors() public {
-        // supply 998M (1B minted, 2M burned), no one excluded: both denominators are 998M
+        // supply 998M (1B minted, 2M burned), both denominators are 998M
         fundValue = 998_000e6; // $0.001 per CAPS
         reactorVal = 499_000e6; // $0.0005 per CAPS
         _prices(1_000, 20e6, 50e6);

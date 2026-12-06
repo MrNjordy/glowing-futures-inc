@@ -128,30 +128,6 @@ contract ReactorVaultTest is Test {
         rv.redeem(10_000_000e18, noTokens, noMins, mins, block.timestamp);
     }
 
-    function test_ExcludedListTimelockedAndCannotRedeem() public {
-        address[] memory list = new address[](1);
-        list[0] = treasury;
-        vm.prank(owner);
-        rv.announceExcluded(list);
-        vm.prank(owner);
-        vm.expectRevert(ReactorVault.NotReady.selector);
-        rv.applyExcluded();
-
-        vm.warp(block.timestamp + 48 hours);
-        vm.prank(owner);
-        rv.applyExcluded();
-        assertEq(rv.redemptionSupply(), 800_000_000e18);
-
-        // bob's 10M is now 1.25%
-        uint256[3] memory out = _redeem(bob, 10_000_000e18);
-        assertEq(out[1], 12_500);
-
-        vm.prank(treasury);
-        caps.approve(address(rv), type(uint256).max);
-        vm.expectRevert(ReactorVault.Excluded.selector);
-        _redeem(treasury, 1e18);
-    }
-
     function test_RerangeKeepsEverythingInside() public {
         pm.setFees(1, 3, 4);
         ReactorVault.Swap memory none;
