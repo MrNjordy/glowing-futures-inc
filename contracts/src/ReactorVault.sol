@@ -46,6 +46,7 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     }
 
 
+    uint8 internal constant INCREASE_LIQUIDITY = 0x00;
     uint8 internal constant DECREASE_LIQUIDITY = 0x01;
     uint8 internal constant MINT_POSITION = 0x02;
     uint8 internal constant SETTLE_PAIR = 0x0d;
@@ -64,12 +65,16 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     address[2] public stockOf;
     /// @notice Trading fees go here (the Welfare Fund).
     address public feeRecipient;
+    /// @notice The bond contract: the only caller of addLiquidity. It can only ever add to the reactors.
+    address public bonds;
 
     event Redeemed(address indexed holder, uint256 capsBurned, uint256 usdgOut, uint256 stock0Out, uint256 stock1Out);
     event FeesCollected(uint256 indexed reactor, address to);
     event Reranged(uint256 indexed reactor, uint256 oldTokenId, uint256 newTokenId, int24 tickLower, int24 tickUpper);
     event PositionSet(uint256 indexed reactor, uint256 tokenId, address stock);
     event FeeRecipientSet(address to);
+    event BondsSet(address bonds);
+    event LiquidityAdded(uint256 indexed reactor, uint128 liquidity, uint256 amount0, uint256 amount1);
 
     error BadReactor();
     error BadSetting();
@@ -77,6 +82,7 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     error Slippage(uint256 index, uint256 got, uint256 minimum);
     error CannotRenounce();
     error ZeroAmount();
+    error NotBonds();
 
     constructor(
         address caps_,
@@ -155,6 +161,39 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         caps.forceApprove(address(fundVault), amount);
         fundVault.redeem(amount, msg.sender, vaultTokens, vaultMins, deadline);
         emit Redeemed(msg.sender, amount, out[0], out[1], out[2]);
+    }
+
+    // ================================================================== bonds
+
+    /// @notice Adds `liquidity` to a reactor. Only the bond contract calls it, after sending in up to `max0`/`max1`
+    ///         of the pool's currency0/currency1; whatever the position doesn't take goes back to the bond contract.
+    ///         The vault owns the position, so the bond contract needs no approval over it and can never remove any.
+    function addLiquidity(uint256 reactor, uint128 liquidity, uint256 max0, uint256 max1, uint256 deadline)
+        external
+        nonReentrant
+        returns (uint256 used0, uint256 used1)
+    {
+        if (msg.sender != bonds) revert NotBonds();
+        if (reactor > 1 || positionOf[reactor] == 0) revert BadReactor();
+        _collectFees(reactor); // otherwise v4 would fold the pending fees into this add
+        uint256 id = positionOf[reactor];
+        (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(id);
+        IERC20 t0 = IERC20(key.currency0);
+        IERC20 t1 = IERC20(key.currency1);
+        uint256 b0 = t0.balanceOf(address(this));
+        uint256 b1 = t1.balanceOf(address(this));
+
+        bytes memory actions = abi.encodePacked(INCREASE_LIQUIDITY, SETTLE_PAIR);
+        bytes[] memory params = new bytes[](2);
+        params[0] = abi.encode(id, uint256(liquidity), uint128(max0), uint128(max1), bytes(""));
+        params[1] = abi.encode(key.currency0, key.currency1);
+        positionManager.modifyLiquidities(abi.encode(actions, params), deadline);
+
+        used0 = b0 - t0.balanceOf(address(this));
+        used1 = b1 - t1.balanceOf(address(this));
+        if (max0 > used0) t0.safeTransfer(msg.sender, max0 - used0);
+        if (max1 > used1) t1.safeTransfer(msg.sender, max1 - used1);
+        emit LiquidityAdded(reactor, liquidity, used0, used1);
     }
 
     // ================================================================== fees
@@ -253,6 +292,12 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         IERC20(token).forceApprove(address(permit2), type(uint256).max);
         permit2.approve(token, address(positionManager), type(uint160).max, type(uint48).max);
         permit2.approve(token, address(router), type(uint160).max, type(uint48).max);
+    }
+
+    /// @notice Sets the bond contract. Harmless to change: it can only add liquidity.
+    function setBonds(address bonds_) external onlyOwner {
+        bonds = bonds_;
+        emit BondsSet(bonds_);
     }
 
     function setFeeRecipient(address to) external onlyOwner {

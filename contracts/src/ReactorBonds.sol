@@ -39,6 +39,9 @@ interface IReactorVault {
     function positionOf(uint256 reactor) external view returns (uint256);
     function collectFees(uint256 reactor) external;
     function redemptionSupply() external view returns (uint256);
+    function addLiquidity(uint256 reactor, uint128 liquidity, uint256 max0, uint256 max1, uint256 deadline)
+        external
+        returns (uint256 used0, uint256 used1);
 }
 
 interface IUniversalRouter {
@@ -80,10 +83,6 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
     uint64 public constant MAX_VESTING = 30 days;
     uint64 public constant MAX_PRICE_AGE_CAP = 1 days;
     uint256 public constant MAX_BACKING_MARGIN_BPS = 5_000;
-
-    // Uniswap v4 periphery action codes (v4-periphery src/libraries/Actions.sol)
-    uint8 internal constant INCREASE_LIQUIDITY = 0x00;
-    uint8 internal constant SETTLE_PAIR = 0x0d;
 
     // ------------------------------------------------------------------ fixed addresses
     ICaps public immutable caps;
@@ -359,8 +358,8 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         internal
         returns (uint256)
     {
-        reactorVault.collectFees(reactor); // otherwise the fees would count towards this bond
-        (uint256 stockUsed, uint256 usdgUsed) = _addLiquidity(r, liquidity, stockMax, usdgMax, deadline);
+        // the Reactor Vault collects the fees to the Welfare Fund first, so they never count towards this bond
+        (uint256 stockUsed, uint256 usdgUsed) = _addLiquidity(r, reactor, liquidity, stockMax, usdgMax, deadline);
         _refund(IERC20(r.stock), stockMax - stockUsed);
         _refund(usdg, usdgMax - usdgUsed);
         return usdgUsed + stockUsed * stockPrice[reactor] / (10 ** IERC20Metadata(r.stock).decimals());
@@ -412,27 +411,22 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         emit Bonded(msg.sender, reactor, noteId, value, out, zap);
     }
 
-    /// @dev Adds `liquidity` paying at most the given
-    ///      amounts. Returns what was actually used, measured by balance.
-    function _addLiquidity(Reactor memory r, uint128 liquidity, uint256 stockMax, uint256 usdgMax, uint256 deadline)
-        internal
-        virtual
-        returns (uint256 stockUsed, uint256 usdgUsed)
-    {
-        IERC20 stock = IERC20(r.stock);
-        uint256 s0 = stock.balanceOf(address(this));
-        uint256 u0 = usdg.balanceOf(address(this));
+    /// @dev Sends up to the given amounts to the Reactor Vault, which adds `liquidity` to the position it owns and
+    ///      sends back the rest. Returns what was actually used.
+    function _addLiquidity(
+        Reactor memory r,
+        uint256 reactor,
+        uint128 liquidity,
+        uint256 stockMax,
+        uint256 usdgMax,
+        uint256 deadline
+    ) internal returns (uint256 stockUsed, uint256 usdgUsed) {
+        IERC20(r.stock).safeTransfer(address(reactorVault), stockMax);
+        usdg.safeTransfer(address(reactorVault), usdgMax);
         bool stockIs0 = r.currency0 == r.stock;
         (uint256 max0, uint256 max1) = stockIs0 ? (stockMax, usdgMax) : (usdgMax, stockMax);
-
-        bytes memory actions = abi.encodePacked(INCREASE_LIQUIDITY, SETTLE_PAIR);
-        bytes[] memory params = new bytes[](2);
-        params[0] = abi.encode(r.tokenId, uint256(liquidity), uint128(max0), uint128(max1), bytes(""));
-        params[1] = abi.encode(r.currency0, r.currency1);
-        positionManager.modifyLiquidities(abi.encode(actions, params), deadline);
-
-        stockUsed = s0 - stock.balanceOf(address(this));
-        usdgUsed = u0 - usdg.balanceOf(address(this));
+        (uint256 used0, uint256 used1) = reactorVault.addLiquidity(reactor, liquidity, max0, max1, deadline);
+        (stockUsed, usdgUsed) = stockIs0 ? (used0, used1) : (used1, used0);
     }
 
     function _refund(IERC20 token, uint256 amount) internal {
@@ -566,7 +560,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         bool ok = (key.currency0 == stock && key.currency1 == address(usdg)) || (key.currency1 == stock && key.currency0 == address(usdg));
         if (!ok) revert BadReactor();
         reactors[reactor] = Reactor(tokenId, stock, key.currency0, key.currency1, enabled);
-        // Permit2 allowances: the position manager settles from here, the router swaps from here
+        // Permit2 allowance: the router swaps from here (the Reactor Vault adds the liquidity)
         _allow(stock);
         _allow(address(usdg));
         emit ReactorSet(reactor, tokenId, stock, enabled);
@@ -574,7 +568,6 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
 
     function _allow(address token) internal {
         IERC20(token).forceApprove(address(permit2), type(uint256).max);
-        permit2.approve(token, address(positionManager), type(uint160).max, type(uint48).max);
         permit2.approve(token, address(router), type(uint160).max, type(uint48).max);
     }
 

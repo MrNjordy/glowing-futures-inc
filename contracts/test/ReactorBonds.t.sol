@@ -184,6 +184,7 @@ contract ReactorBondsTest is Test {
         vm.startPrank(owner);
         rv.setPosition(0, 1, address(nne));
         rv.setPosition(1, 2, address(oklo));
+        rv.setBonds(address(bonds));
         bonds.setReactor(0, address(nne), true);
         bonds.setReactor(1, address(oklo), true);
         vm.stopPrank();
