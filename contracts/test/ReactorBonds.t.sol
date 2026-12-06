@@ -26,6 +26,21 @@ contract Tok is ERC20 {
         _burn(msg.sender, a);
         lifetimeBurned += a;
     }
+
+    // CAPS only: stands in for the mine too (minter() is this token)
+    uint256 public pendingMint;
+
+    function minter() external view returns (address) {
+        return address(this);
+    }
+
+    function effectiveTotalSupply() external view returns (uint256) {
+        return totalSupply() + pendingMint;
+    }
+
+    function setPendingMint(uint256 a) external {
+        pendingMint = a;
+    }
 }
 
 /// Permit2 stand-in: allowances are not tracked, transfers pull with the owner's ERC-20 approval to this contract.
@@ -194,9 +209,13 @@ contract ReactorBondsTest is Test {
         bonds.poke();
     }
 
+    uint256 fundValue = 1e6; // $1 of backing by default: far below the bond price
+    uint256 reactorVal;
+
+    /// @dev capsP in micro-dollars (1_000 = $0.001), as the tests were written; the contract takes 18 decimals.
     function _prices(uint256 capsP, uint256 s0, uint256 s1) internal {
         vm.prank(keeper);
-        bonds.setPrices(capsP, s0, s1);
+        bonds.setPrices(capsP * 1e12, s0, s1, fundValue, reactorVal);
     }
 
     // ----------------------------------------------------------- automatic sizing
@@ -284,7 +303,7 @@ contract ReactorBondsTest is Test {
         bonds.setAutoMode(false);
         vm.prank(alice);
         vm.expectRevert(ReactorBonds.NotKeeper.selector);
-        bonds.setPrices(1, 1, 1);
+        bonds.setPrices(1, 1, 1, 1, 1);
     }
 
     function test_SettingBounds() public {
@@ -456,5 +475,82 @@ contract ReactorBondsTest is Test {
         vm.prank(alice);
         vm.expectRevert();
         bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
+    }
+
+    // ----------------------------------------------------------- backing guard
+
+    function _bondSmall() internal {
+        vm.prank(alice);
+        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
+    }
+
+    function test_BackingPerCapsSumsFundAndReactors() public {
+        // supply 998M (1B minted, 2M burned), no one excluded: both denominators are 998M
+        fundValue = 998_000e6; // $0.001 per CAPS
+        reactorVal = 499_000e6; // $0.0005 per CAPS
+        _prices(1_000, 20e6, 50e6);
+        assertEq(bonds.backingPerCaps(), 0.0015e18);
+        assertEq(bonds.backingFloor(), 0.001575e18); // + 5%
+    }
+
+    function test_BondsStopAtBacking() public {
+        // bond price $0.00095; backing $0.0009 → floor $0.000945 < bond price: open
+        fundValue = 898_200e6;
+        _prices(1_000, 20e6, 50e6);
+        assertTrue(bonds.aboveBacking());
+        _bondSmall();
+
+        // backing $0.00091 → floor $0.0009555 ≥ bond price: closed
+        fundValue = 908_180e6;
+        _prices(1_000, 20e6, 50e6);
+        assertFalse(bonds.aboveBacking());
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(ReactorBonds.BelowBacking.selector, 0.00095e18, 0.0009555e18));
+        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
+
+        // a smaller margin reopens it; the owner decides
+        vm.prank(owner);
+        bonds.setBackingMargin(0);
+        _bondSmall();
+    }
+
+    function test_ReactorValueCountsTowardsBacking() public {
+        fundValue = 898_200e6; // $0.0009: open on its own
+        reactorVal = 49_900e6; // + $0.00005 → $0.00095 backing: closed
+        _prices(1_000, 20e6, 50e6);
+        vm.prank(alice);
+        vm.expectRevert();
+        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
+    }
+
+    function test_UnmintedCapsDiluteBacking() public {
+        fundValue = 908_180e6; // $0.00091 per CAPS: closed
+        _prices(1_000, 20e6, 50e6);
+        assertFalse(bonds.aboveBacking());
+        // the current shift has mined 100M CAPS not minted yet: the fund vault divides by 1,098M
+        caps.setPendingMint(100_000_000e18);
+        assertLt(bonds.backingPerCaps(), 0.00083e18);
+        assertTrue(bonds.aboveBacking());
+        assertEq(rv.redemptionSupply(), 1_098_000_000e18);
+    }
+
+    function test_BackingSettingsBounds() public {
+        vm.prank(alice);
+        vm.expectRevert();
+        bonds.setBackingMargin(0);
+        vm.prank(owner);
+        vm.expectRevert(ReactorBonds.BadSetting.selector);
+        bonds.setBackingMargin(5_001);
+        vm.prank(keeper);
+        vm.expectRevert(ReactorBonds.BadSetting.selector);
+        bonds.setPrices(1e15, 20e6, 50e6, 0, 0); // a fund value of 0 would switch the guard off
+    }
+
+    function test_SubCentPriceIsPrecise() public {
+        // $0.0000444 (CAPS on 25 Nov): 6 decimals would round this to 44 micro-dollars; 18 decimals don't
+        vm.prank(keeper);
+        bonds.setPrices(0.0000444e18, 20e6, 50e6, 1e6, 0);
+        // $10 at 5% off → 10 / 0.00004218 CAPS
+        assertApproxEqRel(bonds.quote(10e6), 237_079.184e18, 1e12);
     }
 }

@@ -10,6 +10,13 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 /// @notice The parts of CAPS the bonds read.
 interface ICaps is IERC20 {
     function lifetimeBurned() external view returns (uint256);
+    function minter() external view returns (address);
+}
+
+/// @notice The CAPS mine (CAPS's minter). The fund vault divides by this supply when it redeems: total supply plus
+///         the CAPS the current shift has mined but not minted yet.
+interface IMineSupply {
+    function effectiveTotalSupply() external view returns (uint256);
 }
 
 /// @notice Uniswap v4 PositionManager, as far as the bonds use it.
@@ -31,6 +38,7 @@ interface IPositionManager {
 interface IReactorVault {
     function positionOf(uint256 reactor) external view returns (uint256);
     function collectFees(uint256 reactor) external;
+    function redemptionSupply() external view returns (uint256);
 }
 
 interface IUniversalRouter {
@@ -54,6 +62,10 @@ interface IPermit2 {
 ///           floor, the split (anything from 100/0 to 0/100), the vesting time, the discount. The owner can also set
 ///           a manual amount for the day, which replaces the automatic one, or switch automatic mode off.
 ///
+///         Backing guard: bonds stop whenever the discounted bond price is not above the backing per CAPS (what one
+///         CAPS redeems for: its share of the fund vault plus its share of the reactors) plus a safety margin. Below
+///         that, every bond would hand out CAPS for less than they redeem for and dilute every holder.
+///
 ///         Trading fees on the positions go to the Welfare Fund (collected by the Reactor Vault before each bond).
 ///         Bonded CAPS come from CAPS already held by this contract (sent from the company treasury). They are never
 ///         minted, and no CAPS ever goes into a pool.
@@ -67,6 +79,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
     uint256 public constant MAX_DISCOUNT_BPS = 3_000; // never more than 30% off
     uint64 public constant MAX_VESTING = 30 days;
     uint64 public constant MAX_PRICE_AGE_CAP = 1 days;
+    uint256 public constant MAX_BACKING_MARGIN_BPS = 5_000;
 
     // Uniswap v4 periphery action codes (v4-periphery src/libraries/Actions.sol)
     uint8 internal constant INCREASE_LIQUIDITY = 0x00;
@@ -94,9 +107,17 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
     IReactorVault public immutable reactorVault;
 
     // ------------------------------------------------------------------ prices (set by the keeper)
-    /// @notice USDG (6 decimals) per whole token, for CAPS, reactor 0's stock and reactor 1's stock.
+    /// @notice USD per whole CAPS, 18 decimals (CAPS trades far below a cent, so 6 decimals would be too coarse).
     uint256 public capsPrice;
+    /// @notice USDG (6 decimals) per whole token, for reactor 0's stock and reactor 1's stock.
     uint256[2] public stockPrice;
+    /// @notice USDG value (6 decimals) of what the fund vault pays out on redemption (its stocks and its CAPS/WETH
+    ///         LP; its own CAPS can't be redeemed and count for nothing), at the keeper's prices.
+    uint256 public fundVaultValue;
+    /// @notice USDG value (6 decimals) of the two reactors (positions plus tokens waiting in the Reactor Vault).
+    uint256 public reactorValue;
+    /// @notice Bonds need the discounted price above backing per CAPS by at least this much (500 = 5%).
+    uint256 public backingMarginBps = 500;
     uint64 public pricesUpdatedAt;
     uint64 public maxPriceAge = 2 hours;
     address public keeper;
@@ -153,7 +174,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
     // ------------------------------------------------------------------ events / errors
     event Bonded(address indexed bonder, uint256 indexed reactor, uint256 noteId, uint256 value, uint256 capsOut, bool zap);
     event Claimed(address indexed bonder, uint256 amount);
-    event PricesSet(uint256 caps, uint256 stock0, uint256 stock1);
+    event PricesSet(uint256 caps, uint256 stock0, uint256 stock1, uint256 fundVaultValue, uint256 reactorValue);
     event DaySnapshotted(uint256 indexed day, uint256 lifetimeBurned);
     event ManualCapacitySet(uint256 indexed day, uint256 amount, bool set);
     event SettingsChanged();
@@ -173,6 +194,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
     error BadSetting();
     error CannotRenounce();
     error NothingToClaim();
+    error BelowBacking(uint256 bondPrice, uint256 floor);
 
     constructor(
         address caps_,
@@ -213,7 +235,31 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
 
     /// @notice CAPS market cap in USDG (6 decimals), from the keeper's CAPS price.
     function marketCap() public view returns (uint256) {
-        return caps.totalSupply() * capsPrice / 1e18;
+        return caps.totalSupply() * capsPrice / 1e30;
+    }
+
+    /// @notice The price bonds sell CAPS at: the keeper's CAPS price less the discount (USD, 18 decimals).
+    function bondPrice() public view returns (uint256) {
+        return capsPrice * (BPS - discountBps) / BPS;
+    }
+
+    /// @notice What one CAPS redeems for (USD, 18 decimals): fund vault value over the supply the fund vault divides
+    ///         by, plus reactor value over the Reactor Vault's redemption supply.
+    function backingPerCaps() public view returns (uint256 backing) {
+        uint256 fundSupply = IMineSupply(caps.minter()).effectiveTotalSupply();
+        if (fundSupply != 0) backing = fundVaultValue * 1e30 / fundSupply;
+        uint256 reactorSupply = reactorVault.redemptionSupply();
+        if (reactorSupply != 0) backing += reactorValue * 1e30 / reactorSupply;
+    }
+
+    /// @notice The lowest bond price allowed: backing per CAPS plus the margin (USD, 18 decimals).
+    function backingFloor() public view returns (uint256) {
+        return backingPerCaps() * (BPS + backingMarginBps) / BPS;
+    }
+
+    /// @notice True when the bond price is above the backing floor (bonds may still be off for other reasons).
+    function aboveBacking() public view returns (bool) {
+        return bondPrice() > backingFloor();
     }
 
     /// @notice CAPS that can be bonded today in total, before the split.
@@ -242,8 +288,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
 
     /// @notice CAPS out for a bond worth `value` USDG (6 decimals), at today's discount.
     function quote(uint256 value) public view returns (uint256) {
-        uint256 discounted = capsPrice * (BPS - discountBps) / BPS;
-        return value * 1e18 / discounted;
+        return value * 1e30 / bondPrice();
     }
 
     /// @notice CAPS held here that are not owed to anyone.
@@ -331,6 +376,9 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(r.tokenId);
         if (key.currency0 != r.currency0 || key.currency1 != r.currency1) revert BadReactor();
         if (block.timestamp > pricesUpdatedAt + maxPriceAge) revert PricesStale();
+        uint256 price = bondPrice();
+        uint256 floor = backingFloor();
+        if (price <= floor) revert BelowBacking(price, floor);
         _snapshot();
     }
 
@@ -427,15 +475,25 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
 
     // ================================================================== keeper
 
-    /// @notice The keeper posts prices (USDG per whole token, 6 decimals): CAPS, then each reactor's stock.
-    function setPrices(uint256 capsPrice_, uint256 stock0Price, uint256 stock1Price) external {
+    /// @notice The keeper posts prices and values together (all go stale together):
+    ///         CAPS in USD with 18 decimals; each reactor's stock in USDG per whole token (6 decimals); the fund vault's
+    ///         and the reactors' values in USDG (6 decimals), for the backing guard.
+    function setPrices(
+        uint256 capsPrice_,
+        uint256 stock0Price,
+        uint256 stock1Price,
+        uint256 fundVaultValue_,
+        uint256 reactorValue_
+    ) external {
         if (msg.sender != keeper && msg.sender != owner()) revert NotKeeper();
-        if (capsPrice_ == 0 || stock0Price == 0 || stock1Price == 0) revert BadSetting();
+        if (capsPrice_ == 0 || stock0Price == 0 || stock1Price == 0 || fundVaultValue_ == 0) revert BadSetting();
         capsPrice = capsPrice_;
         stockPrice[0] = stock0Price;
         stockPrice[1] = stock1Price;
+        fundVaultValue = fundVaultValue_;
+        reactorValue = reactorValue_;
         pricesUpdatedAt = uint64(block.timestamp);
-        emit PricesSet(capsPrice_, stock0Price, stock1Price);
+        emit PricesSet(capsPrice_, stock0Price, stock1Price, fundVaultValue_, reactorValue_);
     }
 
     // ================================================================== owner controls
@@ -485,6 +543,13 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         if (maxPriceAge_ == 0 || maxPriceAge_ > MAX_PRICE_AGE_CAP) revert BadSetting();
         keeper = keeper_;
         maxPriceAge = maxPriceAge_;
+        emit SettingsChanged();
+    }
+
+    /// @notice Safety margin of the backing guard, in basis points (0 to 50%).
+    function setBackingMargin(uint256 marginBps) external onlyOwner {
+        if (marginBps > MAX_BACKING_MARGIN_BPS) revert BadSetting();
+        backingMarginBps = marginBps;
         emit SettingsChanged();
     }
 

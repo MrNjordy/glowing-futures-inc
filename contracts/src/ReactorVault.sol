@@ -6,7 +6,11 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
-import {IPositionManager, IUniversalRouter, IPermit2} from "./ReactorBonds.sol";
+import {IPositionManager, IUniversalRouter, IPermit2, IMineSupply} from "./ReactorBonds.sol";
+
+interface ICapsMinter {
+    function minter() external view returns (address);
+}
 
 /// @notice GlazeCorp fund vault: burn CAPS, receive a share of the vault's holdings.
 interface IGlazeVault {
@@ -29,8 +33,9 @@ interface IPositionManagerMint is IPositionManager {
 ///
 ///         Liquidity only leaves through redemptions. Trading fees go to the Welfare Fund. The owner can move a
 ///         reactor to a new price range (in one transaction; the tokens never leave this contract).
-/// @dev Status: written and unit-tested; not deployed. The fund vault's redemption maths and the way it takes CAPS
-///      are confirmed with fork tests before deployment.
+/// @dev Status: written and unit-tested; not deployed. Fund vault behaviour confirmed on a fork (7 Dec 2026,
+///      test/fork/FundVaultProbe.t.sol): it divides by the mine's effectiveTotalSupply() read before the burn, takes
+///      CAPS with transferFrom and burns them, wants its token list in ascending address order and refuses CAPS.
 contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     using SafeERC20 for IERC20;
 
@@ -106,9 +111,10 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
 
     // ================================================================== views
 
-    /// @notice CAPS that share the reactors: total supply less the excluded addresses' balances.
+    /// @notice CAPS that share the reactors: the supply the fund vault divides by (total supply plus CAPS mined but
+    ///         not yet minted), less the excluded addresses' balances (locks, treasury, bonds, the fund vault).
     function redemptionSupply() public view returns (uint256 supply) {
-        supply = caps.totalSupply();
+        supply = IMineSupply(ICapsMinter(address(caps)).minter()).effectiveTotalSupply();
         for (uint256 i; i < _excluded.length; i++) supply -= caps.balanceOf(_excluded[i]);
     }
 
@@ -130,7 +136,8 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
 
     /// @notice Burns `amount` CAPS through the fund vault (paying you its share of the vault) and pays you the same
     ///         share of both reactors. Approve this contract for the CAPS first.
-    /// @param vaultTokens, vaultMins Passed to the fund vault's redeem (its tokens and least amounts).
+    /// @param vaultTokens, vaultMins Passed to the fund vault's redeem (its tokens, in ascending address order and
+    ///        without CAPS, and the least amounts).
     /// @param mins Least USDG, reactor 0 stock and reactor 1 stock to receive from the reactors.
     function redeem(
         uint256 amount,
