@@ -1869,7 +1869,8 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
         if (!res.ok) continue; const j = await res.json(); if (!Array.isArray(j)) continue;
         const by = {}; j.forEach(x => by[x.id] = x.result);
         if (batch.every(c => Array.isArray(by[c.id])))
-          return { logs: batch.flatMap(c => by[c.id]), to: parseInt(batch[batch.length - 1].params[0].toBlock, 16) };
+          { const to = parseInt(batch[batch.length - 1].params[0].toBlock, 16);
+            return { logs: batch.flatMap(c => by[c.id]), to, done: to >= head }; }
       } catch (e) { /* next endpoint */ }
     }
     return null;
@@ -1877,14 +1878,15 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
 
   // Jackpot winners: the latest JackpotWon event
   const JACKPOT_WON = "0xf75adeadf04a8ca4130d3774f98bdb151c71b80eb8ee92a224bced1c538e9408";
-  let wonScanned = (LIVE.jackpotFromBlock || 0) - 1, lastWin = null, bestWin = null, winCount = 0, winBusy = false;
+  let wonScanned = (LIVE.jackpotFromBlock || 0) - 1, lastWin = null, bestWin = null, winCount = 0, winBusy = false, winsReady = false;
   async function winners() {
     if (!LIVE.jackpot || !LIVE.jackpotFromBlock || winBusy || document.hidden || usdgDec == null) return;
     winBusy = true;
     try {
       const res = await scanLogs(LIVE.jackpot, JACKPOT_WON, wonScanned + 1);
-      if (!res) return;
+      if (!res) { setTimeout(winners, 5000); return; }   // retry soon rather than in a minute
       wonScanned = res.to;
+      if (res.done) winsReady = true; else setTimeout(winners, 0);   // catch up from the deploy block without waiting
       const wins = res.logs.map(l => ({ epoch: parseInt(l.topics[1], 16), worker: "0x" + l.topics[2].slice(26),
         amount: units(BigInt(l.data.slice(0, 66)), usdgDec), tx: l.transactionHash }));
       if (wins.length) lastWin = wins[wins.length - 1];
@@ -1914,6 +1916,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
         t.innerHTML = "<tr><th>Shifts</th>" + n.map(x => "<td>" + x + "</td>").join("") + "</tr><tr><th>Chance</th>" +
           n.map(x => "<td>" + Math.round(100 * (1 - Math.pow(1 - 1 / jpOdds, x))) + "%</td>").join("") + "</tr>"; }
     }
+    if (!winsReady) return;   // until every past win is read, "no winner yet" could be wrong
     const from = lastWin ? lastWin.epoch : jpFirst;
     if (from == null || !jpOdds) return;
     const since = Math.max(0, Number(LIVE.epoch) - from), q = 1 - 1 / jpOdds;
