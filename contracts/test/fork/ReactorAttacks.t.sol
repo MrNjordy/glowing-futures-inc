@@ -5,23 +5,18 @@ import {console2} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ReactorsForkTest, IStateView} from "../fork/Reactors.t.sol";
 import {ReactorVault} from "../../src/ReactorVault.sol";
-import {IPositionManager, ReactorBonds} from "../../src/ReactorBonds.sol";
+import {IPositionManager, ReactorBonds, PoolPrice} from "../../src/ReactorBonds.sol";
 
 interface IPermit2Allowance {
     function allowance(address owner, address token, address spender) external view returns (uint160, uint48, uint48);
 }
 
-/// Attack tests. Found 7 Dec (each attack then worked); fixed 9 Dec: each one must now FAIL.
+/// Attack tests. Found 7 Dec (each attack then worked); fixed 9-10 Dec: each one must now FAIL.
 /// Run: ROBINHOOD_RPC_URL=... forge test --match-path test/fork/ReactorAttacks.t.sol --match-test Attack -vv
 contract ReactorAttacksFork is ReactorsForkTest {
-    /// Was: owner empties the reactor through rerange's router call. Now rerange has no swap, and the vault holds
-    /// no router allowance at all: a range move leaves every token inside the vault.
-    function test_Attack_OwnerCannotDrainViaRerange() public {
-        (uint160 sqrtP,,,) = IStateView(STATE_VIEW).getSlot0(NNE_POOL_ID);
-        vm.prank(owner);
-        rv.rerange(0, 238_300, 262_200, 1, sqrtP, sqrtP, block.timestamp);
-        assertEq(IERC20(USDG).balanceOf(owner) + IERC20(NNE).balanceOf(owner), 0, "owner got nothing");
-        assertGt(IERC20(USDG).balanceOf(address(rv)) + IERC20(NNE).balanceOf(address(rv)), 0, "tokens stay inside");
+    /// Was: owner empties the reactor through rerange's router call. Now there is no rerange at all and the vault
+    /// holds no router allowance: nothing the owner can call takes liquidity or tokens out.
+    function test_Attack_NoRouterAllowanceOnTheVault() public view {
         (uint160 a0,,) = IPermit2Allowance(PERMIT2).allowance(address(rv), USDG, ROUTER);
         (uint160 a1,,) = IPermit2Allowance(PERMIT2).allowance(address(rv), NNE, ROUTER);
         assertEq(uint256(a0) + a1, 0, "no router allowance");
@@ -30,11 +25,13 @@ contract ReactorAttacksFork is ReactorsForkTest {
     /// Was: owner points `bonds` at itself and takes every idle token through addLiquidity's refund. Now
     /// addLiquidity pulls from the caller and only sends back what it pulled.
     function test_Attack_OwnerCannotDrainViaSetBonds() public {
-        (uint160 sqrtP,,,) = IStateView(STATE_VIEW).getSlot0(NNE_POOL_ID);
-        vm.startPrank(owner);
-        rv.rerange(0, 238_300, 262_200, 1, sqrtP, sqrtP, block.timestamp); // everything idle
+        vm.startPrank(POOL_MANAGER);
+        IERC20(USDG).transfer(address(rv), 100e6); // tokens waiting in the vault
+        IERC20(NNE).transfer(address(rv), 10e18);
+        vm.stopPrank();
         uint256 u = IERC20(USDG).balanceOf(address(rv));
         uint256 n = IERC20(NNE).balanceOf(address(rv));
+        vm.startPrank(owner);
         rv.setBonds(owner);
         vm.expectRevert(); // owner sent nothing in: nothing to pull
         rv.addLiquidity(0, 0, u, n, block.timestamp);
@@ -48,7 +45,9 @@ contract ReactorAttacksFork is ReactorsForkTest {
     function test_Attack_DuplicatePositionRefused() public {
         vm.startPrank(owner);
         vm.expectRevert(ReactorVault.BadReactor.selector);
-        rv.setPosition(1, NNE_POSITION, NNE);
+        rv.addPosition(1, NNE_POSITION, NNE);
+        vm.expectRevert(ReactorVault.BadReactor.selector);
+        rv.addPosition(0, NNE_POSITION, NNE);
         vm.stopPrank();
     }
 
@@ -130,31 +129,51 @@ contract ReactorAttacksSandwich is ReactorAttacksFork {
         return IERC20(USDG).balanceOf(address(this)) + IERC20(NNE).balanceOf(address(this)) * nnePrice / 1e18;
     }
 
-    /// Was: push the pool above the range, bond NNE-only at the keeper price, push back: ~16-26% skimmed.
-    /// Now the bond checks the pool price against the keeper's and refuses.
-    function test_Attack_BondSandwichRefused() public {
-        vm.prank(keeper);
-        bonds.setPrices(0.01e18, nnePrice, 1e6, 1e6, 1e6);
+    function _attacker() internal returns (Pusher p) {
         vm.startPrank(POOL_MANAGER);
         IERC20(USDG).transfer(address(this), 5_000e6);
         IERC20(NNE).transfer(address(this), 400e18);
         vm.stopPrank();
-        Pusher p = new Pusher();
+        p = new Pusher();
         IERC20(USDG).approve(address(p), type(uint256).max);
         IERC20(NNE).approve(address(p), type(uint256).max);
         IERC20(USDG).approve(address(bonds), type(uint256).max);
         IERC20(NNE).approve(address(bonds), type(uint256).max);
+    }
 
+    /// Far off the keeper's price (pushed above the range) the sanity stop refuses the bond outright.
+    function test_Attack_BondSandwichFarOffRefused() public {
+        vm.prank(keeper);
+        bonds.setPrices(0.01e18, nnePrice, 1e6, 1e6, 1e6);
+        Pusher p = _attacker();
         p.push(false, SQRT_ABOVE); // sell NNE: pool pushed above the range
         uint256 nneIn = 200e18;
         uint128 liq = uint128(nneIn * (uint256(1) << 96) / (SQRT_UPPER - SQRT_LOWER));
         vm.expectPartialRevert(ReactorBonds.PoolPriceOff.selector);
         bonds.bondWithLiquidity(0, nneIn, 0, liq, 0, block.timestamp);
-        console2.log("pool price after the push (USDG)", bonds.poolPrice(0));
-        console2.log("keeper price (USDG)", nnePrice);
     }
 
-    /// A small drift (within 2%) still lets honest bonds through, and the stock counts at the lower price.
+    /// Was: push, bond NNE-heavy at the keeper price, push back: ~16-26% skimmed. Now bonds are valued at what the
+    /// liquidity holds at the keeper's price, so inside the 10% band the whole round trip costs the attacker at
+    /// least what it was credited (it gets only the normal bond discount, like any bonder).
+    function test_Attack_SandwichInsideBandEarnsNothing() public {
+        vm.prank(keeper);
+        bonds.setPrices(0.01e18, nnePrice, 1e6, 1e6, 1e6); // CAPS dear enough for the bond to fit today's capacity
+        Pusher p = _attacker();
+        (uint160 s0,,,) = IStateView(STATE_VIEW).getSlot0(NNE_POOL_ID);
+        uint256 v0 = _val();
+        p.push(true, uint160(uint256(s0) * 962_000 / 1_000_000)); // buy NNE: NNE ~ +8% (sqrt 1/1.08)
+        console2.log("pool / keeper after push", bonds.poolPrice(0), nnePrice);
+        bonds.bondWithLiquidity(0, 200e18, 2_000e6, posLiquidity * 20, 0, block.timestamp);
+        p.push(false, s0); // push back through the new liquidity
+        uint256 cost = v0 - _val();
+        uint256 credited = bonds.liquidityValue(0, NNE_POSITION, posLiquidity * 20);
+        console2.log("attacker cost (USDG)", cost);
+        console2.log("credited (USDG)", credited);
+        assertGe(cost, credited, "the round trip cost at least what was credited");
+    }
+
+    /// Keeper 1% off the pool: honest bonds still go through, credited at the keeper-price value of the liquidity.
     function test_SmallDriftStillBonds() public {
         // the pool price read straight from PoolManager storage matches StateView's
         assertApproxEqRel(bonds.poolPrice(0), nnePrice, 1e12);
@@ -162,6 +181,22 @@ contract ReactorAttacksSandwich is ReactorAttacksFork {
         bonds.setPrices(0.0001e18, nnePrice * 101 / 100, 1e6, 1e6, 1e6); // keeper 1% above the pool
         vm.prank(alice);
         bonds.bondWithLiquidity(0, 5e18, 50e6, posLiquidity / 10, 0, block.timestamp);
-        assertGt(bonds.notes(alice)[0].amount, 0);
+        assertEq(bonds.notes(alice)[0].amount, bonds.quote(bonds.liquidityValue(0, NNE_POSITION, posLiquidity / 10)));
+    }
+
+    /// The tick maths match the live pool: the pool's sqrt price sits between its tick's and the next one's.
+    function test_TickMathMatchesThePool() public view {
+        (uint160 sqrtP, int24 tick,,) = IStateView(STATE_VIEW).getSlot0(NNE_POOL_ID);
+        assertLe(PoolPriceHarness2.at(tick), sqrtP);
+        assertGt(PoolPriceHarness2.at(tick + 1), sqrtP);
+        // against the values the live pool's own maths gives (1e-15 relative: rounding of the last digits only)
+        assertApproxEqRel(PoolPriceHarness2.at(238_300), SQRT_LOWER, 1e3);
+        assertApproxEqRel(PoolPriceHarness2.at(262_200), SQRT_UPPER, 1e3);
+    }
+}
+
+library PoolPriceHarness2 {
+    function at(int24 t) internal pure returns (uint160) {
+        return PoolPrice.sqrtPriceAtTick(t);
     }
 }

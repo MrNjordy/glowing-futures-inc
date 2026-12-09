@@ -53,6 +53,56 @@ library PoolPrice {
         return uint160(uint256(IExtsload(pm.poolManager()).extsload(slot)));
     }
 
+    /// @notice The sqrt price (Q64.96) at a tick: 1.0001^(tick/2) × 2^96, rounded up.
+    /// @dev Own implementation: multiplies 2^128 by sqrt(1.0001)^(-2^i) (Q128, computed independently to 120 digits)
+    ///      for each set bit i of |tick|, then inverts for positive ticks.
+    function sqrtPriceAtTick(int24 tick) internal pure returns (uint160) {
+        uint256 a = tick < 0 ? uint256(-int256(tick)) : uint256(int256(tick));
+        require(a <= 887_272, "tick");
+        uint256 r = 1 << 128;
+        if (a & 0x1 != 0) r = (r * 0xfffcb933bd6fad37aa2d162d1a594001) >> 128;
+        if (a & 0x2 != 0) r = (r * 0xfff97272373d413259a46990580e2139) >> 128;
+        if (a & 0x4 != 0) r = (r * 0xfff2e50f5f656932ef12357cf3c7fdcb) >> 128;
+        if (a & 0x8 != 0) r = (r * 0xffe5caca7e10e4e61c3624eaa0941ccf) >> 128;
+        if (a & 0x10 != 0) r = (r * 0xffcb9843d60f6159c9db58835c926643) >> 128;
+        if (a & 0x20 != 0) r = (r * 0xff973b41fa98c081472e6896dfb254bf) >> 128;
+        if (a & 0x40 != 0) r = (r * 0xff2ea16466c96a3843ec78b326b52860) >> 128;
+        if (a & 0x80 != 0) r = (r * 0xfe5dee046a99a2a811c461f1969c3052) >> 128;
+        if (a & 0x100 != 0) r = (r * 0xfcbe86c7900a88aedcffc83b479aa3a3) >> 128;
+        if (a & 0x200 != 0) r = (r * 0xf987a7253ac413176f2b074cf7815e53) >> 128;
+        if (a & 0x400 != 0) r = (r * 0xf3392b0822b70005940c7a398e4b70f2) >> 128;
+        if (a & 0x800 != 0) r = (r * 0xe7159475a2c29b7443b29c7fa6e889d8) >> 128;
+        if (a & 0x1000 != 0) r = (r * 0xd097f3bdfd2022b8845ad8f792aa5825) >> 128;
+        if (a & 0x2000 != 0) r = (r * 0xa9f746462d870fdf8a65dc1f90e061e4) >> 128;
+        if (a & 0x4000 != 0) r = (r * 0x70d869a156d2a1b890bb3df62baf32f6) >> 128;
+        if (a & 0x8000 != 0) r = (r * 0x31be135f97d08fd981231505542fcfa5) >> 128;
+        if (a & 0x10000 != 0) r = (r * 0x9aa508b5b7a84e1c677de54f3e99bc8) >> 128;
+        if (a & 0x20000 != 0) r = (r * 0x5d6af8dedb81196699c329225ee604) >> 128;
+        if (a & 0x40000 != 0) r = (r * 0x2216e584f5fa1ea926041bedfe97) >> 128;
+        if (a & 0x80000 != 0) r = (r * 0x48a170391f7dc42444e8fa2) >> 128;
+        if (tick > 0) r = type(uint256).max / r;
+        return uint160((r >> 32) + (r % (1 << 32) == 0 ? 0 : 1));
+    }
+
+    /// @notice What `liquidity` in [sqrtA, sqrtB] holds at sqrt price `sqrtP`, as (amount0, amount1). Rounds down.
+    function amountsForLiquidity(uint160 sqrtP, uint160 sqrtA, uint160 sqrtB, uint128 liquidity)
+        internal
+        pure
+        returns (uint256 amount0, uint256 amount1)
+    {
+        if (sqrtP < sqrtA) sqrtP = sqrtA;
+        if (sqrtP > sqrtB) sqrtP = sqrtB;
+        if (sqrtP < sqrtB) amount0 = Math.mulDiv(uint256(liquidity) << 96, sqrtB - sqrtP, sqrtB) / sqrtP;
+        if (sqrtP > sqrtA) amount1 = Math.mulDiv(liquidity, sqrtP - sqrtA, 1 << 96);
+    }
+
+    /// @notice The sqrt price (Q64.96) for `usdgPerStock` (USDG, 6 decimals, per whole stock of `stockDecimals`).
+    function sqrtPriceFor(uint256 price, uint8 stockDecimals, bool stockIs0) internal pure returns (uint160) {
+        uint256 one = 10 ** stockDecimals;
+        uint256 ratio = stockIs0 ? Math.mulDiv(price, 1 << 192, one) : Math.mulDiv(one, 1 << 192, price);
+        return SafeCast.toUint160(Math.sqrt(ratio));
+    }
+
     /// @notice USDG (6 decimals) per whole stock token (18 decimals) at a pool price.
     function usdgPerStock(uint160 sqrtP, bool stockIs0) internal pure returns (uint256) {
         uint256 p = Math.mulDiv(sqrtP, sqrtP, 1 << 96); // price1/price0 × 2^96
@@ -110,7 +160,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
     uint64 public constant MAX_VESTING = 30 days;
     uint64 public constant MAX_PRICE_AGE_CAP = 1 days;
     uint256 public constant MAX_BACKING_MARGIN_BPS = 5_000;
-    uint256 public constant MAX_POOL_DEVIATION_BPS = 1_000;
+    uint256 public constant MAX_POOL_DEVIATION_BPS = 2_000;
 
     // ------------------------------------------------------------------ fixed addresses
     ICaps public immutable caps;
@@ -121,7 +171,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
 
     // ------------------------------------------------------------------ reactors
     struct Reactor {
-        uint256 tokenId; // the v4 position, read from the Reactor Vault at each bond (it changes when the range moves)
+        uint256 tokenId; // the v4 position bonds go to: the Reactor Vault's newest for this reactor, read at each bond
         address stock; // the stock token in the pool, next to USDG
         address currency0; // pool currencies, in pool order
         address currency1;
@@ -145,10 +195,10 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
     uint256 public reactorValue;
     /// @notice Bonds need the discounted price above backing per CAPS by at least this much (500 = 5%).
     uint256 public backingMarginBps = 500;
-    /// @notice Bonds only go through while the reactor pool's live price is within this much of the keeper's stock
-    ///         price (200 = 2%), before and after the zap's swap. A pool pushed away from the market (to change what
-    ///         the deposit is made of) blocks the bond instead of paying the pusher.
-    uint256 public maxPoolDeviationBps = 200;
+    /// @notice Sanity stop: bonds only start while the reactor pool's live price is within this much of the keeper's
+    ///         stock price (1000 = 10%). Bonds are valued at the keeper's price (see liquidityValue), so this only
+    ///         guards against a keeper price far from the market.
+    uint256 public maxPoolDeviationBps = 1_000;
     uint64 public pricesUpdatedAt;
     uint64 public maxPriceAge = 2 hours;
     address public keeper;
@@ -238,6 +288,10 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         address owner_,
         address keeper_
     ) Ownable(owner_) {
+        if (
+            caps_ == address(0) || usdg_ == address(0) || positionManager_ == address(0) || router_ == address(0)
+                || permit2_ == address(0) || reactorVault_ == address(0)
+        ) revert BadSetting();
         caps = ICaps(caps_);
         usdg = IERC20(usdg_);
         positionManager = IPositionManager(positionManager_);
@@ -396,15 +450,30 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         internal
         returns (uint256)
     {
-        // checked again here, after the zap's swap: the deposit's make-up follows the pool price
-        uint256 poolNow = _checkPool(r, reactor);
         // the Reactor Vault collects the fees to the Welfare Fund first, so they never count towards this bond
         (uint256 stockUsed, uint256 usdgUsed) = _addLiquidity(r, reactor, liquidity, stockMax, usdgMax, deadline);
         _refund(IERC20(r.stock), stockMax - stockUsed);
         _refund(usdg, usdgMax - usdgUsed);
-        // the stock counts at the lower of the keeper's price and the pool's
-        uint256 price = Math.min(stockPrice[reactor], poolNow);
-        return usdgUsed + stockUsed * price / (10 ** IERC20Metadata(r.stock).decimals());
+        return liquidityValue(reactor, r.tokenId, liquidity);
+    }
+
+    /// @notice USDG value (6 decimals) credited for `liquidity` added to position `tokenId`: the tokens it would
+    ///         hold at the keeper's stock price, valued at that price. That is the least those tokens are worth at
+    ///         the keeper's price whatever the pool price, so moving the pool before a bond earns nothing; what a
+    ///         bonder pays above it (a pool off the keeper's price, a zap's own price impact) stays in the reactor.
+    function liquidityValue(uint256 reactor, uint256 tokenId, uint128 liquidity) public view returns (uint256) {
+        Reactor memory r = reactors[reactor];
+        (IPositionManager.PoolKey memory key, uint256 info) = positionManager.getPoolAndPositionInfo(tokenId);
+        bool stockIs0 = key.currency0 == r.stock;
+        uint8 dec = IERC20Metadata(r.stock).decimals();
+        uint256 price = stockPrice[reactor];
+        // v4 PositionInfo: tickLower in bits 8-31, tickUpper in bits 32-55
+        uint160 sqrtA = PoolPrice.sqrtPriceAtTick(int24(uint24(info >> 8)));
+        uint160 sqrtB = PoolPrice.sqrtPriceAtTick(int24(uint24(info >> 32)));
+        (uint256 a0, uint256 a1) =
+            PoolPrice.amountsForLiquidity(PoolPrice.sqrtPriceFor(price, dec, stockIs0), sqrtA, sqrtB, liquidity);
+        (uint256 stockAmt, uint256 usdgAmt) = stockIs0 ? (a0, a1) : (a1, a0);
+        return usdgAmt + stockAmt * price / (10 ** dec);
     }
 
     /// @notice The reactor pool's live price, in USDG (6 decimals) per whole stock token.
@@ -436,7 +505,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         uint256 price = bondPrice();
         uint256 floor = backingFloor();
         if (price <= floor) revert BelowBacking(price, floor);
-        _checkPool(r, reactor); // before the zap's swap: nobody can push the pool first
+        _checkPool(r, reactor); // sanity stop against a keeper price far from the market
         _snapshot();
     }
 
@@ -600,14 +669,14 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         emit SettingsChanged();
     }
 
-    /// @notice Safety margin of the backing guard, in basis points (0 to 50%).
-    /// @notice How far the reactor pool's price may be from the keeper's stock price for bonds to go through (bps).
+    /// @notice How far the reactor pool's price may be from the keeper's stock price for bonds to start (bps).
     function setMaxPoolDeviation(uint256 deviationBps) external onlyOwner {
         if (deviationBps == 0 || deviationBps > MAX_POOL_DEVIATION_BPS) revert BadSetting();
         maxPoolDeviationBps = deviationBps;
         emit SettingsChanged();
     }
 
+    /// @notice Safety margin of the backing guard, in basis points (0 to 50%).
     function setBackingMargin(uint256 marginBps) external onlyOwner {
         if (marginBps > MAX_BACKING_MARGIN_BPS) revert BadSetting();
         backingMarginBps = marginBps;
@@ -625,7 +694,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         uint256 tokenId = reactorVault.positionOf(reactor);
         (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(tokenId);
         bool ok = (key.currency0 == stock && key.currency1 == address(usdg)) || (key.currency1 == stock && key.currency0 == address(usdg));
-        if (!ok) revert BadReactor();
+        if (!ok || IERC20Metadata(stock).decimals() != 18) revert BadReactor(); // the price maths assume 18 decimals
         reactors[reactor] = Reactor(tokenId, stock, key.currency0, key.currency1, enabled);
         // Permit2 allowance: the router swaps from here (the Reactor Vault adds the liquidity)
         _allow(stock);

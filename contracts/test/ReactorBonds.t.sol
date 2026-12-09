@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {Test} from "forge-std/Test.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
-import {ReactorBonds, IPositionManager} from "../src/ReactorBonds.sol";
+import {PoolPrice, ReactorBonds, IPositionManager} from "../src/ReactorBonds.sol";
 import {ReactorVault} from "../src/ReactorVault.sol";
 
 contract Tok is ERC20 {
@@ -126,8 +126,15 @@ contract MockPM {
         fees[id] = [f0, f1];
     }
 
+    mapping(uint256 => uint256) internal infos;
+
+    /// @dev v4 PositionInfo layout: tickLower in bits 8-31, tickUpper in bits 32-55.
+    function setRange(uint256 id, int24 lo, int24 hi) public {
+        infos[id] = (uint256(uint24(hi)) << 32) | (uint256(uint24(lo)) << 8);
+    }
+
     function getPoolAndPositionInfo(uint256 id) external view returns (IPositionManager.PoolKey memory, uint256) {
-        return (keys[id], 0);
+        return (keys[id], infos[id]);
     }
 
     function getPositionLiquidity(uint256 id) external view returns (uint128) {
@@ -141,7 +148,7 @@ contract MockPM {
             if (a == 0x00) {
                 (uint256 id, uint256 l, uint128 max0, uint128 max1,) =
                     abi.decode(params[i], (uint256, uint256, uint128, uint128, bytes));
-                _pull(keys[id], l, max0, max1);
+                _pullFor(id, l, max0, max1);
                 liq[id] += uint128(l);
             } else if (a == 0x01) {
                 (uint256 id, uint256 l,,,) = abi.decode(params[i], (uint256, uint256, uint128, uint128, bytes));
@@ -149,8 +156,9 @@ contract MockPM {
                 IPositionManager.PoolKey memory k = keys[id];
                 Tok(k.currency0).mint(address(this), fees[id][0]);
                 Tok(k.currency1).mint(address(this), fees[id][1]);
-                owed0 += l + fees[id][0];
-                owed1 += l * ratio + fees[id][1];
+                (uint256 o0, uint256 o1) = _amounts(id, l, false);
+                owed0 += o0 + fees[id][0];
+                owed1 += o1 + fees[id][1];
                 delete fees[id];
             } else if (a == 0x02) {
                 (IPositionManager.PoolKey memory k,,, uint256 l, uint128 max0, uint128 max1,,) = abi.decode(
@@ -168,6 +176,29 @@ contract MockPM {
                 owed0 = owed1 = 0;
             }
         }
+    }
+
+    /// @dev With a range set, real v4 amounts at the mock pool price (rounded up when paying in); otherwise 1 liquidity
+    ///      = 1 unit of currency0 + `ratio` of currency1.
+    function _amounts(uint256 id, uint256 l, bool up) internal view returns (uint256 a0, uint256 a1) {
+        if (infos[id] == 0) return (l, l * ratio);
+        bytes32 poolId = keccak256(abi.encode(keys[id]));
+        uint160 sqrtP = uint160(uint256(slots[keccak256(abi.encodePacked(poolId, bytes32(uint256(6))))]));
+        uint160 sqrtA = PoolPrice.sqrtPriceAtTick(int24(uint24(infos[id] >> 8)));
+        uint160 sqrtB = PoolPrice.sqrtPriceAtTick(int24(uint24(infos[id] >> 32)));
+        (a0, a1) = PoolPrice.amountsForLiquidity(sqrtP, sqrtA, sqrtB, uint128(l));
+        if (up) {
+            if (a0 != 0) a0 += 1;
+            if (a1 != 0) a1 += 1;
+        }
+    }
+
+    function _pullFor(uint256 id, uint256 l, uint128 max0, uint128 max1) internal {
+        (uint256 a0, uint256 a1) = _amounts(id, l, true);
+        require(a0 <= max0 && a1 <= max1, "max");
+        IPositionManager.PoolKey memory k = keys[id];
+        p2.pull(k.currency0, msg.sender, address(this), a0);
+        p2.pull(k.currency1, msg.sender, address(this), a1);
     }
 
     function _pull(IPositionManager.PoolKey memory k, uint256 l, uint128 max0, uint128 max1) internal {
@@ -215,11 +246,13 @@ contract ReactorBondsTest is Test {
         bonds = new ReactorBonds(
             address(caps), address(usdg), address(pm), address(router), address(p2), address(rv), owner, keeper
         );
-        pm.setLiq(1, 1); // setPosition wants a live position
+        pm.setLiq(1, 1); // addPosition wants a live position
         pm.setLiq(2, 1);
+        pm.setRange(1, -887_200, 887_200);
+        pm.setRange(2, -887_200, 887_200);
         vm.startPrank(owner);
-        rv.setPosition(0, 1, address(nne));
-        rv.setPosition(1, 2, address(oklo));
+        rv.addPosition(0, 1, address(nne));
+        rv.addPosition(1, 2, address(oklo));
         rv.setBonds(address(bonds));
         vm.stopPrank();
         pm.setLiq(1, 0); // the tests start from empty positions
@@ -377,17 +410,17 @@ contract ReactorBondsTest is Test {
     }
 
     function test_BondWithUsdgZap() public {
-        // NNE pool: currency0 = USDG, currency1 = NNE, ratio 1 → 1 liquidity = 1 USDG unit + 1 NNE wei
-        // swap 500 USDG for 25 NNE ($500 at $20); add 400e6 liquidity = 400 USDG + 400e6 wei NNE (tiny)
-        _zap(0, 1_000e6, 500e6, 25e18, address(bonds), 400e6);
-        // only what went in counts: 400 USDG + 4e8 wei NNE (≈ $0) → $400 → CAPS at 5% off $0.001
-        uint256 expected = bonds.quote(400e6 + uint256(400e6) * 20e6 / 1e18);
+        // swap 500 USDG for 25 NNE, then add ≈ $100 of liquidity (50 USDG + 2.5 NNE at $20)
+        _zap(0, 1_000e6, 500e6, 25e18, address(bonds), L100_NNE);
+        uint256 value = bonds.liquidityValue(0, 1, L100_NNE);
+        assertApproxEqRel(value, 100e6, 1e15);
+        uint256 expected = bonds.quote(value);
         ReactorBonds.Note[] memory n = bonds.notes(alice);
         assertEq(n[0].amount, expected);
         assertEq(bonds.bondedToday(0), expected);
-        // leftovers went back: 100 USDG and the unused NNE
-        assertEq(usdg.balanceOf(alice), 1_000_000e6 - 900e6);
-        assertEq(nne.balanceOf(alice), 1_000e18 + 25e18 - 400e6);
+        // leftovers went back: everything but the swap and the liquidity
+        assertApproxEqAbs(usdg.balanceOf(alice), 1_000_000e6 - 550e6, 2);
+        assertApproxEqAbs(nne.balanceOf(alice), 1_000e18 + 25e18 - 2.5e18, 1e6);
         assertEq(usdg.balanceOf(address(bonds)), 0);
         assertEq(nne.balanceOf(address(bonds)), 0);
     }
@@ -396,10 +429,11 @@ contract ReactorBondsTest is Test {
         _bondSmall(); // a live position (an empty one earns no fees)
         pm.setFees(2, 7e18, 9e6); // OKLO pool: currency0 OKLO, currency1 USDG
         vm.prank(alice);
-        bonds.bondWithLiquidity(1, 10e18, 100e6, 100e6, 0, block.timestamp);
+        bonds.bondWithLiquidity(1, 10e18, 100e6, L10_OKLO, 0, block.timestamp);
         assertEq(oklo.balanceOf(fund), 7e18);
         assertEq(usdg.balanceOf(fund), 9e6);
-        assertEq(bonds.notes(alice)[1].amount, bonds.quote(100e6 + uint256(100e6) * 50e6 / 1e18));
+        // the fees went to the fund, not into this bond's value
+        assertEq(bonds.notes(alice)[1].amount, bonds.quote(bonds.liquidityValue(1, 2, L10_OKLO)));
     }
 
     function test_SwapRoutedElsewhereEarnsNothing() public {
@@ -410,12 +444,26 @@ contract ReactorBondsTest is Test {
     }
 
     function test_BondWithLiquidity() public {
-        // OKLO pool: currency0 = OKLO, currency1 = USDG; ratio 1e-? → use ratio so 1 liq = 1 OKLO wei + 1 USDG unit
+        // ≈ $10: 0.1 OKLO + 5 USDG at $50
         vm.prank(alice);
-        bonds.bondWithLiquidity(1, 10e18, 100e6, 100e6, 0, block.timestamp);
-        uint256 value = 100e6 + uint256(100e6) * 50e6 / 1e18; // 100 USDG + 1e8 wei OKLO
+        bonds.bondWithLiquidity(1, 10e18, 100e6, L10_OKLO, 0, block.timestamp);
+        uint256 value = bonds.liquidityValue(1, 2, L10_OKLO);
+        assertApproxEqRel(value, 10e6, 1e15);
         assertEq(bonds.notes(alice)[0].amount, bonds.quote(value));
-        assertEq(oklo.balanceOf(alice), 1_000e18 - 100e6);
+        assertApproxEqAbs(oklo.balanceOf(alice), 1_000e18 - 0.1e18, 1e6);
+    }
+
+    function test_ValueIsTheLeastOverPoolPrices() public {
+        // the same liquidity is worth its keeper-price amounts; bonding it with the pool 8% off costs more
+        uint256 atKeeper = bonds.liquidityValue(1, 2, L10_OKLO);
+        pm.setPrice(2, 54e6, true);
+        uint256 o0 = oklo.balanceOf(alice);
+        uint256 u0 = usdg.balanceOf(alice);
+        vm.prank(alice);
+        bonds.bondWithLiquidity(1, 10e18, 100e6, L10_OKLO, 0, block.timestamp);
+        uint256 paid = (u0 - usdg.balanceOf(alice)) + (o0 - oklo.balanceOf(alice)) * 50e6 / 1e18;
+        assertGe(paid, atKeeper);
+        assertEq(bonds.notes(alice)[0].amount, bonds.quote(atKeeper));
     }
 
     function test_DiscountMath() public view {
@@ -428,7 +476,7 @@ contract ReactorBondsTest is Test {
         bonds.setManualCapacity(1_000e18, true); // 500 per reactor
         vm.prank(alice);
         vm.expectRevert();
-        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp); // $10 → ~105k CAPS
+        bonds.bondWithLiquidity(1, 1e18, 10e6, L10_OKLO, 0, block.timestamp); // $10 → ~10.5k CAPS
     }
 
     function test_SizeCapAndSlippage() public {
@@ -436,11 +484,11 @@ contract ReactorBondsTest is Test {
         bonds.setLimits(1_000_000e18, 5e6);
         vm.prank(alice);
         vm.expectRevert();
-        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp); // ≈ $10 > $5
+        bonds.bondWithLiquidity(1, 1e18, 10e6, L10_OKLO, 0, block.timestamp); // ≈ $10 > $5
 
         vm.prank(alice);
         vm.expectRevert();
-        bonds.bondWithLiquidity(1, 1e18, 1e6, 1e6, type(uint256).max, block.timestamp);
+        bonds.bondWithLiquidity(1, 1e18, 10e6, L10_OKLO / 4, type(uint256).max, block.timestamp);
     }
 
     function test_StalePricesBlockBonds() public {
@@ -519,14 +567,19 @@ contract ReactorBondsTest is Test {
         bonds.withdrawFreeCaps(20_000_000e18 - 1e18);
         vm.prank(alice);
         vm.expectRevert();
-        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
+        bonds.bondWithLiquidity(1, 1e18, 10e6, L10_OKLO, 0, block.timestamp);
     }
 
     // ----------------------------------------------------------- backing guard
 
+    // liquidity worth ≈ $10 in the OKLO pool (0.1 OKLO + 5 USDG at $50) and ≈ $100 in the NNE pool (50 USDG +
+    // 2.5 NNE at $20), both over (almost) the full range
+    uint128 constant L10_OKLO = 707_106_781_187;
+    uint128 constant L100_NNE = 11_180_339_887_499;
+
     function _bondSmall() internal {
         vm.prank(alice);
-        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
+        bonds.bondWithLiquidity(1, 1e18, 10e6, L10_OKLO, 0, block.timestamp);
     }
 
     function test_BackingPerCapsSumsFundAndReactors() public {
@@ -602,17 +655,17 @@ contract ReactorBondsTest is Test {
     // ----------------------------------------------------------- pool price check
 
     function test_PoolPushedAwayBlocksBonds() public {
-        pm.setPrice(2, 51.5e6, true); // OKLO pool 3% above the keeper's $50
+        pm.setPrice(2, 55.6e6, true); // OKLO pool 11% above the keeper's $50
         vm.prank(alice);
         vm.expectPartialRevert(ReactorBonds.PoolPriceOff.selector);
-        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
-        pm.setPrice(2, 48.5e6, true); // 3% below
+        bonds.bondWithLiquidity(1, 1e18, 10e6, L10_OKLO, 0, block.timestamp);
+        pm.setPrice(2, 44.4e6, true); // 11% below
         vm.prank(alice);
         vm.expectPartialRevert(ReactorBonds.PoolPriceOff.selector);
-        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
-        pm.setPrice(2, 50.9e6, true); // 1.8%: fine
+        bonds.bondWithLiquidity(1, 1e18, 10e6, L10_OKLO, 0, block.timestamp);
+        pm.setPrice(2, 54.5e6, true); // 9%: fine
         _bondSmall();
-        assertApproxEqRel(bonds.poolPrice(1), 50.9e6, 1e12);
+        assertApproxEqRel(bonds.poolPrice(1), 54.5e6, 1e12);
     }
 
     function test_PoolDeviationSettingBounds() public {
@@ -623,10 +676,10 @@ contract ReactorBondsTest is Test {
         vm.expectRevert(ReactorBonds.BadSetting.selector);
         bonds.setMaxPoolDeviation(0);
         vm.expectRevert(ReactorBonds.BadSetting.selector);
-        bonds.setMaxPoolDeviation(1_001);
-        bonds.setMaxPoolDeviation(500);
+        bonds.setMaxPoolDeviation(2_001);
+        bonds.setMaxPoolDeviation(1_500);
         vm.stopPrank();
-        pm.setPrice(2, 52e6, true); // 4%: allowed now
+        pm.setPrice(2, 56.5e6, true); // 13%: allowed now
         _bondSmall();
     }
 }

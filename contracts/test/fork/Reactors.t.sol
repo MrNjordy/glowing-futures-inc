@@ -80,7 +80,7 @@ contract ReactorsForkTest is Test {
         posLiquidity = IPositionManager(POSM).getPositionLiquidity(NNE_POSITION);
 
         vm.startPrank(owner);
-        rv.setPosition(0, NNE_POSITION, NNE);
+        rv.addPosition(0, NNE_POSITION, NNE);
         rv.setBonds(address(bonds));
         bonds.setReactor(0, NNE, true);
         bonds.setSplit(10_000); // NNE only
@@ -128,7 +128,12 @@ contract ReactorsForkTest is Test {
         uint256 usdgUsed = u0 - IERC20(USDG).balanceOf(alice);
         uint256 nneUsed = n0 - IERC20(NNE).balanceOf(alice);
         uint256 value = usdgUsed + nneUsed * nnePrice / 1e18;
-        assertEq(bonds.notes(alice)[0].amount, bonds.quote(value), "paid for what went in");
+        // credited at what the liquidity holds at the keeper's price: never more than what went in, and with the pool
+        // at the keeper's price practically the same
+        uint256 credited = bonds.liquidityValue(0, NNE_POSITION, add);
+        assertLe(credited, value);
+        assertApproxEqRel(credited, value, 1e13);
+        assertEq(bonds.notes(alice)[0].amount, bonds.quote(credited), "credited at the keeper-price value");
         assertEq(IERC20(USDG).balanceOf(address(bonds)), 0);
         assertEq(IERC20(NNE).balanceOf(address(bonds)), 0);
         console2.log("bond value (USDG)", value);

@@ -59,11 +59,11 @@ contract ReactorVaultTest is Test {
         pm.setOwner(2, address(rv));
         pm.setPrice(1, 20e6, false);
         pm.setPrice(2, 50e6, true);
-        pm.setLiq(1, 1); // setPosition wants a live position
+        pm.setLiq(1, 1); // addPosition wants a live position
         pm.setLiq(2, 1);
         vm.startPrank(owner);
-        rv.setPosition(0, 1, address(nne));
-        rv.setPosition(1, 2, address(oklo));
+        rv.addPosition(0, 1, address(nne));
+        rv.addPosition(1, 2, address(oklo));
         vm.stopPrank();
         pm.setLiq(1, 0); // the tests start from empty positions
         pm.setLiq(2, 0);
@@ -134,56 +134,67 @@ contract ReactorVaultTest is Test {
         rv.redeem(10_000_000e18, noTokens, noMins, mins, block.timestamp);
     }
 
-    function test_RerangeKeepsEverythingInside() public {
-        pm.setFees(1, 3, 4);
+    function _newPosition(uint256 id, address c0, address c1, uint128 l) internal {
+        pm.setKey(id, c0, c1);
+        pm.setOwner(id, address(rv));
+        pm.setLiq(id, l);
+    }
+
+    function test_AddPositionPaysOutOfEveryPosition() public {
+        // reactor 0 gets a second position; bonds go to it, redemptions take from both
+        _newPosition(7, address(usdg), address(nne), 500_000);
         vm.prank(owner);
-        rv.rerange(0, -600, 600, 900_000, 1, type(uint160).max, block.timestamp);
-        uint256 newId = rv.positionOf(0);
-        assertEq(newId, 100);
-        assertEq(rv.liquidityOf(0), 900_000);
-        assertEq(pm.getPositionLiquidity(1), 0);
-        // the 100,000 not put back waits here and is shared by redeemers; fees went to the fund
-        assertEq(usdg.balanceOf(address(rv)), 100_000);
-        assertEq(nne.balanceOf(address(rv)), 100_000);
-        assertEq(usdg.balanceOf(fund), 3);
-
-        uint256[3] memory out = _redeem(bob, 10_000_000e18);
-        assertEq(out[1], 9_000 + 1_000); // 1% of the new position + 1% of what waits here
+        rv.addPosition(0, 7, address(nne));
+        assertEq(rv.positionOf(0), 7);
+        assertEq(rv.positions(0).length, 2);
+        pm.setFees(1, 3, 4);
+        uint256[3] memory out = _redeem(bob, 10_000_000e18); // 1%
+        assertEq(pm.getPositionLiquidity(1), 990_000); // 1% of the old one
+        assertEq(pm.getPositionLiquidity(7), 495_000); // and of the new one
+        assertEq(out[1], 10_000 + 5_000);
+        assertEq(usdg.balanceOf(fund), 3); // fees of the old position went to the fund
     }
 
-    function test_RerangeOnlyInsidePriceWindow() public {
-        pm.setSqrtPrice(1, 1_000);
+    function test_AddPositionChecks() public {
         vm.startPrank(owner);
-        vm.expectRevert(abi.encodeWithSelector(ReactorVault.PriceOutsideWindow.selector, uint160(1_000)));
-        rv.rerange(0, -600, 600, 900_000, 1_001, 2_000, block.timestamp);
-        vm.expectRevert(abi.encodeWithSelector(ReactorVault.PriceOutsideWindow.selector, uint160(1_000)));
-        rv.rerange(0, -600, 600, 900_000, 1, 999, block.timestamp);
-        vm.expectRevert(ReactorVault.BadSetting.selector); // empty window
-        rv.rerange(0, -600, 600, 900_000, 2_000, 1_000, block.timestamp);
-        rv.rerange(0, -600, 600, 900_000, 1_000, 1_000, block.timestamp); // inside: goes through
+        vm.expectRevert(ReactorVault.BadReactor.selector); // already reactor 1's
+        rv.addPosition(0, 2, address(nne));
+        vm.expectRevert(ReactorVault.BadReactor.selector); // already reactor 0's
+        rv.addPosition(0, 1, address(nne));
         vm.stopPrank();
-        assertEq(rv.liquidityOf(0), 900_000);
-    }
-
-    function test_SetPositionChecks() public {
-        vm.startPrank(owner);
-        // can't be reactor 1's position or reactor 1's stock (reactor 0 emptied first so it may be re-set)
-        rv.rerange(0, -600, 600, 1, 1, type(uint160).max, block.timestamp);
-        uint256 cur = rv.positionOf(0);
-        pm.setKey(cur, address(usdg), address(nne));
-        vm.stopPrank();
-        // drain the 1 unit of liquidity left so liquidityOf(0) == 0
-        pm.setLiq(cur, 0);
-        pm.setLiq(7, 1);
-        vm.startPrank(owner);
-        vm.expectRevert(ReactorVault.BadReactor.selector);
-        rv.setPosition(0, 2, address(oklo));
-        // must be owned by the vault
         pm.setKey(7, address(usdg), address(nne));
-        vm.expectRevert(ReactorVault.BadReactor.selector);
-        rv.setPosition(0, 7, address(nne));
-        vm.stopPrank();
-        assertEq(rv.positionOf(0), cur);
+        pm.setLiq(7, 1);
+        vm.prank(owner);
+        vm.expectRevert(ReactorVault.BadReactor.selector); // not held by the vault
+        rv.addPosition(0, 7, address(nne));
+        pm.setOwner(7, address(rv));
+        vm.prank(owner);
+        vm.expectRevert(ReactorVault.BadReactor.selector); // reactor 0's stock is NNE
+        rv.addPosition(0, 7, address(oklo));
+        pm.setLiq(7, 0);
+        vm.prank(owner);
+        vm.expectRevert(ReactorVault.BadSetting.selector); // empty
+        rv.addPosition(0, 7, address(nne));
+        // at most 5 per reactor
+        for (uint256 i = 10; i < 14; i++) {
+            _newPosition(i, address(usdg), address(nne), 1);
+            vm.prank(owner);
+            rv.addPosition(0, i, address(nne));
+        }
+        _newPosition(20, address(usdg), address(nne), 1);
+        vm.prank(owner);
+        vm.expectRevert(ReactorVault.TooManyPositions.selector);
+        rv.addPosition(0, 20, address(nne));
+    }
+
+    function test_EmptyOldPositionIsSkipped() public {
+        _newPosition(7, address(usdg), address(nne), 500_000);
+        vm.prank(owner);
+        rv.addPosition(0, 7, address(nne));
+        pm.setLiq(1, 0); // the old one emptied by redemptions
+        uint256[3] memory out = _redeem(bob, 10_000_000e18);
+        assertEq(out[1], 5_000);
+        rv.collectFees(0); // and fees skip it too
     }
 
     function test_AddLiquidityOnlyReturnsWhatItPulled() public {
@@ -199,14 +210,13 @@ contract ReactorVaultTest is Test {
         assertEq(nne.balanceOf(address(rv)), 1_000_000);
     }
 
-    function test_OwnerOnlyAndLivePositionCannotBeSwapped() public {
+    function test_OwnerOnly() public {
         vm.expectRevert();
-        rv.rerange(0, -600, 600, 1, 1, type(uint160).max, block.timestamp);
+        rv.addPosition(0, 1, address(nne));
         vm.expectRevert();
         rv.setFeeRecipient(bob);
-        vm.prank(owner);
-        vm.expectRevert(ReactorVault.BadSetting.selector);
-        rv.setPosition(0, 2, address(oklo)); // reactor 0 still holds liquidity
+        vm.expectRevert();
+        rv.setBonds(bob);
         vm.prank(owner);
         vm.expectRevert(ReactorVault.CannotRenounce.selector);
         rv.renounceOwnership();

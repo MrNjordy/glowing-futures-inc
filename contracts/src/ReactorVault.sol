@@ -7,7 +7,7 @@ import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
 import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
-import {IPositionManager, IPermit2, IMineSupply, PoolPrice} from "./ReactorBonds.sol";
+import {IPositionManager, IPermit2, IMineSupply} from "./ReactorBonds.sol";
 
 interface ICapsMinter {
     function minter() external view returns (address);
@@ -20,7 +20,6 @@ interface IGlazeVault {
 }
 
 interface IPositionManagerMint is IPositionManager {
-    function nextTokenId() external view returns (uint256);
     function ownerOf(uint256 tokenId) external view returns (address);
 }
 
@@ -33,9 +32,10 @@ interface IPositionManagerMint is IPositionManager {
 ///         and, from here, the same share of each reactor's liquidity (and of any tokens waiting here), paid as
 ///         NNE, OKLO and USDG.
 ///
-///         Liquidity only leaves through redemptions. Trading fees go to the Welfare Fund. The owner can move a
-///         reactor to a new price range (in one transaction, without any swap, only while the pool price is inside
-///         a window the owner gives; the tokens never leave this contract). Nothing here holds a router allowance.
+///         Liquidity only leaves through redemptions. Trading fees go to the Welfare Fund. Each reactor is a list of
+///         up to 5 positions: the owner can only ever add one (when the price has left the current range), never
+///         remove, move or swap anything. New bonds go to the newest position; every redemption takes the same share
+///         of every position. Nothing here holds a router allowance.
 /// @dev Status: written and unit-tested; not deployed. Fund vault behaviour confirmed on a fork (7 Dec 2026,
 ///      test/fork/FundVaultProbe.t.sol): it divides by the mine's effectiveTotalSupply() read before the burn, takes
 ///      CAPS with transferFrom and burns them, wants its token list in ascending address order and refuses CAPS.
@@ -45,9 +45,11 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
 
     uint8 internal constant INCREASE_LIQUIDITY = 0x00;
     uint8 internal constant DECREASE_LIQUIDITY = 0x01;
-    uint8 internal constant MINT_POSITION = 0x02;
     uint8 internal constant SETTLE_PAIR = 0x0d;
     uint8 internal constant TAKE_PAIR = 0x11;
+
+    /// @notice Most positions one reactor can hold (keeps a redemption's gas bounded).
+    uint256 public constant MAX_POSITIONS = 5;
 
     IERC20 public immutable caps;
     IERC20 public immutable usdg;
@@ -55,9 +57,9 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     IPositionManagerMint public immutable positionManager;
     IPermit2 public immutable permit2;
 
-    /// @notice Current position of each reactor (0 = NNE/USDG, 1 = OKLO/USDG). Changes when the range is moved.
-    uint256[2] public positionOf;
-    /// @notice Stock token of each reactor.
+    /// @notice Positions of each reactor (0 = NNE/USDG, 1 = OKLO/USDG), oldest first. Only ever grows.
+    mapping(uint256 => uint256[]) internal _positions;
+    /// @notice Stock token of each reactor (fixed by its first position).
     address[2] public stockOf;
     /// @notice Trading fees go here (the Welfare Fund).
     address public feeRecipient;
@@ -66,8 +68,7 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
 
     event Redeemed(address indexed holder, uint256 capsBurned, uint256 usdgOut, uint256 stock0Out, uint256 stock1Out);
     event FeesCollected(uint256 indexed reactor, address to);
-    event Reranged(uint256 indexed reactor, uint256 oldTokenId, uint256 newTokenId, int24 tickLower, int24 tickUpper);
-    event PositionSet(uint256 indexed reactor, uint256 tokenId, address stock);
+    event PositionAdded(uint256 indexed reactor, uint256 tokenId, address stock);
     event FeeRecipientSet(address to);
     event BondsSet(address bonds);
     event LiquidityAdded(uint256 indexed reactor, uint128 liquidity, uint256 amount0, uint256 amount1);
@@ -79,7 +80,7 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     error CannotRenounce();
     error ZeroAmount();
     error NotBonds();
-    error PriceOutsideWindow(uint160 sqrtPriceX96);
+    error TooManyPositions();
 
     constructor(
         address caps_,
@@ -93,6 +94,10 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         caps = IERC20(caps_);
         usdg = IERC20(usdg_);
         fundVault = IGlazeVault(fundVault_);
+        if (
+            caps_ == address(0) || usdg_ == address(0) || fundVault_ == address(0) || positionManager_ == address(0)
+                || permit2_ == address(0) || feeRecipient_ == address(0)
+        ) revert BadSetting();
         positionManager = IPositionManagerMint(positionManager_);
         permit2 = IPermit2(permit2_);
         feeRecipient = feeRecipient_;
@@ -107,9 +112,20 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         return IMineSupply(ICapsMinter(address(caps)).minter()).effectiveTotalSupply();
     }
 
-    /// @notice Liquidity of each reactor's position.
+    /// @notice A reactor's positions, oldest first.
+    function positions(uint256 reactor) external view returns (uint256[] memory) {
+        return _positions[reactor];
+    }
+
+    /// @notice A reactor's newest position (where bonds go), or 0 if it has none.
+    function positionOf(uint256 reactor) public view returns (uint256) {
+        uint256 n = _positions[reactor].length;
+        return n == 0 ? 0 : _positions[reactor][n - 1];
+    }
+
+    /// @notice Liquidity of a reactor's newest position.
     function liquidityOf(uint256 reactor) public view returns (uint128) {
-        uint256 id = positionOf[reactor];
+        uint256 id = positionOf(reactor);
         return id == 0 ? 0 : positionManager.getPositionLiquidity(id);
     }
 
@@ -136,15 +152,7 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         uint256[3] memory idle;
         for (uint256 i; i < 3; i++) idle[i] = address(toks[i]) == address(0) ? 0 : toks[i].balanceOf(address(this));
 
-        for (uint256 r; r < 2; r++) {
-            uint256 id = positionOf[r];
-            if (id == 0) continue;
-            uint128 liq = positionManager.getPositionLiquidity(id);
-            if (liq == 0) continue; // v4 refuses to touch an empty position, even to collect fees
-            uint256 share = uint256(liq) * amount / supply;
-            _collectFees(r); // fees are the Welfare Fund's, not the redeemer's
-            if (share != 0) _decrease(r, share, address(this), deadline);
-        }
+        _takeShares(amount, supply, deadline);
 
         for (uint256 i; i < 3; i++) {
             if (address(toks[i]) == address(0)) continue;
@@ -159,6 +167,18 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         emit Redeemed(msg.sender, amount, out[0], out[1], out[2]);
     }
 
+    /// @dev Takes `amount / supply` of every position's liquidity to this contract (fees to the Welfare Fund first).
+    function _takeShares(uint256 amount, uint256 supply, uint256 deadline) internal {
+        for (uint256 r; r < 2; r++) {
+            uint256[] storage ids = _positions[r];
+            for (uint256 k; k < ids.length; k++) {
+                uint128 liq = positionManager.getPositionLiquidity(ids[k]);
+                if (liq == 0) continue; // v4 refuses to touch an empty position, even to collect fees
+                _decrease(ids[k], uint256(liq) * amount / supply, deadline);
+            }
+        }
+    }
+
     // ================================================================== bonds
 
     /// @notice Adds `liquidity` to a reactor. Only the bond contract calls it, after sending in up to `max0`/`max1`
@@ -171,9 +191,10 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         returns (uint256 used0, uint256 used1)
     {
         if (msg.sender != bonds) revert NotBonds();
-        if (reactor > 1 || positionOf[reactor] == 0) revert BadReactor();
-        _collectFees(reactor); // otherwise v4 would fold the pending fees into this add
-        uint256 id = positionOf[reactor];
+        if (reactor > 1) revert BadReactor();
+        uint256 id = positionOf(reactor);
+        if (id == 0) revert BadReactor();
+        _decrease(id, 0, deadline); // fees to the Welfare Fund first, otherwise v4 would fold them into this add
         (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(id);
         IERC20 t0 = IERC20(key.currency0);
         IERC20 t1 = IERC20(key.currency1);
@@ -198,106 +219,72 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
 
     // ================================================================== fees
 
-    /// @notice Sends a reactor's trading fees to the Welfare Fund. Anyone can call it.
+    /// @notice Sends a reactor's trading fees (all its positions) to the Welfare Fund. Anyone can call it.
     function collectFees(uint256 reactor) external nonReentrant {
         if (reactor > 1) revert BadReactor();
-        _collectFees(reactor);
-    }
-
-    function _collectFees(uint256 reactor) internal {
-        uint256 id = positionOf[reactor];
-        if (id == 0 || positionManager.getPositionLiquidity(id) == 0) return; // nothing to collect from
-        _decrease(reactor, 0, feeRecipient, block.timestamp);
+        uint256[] storage ids = _positions[reactor];
+        for (uint256 k; k < ids.length; k++) {
+            if (positionManager.getPositionLiquidity(ids[k]) != 0) _decrease(ids[k], 0, block.timestamp);
+        }
         emit FeesCollected(reactor, feeRecipient);
     }
 
-    function _decrease(uint256 reactor, uint256 liquidity, address to, uint256 deadline) internal {
-        uint256 id = positionOf[reactor];
+    /// @dev One call to the position manager: collect the position's fees to the Welfare Fund, then (if `liquidity`
+    ///      is not 0) take `liquidity` out to this contract.
+    function _decrease(uint256 id, uint256 liquidity, uint256 deadline) internal {
         (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(id);
-        bytes memory actions = abi.encodePacked(DECREASE_LIQUIDITY, TAKE_PAIR);
-        bytes[] memory params = new bytes[](2);
-        params[0] = abi.encode(id, liquidity, uint128(0), uint128(0), bytes(""));
-        params[1] = abi.encode(key.currency0, key.currency1, to);
+        bool take = liquidity != 0;
+        bytes memory actions = take
+            ? abi.encodePacked(DECREASE_LIQUIDITY, TAKE_PAIR, DECREASE_LIQUIDITY, TAKE_PAIR)
+            : abi.encodePacked(DECREASE_LIQUIDITY, TAKE_PAIR);
+        bytes[] memory params = new bytes[](take ? 4 : 2);
+        params[0] = abi.encode(id, uint256(0), uint128(0), uint128(0), bytes(""));
+        params[1] = abi.encode(key.currency0, key.currency1, feeRecipient);
+        if (take) {
+            params[2] = abi.encode(id, liquidity, uint128(0), uint128(0), bytes(""));
+            params[3] = abi.encode(key.currency0, key.currency1, address(this));
+        }
         positionManager.modifyLiquidities(abi.encode(actions, params), deadline);
     }
 
     // ================================================================== owner
 
-    /// @notice Moves a reactor to a new price range: takes all its liquidity out (fees to the Welfare Fund first)
-    ///         and opens a new position here with `liquidity` in the new range. No swap: whatever the new position
-    ///         doesn't take stays here and is shared by redeemers (bonds rebalance it over time).
-    ///         Only while the pool's live price is within [minSqrtPriceX96, maxSqrtPriceX96], so nobody can move the
-    ///         pool first and have the new position minted at a price they chose.
-    function rerange(
-        uint256 reactor,
-        int24 tickLower,
-        int24 tickUpper,
-        uint128 liquidity,
-        uint160 minSqrtPriceX96,
-        uint160 maxSqrtPriceX96,
-        uint256 deadline
-    ) external onlyOwner nonReentrant {
-        if (reactor > 1 || positionOf[reactor] == 0) revert BadReactor();
-        if (liquidity == 0 || minSqrtPriceX96 == 0 || maxSqrtPriceX96 < minSqrtPriceX96) revert BadSetting();
-        uint256 oldId = positionOf[reactor];
-        (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(oldId);
-        uint160 sqrtP = PoolPrice.sqrtPriceX96(positionManager, key);
-        if (sqrtP < minSqrtPriceX96 || sqrtP > maxSqrtPriceX96) revert PriceOutsideWindow(sqrtP);
-        _collectFees(reactor);
-        _decrease(reactor, positionManager.getPositionLiquidity(oldId), address(this), deadline);
 
-        uint256 newId = _mint(key, tickLower, tickUpper, liquidity, deadline);
-        positionOf[reactor] = newId;
-        emit Reranged(reactor, oldId, newId, tickLower, tickUpper);
-    }
 
-    function _mint(IPositionManager.PoolKey memory key, int24 tickLower, int24 tickUpper, uint128 liquidity, uint256 deadline)
-        internal
-        returns (uint256 newId)
-    {
-        newId = positionManager.nextTokenId();
-        bytes memory actions = abi.encodePacked(MINT_POSITION, SETTLE_PAIR);
-        bytes[] memory params = new bytes[](2);
-        params[0] = abi.encode(
-            key,
-            tickLower,
-            tickUpper,
-            uint256(liquidity),
-            SafeCast.toUint128(IERC20(key.currency0).balanceOf(address(this))),
-            SafeCast.toUint128(IERC20(key.currency1).balanceOf(address(this))),
-            address(this),
-            bytes("")
-        );
-        params[1] = abi.encode(key.currency0, key.currency1);
-        positionManager.modifyLiquidities(abi.encode(actions, params), deadline);
-    }
-
-    /// @notice Sets a reactor's position (a position this contract holds; send it here first). A reactor that
-    ///         already has liquidity can only move through `rerange`.
-    function setPosition(uint256 reactor, uint256 tokenId, address stock) external onlyOwner {
+    /// @notice Adds a position to a reactor (send it here first). For the start, and for when the price has left
+    ///         the current range: new bonds then go to it. Nothing is ever removed: older positions stay and keep
+    ///         paying their share to redeemers (and earn again if the price comes back).
+    ///         The position must be held here, have liquidity (a small seed), sit in a pool of the reactor's stock and
+    ///         USDG with no hook (a hook runs on every add and remove and could skim them), and belong to no reactor
+    ///         yet. A reactor's stock is fixed by its first position and differs from the other reactor's.
+    function addPosition(uint256 reactor, uint256 tokenId, address stock) external onlyOwner {
         if (reactor > 1) revert BadReactor();
-        if (liquidityOf(reactor) != 0) revert BadSetting();
-        // the vault must own it, and it can't be the other reactor's position or stock (one position twice would pay
-        // every redeemer twice)
+        if (_positions[reactor].length >= MAX_POSITIONS) revert TooManyPositions();
         if (positionManager.ownerOf(tokenId) != address(this)) revert BadReactor();
-        uint256 other = 1 - reactor;
-        if (tokenId == positionOf[other] || stock == stockOf[other]) revert BadReactor();
-        // switching stocks would strand the old stock still waiting here
-        address oldStock = stockOf[reactor];
-        if (oldStock != address(0) && oldStock != stock && IERC20(oldStock).balanceOf(address(this)) != 0) {
-            revert BadSetting();
+        for (uint256 r; r < 2; r++) {
+            uint256[] storage ids = _positions[r];
+            for (uint256 k; k < ids.length; k++) {
+                if (ids[k] == tokenId) revert BadReactor(); // one position twice would pay every redeemer twice
+            }
+        }
+        address current = stockOf[reactor];
+        if (current == address(0)) {
+            if (stock == address(0) || stock == address(usdg) || stock == stockOf[1 - reactor]) revert BadReactor();
+        } else if (stock != current) {
+            revert BadReactor();
         }
         (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(tokenId);
         bool ok = (key.currency0 == stock && key.currency1 == address(usdg))
             || (key.currency1 == stock && key.currency0 == address(usdg));
-        // no hook: a hook runs on every add and remove and could skim them
         if (!ok || key.hooks != address(0)) revert BadReactor();
         if (positionManager.getPositionLiquidity(tokenId) == 0) revert BadSetting();
-        positionOf[reactor] = tokenId;
-        stockOf[reactor] = stock;
-        _allow(stock);
-        _allow(address(usdg));
-        emit PositionSet(reactor, tokenId, stock);
+        _positions[reactor].push(tokenId);
+        if (current == address(0)) {
+            stockOf[reactor] = stock;
+            _allow(stock);
+            _allow(address(usdg));
+        }
+        emit PositionAdded(reactor, tokenId, stock);
     }
 
     function _allow(address token) internal {
