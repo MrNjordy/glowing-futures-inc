@@ -140,6 +140,7 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
             uint256 id = positionOf[r];
             if (id == 0) continue;
             uint128 liq = positionManager.getPositionLiquidity(id);
+            if (liq == 0) continue; // v4 refuses to touch an empty position, even to collect fees
             uint256 share = uint256(liq) * amount / supply;
             _collectFees(r); // fees are the Welfare Fund's, not the redeemer's
             if (share != 0) _decrease(r, share, address(this), deadline);
@@ -204,7 +205,8 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     }
 
     function _collectFees(uint256 reactor) internal {
-        if (positionOf[reactor] == 0) return;
+        uint256 id = positionOf[reactor];
+        if (id == 0 || positionManager.getPositionLiquidity(id) == 0) return; // nothing to collect from
         _decrease(reactor, 0, feeRecipient, block.timestamp);
         emit FeesCollected(reactor, feeRecipient);
     }
@@ -288,7 +290,9 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(tokenId);
         bool ok = (key.currency0 == stock && key.currency1 == address(usdg))
             || (key.currency1 == stock && key.currency0 == address(usdg));
-        if (!ok) revert BadReactor();
+        // no hook: a hook runs on every add and remove and could skim them
+        if (!ok || key.hooks != address(0)) revert BadReactor();
+        if (positionManager.getPositionLiquidity(tokenId) == 0) revert BadSetting();
         positionOf[reactor] = tokenId;
         stockOf[reactor] = stock;
         _allow(stock);

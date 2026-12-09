@@ -431,7 +431,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         if (!r.enabled) revert ReactorOff();
         r.tokenId = reactorVault.positionOf(reactor);
         (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(r.tokenId);
-        if (key.currency0 != r.currency0 || key.currency1 != r.currency1) revert BadReactor();
+        if (key.currency0 != r.currency0 || key.currency1 != r.currency1 || key.hooks != address(0)) revert BadReactor();
         if (block.timestamp > pricesUpdatedAt + maxPriceAge) revert PricesStale();
         uint256 price = bondPrice();
         uint256 floor = backingFloor();

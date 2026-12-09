@@ -59,10 +59,14 @@ contract ReactorVaultTest is Test {
         pm.setOwner(2, address(rv));
         pm.setPrice(1, 20e6, false);
         pm.setPrice(2, 50e6, true);
+        pm.setLiq(1, 1); // setPosition wants a live position
+        pm.setLiq(2, 1);
         vm.startPrank(owner);
         rv.setPosition(0, 1, address(nne));
         rv.setPosition(1, 2, address(oklo));
         vm.stopPrank();
+        pm.setLiq(1, 0); // the tests start from empty positions
+        pm.setLiq(2, 0);
 
         // 1,000,000,000 CAPS: bob 10M (1%), treasury 200M, the rest elsewhere
         caps.mint(bob, 10_000_000e18);
@@ -169,7 +173,8 @@ contract ReactorVaultTest is Test {
         pm.setKey(cur, address(usdg), address(nne));
         vm.stopPrank();
         // drain the 1 unit of liquidity left so liquidityOf(0) == 0
-        vm.store(address(pm), keccak256(abi.encode(cur, uint256(4))), bytes32(0));
+        pm.setLiq(cur, 0);
+        pm.setLiq(7, 1);
         vm.startPrank(owner);
         vm.expectRevert(ReactorVault.BadReactor.selector);
         rv.setPosition(0, 2, address(oklo));

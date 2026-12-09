@@ -101,6 +101,10 @@ contract MockPM {
         ownerOf[id] = o;
     }
 
+    function setLiq(uint256 id, uint128 l) external {
+        liq[id] = l;
+    }
+
     /// @dev Sets the pool price of position `id`'s pool to `usdgPerStock` (6 decimals per whole 18-decimal stock).
     function setPrice(uint256 id, uint256 usdgPerStock, bool stockIs0) external {
         uint256 sqrtP = stockIs0
@@ -211,10 +215,16 @@ contract ReactorBondsTest is Test {
         bonds = new ReactorBonds(
             address(caps), address(usdg), address(pm), address(router), address(p2), address(rv), owner, keeper
         );
+        pm.setLiq(1, 1); // setPosition wants a live position
+        pm.setLiq(2, 1);
         vm.startPrank(owner);
         rv.setPosition(0, 1, address(nne));
         rv.setPosition(1, 2, address(oklo));
         rv.setBonds(address(bonds));
+        vm.stopPrank();
+        pm.setLiq(1, 0); // the tests start from empty positions
+        pm.setLiq(2, 0);
+        vm.startPrank(owner);
         bonds.setReactor(0, address(nne), true);
         bonds.setReactor(1, address(oklo), true);
         vm.stopPrank();
@@ -383,12 +393,13 @@ contract ReactorBondsTest is Test {
     }
 
     function test_FeesGoToWelfareFundNotBonder() public {
+        _bondSmall(); // a live position (an empty one earns no fees)
         pm.setFees(2, 7e18, 9e6); // OKLO pool: currency0 OKLO, currency1 USDG
         vm.prank(alice);
         bonds.bondWithLiquidity(1, 10e18, 100e6, 100e6, 0, block.timestamp);
         assertEq(oklo.balanceOf(fund), 7e18);
         assertEq(usdg.balanceOf(fund), 9e6);
-        assertEq(bonds.notes(alice)[0].amount, bonds.quote(100e6 + uint256(100e6) * 50e6 / 1e18));
+        assertEq(bonds.notes(alice)[1].amount, bonds.quote(100e6 + uint256(100e6) * 50e6 / 1e18));
     }
 
     function test_SwapRoutedElsewhereEarnsNothing() public {
