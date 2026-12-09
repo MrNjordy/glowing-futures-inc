@@ -455,8 +455,8 @@ contract ReactorBondsTest is Test {
 
     function test_ValueIsTheLeastOverPoolPrices() public {
         // the same liquidity is worth its keeper-price amounts; bonding it with the pool 8% off costs more
-        uint256 atKeeper = bonds.liquidityValue(1, 2, L10_OKLO);
         pm.setPrice(2, 54e6, true);
+        uint256 atKeeper = bonds.liquidityValue(1, 2, L10_OKLO); // pool above the keeper: the keeper's price counts
         uint256 o0 = oklo.balanceOf(alice);
         uint256 u0 = usdg.balanceOf(alice);
         vm.prank(alice);
@@ -600,10 +600,11 @@ contract ReactorBondsTest is Test {
 
         // backing $0.00091 → floor $0.0009555 ≥ bond price: closed
         fundValue = 908_180e6;
+        reactorVal = 1; // the reactor holds liquidity now: the keeper must value it
         _prices(1_000, 20e6, 50e6);
         assertFalse(bonds.aboveBacking());
         vm.prank(alice);
-        vm.expectRevert(abi.encodeWithSelector(ReactorBonds.BelowBacking.selector, 0.00095e18, 0.0009555e18));
+        vm.expectPartialRevert(ReactorBonds.BelowBacking.selector);
         bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
 
         // a smaller margin reopens it; the owner decides
@@ -654,32 +655,27 @@ contract ReactorBondsTest is Test {
 
     // ----------------------------------------------------------- pool price check
 
-    function test_PoolPushedAwayBlocksBonds() public {
-        pm.setPrice(2, 55.6e6, true); // OKLO pool 11% above the keeper's $50
-        vm.prank(alice);
-        vm.expectPartialRevert(ReactorBonds.PoolPriceOff.selector);
-        bonds.bondWithLiquidity(1, 1e18, 10e6, L10_OKLO, 0, block.timestamp);
-        pm.setPrice(2, 44.4e6, true); // 11% below
-        vm.prank(alice);
-        vm.expectPartialRevert(ReactorBonds.PoolPriceOff.selector);
-        bonds.bondWithLiquidity(1, 1e18, 10e6, L10_OKLO, 0, block.timestamp);
-        pm.setPrice(2, 54.5e6, true); // 9%: fine
+    function test_CreditAtTheLowerOfKeeperAndPool() public {
+        pm.setPrice(2, 60e6, true); // pool above the keeper: the keeper's $50 counts
+        uint256 atKeeper = bonds.liquidityValue(1, 2, L10_OKLO);
+        assertApproxEqRel(atKeeper, 10e6, 1e15);
+        pm.setPrice(2, 45e6, true); // the market fell 10% since the keeper's post: the pool's price counts
+        uint256 atPool = bonds.liquidityValue(1, 2, L10_OKLO);
+        assertLt(atPool, atKeeper);
         _bondSmall();
-        assertApproxEqRel(bonds.poolPrice(1), 54.5e6, 1e12);
+        assertEq(bonds.notes(alice)[0].amount, bonds.quote(atPool), "a stale keeper price doesn't raise the credit");
     }
 
-    function test_PoolDeviationSettingBounds() public {
-        vm.prank(alice);
-        vm.expectRevert();
-        bonds.setMaxPoolDeviation(300);
-        vm.startPrank(owner);
-        vm.expectRevert(ReactorBonds.BadSetting.selector);
-        bonds.setMaxPoolDeviation(0);
-        vm.expectRevert(ReactorBonds.BadSetting.selector);
-        bonds.setMaxPoolDeviation(2_001);
-        bonds.setMaxPoolDeviation(1_500);
-        vm.stopPrank();
-        pm.setPrice(2, 56.5e6, true); // 13%: allowed now
+    function test_FarOffPoolStillBonds() public {
+        pm.setPrice(2, 75e6, true); // a big zap left the pool 50% off: later bonds still go through
         _bondSmall();
+        assertGt(bonds.notes(alice)[0].amount, 0);
+    }
+
+    function test_KeeperMustValueLiveReactors() public {
+        _bondSmall(); // reactor 1 now holds liquidity
+        vm.prank(keeper);
+        vm.expectRevert(ReactorBonds.BadSetting.selector);
+        bonds.setPrices(1e15, 20e6, 50e6, 1e6, 0);
     }
 }

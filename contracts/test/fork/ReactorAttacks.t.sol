@@ -141,16 +141,24 @@ contract ReactorAttacksSandwich is ReactorAttacksFork {
         IERC20(NNE).approve(address(bonds), type(uint256).max);
     }
 
-    /// Far off the keeper's price (pushed above the range) the sanity stop refuses the bond outright.
-    function test_Attack_BondSandwichFarOffRefused() public {
+    /// Pool pushed far off (NNE sold down, out of the range): the credit follows the lower pool price, so the
+    /// NNE-only bond that used to skim 16-26% is now credited at what it's worth there.
+    function test_Attack_BondSandwichFarOffEarnsNothing() public {
         vm.prank(keeper);
         bonds.setPrices(0.01e18, nnePrice, 1e6, 1e6, 1e6);
         Pusher p = _attacker();
-        p.push(false, SQRT_ABOVE); // sell NNE: pool pushed above the range
+        (uint160 s0,,,) = IStateView(STATE_VIEW).getSlot0(NNE_POOL_ID);
+        uint256 v0 = _val();
+        p.push(false, SQRT_ABOVE); // sell NNE: pool pushed out of the range
         uint256 nneIn = 200e18;
         uint128 liq = uint128(nneIn * (uint256(1) << 96) / (SQRT_UPPER - SQRT_LOWER));
-        vm.expectPartialRevert(ReactorBonds.PoolPriceOff.selector);
         bonds.bondWithLiquidity(0, nneIn, 0, liq, 0, block.timestamp);
+        uint256 credited = bonds.liquidityValue(0, NNE_POSITION, liq);
+        p.push(true, s0); // push back
+        uint256 cost = v0 - _val();
+        console2.log("attacker cost (USDG)", cost);
+        console2.log("credited (USDG)", credited);
+        assertGe(cost, credited, "the round trip cost at least what was credited");
     }
 
     /// Was: push, bond NNE-heavy at the keeper price, push back: ~16-26% skimmed. Now bonds are valued at what the

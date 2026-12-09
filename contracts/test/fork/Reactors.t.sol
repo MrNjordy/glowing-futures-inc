@@ -217,7 +217,7 @@ contract ReactorsForkTest is Test {
         uint256 supply = rv.redemptionSupply();
         uint256 fundValue = supply * 0.0001e18 / 1e30; // $0.0001 per CAPS of fund backing
         vm.prank(keeper);
-        bonds.setPrices(0.0001e18, nnePrice, 1e6, fundValue, 0);
+        bonds.setPrices(0.0001e18, nnePrice, 1e6, fundValue, 1);
         assertFalse(bonds.aboveBacking());
         vm.prank(alice);
         vm.expectRevert();

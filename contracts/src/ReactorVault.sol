@@ -300,7 +300,7 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     }
 
     function setFeeRecipient(address to) external onlyOwner {
-        if (to == address(0)) revert BadSetting();
+        if (to == address(0) || to == address(this)) revert BadSetting(); // fees kept here would go to a redeemer
         feeRecipient = to;
         emit FeeRecipientSet(to);
     }
