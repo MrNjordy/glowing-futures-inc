@@ -6,7 +6,8 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
-import {IPositionManager, IUniversalRouter, IPermit2, IMineSupply} from "./ReactorBonds.sol";
+import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
+import {IPositionManager, IPermit2, IMineSupply, PoolPrice} from "./ReactorBonds.sol";
 
 interface ICapsMinter {
     function minter() external view returns (address);
@@ -20,6 +21,7 @@ interface IGlazeVault {
 
 interface IPositionManagerMint is IPositionManager {
     function nextTokenId() external view returns (uint256);
+    function ownerOf(uint256 tokenId) external view returns (address);
 }
 
 /// @title Reactor Vault
@@ -32,18 +34,13 @@ interface IPositionManagerMint is IPositionManager {
 ///         NNE, OKLO and USDG.
 ///
 ///         Liquidity only leaves through redemptions. Trading fees go to the Welfare Fund. The owner can move a
-///         reactor to a new price range (in one transaction; the tokens never leave this contract).
+///         reactor to a new price range (in one transaction, without any swap, only while the pool price is inside
+///         a window the owner gives; the tokens never leave this contract). Nothing here holds a router allowance.
 /// @dev Status: written and unit-tested; not deployed. Fund vault behaviour confirmed on a fork (7 Dec 2026,
 ///      test/fork/FundVaultProbe.t.sol): it divides by the mine's effectiveTotalSupply() read before the burn, takes
 ///      CAPS with transferFrom and burns them, wants its token list in ascending address order and refuses CAPS.
 contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     using SafeERC20 for IERC20;
-
-    struct Swap {
-        bytes commands;
-        bytes[] inputs;
-        uint256 minStockOut;
-    }
 
 
     uint8 internal constant INCREASE_LIQUIDITY = 0x00;
@@ -56,7 +53,6 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     IERC20 public immutable usdg;
     IGlazeVault public immutable fundVault;
     IPositionManagerMint public immutable positionManager;
-    IUniversalRouter public immutable router;
     IPermit2 public immutable permit2;
 
     /// @notice Current position of each reactor (0 = NNE/USDG, 1 = OKLO/USDG). Changes when the range is moved.
@@ -83,13 +79,13 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     error CannotRenounce();
     error ZeroAmount();
     error NotBonds();
+    error PriceOutsideWindow(uint160 sqrtPriceX96);
 
     constructor(
         address caps_,
         address usdg_,
         address fundVault_,
         address positionManager_,
-        address router_,
         address permit2_,
         address feeRecipient_,
         address owner_
@@ -98,7 +94,6 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         usdg = IERC20(usdg_);
         fundVault = IGlazeVault(fundVault_);
         positionManager = IPositionManagerMint(positionManager_);
-        router = IUniversalRouter(router_);
         permit2 = IPermit2(permit2_);
         feeRecipient = feeRecipient_;
     }
@@ -166,8 +161,9 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     // ================================================================== bonds
 
     /// @notice Adds `liquidity` to a reactor. Only the bond contract calls it, after sending in up to `max0`/`max1`
-    ///         of the pool's currency0/currency1; whatever the position doesn't take goes back to the bond contract.
-    ///         The vault owns the position, so the bond contract needs no approval over it and can never remove any.
+    ///         of the pool's currency0/currency1 (pulled from it here); whatever the position doesn't take goes back.
+    ///         Only the tokens pulled in this call can go back, so the bond contract (whoever it is) can only ever add
+    ///         to the reactors. The vault owns the position: the bond contract needs no approval over it.
     function addLiquidity(uint256 reactor, uint128 liquidity, uint256 max0, uint256 max1, uint256 deadline)
         external
         nonReentrant
@@ -180,12 +176,15 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(id);
         IERC20 t0 = IERC20(key.currency0);
         IERC20 t1 = IERC20(key.currency1);
+        t0.safeTransferFrom(msg.sender, address(this), max0);
+        t1.safeTransferFrom(msg.sender, address(this), max1);
         uint256 b0 = t0.balanceOf(address(this));
         uint256 b1 = t1.balanceOf(address(this));
 
         bytes memory actions = abi.encodePacked(INCREASE_LIQUIDITY, SETTLE_PAIR);
         bytes[] memory params = new bytes[](2);
-        params[0] = abi.encode(id, uint256(liquidity), uint128(max0), uint128(max1), bytes(""));
+        params[0] =
+            abi.encode(id, uint256(liquidity), SafeCast.toUint128(max0), SafeCast.toUint128(max1), bytes(""));
         params[1] = abi.encode(key.currency0, key.currency1);
         positionManager.modifyLiquidities(abi.encode(actions, params), deadline);
 
@@ -222,29 +221,28 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
 
     // ================================================================== owner
 
-    /// @notice Moves a reactor to a new price range: takes all its liquidity out (fees to the Welfare Fund first),
-    ///         swaps through the router if needed, and opens a new position here with `liquidity` in the new range.
-    ///         Anything the new position doesn't take stays here and is shared by redeemers.
-    /// @param swap Universal Router commands/inputs (empty to skip) and the least stock held here after the swap.
+    /// @notice Moves a reactor to a new price range: takes all its liquidity out (fees to the Welfare Fund first)
+    ///         and opens a new position here with `liquidity` in the new range. No swap: whatever the new position
+    ///         doesn't take stays here and is shared by redeemers (bonds rebalance it over time).
+    ///         Only while the pool's live price is within [minSqrtPriceX96, maxSqrtPriceX96], so nobody can move the
+    ///         pool first and have the new position minted at a price they chose.
     function rerange(
         uint256 reactor,
         int24 tickLower,
         int24 tickUpper,
-        Swap calldata swap,
         uint128 liquidity,
+        uint160 minSqrtPriceX96,
+        uint160 maxSqrtPriceX96,
         uint256 deadline
     ) external onlyOwner nonReentrant {
-        if (reactor > 1) revert BadReactor();
+        if (reactor > 1 || positionOf[reactor] == 0) revert BadReactor();
+        if (liquidity == 0 || minSqrtPriceX96 == 0 || maxSqrtPriceX96 < minSqrtPriceX96) revert BadSetting();
         uint256 oldId = positionOf[reactor];
         (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(oldId);
+        uint160 sqrtP = PoolPrice.sqrtPriceX96(positionManager, key);
+        if (sqrtP < minSqrtPriceX96 || sqrtP > maxSqrtPriceX96) revert PriceOutsideWindow(sqrtP);
         _collectFees(reactor);
         _decrease(reactor, positionManager.getPositionLiquidity(oldId), address(this), deadline);
-
-        if (swap.commands.length != 0) router.execute(swap.commands, swap.inputs, deadline);
-        {
-            uint256 stockBal = IERC20(stockOf[reactor]).balanceOf(address(this));
-            if (stockBal < swap.minStockOut) revert Slippage(1 + reactor, stockBal, swap.minStockOut);
-        }
 
         uint256 newId = _mint(key, tickLower, tickUpper, liquidity, deadline);
         positionOf[reactor] = newId;
@@ -263,8 +261,8 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
             tickLower,
             tickUpper,
             uint256(liquidity),
-            uint128(IERC20(key.currency0).balanceOf(address(this))),
-            uint128(IERC20(key.currency1).balanceOf(address(this))),
+            SafeCast.toUint128(IERC20(key.currency0).balanceOf(address(this))),
+            SafeCast.toUint128(IERC20(key.currency1).balanceOf(address(this))),
             address(this),
             bytes("")
         );
@@ -277,6 +275,16 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     function setPosition(uint256 reactor, uint256 tokenId, address stock) external onlyOwner {
         if (reactor > 1) revert BadReactor();
         if (liquidityOf(reactor) != 0) revert BadSetting();
+        // the vault must own it, and it can't be the other reactor's position or stock (one position twice would pay
+        // every redeemer twice)
+        if (positionManager.ownerOf(tokenId) != address(this)) revert BadReactor();
+        uint256 other = 1 - reactor;
+        if (tokenId == positionOf[other] || stock == stockOf[other]) revert BadReactor();
+        // switching stocks would strand the old stock still waiting here
+        address oldStock = stockOf[reactor];
+        if (oldStock != address(0) && oldStock != stock && IERC20(oldStock).balanceOf(address(this)) != 0) {
+            revert BadSetting();
+        }
         (IPositionManager.PoolKey memory key,) = positionManager.getPoolAndPositionInfo(tokenId);
         bool ok = (key.currency0 == stock && key.currency1 == address(usdg))
             || (key.currency1 == stock && key.currency0 == address(usdg));
@@ -291,10 +299,10 @@ contract ReactorVault is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     function _allow(address token) internal {
         IERC20(token).forceApprove(address(permit2), type(uint256).max);
         permit2.approve(token, address(positionManager), type(uint160).max, type(uint48).max);
-        permit2.approve(token, address(router), type(uint160).max, type(uint48).max);
     }
 
-    /// @notice Sets the bond contract. Harmless to change: it can only add liquidity.
+    /// @notice Sets the bond contract. Harmless to change: addLiquidity only ever adds the caller's own tokens and
+    ///         sends back only what it pulled from the caller in that call.
     function setBonds(address bonds_) external onlyOwner {
         bonds = bonds_;
         emit BondsSet(bonds_);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {Test} from "forge-std/Test.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {ReactorBonds, IPositionManager} from "../src/ReactorBonds.sol";
@@ -80,9 +81,37 @@ contract MockPM {
     mapping(uint256 => uint256[2]) public fees;
     uint256 internal owed0;
     uint256 internal owed1;
+    mapping(bytes32 => bytes32) internal slots;
+    mapping(uint256 => address) public ownerOf;
 
     constructor(MockPermit2 p) {
         p2 = p;
+    }
+
+    // stands in for the PoolManager too: the price is read with extsload, as on the real one
+    function poolManager() external view returns (address) {
+        return address(this);
+    }
+
+    function extsload(bytes32 slot) external view returns (bytes32) {
+        return slots[slot];
+    }
+
+    function setOwner(uint256 id, address o) external {
+        ownerOf[id] = o;
+    }
+
+    /// @dev Sets the pool price of position `id`'s pool to `usdgPerStock` (6 decimals per whole 18-decimal stock).
+    function setPrice(uint256 id, uint256 usdgPerStock, bool stockIs0) external {
+        uint256 sqrtP = stockIs0
+            ? Math.sqrt(usdgPerStock * (uint256(1) << 192) / 1e18)
+            : Math.sqrt((uint256(1e18) << 192) / usdgPerStock);
+        setSqrtPrice(id, uint160(sqrtP));
+    }
+
+    function setSqrtPrice(uint256 id, uint160 sqrtP) public {
+        bytes32 poolId = keccak256(abi.encode(keys[id]));
+        slots[keccak256(abi.encodePacked(poolId, bytes32(uint256(6))))] = bytes32(uint256(sqrtP));
     }
 
     function setKey(uint256 id, address c0, address c1) external {
@@ -125,6 +154,7 @@ contract MockPM {
                 );
                 uint256 id = nextTokenId++;
                 keys[id] = k;
+                ownerOf[id] = msg.sender;
                 _pull(k, l, max0, max1);
                 liq[id] = uint128(l);
             } else if (a == 0x11) {
@@ -175,9 +205,9 @@ contract ReactorBondsTest is Test {
         pm.setKey(2, address(oklo), address(usdg));
 
         caps.mint(address(this), 1_000_000_000e18);
-        rv = new ReactorVault(
-            address(caps), address(usdg), address(0xF00D), address(pm), address(router), address(p2), fund, owner
-        );
+        rv = new ReactorVault(address(caps), address(usdg), address(0xF00D), address(pm), address(p2), fund, owner);
+        pm.setOwner(1, address(rv));
+        pm.setOwner(2, address(rv));
         bonds = new ReactorBonds(
             address(caps), address(usdg), address(pm), address(router), address(p2), address(rv), owner, keeper
         );
@@ -217,6 +247,9 @@ contract ReactorBondsTest is Test {
     function _prices(uint256 capsP, uint256 s0, uint256 s1) internal {
         vm.prank(keeper);
         bonds.setPrices(capsP * 1e12, s0, s1, fundValue, reactorVal);
+        // the pools trade at the keeper's prices unless a test moves them
+        pm.setPrice(1, s0, false);
+        pm.setPrice(2, s1, true);
     }
 
     // ----------------------------------------------------------- automatic sizing
@@ -553,5 +586,36 @@ contract ReactorBondsTest is Test {
         bonds.setPrices(0.0000444e18, 20e6, 50e6, 1e6, 0);
         // $10 at 5% off → 10 / 0.00004218 CAPS
         assertApproxEqRel(bonds.quote(10e6), 237_079.184e18, 1e12);
+    }
+
+    // ----------------------------------------------------------- pool price check
+
+    function test_PoolPushedAwayBlocksBonds() public {
+        pm.setPrice(2, 51.5e6, true); // OKLO pool 3% above the keeper's $50
+        vm.prank(alice);
+        vm.expectPartialRevert(ReactorBonds.PoolPriceOff.selector);
+        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
+        pm.setPrice(2, 48.5e6, true); // 3% below
+        vm.prank(alice);
+        vm.expectPartialRevert(ReactorBonds.PoolPriceOff.selector);
+        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
+        pm.setPrice(2, 50.9e6, true); // 1.8%: fine
+        _bondSmall();
+        assertApproxEqRel(bonds.poolPrice(1), 50.9e6, 1e12);
+    }
+
+    function test_PoolDeviationSettingBounds() public {
+        vm.prank(alice);
+        vm.expectRevert();
+        bonds.setMaxPoolDeviation(300);
+        vm.startPrank(owner);
+        vm.expectRevert(ReactorBonds.BadSetting.selector);
+        bonds.setMaxPoolDeviation(0);
+        vm.expectRevert(ReactorBonds.BadSetting.selector);
+        bonds.setMaxPoolDeviation(1_001);
+        bonds.setMaxPoolDeviation(500);
+        vm.stopPrank();
+        pm.setPrice(2, 52e6, true); // 4%: allowed now
+        _bondSmall();
     }
 }

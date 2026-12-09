@@ -54,9 +54,11 @@ contract ReactorVaultTest is Test {
         fv = new MockFundVault(caps, usdg);
         pm.setKey(1, address(usdg), address(nne));
         pm.setKey(2, address(oklo), address(usdg));
-        rv = new ReactorVault(
-            address(caps), address(usdg), address(fv), address(pm), address(router), address(p2), fund, owner
-        );
+        rv = new ReactorVault(address(caps), address(usdg), address(fv), address(pm), address(p2), fund, owner);
+        pm.setOwner(1, address(rv));
+        pm.setOwner(2, address(rv));
+        pm.setPrice(1, 20e6, false);
+        pm.setPrice(2, 50e6, true);
         vm.startPrank(owner);
         rv.setPosition(0, 1, address(nne));
         rv.setPosition(1, 2, address(oklo));
@@ -130,9 +132,8 @@ contract ReactorVaultTest is Test {
 
     function test_RerangeKeepsEverythingInside() public {
         pm.setFees(1, 3, 4);
-        ReactorVault.Swap memory none;
         vm.prank(owner);
-        rv.rerange(0, -600, 600, none, 900_000, block.timestamp);
+        rv.rerange(0, -600, 600, 900_000, 1, type(uint160).max, block.timestamp);
         uint256 newId = rv.positionOf(0);
         assertEq(newId, 100);
         assertEq(rv.liquidityOf(0), 900_000);
@@ -146,18 +147,56 @@ contract ReactorVaultTest is Test {
         assertEq(out[1], 9_000 + 1_000); // 1% of the new position + 1% of what waits here
     }
 
-    function test_RerangeSwapProtected() public {
-        ReactorVault.Swap memory s;
-        s.minStockOut = 2_000_000;
+    function test_RerangeOnlyInsidePriceWindow() public {
+        pm.setSqrtPrice(1, 1_000);
+        vm.startPrank(owner);
+        vm.expectRevert(abi.encodeWithSelector(ReactorVault.PriceOutsideWindow.selector, uint160(1_000)));
+        rv.rerange(0, -600, 600, 900_000, 1_001, 2_000, block.timestamp);
+        vm.expectRevert(abi.encodeWithSelector(ReactorVault.PriceOutsideWindow.selector, uint160(1_000)));
+        rv.rerange(0, -600, 600, 900_000, 1, 999, block.timestamp);
+        vm.expectRevert(ReactorVault.BadSetting.selector); // empty window
+        rv.rerange(0, -600, 600, 900_000, 2_000, 1_000, block.timestamp);
+        rv.rerange(0, -600, 600, 900_000, 1_000, 1_000, block.timestamp); // inside: goes through
+        vm.stopPrank();
+        assertEq(rv.liquidityOf(0), 900_000);
+    }
+
+    function test_SetPositionChecks() public {
+        vm.startPrank(owner);
+        // can't be reactor 1's position or reactor 1's stock (reactor 0 emptied first so it may be re-set)
+        rv.rerange(0, -600, 600, 1, 1, type(uint160).max, block.timestamp);
+        uint256 cur = rv.positionOf(0);
+        pm.setKey(cur, address(usdg), address(nne));
+        vm.stopPrank();
+        // drain the 1 unit of liquidity left so liquidityOf(0) == 0
+        vm.store(address(pm), keccak256(abi.encode(cur, uint256(4))), bytes32(0));
+        vm.startPrank(owner);
+        vm.expectRevert(ReactorVault.BadReactor.selector);
+        rv.setPosition(0, 2, address(oklo));
+        // must be owned by the vault
+        pm.setKey(7, address(usdg), address(nne));
+        vm.expectRevert(ReactorVault.BadReactor.selector);
+        rv.setPosition(0, 7, address(nne));
+        vm.stopPrank();
+        assertEq(rv.positionOf(0), cur);
+    }
+
+    function test_AddLiquidityOnlyReturnsWhatItPulled() public {
+        // the vault holds idle tokens; whoever is set as `bonds` can't get them out
+        usdg.mint(address(rv), 1_000_000);
+        nne.mint(address(rv), 1_000_000);
         vm.prank(owner);
-        vm.expectRevert();
-        rv.rerange(0, -600, 600, s, 900_000, block.timestamp);
+        rv.setBonds(bob);
+        vm.prank(bob);
+        vm.expectRevert(); // bob sent nothing in: the pull fails
+        rv.addLiquidity(0, 0, 1_000_000, 1_000_000, block.timestamp);
+        assertEq(usdg.balanceOf(address(rv)), 1_000_000);
+        assertEq(nne.balanceOf(address(rv)), 1_000_000);
     }
 
     function test_OwnerOnlyAndLivePositionCannotBeSwapped() public {
-        ReactorVault.Swap memory none;
         vm.expectRevert();
-        rv.rerange(0, -600, 600, none, 1, block.timestamp);
+        rv.rerange(0, -600, 600, 1, 1, type(uint160).max, block.timestamp);
         vm.expectRevert();
         rv.setFeeRecipient(bob);
         vm.prank(owner);

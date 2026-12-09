@@ -71,7 +71,7 @@ contract ReactorsForkTest is Test {
 
     function setUp() public {
         vm.createSelectFork(vm.envString("ROBINHOOD_RPC_URL"));
-        rv = new ReactorVault(CAPS, USDG, FUND_VAULT, POSM, ROUTER, PERMIT2, WELFARE_FUND, owner);
+        rv = new ReactorVault(CAPS, USDG, FUND_VAULT, POSM, PERMIT2, WELFARE_FUND, owner);
         bonds = new ReactorBonds(CAPS, USDG, POSM, ROUTER, PERMIT2, address(rv), owner, keeper);
 
         // the Welfare Fund hands its NNE position to the Reactor Vault

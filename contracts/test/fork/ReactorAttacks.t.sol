@@ -5,72 +5,59 @@ import {console2} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ReactorsForkTest, IStateView} from "../fork/Reactors.t.sol";
 import {ReactorVault} from "../../src/ReactorVault.sol";
-import {IPositionManager} from "../../src/ReactorBonds.sol";
+import {IPositionManager, ReactorBonds} from "../../src/ReactorBonds.sol";
 
-/// Attack tests (7 Dec): each currently SUCCEEDS, i.e. shows a bug to fix before deployment. After the fixes, flip them
-/// to expect the attack to fail. Run: ROBINHOOD_RPC_URL=... forge test --match-path test/fork/ReactorAttacks.t.sol --match-test Attack -vv
+interface IPermit2Allowance {
+    function allowance(address owner, address token, address spender) external view returns (uint160, uint48, uint48);
+}
+
+/// Attack tests. Found 7 Dec (each attack then worked); fixed 9 Dec: each one must now FAIL.
+/// Run: ROBINHOOD_RPC_URL=... forge test --match-path test/fork/ReactorAttacks.t.sol --match-test Attack -vv
 contract ReactorAttacksFork is ReactorsForkTest {
-    function _pullOutAll() internal returns (uint256 u, uint256 n) {
-        // dry run: what a full decrease would give the vault
-        uint256 snap = vm.snapshotState();
-        bytes[] memory p = new bytes[](2);
-        p[0] = abi.encode(NNE_POSITION, uint256(posLiquidity), uint128(0), uint128(0), bytes(""));
-        p[1] = abi.encode(USDG, NNE, address(rv));
-        vm.prank(address(rv));
-        IPositionManager(POSM).modifyLiquidities(abi.encode(abi.encodePacked(uint8(1), uint8(0x11)), p), block.timestamp);
-        u = IERC20(USDG).balanceOf(address(rv));
-        n = IERC20(NNE).balanceOf(address(rv));
-        vm.revertToState(snap);
-    }
-
-    /// Owner empties reactor 0 to itself through rerange's router call (PERMIT2_TRANSFER_FROM, command 0x02).
-    function test_Attack_OwnerDrainsViaRerangeRouter() public {
-        (uint256 u, uint256 n) = _pullOutAll();
-        bytes memory cmds = abi.encodePacked(bytes1(0x02), bytes1(0x02));
-        bytes[] memory inputs = new bytes[](2);
-        inputs[0] = abi.encode(USDG, owner, uint160(u * 95 / 100));
-        inputs[1] = abi.encode(NNE, owner, uint160(n * 95 / 100));
+    /// Was: owner empties the reactor through rerange's router call. Now rerange has no swap, and the vault holds
+    /// no router allowance at all: a range move leaves every token inside the vault.
+    function test_Attack_OwnerCannotDrainViaRerange() public {
+        (uint160 sqrtP,,,) = IStateView(STATE_VIEW).getSlot0(NNE_POOL_ID);
         vm.prank(owner);
-        rv.rerange(0, 238_300, 262_200, ReactorVault.Swap(cmds, inputs, 0), 1, block.timestamp);
-        console2.log("owner USDG taken", IERC20(USDG).balanceOf(owner));
-        console2.log("owner NNE taken", IERC20(NNE).balanceOf(owner));
-        assertGe(IERC20(USDG).balanceOf(owner), u * 95 / 100);
-        assertEq(rv.liquidityOf(0), 1);
+        rv.rerange(0, 238_300, 262_200, 1, sqrtP, sqrtP, block.timestamp);
+        assertEq(IERC20(USDG).balanceOf(owner) + IERC20(NNE).balanceOf(owner), 0, "owner got nothing");
+        assertGt(IERC20(USDG).balanceOf(address(rv)) + IERC20(NNE).balanceOf(address(rv)), 0, "tokens stay inside");
+        (uint160 a0,,) = IPermit2Allowance(PERMIT2).allowance(address(rv), USDG, ROUTER);
+        (uint160 a1,,) = IPermit2Allowance(PERMIT2).allowance(address(rv), NNE, ROUTER);
+        assertEq(uint256(a0) + a1, 0, "no router allowance");
     }
 
-    /// Owner points `bonds` at itself and pulls every idle token out via addLiquidity's refund.
-    function test_Attack_OwnerDrainsViaSetBonds() public {
-        vm.prank(owner); // move everything to idle (no router involved)
-        rv.rerange(0, 238_300, 262_200, ReactorVault.Swap("", new bytes[](0), 0), 1, block.timestamp);
+    /// Was: owner points `bonds` at itself and takes every idle token through addLiquidity's refund. Now
+    /// addLiquidity pulls from the caller and only sends back what it pulled.
+    function test_Attack_OwnerCannotDrainViaSetBonds() public {
+        (uint160 sqrtP,,,) = IStateView(STATE_VIEW).getSlot0(NNE_POOL_ID);
+        vm.startPrank(owner);
+        rv.rerange(0, 238_300, 262_200, 1, sqrtP, sqrtP, block.timestamp); // everything idle
         uint256 u = IERC20(USDG).balanceOf(address(rv));
         uint256 n = IERC20(NNE).balanceOf(address(rv));
-        assertGt(u + n, 0);
-        vm.startPrank(owner);
         rv.setBonds(owner);
-        rv.addLiquidity(0, 0, u, n, block.timestamp); // USDG is currency0
+        vm.expectRevert(); // owner sent nothing in: nothing to pull
+        rv.addLiquidity(0, 0, u, n, block.timestamp);
         vm.stopPrank();
-        assertEq(IERC20(USDG).balanceOf(owner), u);
-        assertEq(IERC20(NNE).balanceOf(owner), n);
-        assertEq(IERC20(USDG).balanceOf(address(rv)) + IERC20(NNE).balanceOf(address(rv)), 0);
+        assertEq(IERC20(USDG).balanceOf(address(rv)), u);
+        assertEq(IERC20(NNE).balanceOf(address(rv)), n);
+        assertEq(IERC20(USDG).balanceOf(owner) + IERC20(NNE).balanceOf(owner), 0);
     }
 
-    /// Reactor 1 pointed at reactor 0's position: every redeem takes ~2x its share of reactor 0.
-    function test_Attack_DuplicatePositionDoublePayout() public {
-        vm.prank(owner);
+    /// Was: reactor 1 pointed at reactor 0's position, paying every redeemer twice. Now refused.
+    function test_Attack_DuplicatePositionRefused() public {
+        vm.startPrank(owner);
+        vm.expectRevert(ReactorVault.BadReactor.selector);
         rv.setPosition(1, NNE_POSITION, NNE);
-        uint256 amount = 1_000_000e18;
-        uint256 supply = rv.redemptionSupply();
-        address[] memory toks = new address[](6);
-        (toks[0], toks[1], toks[2], toks[3], toks[4], toks[5]) = (OKLO, LMT, PLTR, NNE, ANT, LP);
-        for (uint256 i = 1; i < toks.length; i++) {
-            for (uint256 j = i; j > 0 && toks[j] < toks[j - 1]; j--) (toks[j], toks[j - 1]) = (toks[j - 1], toks[j]);
-        }
-        vm.prank(bob);
-        rv.redeem(amount, toks, new uint256[](6), [uint256(0), 0, 0], block.timestamp);
-        uint256 removed = posLiquidity - rv.liquidityOf(0);
-        uint256 fair = uint256(posLiquidity) * amount / supply;
-        console2.log("liquidity removed / fair share (x1000)", removed * 1000 / fair);
-        assertGt(removed, fair * 19 / 10);
+        vm.stopPrank();
+    }
+
+    /// The zap's router allowance is for that bond only.
+    function test_Attack_NoStandingRouterAllowanceOnBonds() public {
+        test_BondWithUsdgZap();
+        (uint160 a0,,) = IPermit2Allowance(PERMIT2).allowance(address(bonds), USDG, ROUTER);
+        (uint160 a1,,) = IPermit2Allowance(PERMIT2).allowance(address(bonds), NNE, ROUTER);
+        assertEq(uint256(a0) + a1, 0);
     }
 }
 
@@ -143,7 +130,9 @@ contract ReactorAttacksSandwich is ReactorAttacksFork {
         return IERC20(USDG).balanceOf(address(this)) + IERC20(NNE).balanceOf(address(this)) * nnePrice / 1e18;
     }
 
-    function test_Attack_BondSandwich() public {
+    /// Was: push the pool above the range, bond NNE-only at the keeper price, push back: ~16-26% skimmed.
+    /// Now the bond checks the pool price against the keeper's and refuses.
+    function test_Attack_BondSandwichRefused() public {
         vm.prank(keeper);
         bonds.setPrices(0.01e18, nnePrice, 1e6, 1e6, 1e6);
         vm.startPrank(POOL_MANAGER);
@@ -155,20 +144,24 @@ contract ReactorAttacksSandwich is ReactorAttacksFork {
         IERC20(NNE).approve(address(p), type(uint256).max);
         IERC20(USDG).approve(address(bonds), type(uint256).max);
         IERC20(NNE).approve(address(bonds), type(uint256).max);
-        (uint160 sqrt0,,,) = IStateView(STATE_VIEW).getSlot0(NNE_POOL_ID);
 
-        uint256 v0 = _val();
-        p.push(false, SQRT_ABOVE); // sell NNE: pool above the range, position is all NNE
+        p.push(false, SQRT_ABOVE); // sell NNE: pool pushed above the range
         uint256 nneIn = 200e18;
         uint128 liq = uint128(nneIn * (uint256(1) << 96) / (SQRT_UPPER - SQRT_LOWER));
+        vm.expectPartialRevert(ReactorBonds.PoolPriceOff.selector);
         bonds.bondWithLiquidity(0, nneIn, 0, liq, 0, block.timestamp);
-        p.push(true, sqrt0); // buy the NNE back out of the bonded liquidity
-        uint256 v1 = _val();
+        console2.log("pool price after the push (USDG)", bonds.poolPrice(0));
+        console2.log("keeper price (USDG)", nnePrice);
+    }
 
-        uint256 credited = uint256(bonds.notes(address(this))[0].amount) * bonds.bondPrice() / 1e30;
-        console2.log("value credited (USDG)", credited);
-        console2.log("attacker net token cost (USDG)", v0 - v1);
-        console2.log("CAPS market value received (USDG)", uint256(bonds.notes(address(this))[0].amount) * 0.01e18 / 1e30);
-        assertLt(v0 - v1, credited * 85 / 100, "paid >15% less than credited");
+    /// A small drift (within 2%) still lets honest bonds through, and the stock counts at the lower price.
+    function test_SmallDriftStillBonds() public {
+        // the pool price read straight from PoolManager storage matches StateView's
+        assertApproxEqRel(bonds.poolPrice(0), nnePrice, 1e12);
+        vm.prank(keeper);
+        bonds.setPrices(0.0001e18, nnePrice * 101 / 100, 1e6, 1e6, 1e6); // keeper 1% above the pool
+        vm.prank(alice);
+        bonds.bondWithLiquidity(0, 5e18, 50e6, posLiquidity / 10, 0, block.timestamp);
+        assertGt(bonds.notes(alice)[0].amount, 0);
     }
 }
