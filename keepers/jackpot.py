@@ -14,12 +14,13 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
 
 from eth_abi import encode
-from web3 import Web3
+from web3 import HTTPProvider, Web3
 
 from common import STATE_DIR, Sender, StatusFile, connect, load_account, load_config, load_env, setup_logging
 
@@ -141,7 +142,7 @@ def predict_roll(signature: bytes, chain_id: int, jackpot: str, epoch_id: int, o
 class JackpotKeeper:
     MAX_SETTLES_PER_LOOP = 20
 
-    def __init__(self, config: dict, with_wallet: bool):
+    def __init__(self, config: dict, with_wallet: bool, record_only: bool = False):
         self.config = config
         self.log = setup_logging("jackpot")
         self.env = load_env()
@@ -151,6 +152,13 @@ class JackpotKeeper:
             sys.exit("Set the jackpot address in keepers/config.json.")
         self.jackpot = self.w3.eth.contract(Web3.to_checksum_address(config["jackpot"]), abi=JACKPOT_ABI)
         self.mine = self.w3.eth.contract(self.jackpot.functions.mine().call(), abi=MINE_ABI)
+        # One reader per RPC endpoint: nodes can lag a minute behind, and the record window is ~55 s, so the
+        # current shift is read from every endpoint and the newest answer wins.
+        urls = [url for url in (self.env.get("RPC_URL"), config.get("rpc_url")) if url]
+        self.slot_readers = [
+            Web3(HTTPProvider(url, request_kwargs={"timeout": 5})).eth.contract(self.mine.address, abi=MINE_ABI)
+            for url in urls
+        ]
         # The splitter holds back the jackpot's share until fees are distributed. Before a winning roll the keeper
         # distributes first, so the winner gets every fee earned so far.
         self.splitter = None
@@ -167,8 +175,12 @@ class JackpotKeeper:
         self.sender = None
         self.status = None
         if with_wallet:
-            self.sender = Sender(self.w3, load_account(self.env), self.log, config.get("dry_run", True))
-            self.status = StatusFile("jackpot", self.log, self.sender, STATUS_EVERY)
+            env = dict(self.env)
+            if env.get("JACKPOT_PRIVATE_KEY"):  # optional dedicated wallet, so no other keeper can block it
+                env["KEEPER_PRIVATE_KEY"] = env["JACKPOT_PRIVATE_KEY"]
+            self.sender = Sender(self.w3, load_account(env), self.log, config.get("dry_run", True))
+            if not record_only:
+                self.status = StatusFile("jackpot", self.log, self.sender, STATUS_EVERY)
 
         default = {"last_record": 0, "last_settle": 0, "records": 0, "settles": 0, "wins": 0, "last_win": None}
         self.state = {**default, **(json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {})}
@@ -177,7 +189,7 @@ class JackpotKeeper:
         STATE_FILE.write_text(json.dumps(self.state, indent=2))
 
     def record_current_shift(self) -> None:
-        epoch_id, _, started_at, _, miner, _ = self.mine.functions.slot().call()
+        epoch_id, _, started_at, _, miner, _ = self.freshest_slot()
         if int(miner, 16) == 0:
             return
         if self.jackpot.functions.shifts(epoch_id).call()[1] != 0:
@@ -188,12 +200,32 @@ class JackpotKeeper:
             if epoch_id != self.last_missed:
                 self.last_missed = epoch_id
                 self.log.warning("missed shift %d: started %ds ago", epoch_id, age)
+                self.notify(f"Jackpot keeper missed shift {epoch_id} (seen {age}s after it started, window {self.record_window}s)")
             return
 
         self.log.info("recording shift %d (%s, %ds in)", epoch_id, miner, age)
         if self.sender.send(self.jackpot.functions.record(), f"record() shift {epoch_id}"):
             self.state.update(last_record=int(time.time()), records=self.state["records"] + 1)
             self.save_state()
+
+    def freshest_slot(self):
+        best = None
+        for reader in self.slot_readers:
+            try:
+                slot = reader.functions.slot().call()
+            except Exception:  # a slow or failing endpoint just doesn't vote
+                continue
+            if best is None or (slot[0], slot[2]) > (best[0], best[2]):
+                best = slot
+        return best if best is not None else self.mine.functions.slot().call()
+
+    def record_loop(self) -> None:
+        while True:
+            try:
+                self.record_current_shift()
+            except Exception as error:  # keep recording through RPC hiccups
+                self.log.error("record loop failed: %s", str(error)[:300])
+            time.sleep(self.config.get("jackpot_record_poll_seconds", 2))
 
     def settle_pending(self) -> None:
         functions = self.jackpot.functions
@@ -302,11 +334,14 @@ def main() -> None:
     elif command == "run":
         keeper = JackpotKeeper(config, with_wallet=True)
         keeper.log.info("jackpot keeper started for %s", keeper.jackpot.address)
+        # Recording has a ~55 s window after each shift starts, so it runs in its own loop on its own connection,
+        # every 2 s, and never waits behind settling (drand fetches, receipts) in the main loop.
+        recorder = JackpotKeeper(config, with_wallet=True, record_only=True)
+        threading.Thread(target=recorder.record_loop, name="recorder", daemon=True).start()
         last_balance_check = 0.0
         last_status = 0.0
         while True:
             try:
-                keeper.record_current_shift()
                 keeper.settle_pending()
                 if time.time() - last_balance_check > 300:
                     last_balance_check = time.time()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import sys
+import threading
 import time
 from collections import deque
 from pathlib import Path
@@ -50,6 +51,8 @@ def load_account(env: dict[str, str]) -> LocalAccount:
 def setup_logging(name: str) -> logging.Logger:
     STATE_DIR.mkdir(exist_ok=True)
     logger = logging.getLogger(name)
+    if logger.handlers:  # already set up (the jackpot keeper builds two instances)
+        return logger
     logger.setLevel(logging.INFO)
     formatter = logging.Formatter("%(asctime)s  %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S")
     for handler in (logging.StreamHandler(sys.stdout), logging.FileHandler(STATE_DIR / f"{name}.log")):
@@ -83,6 +86,10 @@ def connect(config: dict, env: dict[str, str]) -> Web3:
     return Web3(FallbackProvider(urls))
 
 
+# One lock per process: two threads sharing a wallet must not pick the same nonce.
+_SEND_LOCK = threading.Lock()
+
+
 class Sender:
     """Signs and sends transactions from the keeper wallet, or only logs them in dry-run mode."""
 
@@ -101,24 +108,25 @@ class Sender:
 
         # Several keepers can share one wallet: if another one just used the same nonce, fetch it again and resend.
         for attempt in range(3):
-            tx = call.build_transaction(
-                {
-                    "from": self.account.address,
-                    "chainId": self.chain_id,
-                    "nonce": self.w3.eth.get_transaction_count(self.account.address, "pending"),
-                }
-            )
-            tx["gas"] = int(self.w3.eth.estimate_gas(tx) * 1.3)
-            signed = self.account.sign_transaction(tx)
-            try:
-                tx_hash = self.w3.eth.send_raw_transaction(signed.raw_transaction)
-                break
-            except Exception as error:
-                text = str(error).lower()
-                if attempt == 2 or not ("nonce" in text or "replacement" in text or "already known" in text):
-                    raise
-                self.log.warning("%s: nonce taken by another sender, retrying", label)
-                time.sleep(1.5)
+            with _SEND_LOCK:
+                tx = call.build_transaction(
+                    {
+                        "from": self.account.address,
+                        "chainId": self.chain_id,
+                        "nonce": self.w3.eth.get_transaction_count(self.account.address, "pending"),
+                    }
+                )
+                tx["gas"] = int(self.w3.eth.estimate_gas(tx) * 1.3)
+                signed = self.account.sign_transaction(tx)
+                try:
+                    tx_hash = self.w3.eth.send_raw_transaction(signed.raw_transaction)
+                    break
+                except Exception as error:
+                    text = str(error).lower()
+                    if attempt == 2 or not ("nonce" in text or "replacement" in text or "already known" in text):
+                        raise
+                    self.log.warning("%s: nonce taken by another sender, retrying", label)
+                    time.sleep(1.5)
         receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=180)
 
         if receipt.status != 1:
