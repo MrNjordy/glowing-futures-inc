@@ -692,6 +692,39 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
   .p-claim-cell .p-btn { margin: 0; }
   .p-btn.main, .p-go { width: calc(100% - 5px); }
 }
+/* Reactor room */
+.tab[hidden] { display: none; }
+.terminal .row.r-gauges { margin: 0 0 14px; }
+.r-desk { max-width: 600px; }
+.r-desk .p-panel[hidden] { display: none; }
+.r-tabs { grid-template-columns: repeat(3, 1fr); }
+.r-tabs button { font-size: 19px; }
+#r-tag:empty, #r-status:empty, #r-b-hint:empty { display: none; }
+.r-seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.r-seg button { font: inherit; font-size: 15px; background: transparent; color: var(--orange); border: 0; padding: 9px 6px; cursor: pointer; }
+.r-seg button + button { border-left: 1px solid var(--line); }
+.r-seg button[aria-checked="true"] { background: var(--amber); color: var(--plate); }
+.r-seg.small { grid-template-columns: repeat(3, auto); }
+.r-seg.small button { font-size: 13px; padding: 4px 12px; }
+.r-slip { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: var(--orange); }
+.r-quote { margin: 0; border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; }
+.r-quote div { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-top: 1px dashed rgba(239,230,207,.12); }
+.r-quote div:first-child { border-top: 0; }
+.r-quote dt { color: var(--orange); font-size: 14px; }
+.r-quote dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.r-quote dd small { display: block; color: var(--orange); font-size: 12px; }
+.r-quote .big dd { font-size: 22px; color: var(--amber); }
+.r-quote .warn dd, .r-quote .warn dt { color: #e08a6a; }
+.r-gauges b.g { color: #9fd36b; } .r-gauges b.warn { color: #e08a6a; }
+.r-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.r-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 15px; }
+.r-list li.a-empty { display: block; color: var(--orange); }
+.r-list small { color: var(--orange); font-size: 12px; }
+.r-list .r-bar { grid-column: 1 / -1; height: 5px; background: rgba(239,230,207,.1); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+.r-list .r-bar i { display: block; height: 100%; background: var(--amber); }
+.r-claim { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; letter-spacing: .12em; color: var(--orange); }
+.r-claim b { font-size: 24px; letter-spacing: 0; color: var(--cream); }
+@media (max-width: 600px) { .terminal .row.r-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .r-gauges .cell b { font-size: 17px; overflow-wrap: anywhere; } .r-tabs button { font-size: 16px; } }
 </style>
 </head>
 <body>
@@ -715,6 +748,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <a class="tab" href="#shift" data-tab="shift"><small>Mining</small>Shift</a>
       <a class="tab" href="#pension" data-tab="pension"><small>Benefits</small>Pension</a>
       <a class="tab" href="#vault" data-tab="vault"><small>Treasury</small>Vault</a>
+      <a class="tab" href="#reactor" data-tab="reactor" id="tab-reactor" hidden><small>Power plant</small>Reactor</a>
     </div>
     <button type="button" class="wallet-btn" data-wallet>Connect wallet</button>
   </div>
@@ -1070,6 +1104,73 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 </section>
 </main>
 
+<main class="view" id="view-reactor" data-view="reactor">
+<header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Power plant</div><h1 style="font-size:clamp(56px,8vw,104px)">The Reactor Room</h1><p class="lede" style="max-width:52ch">Feed the reactor USDG or NNE and take CAPS at a discount, released over a few days. What you bring stays in the reactor for good, and every CAPS holder owns a share of it.</p></div></div></header>
+<section id="reactor">
+  <div class="wrap">
+    <div class="sec-head p-head"><h2>Reactor No. 1 &middot; NNE</h2><button type="button" class="howto-link" data-help="help-reactor">How it works</button><span class="tag" id="r-tag"></span></div>
+    <div class="terminal">
+      <div class="row r-gauges">
+        <div class="cell"><span>REACTOR STATUS</span><b id="r-state">--</b><small class="p-sub" id="r-why"></small></div>
+        <div class="cell"><span>BOND PRICE</span><b id="r-price">--</b><small class="p-sub" id="r-disc"></small></div>
+        <div class="cell"><span>CAPS LEFT TODAY</span><b id="r-left">--</b><small class="p-sub" id="r-left-usd"></small></div>
+        <div class="cell"><span>BACKING PER CAPS</span><b id="r-back">--</b><small class="p-sub" id="r-floor"></small></div>
+      </div>
+      <div class="row r-gauges">
+        <div class="cell"><span>NNE PRICE</span><b id="r-nne">--</b><small class="p-sub" id="r-nne-pool"></small></div>
+        <div class="cell"><span>IN THE REACTOR</span><b id="r-tvl">--</b><small class="p-sub" id="r-pos"></small></div>
+        <div class="cell"><span>RELEASE</span><b id="r-vest">--</b><small class="p-sub" id="r-maxbond"></small></div>
+        <div class="cell"><span>PRICE BOARD</span><b id="r-age">--</b><small class="p-sub">Posted by the company keeper</small></div>
+      </div>
+
+      <div class="p-desk r-desk">
+        <div class="p-tabs r-tabs" role="tablist">
+          <button type="button" role="tab" id="r-tab-bond" aria-selected="true" aria-controls="r-bond">Bond</button>
+          <button type="button" role="tab" id="r-tab-redeem" aria-selected="false" aria-controls="r-redeem">Redeem</button>
+          <button type="button" role="tab" id="r-tab-notes" aria-selected="false" aria-controls="r-notes">Notes</button>
+        </div>
+        <div class="p-panel" id="r-connect">
+          <p class="p-note">&gt; Identify yourself, employee.</p>
+          <button type="button" class="p-btn main p-go" data-wallet>Connect wallet</button>
+        </div>
+
+        <div class="p-panel" id="r-bond" role="tabpanel" hidden>
+          <div class="r-seg" role="radiogroup" aria-label="Pay with">
+            <button type="button" role="radio" id="r-pay-usdg" aria-checked="true">Pay with USDG</button>
+            <button type="button" role="radio" id="r-pay-lp" aria-checked="false">NNE + USDG</button>
+          </div>
+          <div class="p-amount">
+            <div class="p-amount-top"><span id="r-b-label">YOU PAY</span><button type="button" id="r-b-avail">WALLET: --</button></div>
+            <div class="p-amount-row"><input id="r-b-input" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount"><span class="p-unit" id="r-b-unit">USDG</span><button type="button" id="r-b-max">MAX</button></div>
+          </div>
+          <dl class="r-quote" id="r-b-quote" hidden></dl>
+          <div class="r-slip"><span>Max slippage</span><div class="r-seg small" id="r-slip" role="radiogroup" aria-label="Max slippage"></div></div>
+          <p class="p-note" id="r-b-hint"></p>
+          <button type="button" class="p-btn main p-go" id="r-b-go" disabled>Bond</button>
+        </div>
+
+        <div class="p-panel" id="r-redeem" role="tabpanel" hidden>
+          <div class="p-amount">
+            <div class="p-amount-top"><span>CAPS TO REDEEM</span><button type="button" id="r-x-avail">WALLET: --</button></div>
+            <div class="p-amount-row"><input id="r-x-input" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="CAPS to redeem"><span class="p-unit">CAPS</span><button type="button" id="r-x-max">MAX</button></div>
+          </div>
+          <dl class="r-quote" id="r-x-quote" hidden></dl>
+          <p class="p-note">Your CAPS are burned once and you get your share of the fund vault and of the reactor, in one transaction. Redeeming on GlazeCorp pays the vault share only.</p>
+          <button type="button" class="p-btn main p-go" id="r-x-go" disabled>Redeem</button>
+        </div>
+
+        <div class="p-panel" id="r-notes" role="tabpanel" hidden>
+          <ol class="r-list" id="r-n-list"><li class="a-empty">No bonds yet.</li></ol>
+          <div class="r-claim"><span>READY TO CLAIM</span><b id="r-n-total">--</b></div>
+          <button type="button" class="p-btn main p-go" id="r-n-go" disabled>Claim CAPS</button>
+        </div>
+      </div>
+      <p class="log m-status" id="r-status"></p>
+    </div>
+  </div>
+</section>
+</main>
+
 <main class="view" id="view-pension" data-view="pension">
 <header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Employee benefits</div><h1 style="font-size:clamp(56px,8vw,104px)">The Employee Pension</h1><p class="lede" style="max-width:50ch">Stake your CAPS and draw USDG from every shift worked at the mine. Stay longer, earn more.</p></div>
     <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Your pension is in safe hands. Mostly yours."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure></div></header>
@@ -1118,6 +1219,21 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
   </div>
 </section>
 </main>
+
+<dialog class="howto" id="help-reactor" aria-labelledby="help-reactor-t">
+  <button type="button" class="howto-x" aria-label="Close">&times;</button>
+  <h3 id="help-reactor-t">How reactor bonds work</h3>
+  <ul>
+    <li><b>Bond.</b> Bring USDG (part is swapped into NNE for you) or NNE with USDG. It is added to the reactor, a permanent NNE/USDG position on Uniswap, and you get a note for CAPS at a discount to the market price.</li>
+    <li><b>Release.</b> Your CAPS are released evenly over the release period and can be claimed any time on Your notes.</li>
+    <li><b>What counts.</b> You are credited what your liquidity holds at the lower of the keeper's NNE price and the pool's. The swap and the pool's 1% fee cost something in a thin pool: the quote shows the credit before you sign. Anything the position doesn't take goes straight back to your wallet.</li>
+    <li><b>Limits.</b> A daily amount of CAPS, at most $2,000 per bond, and no bonds while the bond price is not at least 5% above what one CAPS redeems for.</li>
+    <li><b>Redeem.</b> Burning CAPS here pays your share of the fund vault and the same share of the reactor in one go. The liquidity never leaves any other way: management can add a new range, never take one out.</li>
+    <li><b>Fees.</b> The reactor's trading fees go to the Employee Welfare Fund.</li>
+    <li><b>Prices.</b> The company keeper posts CAPS, NNE and backing figures every few minutes. If they go stale, bonds stop until fresh ones arrive.</li>
+  </ul>
+  <p class="howto-foot" id="help-reactor-c">Contracts are listed here once the reactor is commissioned.</p>
+</dialog>
 
 <dialog class="howto" id="help-pension" aria-labelledby="help-pension-t">
   <button type="button" class="howto-x" aria-label="Close">&times;</button>
@@ -1218,9 +1334,9 @@ const crackle = (function () {
 })();
 document.querySelectorAll(".tab, .brand").forEach(el => el.addEventListener("click", () => crackle()));
 
-// Departments: route on #home / #company / #shift / #pension / #vault
+// Departments: route on #home / #company / #shift / #pension / #vault / #reactor
 (function () {
-  const views = ["home", "company", "shift", "pension", "vault"];
+  const views = ["home", "company", "shift", "pension", "vault", "reactor"];
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let first = true;
   function show() {
@@ -1334,6 +1450,7 @@ const LIVE = {
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
   splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
   pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
+  reactor: { bonds: "", vault: "" },   // Reactor Bonds + Reactor Vault; empty keeps the Reactor tab hidden (the room still opens at #reactor, offline)
   jackpotFromBlock: 126027533,   // Jackpot deployment block (winner scan starts here)
   rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback
   holdings: [
@@ -3062,6 +3179,537 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   loadFund();
   setInterval(loadFund, 30000); setInterval(loadMe, 30000); setInterval(tick, 1000); setInterval(showPaid, 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadFund(); loadMe(); } });
+})();
+
+// Reactor Room: bond USDG or NNE + USDG into the reactor for discounted CAPS, redeem CAPS for a share of the fund
+// vault and the reactor in one go, and claim released CAPS. Reads go straight to the chain; every transaction is sent
+// from the visitor's own wallet.
+(function () {
+  const $ = id => document.getElementById(id);
+  const BONDS = (LIVE.reactor && LIVE.reactor.bonds || "").toLowerCase(), RVAULT = (LIVE.reactor && LIVE.reactor.vault || "").toLowerCase();
+  if (BONDS) $("tab-reactor").hidden = false;
+  if (!BONDS || !RVAULT) {   // not commissioned yet: the room can be previewed at #reactor, with nothing to press
+    $("r-state").textContent = "Offline"; $("r-why").textContent = "Not yet commissioned";
+    $("r-tag").textContent = "Under construction";
+    ["r-tab-bond", "r-tab-redeem", "r-tab-notes"].forEach(id => $(id).disabled = true);
+    $("r-connect").hidden = true;
+    return;
+  }
+  const REACTOR = 0;   // NNE/USDG; OKLO (1) joins later
+  const POSM = "0x58daec3116aae6d93017baaea7749052e8a04fa7", QUOTER = "0x8dc178efb8111bb0973dd9d722ebeff267c98f94";
+  const CAPS = "0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", USDG = LIVE.usdg.toLowerCase();
+  const FUND_VAULT = "0xc1ef638d273da79f3c2a51652eE0fe3b9f490fee".toLowerCase();
+  const short = a => a.slice(0, 6) + "\u2026" + a.slice(-4);
+  $("help-reactor-c").innerHTML = "Contracts: bonds <a href=\"" + LIVE.explorer + "/address/" + BONDS + "\" target=\"_blank\" rel=\"noopener\">" + short(BONDS) +
+    "</a> &middot; reactor vault <a href=\"" + LIVE.explorer + "/address/" + RVAULT + "\" target=\"_blank\" rel=\"noopener\">" + short(RVAULT) + "</a>. Owner: can pause and set limits, can't take the liquidity or anyone's CAPS.";
+
+  // ---- ABI pieces (hex without 0x)
+  const W = v => (BigInt(v) & ((1n << 256n) - 1n)).toString(16).padStart(64, "0");
+  const A = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  const B = hex => { hex = hex.replace(/^0x/, ""); return W(hex.length / 2) + hex.padEnd(Math.ceil(hex.length / 64) * 64, "0"); };
+  function tuple(parts) {
+    let head = "", tail = "";
+    const size = parts.length * 32;
+    parts.forEach(p => { if (p.dyn) { head += W(size + tail.length / 2); tail += p.hex; } else head += p.hex; });
+    return head + tail;
+  }
+  const bytesArr = list => W(list.length) + tuple(list.map(h => ({ hex: B(h), dyn: true })));
+  const word = (hex, i) => BigInt("0x" + ((hex || "0x").slice(2 + i * 64, 2 + i * 64 + 64) || "0"));
+  const int24 = v => { v = Number(v & 0xffffffn); return v >= 0x800000 ? v - 0x1000000 : v; };
+
+  // ---- numbers
+  const fmt = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  const num = (v, dec) => Number(v) / Math.pow(10, dec);
+  const usd = n => n == null || !isFinite(n) ? "--" : "$" + fmt(n, n >= 1000 ? 0 : 2);
+  const tiny = n => n == null || !isFinite(n) ? "--" : "$" + (n >= 0.01 ? fmt(n, 4) : n.toPrecision(3));
+  const caps = v => { const n = num(v, 18); return n >= 1e6 ? fmt(n / 1e6, 2) + "M" : fmt(n, n >= 100 ? 0 : 2); };
+  const tok = (v, dec) => { const n = num(v, dec); return !n ? "0" : fmt(n, n >= 1000 ? 0 : n >= 1 ? 4 : 6); };
+  function toUnits(text, dec) {
+    const m = /^\s*(\d*)(?:\.(\d*))?\s*$/.exec(text || "");
+    if (!m || (!m[1] && !m[2])) return null;
+    const frac = (m[2] || "").slice(0, dec).padEnd(dec, "0");
+    const v = BigInt(m[1] || "0") * 10n ** BigInt(dec) + BigInt(frac || "0");
+    return v > 0n ? v : null;
+  }
+  const fromUnits = (v, dec) => { const s = v.toString().padStart(dec + 1, "0"); const i = s.slice(0, -dec), f = s.slice(-dec).replace(/0+$/, ""); return f ? i + "." + f : i; };
+  const floorBig = x => BigInt(Math.floor(Math.max(0, x)).toLocaleString("en-US", { useGrouping: false }));
+  let skew = 0;   // chain time minus this computer's clock, so timers follow the chain even if the clock is off
+  const now = () => Math.floor(Date.now() / 1000) + skew;
+  const span = s => s >= 86400 ? Math.floor(s / 86400) + "d " + Math.floor(s % 86400 / 3600) + "h" : s >= 3600 ? Math.floor(s / 3600) + "h " + Math.floor(s % 3600 / 60) + "m" : Math.max(1, Math.ceil(s / 60)) + "m";
+
+  // ---- chain reads
+  async function rpc(batch) {
+    for (const url of LIVE.rpcs) {
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
+        if (!r.ok) continue;
+        const j = await r.json(); if (!Array.isArray(j)) continue;
+        return j;
+      } catch (e) { /* next endpoint */ }
+    }
+    return null;
+  }
+  // { id: [to, data] } -> { id: hex }; null if any call fails (or with loose, failed calls are just left out)
+  async function read(calls, loose) {
+    const list = Object.entries(calls), out = {};
+    for (let i = 0; i < list.length; i += 20) {   // the proxy takes batches of 20
+      const j = await rpc(list.slice(i, i + 20).map(([id, [to, data]]) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data: "0x" + data.replace(/^0x/, "") }, "latest"] })));
+      if (!j) return null;
+      j.forEach(x => { if (typeof x.result === "string" && x.result.length > 2) out[x.id] = x.result; });
+    }
+    if (!loose && Object.keys(out).length !== list.length) return null;
+    return out;
+  }
+
+  // ---- the reactor: sqrt-price maths in raw units (token1 per token0), as the pool keeps it
+  const tickSqrt = t => Math.pow(1.0001, t / 2);
+  // Token amounts one unit of liquidity holds at sqrt price s, in pool order
+  function perL(s, sA, sB) {
+    if (s <= sA) return [(sB - sA) / (sA * sB), 0];
+    if (s >= sB) return [0, sB - sA];
+    return [(sB - s) / (s * sB), s - sA];
+  }
+  const fitL = (h0, h1, n) => { let L = Infinity; if (n[0] > 0) L = Math.min(L, h0 / n[0]); if (n[1] > 0) L = Math.min(L, h1 / n[1]); return isFinite(L) ? L : 0; };
+
+  let st = null;   // the reactor as last read
+  async function loadState() {
+    const r = await read({
+      paused: [BONDS, "5c975abb"], capsPrice: [BONDS, "c89231ee"], bondPrice: [BONDS, "d7ccfb0b"], disc: [BONDS, "6c1f5633"],
+      vesting: [BONDS, "44c63eec"], updated: [BONDS, "f4a7d2ad"], maxAge: [BONDS, "1584410a"], backing: [BONDS, "a1dea5ad"],
+      floor: [BONDS, "56147612"], avail: [BONDS, "96e494e8" + W(REACTOR)], maxBond: [BONDS, "5c09f9dc"], free: [BONDS, "8006cb0e"],
+      stockPx: [BONDS, "aee98511" + W(REACTOR)], reactor: [BONDS, "517f7099" + W(REACTOR)], rValue: [BONDS, "721c317c"],
+      tokenId: [RVAULT, "46f96023" + W(REACTOR)], positions: [RVAULT, "99fbab88" + W(REACTOR)],
+    });
+    if (!r) { $("r-tag").textContent = "Signal lost \u00b7 retrying"; return; }
+    $("r-tag").textContent = "";
+    const blk = await rpc([{ jsonrpc: "2.0", id: 1, method: "eth_getBlockByNumber", params: ["latest", false] }]);
+    if (blk && blk[0] && blk[0].result) skew = parseInt(blk[0].result.timestamp, 16) - Math.floor(Date.now() / 1000);
+    const s = {
+      paused: word(r.paused, 0) !== 0n, capsPrice: word(r.capsPrice, 0), bondPrice: word(r.bondPrice, 0), disc: Number(word(r.disc, 0)),
+      vesting: Number(word(r.vesting, 0)), updated: Number(word(r.updated, 0)), maxAge: Number(word(r.maxAge, 0)),
+      backing: word(r.backing, 0), floor: word(r.floor, 0), avail: word(r.avail, 0), maxBond: word(r.maxBond, 0), free: word(r.free, 0),
+      stockPx: word(r.stockPx, 0), stock: "0x" + word(r.reactor, 1).toString(16).padStart(40, "0"), enabled: word(r.reactor, 4) !== 0n,
+      rValue: word(r.rValue, 0), tokenId: word(r.tokenId, 0), positions: [],
+    };
+    const n = Number(word(r.positions, 1));
+    for (let i = 0; i < n; i++) s.positions.push(word(r.positions, 2 + i));
+    if (s.tokenId) {   // the newest position's pool and range, and the pool's live price
+      const p = await read({ info: [POSM, "7ba03aad" + W(s.tokenId)], pool: [BONDS, "d52e4f06" + W(REACTOR)] });
+      if (p) {
+        s.key = { c0: "0x" + word(p.info, 0).toString(16).padStart(40, "0"), c1: "0x" + word(p.info, 1).toString(16).padStart(40, "0"),
+          fee: Number(word(p.info, 2)), ts: int24(word(p.info, 3)), hooks: "0x" + word(p.info, 4).toString(16).padStart(40, "0") };
+        const info = word(p.info, 5);
+        s.tickLower = int24(info >> 8n); s.tickUpper = int24(info >> 32n);
+        s.poolPx = word(p.pool, 0);
+        s.stockIs0 = s.key.c0 === s.stock;
+      }
+    }
+    st = s; showState();
+  }
+
+  // Raw pool price (token1 per token0) from USDG (6 decimals) per whole stock token (18 decimals)
+  const rawPrice = (usdgPerStock, stockIs0) => stockIs0 ? Number(usdgPerStock) / 1e18 : 1e18 / Number(usdgPerStock);
+  const capsLeft = () => !st ? 0n : st.avail < st.free ? st.avail : st.free;
+
+  function why() {
+    if (!st) return "Reading\u2026";
+    if (st.paused) return "Shut down by management";
+    if (!st.enabled || !st.tokenId) return "Reactor offline";
+    if (now() > st.updated + st.maxAge) return "Price board stale";
+    if (st.bondPrice <= st.floor) return "Bond price too close to backing";
+    if (capsLeft() === 0n) return "No CAPS left today";
+    return "";
+  }
+  function showState() {
+    const reason = why();
+    $("r-state").textContent = reason ? "Offline" : "Online"; $("r-state").className = reason ? "" : "g";
+    $("r-why").textContent = reason || "Bonds open";
+    const bp = num(st.bondPrice, 18), cp = num(st.capsPrice, 18);
+    $("r-price").textContent = tiny(bp); $("r-disc").textContent = (st.disc / 100) + "% under " + tiny(cp);
+    $("r-left").textContent = caps(capsLeft()); $("r-left-usd").textContent = "\u2248 " + usd(num(capsLeft(), 18) * bp) + " of bonds";
+    $("r-back").textContent = tiny(num(st.backing, 18)); $("r-floor").textContent = "Bonds need more than " + tiny(num(st.floor, 18));
+    $("r-nne").textContent = usd(num(st.stockPx, 6)); $("r-nne-pool").textContent = st.poolPx ? "Pool " + usd(num(st.poolPx, 6)) : "";
+    $("r-tvl").textContent = usd(num(st.rValue, 6)); $("r-pos").textContent = st.positions.length + (st.positions.length === 1 ? " position" : " positions") + " \u00b7 permanent";
+    $("r-vest").textContent = fmt(st.vesting / 86400, 1) + " days"; $("r-maxbond").textContent = "Max " + usd(num(st.maxBond, 6)) + " per bond";
+    ageTick();
+    refresh();
+  }
+  function ageTick() {
+    if (!st) return;
+    const age = now() - st.updated;
+    $("r-age").textContent = !st.updated ? "--" : age < 60 ? "Just now" : span(age) + " ago";
+    $("r-age").className = st.updated && age > st.maxAge ? "warn" : "";
+  }
+
+  // ---- wallet
+  let account = null, me = null, busy = false, tab = "bond", pay = "usdg", slipBps = 100;
+  window.addEventListener("wallet-change", e => {
+    if (e.detail.address === account) return;
+    account = e.detail.address ? e.detail.address.toLowerCase() : null; me = null; plan = null;
+    showTab(); if (account) loadMe();
+  });
+  async function loadMe() {
+    if (!account) return;
+    const a = A(account);
+    const r = await read({
+      usdg: [USDG, "70a08231" + a], stock: [st ? st.stock : LIVE.holdings.find(h => h.t === "NNE").a, "70a08231" + a], caps: [CAPS, "70a08231" + a],
+      aUsdg: [USDG, "dd62ed3e" + a + A(BONDS)], aStock: [st ? st.stock : LIVE.holdings.find(h => h.t === "NNE").a, "dd62ed3e" + a + A(BONDS)],
+      aCaps: [CAPS, "dd62ed3e" + a + A(RVAULT)], notes: [BONDS, "bd93644a" + a], claimable: [BONDS, "fb27efb4" + a],
+    });
+    if (!r) return;
+    const notes = [], n = Number(word(r.notes, 1));
+    for (let i = 0; i < n; i++) notes.push({ amount: word(r.notes, 2 + i * 4), claimed: word(r.notes, 3 + i * 4), start: Number(word(r.notes, 4 + i * 4)), duration: Number(word(r.notes, 5 + i * 4)) });
+    me = { usdg: word(r.usdg, 0), stock: word(r.stock, 0), caps: word(r.caps, 0), aUsdg: word(r.aUsdg, 0), aStock: word(r.aStock, 0),
+      aCaps: word(r.aCaps, 0), notes, claimable: word(r.claimable, 0) };
+    refresh(); showNotes();
+  }
+
+  // ---- tabs
+  function showTab() {
+    [["bond", "r-tab-bond", "r-bond"], ["redeem", "r-tab-redeem", "r-redeem"], ["notes", "r-tab-notes", "r-notes"]].forEach(([name, t, panel]) => {
+      $(t).setAttribute("aria-selected", tab === name); $(panel).hidden = tab !== name || !account;
+    });
+    $("r-connect").hidden = !!account;
+    status("");
+  }
+  [["bond", "r-tab-bond"], ["redeem", "r-tab-redeem"], ["notes", "r-tab-notes"]].forEach(([name, id]) => $(id).addEventListener("click", () => { tab = name; showTab(); refresh(); }));
+  const setPay = p => { pay = p; $("r-pay-usdg").setAttribute("aria-checked", p === "usdg"); $("r-pay-lp").setAttribute("aria-checked", p === "lp"); $("r-b-input").value = ""; plan = null; refresh(); };
+  $("r-pay-usdg").addEventListener("click", () => setPay("usdg"));
+  $("r-pay-lp").addEventListener("click", () => setPay("lp"));
+  [50, 100, 200].forEach(b => {
+    const el = document.createElement("button"); el.type = "button"; el.setAttribute("role", "radio"); el.textContent = (b / 100) + "%";
+    el.setAttribute("aria-checked", b === slipBps);
+    el.addEventListener("click", () => { slipBps = b; $("r-slip").querySelectorAll("button").forEach(x => x.setAttribute("aria-checked", x === el)); planSoon(); });
+    $("r-slip").appendChild(el);
+  });
+  const slip = () => slipBps / 10000;
+
+  // ---- bond quote
+  // Pay with USDG: part of the USDG is swapped into the stock in the reactor's own pool, sized so that what comes out
+  // and the USDG left fill the position as fully as possible after the swap has moved the price. The swap size is
+  // found by quoting a spread of sizes, then a finer spread around the best one.
+  let plan = null, planSeq = 0, planTimer = null;
+  const planSoon = () => { clearTimeout(planTimer); plan = null; refresh(); planTimer = setTimeout(makePlan, 350); };
+
+  function quoteCall(usdgIn) {
+    const zfo = st.key.c0 === USDG;
+    return [QUOTER, "aa9d21cb" + W(32) + A(st.key.c0) + A(st.key.c1) + W(st.key.fee) + W(st.key.ts) + A(st.key.hooks) + W(zfo ? 1 : 0) + W(usdgIn) + W(8 * 32) + W(0)];
+  }
+  // Liquidity the holdings fill after swapping `s` USDG for `out` stock (raw units), and the sqrt price it lands on
+  function afterSwap(U, s, out) {
+    const sA = tickSqrt(st.tickLower), sB = tickSqrt(st.tickUpper), P = rawPrice(st.poolPx, st.stockIs0);
+    let P2 = P;
+    if (s > 0 && out > 0) {
+      // within one range the average rate paid is the geometric mean of the prices before and after
+      const rate = out / (s * (1 - st.key.fee / 1e6));
+      P2 = st.stockIs0 ? 1 / (rate * rate * P) : rate * rate / P;
+    }
+    const s2 = Math.sqrt(P2), n = perL(s2, sA, sB);
+    const [h0, h1] = st.stockIs0 ? [out, U - s] : [U - s, out];
+    return { L: fitL(h0, h1, n), n, h0, h1 };
+  }
+  async function zapPlan(U) {
+    const pts = [];
+    async function tryAll(sizes) {
+      const calls = {};
+      sizes.forEach((s, i) => { if (s > 0) calls["q" + i] = quoteCall(floorBig(s)); });
+      const r = Object.keys(calls).length ? await read(calls, true) : {};
+      if (!r) return false;
+      sizes.forEach((s, i) => {
+        if (s > 0 && !r["q" + i]) return;   // a size the pool can't fill
+        const out = s > 0 ? Number(word(r["q" + i], 0)) : 0;
+        pts.push({ s, out, ...afterSwap(U, s, out) });
+      });
+      return true;
+    }
+    if (!await tryAll([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => U * k / 10))) return null;
+    let best = pts.reduce((a, b) => b.L > a.L ? b : a);
+    const step = U / 10, lo = Math.max(0, best.s - step), hi = Math.min(U, best.s + step);
+    if (!await tryAll([1, 2, 3, 4, 5, 6, 7].map(k => lo + (hi - lo) * k / 8))) return null;
+    best = pts.reduce((a, b) => b.L > a.L ? b : a);
+    return best.L > 0 ? best : null;
+  }
+
+  async function makePlan() {
+    const seq = ++planSeq;
+    if (!st || !st.key || !account || tab !== "bond") return;
+    const amount = toUnits($("r-b-input").value, pay === "usdg" ? 6 : 18);
+    if (!amount) { plan = null; refresh(); return; }
+    const sA = tickSqrt(st.tickLower), sB = tickSqrt(st.tickUpper), m = slip();
+    let p;
+    if (pay === "usdg") {
+      const best = await zapPlan(Number(amount));
+      if (seq !== planSeq) return;
+      if (!best) { plan = { error: "The pool can't take that right now." }; refresh(); return; }
+      const L = best.L * (1 - m);
+      const usdgUsed = L * (st.stockIs0 ? best.n[1] : best.n[0]), stockUsed = L * (st.stockIs0 ? best.n[0] : best.n[1]);
+      p = { mode: "usdg", usdgIn: amount, swapIn: floorBig(best.s), stockOut: floorBig(best.out), minStockOut: floorBig(best.out * (1 - m)),
+        L: floorBig(L), usdgUsed, stockUsed, backUsdg: Number(amount) - best.s - usdgUsed, backStock: best.out - stockUsed };
+    } else {
+      const n = perL(Math.sqrt(rawPrice(st.poolPx, st.stockIs0)), sA, sB);
+      const [nStock, nUsdg] = st.stockIs0 ? n : [n[1], n[0]];
+      if (!(nStock > 0)) { plan = { error: "The reactor's range takes only USDG at this price: pay with USDG." }; refresh(); return; }
+      const L0 = Number(amount) / nStock;
+      p = { mode: "lp", stockMax: amount, usdgMax: floorBig(Math.ceil(L0 * nUsdg * (1 + m))), L: floorBig(L0 * (1 - m)) };
+      p.usdgUsed = Number(p.L) * nUsdg; p.stockUsed = Number(p.L) * nStock;
+    }
+    const v = await read({ value: [BONDS, "24a18287" + W(REACTOR) + W(st.tokenId) + W(p.L)] });
+    if (seq !== planSeq) return;
+    if (!v) { plan = { error: "Couldn't price the bond. Try again." }; refresh(); return; }
+    p.value = word(v.value, 0);
+    p.capsOut = st.bondPrice ? p.value * 10n ** 30n / st.bondPrice : 0n;
+    p.minCaps = p.capsOut * BigInt(10000 - slipBps) / 10000n;
+    p.at = Date.now();
+    plan = p; refresh();
+  }
+  $("r-b-input").addEventListener("input", planSoon);
+
+  // ---- redeem quote: the fund vault pays balance x amount / supply of each token it holds; the reactor pays the same
+  // share of each position (at the pool price) and of anything waiting in it
+  let rq = null, rqSeq = 0, rqTimer = null;
+  const FUND_TOKENS = [...LIVE.holdings.map(h => h.a), LIVE.lp, LIVE.usdg].map(a => a.toLowerCase());
+  async function makeRedeemQuote() {
+    const seq = ++rqSeq;
+    const amount = toUnits($("r-x-input").value, 18);
+    if (!amount || !st) { rq = null; refresh(); return; }
+    const calls = { supply: [LIVE.mine, "462eabad"], stock0: [RVAULT, "37834e43" + W(0)], stock1: [RVAULT, "37834e43" + W(1)], pos1: [RVAULT, "99fbab88" + W(1)] };
+    FUND_TOKENS.forEach((t, i) => calls["f" + i] = [t, "70a08231" + A(FUND_VAULT)]);
+    st.positions.forEach((id, i) => { calls["l" + i] = [POSM, "1efeed33" + W(id)]; calls["i" + i] = [POSM, "7ba03aad" + W(id)]; });
+    const r = await read(calls);
+    if (seq !== rqSeq || !r) return;
+    const supply = word(r.supply, 0);
+    const stocks = [USDG, "0x" + word(r.stock0, 0).toString(16).padStart(40, "0"), "0x" + word(r.stock1, 0).toString(16).padStart(40, "0")];
+    const idle = await read(Object.fromEntries(stocks.map((t, i) => ["b" + i, [t, "70a08231" + A(RVAULT)]]).filter((x, i) => i === 0 || BigInt(stocks[i]) !== 0n)));
+    if (seq !== rqSeq || !idle) return;
+    const vault = FUND_TOKENS.map((t, i) => ({ t, out: word(r["f" + i], 0) * amount / supply })).filter(x => x.out > 0n)
+      .sort((x, y) => BigInt(x.t) < BigInt(y.t) ? -1 : 1);
+    // reactor 0 positions at its pool price (reactor 1 has none until OKLO is commissioned)
+    const out = [0, 0, 0];
+    const P = rawPrice(st.poolPx, st.stockIs0), sP = Math.sqrt(P), share = Number(amount) / Number(supply);
+    st.positions.forEach((id, i) => {
+      const info = word(r["i" + i], 5), L = Number(word(r["l" + i], 0)) * share;
+      const [a0, a1] = perL(sP, tickSqrt(int24(info >> 8n)), tickSqrt(int24(info >> 32n))).map(x => x * L);
+      out[0] += st.stockIs0 ? a1 : a0; out[1] += st.stockIs0 ? a0 : a1;
+    });
+    [0, 1, 2].forEach(i => { if (idle["b" + i]) out[i] += Number(word(idle["b" + i], 0)) * share; });
+    rq = { amount, vault, reactor: out.map(x => floorBig(x)), stocks };
+    refresh();
+  }
+  $("r-x-input").addEventListener("input", () => { clearTimeout(rqTimer); rq = null; refresh(); rqTimer = setTimeout(makeRedeemQuote, 350); });
+
+  // ---- drawing
+  const NAMES = {}; LIVE.holdings.forEach(h => NAMES[h.a.toLowerCase()] = h.t); NAMES[USDG] = "USDG"; NAMES[LIVE.lp.toLowerCase()] = "CAPS/WETH LP";
+  const priceOf = t => t === USDG ? 1 : LIVE.stockPrices && LIVE.stockPrices[t] != null ? Number(LIVE.stockPrices[t]) : st && t === st.stock ? num(st.stockPx, 6) : null;
+  function lines(el, rows) {
+    el.hidden = !rows.length; el.innerHTML = "";
+    rows.forEach(([label, value, sub, cls]) => {
+      const d = document.createElement("div"); if (cls) d.className = cls;
+      const dt = document.createElement("dt"); dt.textContent = label;
+      const dd = document.createElement("dd"); dd.textContent = value;
+      if (sub) { const s = document.createElement("small"); s.textContent = sub; dd.appendChild(s); }
+      d.append(dt, dd); el.appendChild(d);
+    });
+  }
+
+  function refresh() {
+    if (!st) return;
+    const closed = why(), stockName = NAMES[st.stock] || "NNE";
+    // Bond
+    const lp = pay === "lp";
+    $("r-b-unit").textContent = lp ? stockName : "USDG";
+    $("r-pay-lp").textContent = stockName + " + USDG";
+    $("r-b-avail").textContent = "WALLET: " + (me ? lp ? tok(me.stock, 18) + " " + stockName : tok(me.usdg, 6) + " USDG" : "--");
+    const amount = toUnits($("r-b-input").value, lp ? 18 : 6), go = $("r-b-go");
+    let hint = "", ready = false, rows = [];
+    if (closed) hint = "Bonds are closed for now (" + closed + ").";
+    else if (amount && me && (lp ? amount > me.stock : amount > me.usdg)) hint = "More than your wallet holds.";
+    else if (amount && plan && plan.error) hint = plan.error;
+    else if (amount && plan) {
+      const value = num(plan.value, 6), mkt = LIVE.capsUsd || num(st.capsPrice, 18);
+      if (plan.mode === "usdg") {
+        const paid = num(plan.usdgIn, 6);
+        if (plan.swapIn > 0n) rows.push(["Swapped for " + stockName, usd(num(plan.swapIn, 6)) + " \u2192 " + tok(plan.stockOut, 18), "in the " + stockName + "/USDG pool, " + st.key.fee / 1e4 + "% fee"]);
+        rows.push(["Into the reactor", tok(floorBig(plan.stockUsed), 18) + " " + stockName + " + " + usd(plan.usdgUsed / 1e6)]);
+        const back = plan.backUsdg / 1e6 + plan.backStock / 1e18 * num(st.stockPx, 6);
+        if (back >= 0.01) rows.push(["Back to your wallet", "\u2248 " + usd(back), "what the position doesn't take"]);
+        const cost = (paid - value - Math.max(0, back)) / paid * 100;
+        rows.push(["Credited", usd(value), "swap and pool cost \u2248 " + fmt(Math.max(0, cost), 1) + "%", cost > 5 ? "warn" : ""]);
+      } else {
+        rows.push(["USDG with it", "up to " + usd(num(plan.usdgMax, 6))]);
+        rows.push(["Into the reactor", tok(floorBig(plan.stockUsed), 18) + " " + stockName + " + " + usd(plan.usdgUsed / 1e6)]);
+        rows.push(["Credited", usd(value)]);
+      }
+      rows.push(["You receive", caps(plan.capsOut) + " CAPS", "\u2248 " + usd(num(plan.capsOut, 18) * mkt) + " at market \u00b7 released over " + fmt(st.vesting / 86400, 1) + " days", "big"]);
+      if (plan.value > st.maxBond) hint = "Over the " + usd(num(st.maxBond, 6)) + " limit per bond.";
+      else if (plan.capsOut > capsLeft()) hint = "Only " + caps(capsLeft()) + " CAPS left today.";
+      else if (lp && me && plan.usdgMax > me.usdg) hint = "Not enough USDG: " + usd(num(plan.usdgMax, 6)) + " needed with it.";
+      else ready = true;
+    } else if (amount) hint = "Working out the bond\u2026";
+    lines($("r-b-quote"), rows);
+    $("r-b-hint").textContent = hint;
+    const approve = me && plan && ready && (lp ? (me.aStock < plan.stockMax || me.aUsdg < plan.usdgMax) : me.aUsdg < plan.usdgIn);
+    go.textContent = approve ? "Approve + bond" : "Bond";
+    go.disabled = busy || !ready;
+
+    // Redeem
+    $("r-x-avail").textContent = "WALLET: " + (me ? caps(me.caps) : "--") + " CAPS";
+    const xAmount = toUnits($("r-x-input").value, 18);
+    const xRows = [];
+    let xReady = false;
+    if (xAmount && me && xAmount > me.caps) xRows.push(["Too much", "More than your wallet holds", "", "warn"]);
+    else if (xAmount && rq && rq.amount === xAmount) {
+      let total = 0, priced = true;
+      const add = (label, t, v) => { if (v <= 0n) return; const dec = t === USDG ? 6 : 18, px = priceOf(t);
+        if (px == null) priced = false; else total += num(v, dec) * px;
+        xRows.push([label, tok(v, dec) + " " + (NAMES[t] || short(t)), px == null ? "" : "\u2248 " + usd(num(v, dec) * px)]); };
+      rq.vault.forEach(x => add("Fund vault", x.t, x.out));
+      rq.reactor.forEach((v, i) => add("Reactor", rq.stocks[i], v));
+      xRows.push(["Total", "\u2248 " + usd(total) + (priced ? "" : " + LP"), "CAPS at market: " + usd(num(xAmount, 18) * (LIVE.capsUsd || num(st.capsPrice, 18))), "big"]);
+      xReady = true;
+    } else if (xAmount) xRows.push(["Reading the vaults\u2026", ""]);
+    lines($("r-x-quote"), xRows);
+    $("r-x-go").textContent = me && xReady && me.aCaps < xAmount ? "Approve + redeem" : "Redeem";
+    $("r-x-go").disabled = busy || !xReady;
+
+    $("r-n-go").disabled = busy || !me || !me.claimable;
+  }
+
+  function showNotes() {
+    if (!me) return;
+    const list = $("r-n-list"); list.innerHTML = "";
+    const open = me.notes.map((n, i) => ({ ...n, i })).filter(n => n.claimed < n.amount).reverse();
+    if (!open.length) { const li = document.createElement("li"); li.className = "a-empty"; li.textContent = me.notes.length ? "Every note is fully claimed." : "No bonds yet."; list.appendChild(li); }
+    open.forEach(n => {
+      const done = Math.min(1, (now() - n.start) / n.duration);
+      const li = document.createElement("li");
+      const a = document.createElement("span"); a.textContent = "Note No. " + (n.i + 1) + " \u00b7 " + caps(n.amount) + " CAPS";
+      const b = document.createElement("small"); b.textContent = done >= 1 ? "Fully released" : "Released in " + span(n.start + n.duration - now());
+      const c = document.createElement("small"); c.textContent = "Bonded " + new Date(n.start * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " \u00b7 " + caps(n.claimed) + " claimed";
+      const d = document.createElement("small"); d.textContent = Math.floor(done * 100) + "% released";
+      const bar = document.createElement("div"); bar.className = "r-bar"; const fill = document.createElement("i"); fill.style.width = (done * 100) + "%"; bar.appendChild(fill);
+      li.append(a, b, c, d, bar); list.appendChild(li);
+    });
+    $("r-n-total").textContent = caps(me.claimable) + " CAPS";
+    $("r-tab-notes").textContent = me.claimable > 0n ? "Notes \u2022" : "Notes";
+  }
+
+  // ---- sending
+  const status = text => { $("r-status").textContent = text ? "> " + text : ""; };
+  const ERRORS = {
+    "9e87fac8": "Bonds are paused.", "8e5284a2": "The reactor is offline.", "3ef9f21b": "The price board is stale. Try again in a few minutes.",
+    "203d82d8": "The quote expired. Try again.", "6ad9cdfc": "Over the limit per bond.", "ecc1547d": "Not enough CAPS left today.",
+    "76c327f5": "The price moved: fewer CAPS than your slippage allows. Try again or raise the slippage.",
+    "590f8d91": "The swap gave less NNE than your slippage allows. Try again or raise the slippage.",
+    "8e7acfd8": "The bond desk is out of CAPS for now.", "686f5410": "The bond price is too close to backing: bonds are closed.",
+    "969bf728": "Nothing to claim yet.", "ac4abba4": "The vaults moved: less out than your slippage allows. Try again.",
+  };
+  function message(e) {
+    if (e && (e.code === 4001 || /reject|denied|cancel/i.test(e.message || ""))) return "Cancelled in your wallet.";
+    return (e && (e.shortMessage || e.message)) || String(e);
+  }
+  // Runs the call as the visitor first, so a bond that would fail says why before the wallet opens
+  async function dryRun(to, data) {
+    const j = await rpc([{ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ from: account, to, data }, "latest"] }]);
+    const x = j && j[0];
+    if (!x || !x.error) return null;
+    const d = typeof x.error.data === "string" ? x.error.data : x.error.data && x.error.data.data || "";
+    return ERRORS[(d || "").slice(2, 10)] || "The transaction would fail" + (x.error.message ? ": " + x.error.message : ".");
+  }
+  async function act(steps, done, input) {
+    if (busy) return;
+    busy = true; refresh();
+    try {
+      const list = steps();
+      for (let i = 0; i < list.length; i++) {
+        const [to, data, label] = list[i];
+        if (i === list.length - 1) { const fail = await dryRun(to, data); if (fail) throw new Error(fail); }
+        status(label + ": confirm in your wallet, then wait for the block\u2026");
+        await window.GFWallet.send({ to, data });
+      }
+      status(done); if (input) $(input).value = "";
+      plan = null; rq = null;
+    } catch (e) { status(message(e)); }
+    busy = false;
+    await loadState(); await loadMe();
+  }
+  const approve = (token, spender, amount, label) => [token, "0x095ea7b3" + A(spender) + W(amount), label];
+  const deadline = () => now() + 20 * 60;
+
+  // Universal Router: swap exactly `usdgIn` USDG for the stock in the reactor's pool, the stock going to the bond contract
+  function swapFor(p) {
+    if (p.swapIn === 0n) return { commands: "", inputs: [] };
+    const zfo = st.key.c0 === USDG;
+    const params = W(32) + A(st.key.c0) + A(st.key.c1) + W(st.key.fee) + W(st.key.ts) + A(st.key.hooks) + W(zfo ? 1 : 0) +
+      W(p.swapIn) + W(p.minStockOut) + W(0) + W(10 * 32) + W(0);   // ExactInputSingleParams, no hop limit, no hook data
+    const settle = A(USDG) + W(p.swapIn), take = A(st.stock) + W(p.minStockOut);
+    return { commands: "10", inputs: [tuple([{ hex: B("060c0f"), dyn: true }, { hex: bytesArr([params, settle, take]), dyn: true }])] };   // SWAP_EXACT_IN_SINGLE, SETTLE_ALL, TAKE_ALL
+  }
+
+  $("r-b-go").addEventListener("click", () => {
+    const p = plan; if (!p || !me) return;
+    if (Date.now() - p.at > 60000) { status("The quote is over a minute old: refreshing it."); planSoon(); return; }
+    const stockName = NAMES[st.stock] || "NNE";
+    if (p.mode === "usdg") {
+      const sw = swapFor(p);
+      const swapTuple = tuple([{ hex: B(sw.commands), dyn: true }, { hex: bytesArr(sw.inputs), dyn: true }, { hex: W(sw.commands ? p.minStockOut : 0) }]);
+      const data = "0x6f197e7c" + tuple([{ hex: W(REACTOR) }, { hex: W(p.usdgIn) }, { hex: swapTuple, dyn: true }, { hex: W(p.L) }, { hex: W(p.minCaps) }, { hex: W(deadline()) }]);
+      act(() => {
+        const s = [];
+        if (me.aUsdg < p.usdgIn) s.push(approve(USDG, BONDS, p.usdgIn, "Approve USDG"));
+        s.push([BONDS, data, "Bond"]);
+        return s;
+      }, "Bonded. " + caps(p.capsOut) + " CAPS on their way over " + fmt(st.vesting / 86400, 1) + " days: see Notes.", "r-b-input");
+    } else {
+      const data = "0xe7aa8897" + W(REACTOR) + W(p.stockMax) + W(p.usdgMax) + W(p.L) + W(p.minCaps) + W(deadline());
+      act(() => {
+        const s = [];
+        if (me.aStock < p.stockMax) s.push(approve(st.stock, BONDS, p.stockMax, "Approve " + stockName));
+        if (me.aUsdg < p.usdgMax) s.push(approve(USDG, BONDS, p.usdgMax, "Approve USDG"));
+        s.push([BONDS, data, "Bond"]);
+        return s;
+      }, "Bonded. " + caps(p.capsOut) + " CAPS on their way over " + fmt(st.vesting / 86400, 1) + " days: see Notes.", "r-b-input");
+    }
+  });
+
+  $("r-x-go").addEventListener("click", () => {
+    const q = rq; if (!q || !me) return;
+    const keep = BigInt(10000 - slipBps);
+    const tokens = q.vault.map(x => A(x.t)).join(""), mins = q.vault.map(x => W(x.out * keep / 10000n)).join("");
+    const head = W(q.amount) + W(7 * 32) + W(8 * 32 + q.vault.length * 32) + q.reactor.map(v => W(v * keep / 10000n)).join("") + W(deadline());
+    const data = "0x1170637a" + head + W(q.vault.length) + tokens + W(q.vault.length) + mins;
+    act(() => {
+      const s = [];
+      if (me.aCaps < q.amount) s.push(approve(CAPS, RVAULT, q.amount, "Approve CAPS"));
+      s.push([RVAULT, data, "Redeem"]);
+      return s;
+    }, caps(q.amount) + " CAPS decommissioned. Your share of the vault and the reactor is in your wallet.", "r-x-input");
+  });
+
+  $("r-n-go").addEventListener("click", () => act(() => [[BONDS, "0x4e71d92d", "Claim"]], "CAPS claimed to your wallet."));
+
+  // MAX: the wallet, capped by the limit per bond and what is left today
+  $("r-b-max").addEventListener("click", () => {
+    if (!me || !st) return;
+    if (pay === "usdg") {
+      const room = Number(capsLeft()) * num(st.bondPrice, 18) / 1e18 * 1e6;
+      const cap = [me.usdg, st.maxBond, floorBig(room * 0.98)].reduce((a, b) => a < b ? a : b);
+      $("r-b-input").value = fromUnits(cap, 6);
+    } else $("r-b-input").value = fromUnits(me.stock, 18);
+    planSoon();
+  });
+  $("r-b-avail").addEventListener("click", () => $("r-b-max").click());
+  $("r-x-max").addEventListener("click", () => { if (!me) return; $("r-x-input").value = fromUnits(me.caps, 18); $("r-x-input").dispatchEvent(new Event("input")); });
+  $("r-x-avail").addEventListener("click", () => $("r-x-max").click());
+
+  const here = () => location.hash === "#reactor" && !document.hidden;
+  async function load() { if (!here()) return; await loadState(); await loadMe(); }
+  showTab(); load();
+  window.addEventListener("hashchange", load);
+  document.addEventListener("visibilitychange", load);
+  window.addEventListener("stock-prices", refresh); window.addEventListener("caps-price", refresh);
+  setInterval(() => { if (here() && !busy) load(); }, 30000);
+  setInterval(() => { if (here()) { ageTick(); if (me) showNotes(); } }, 1000);
+  setInterval(() => { if (here() && plan && !busy && Date.now() - plan.at > 30000) planSoon(); }, 5000);   // keep the bond quote fresh
 })();
 
 // "?" buttons open their how-it-works panel; a click outside the panel or Escape closes it
