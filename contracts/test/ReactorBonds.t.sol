@@ -382,6 +382,34 @@ contract ReactorBondsTest is Test {
         vm.prank(alice);
         vm.expectRevert(ReactorBonds.NotKeeper.selector);
         bonds.setPrices(1, 1, 1, 1, 1);
+        vm.prank(owner); // the owner doesn't post prices either: only the keeper
+        vm.expectRevert(ReactorBonds.NotKeeper.selector);
+        bonds.setPrices(1, 1, 1, 1, 1);
+        vm.expectRevert(); // only the owner picks the keeper
+        bonds.setKeeper(alice);
+    }
+
+    function test_KeeperSwitchAndPriceAge() public {
+        assertEq(bonds.maxPriceAge(), 900);
+        address newKeeper = makeAddr("newKeeper");
+        vm.prank(owner);
+        bonds.setKeeper(newKeeper);
+        assertEq(bonds.maxPriceAge(), 900, "switching keeper leaves the age alone");
+        vm.prank(keeper); // the old keeper is out at once
+        vm.expectRevert(ReactorBonds.NotKeeper.selector);
+        bonds.setPrices(1e15, 20e6, 50e6, 1e6, 0);
+        vm.prank(newKeeper);
+        bonds.setPrices(1e15, 20e6, 50e6, 1e6, 0);
+        vm.startPrank(owner);
+        vm.expectRevert(ReactorBonds.BadSetting.selector);
+        bonds.setKeeper(address(0));
+        vm.expectRevert(ReactorBonds.BadSetting.selector);
+        bonds.setMaxPriceAge(0);
+        vm.expectRevert(ReactorBonds.BadSetting.selector);
+        bonds.setMaxPriceAge(1 days + 1);
+        bonds.setMaxPriceAge(600);
+        vm.stopPrank();
+        assertEq(bonds.maxPriceAge(), 600);
     }
 
     function test_SettingBounds() public {

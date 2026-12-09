@@ -255,6 +255,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
     // ------------------------------------------------------------------ events / errors
     event Bonded(address indexed bonder, uint256 indexed reactor, uint256 noteId, uint256 value, uint256 capsOut, bool zap);
     event Claimed(address indexed bonder, uint256 amount);
+    event KeeperSet(address keeper);
     event FreeCapsReturned(uint256 amount);
     event FreeCapsBurned(uint256 amount);
     event PricesSet(uint256 caps, uint256 stock0, uint256 stock1, uint256 fundVaultValue, uint256 reactorValue);
@@ -618,7 +619,7 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         uint256 fundVaultValue_,
         uint256 reactorValue_
     ) external {
-        if (msg.sender != keeper && msg.sender != owner()) revert NotKeeper();
+        if (msg.sender != keeper) revert NotKeeper(); // only the keeper posts prices
         if (capsPrice_ == 0 || stock0Price == 0 || stock1Price == 0 || fundVaultValue_ == 0) revert BadSetting();
         // once a reactor holds liquidity it has a value: 0 would leave it out of the backing guard
         if (reactorValue_ == 0 && (reactorVault.liquidityOf(0) != 0 || reactorVault.liquidityOf(1) != 0)) {
@@ -676,9 +677,17 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         emit SettingsChanged();
     }
 
-    function setPriceRules(address keeper_, uint64 maxPriceAge_) external onlyOwner {
-        if (maxPriceAge_ == 0 || maxPriceAge_ > MAX_PRICE_AGE_CAP) revert BadSetting();
+    /// @notice Sets the wallet that posts prices (its only power). Takes effect at once: the old keeper can no
+    ///         longer post.
+    function setKeeper(address keeper_) external onlyOwner {
+        if (keeper_ == address(0)) revert BadSetting();
         keeper = keeper_;
+        emit KeeperSet(keeper_);
+    }
+
+    /// @notice How old the keeper's prices may be before bonds stop, in seconds (default 900 = 15 minutes).
+    function setMaxPriceAge(uint64 maxPriceAge_) external onlyOwner {
+        if (maxPriceAge_ == 0 || maxPriceAge_ > MAX_PRICE_AGE_CAP) revert BadSetting();
         maxPriceAge = maxPriceAge_;
         emit SettingsChanged();
     }
