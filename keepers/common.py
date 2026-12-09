@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import logging
 import sys
@@ -86,8 +87,33 @@ def connect(config: dict, env: dict[str, str]) -> Web3:
     return Web3(FallbackProvider(urls))
 
 
-# One lock per process: two threads sharing a wallet must not pick the same nonce.
+# Two locks, so no two senders pick the same nonce: one between threads of this process, and a file lock between
+# the keeper processes (jackpot, harvest, shifts, reactor), which all send from the same shared wallet.
 _SEND_LOCK = threading.Lock()
+_SEND_LOCK_FILE = STATE_DIR / "send.lock"
+
+
+class _WalletLock:
+    """Held while a transaction is built, signed and handed to the node (about a second), never while waiting for
+    its receipt."""
+
+    def __enter__(self):
+        _SEND_LOCK.acquire()
+        try:
+            STATE_DIR.mkdir(exist_ok=True)
+            self.file = open(_SEND_LOCK_FILE, "a")
+            fcntl.flock(self.file, fcntl.LOCK_EX)
+        except BaseException:
+            _SEND_LOCK.release()
+            raise
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            fcntl.flock(self.file, fcntl.LOCK_UN)
+            self.file.close()
+        finally:
+            _SEND_LOCK.release()
 
 
 class Sender:
@@ -108,7 +134,7 @@ class Sender:
 
         # Several keepers can share one wallet: if another one just used the same nonce, fetch it again and resend.
         for attempt in range(3):
-            with _SEND_LOCK:
+            with _WalletLock():
                 tx = call.build_transaction(
                     {
                         "from": self.account.address,

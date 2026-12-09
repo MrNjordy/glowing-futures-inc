@@ -10,5 +10,6 @@
   "max_gap_hours": 24,
   "jackpot_poll_seconds": 10,
   "shifts_poll_seconds": 2,
-  "low_eth_warning": 0.0005
+  "low_eth_warning": 0.0005,
+  "reactor_bonds": ""
 }

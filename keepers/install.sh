@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the harvest and jackpot keepers as systemd services.
+# Installs the keepers as systemd services: harvest, jackpot, and shifts and reactor once their addresses are set.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,6 +23,11 @@ SHIFTS=""
 if grep -q '"scheduler": "0x' "$DIR/config.json"; then
     "$PYTHON" "$DIR/shifts.py" status
     SHIFTS=glowing-shifts
+fi
+REACTOR=""
+if grep -q '"reactor_bonds": "0x' "$DIR/config.json"; then
+    "$PYTHON" "$DIR/reactor.py" status
+    REACTOR=glowing-reactor
 fi
 
 install_service() {
@@ -48,7 +53,8 @@ UNIT
 install_service glowing-harvest harvest.py "Glowing Futures pension harvest keeper"
 install_service glowing-jackpot jackpot.py "Glowing Futures jackpot keeper"
 [[ -n "$SHIFTS" ]] && install_service glowing-shifts shifts.py "Glowing Futures scheduled shifts keeper"
+[[ -n "$REACTOR" ]] && install_service glowing-reactor reactor.py "Glowing Futures reactor bonds price keeper"
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now glowing-harvest glowing-jackpot $SHIFTS
-echo "Running. Logs: journalctl -u glowing-harvest -f / journalctl -u glowing-jackpot -f${SHIFTS:+ / journalctl -u glowing-shifts -f} (also in $DIR/.cache/)"
+sudo systemctl enable --now glowing-harvest glowing-jackpot $SHIFTS $REACTOR
+echo "Running. Logs: journalctl -u glowing-harvest -f / journalctl -u glowing-jackpot -f${SHIFTS:+ / journalctl -u glowing-shifts -f}${REACTOR:+ / journalctl -u glowing-reactor -f} (also in $DIR/.cache/)"
