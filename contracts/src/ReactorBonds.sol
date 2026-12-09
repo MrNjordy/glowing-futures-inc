@@ -13,6 +13,7 @@ import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 interface ICaps is IERC20 {
     function lifetimeBurned() external view returns (uint256);
     function minter() external view returns (address);
+    function burn(uint256 amount) external;
 }
 
 /// @notice The CAPS mine (CAPS's minter). The fund vault divides by this supply when it redeems: total supply plus
@@ -183,6 +184,8 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
     Reactor[2] public reactors;
     /// @notice Holds the positions; collects their fees to the Welfare Fund before each bond.
     IReactorVault public immutable reactorVault;
+    /// @notice Where spare CAPS go back to (the Treasury Lock). Never a wallet.
+    address public immutable treasury;
 
     // ------------------------------------------------------------------ prices (set by the keeper)
     /// @notice USD per whole CAPS, 18 decimals (CAPS trades far below a cent, so 6 decimals would be too coarse).
@@ -252,6 +255,8 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
     // ------------------------------------------------------------------ events / errors
     event Bonded(address indexed bonder, uint256 indexed reactor, uint256 noteId, uint256 value, uint256 capsOut, bool zap);
     event Claimed(address indexed bonder, uint256 amount);
+    event FreeCapsReturned(uint256 amount);
+    event FreeCapsBurned(uint256 amount);
     event PricesSet(uint256 caps, uint256 stock0, uint256 stock1, uint256 fundVaultValue, uint256 reactorValue);
     event DaySnapshotted(uint256 indexed day, uint256 lifetimeBurned);
     event ManualCapacitySet(uint256 indexed day, uint256 amount, bool set);
@@ -281,13 +286,15 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
         address router_,
         address permit2_,
         address reactorVault_,
+        address treasury_,
         address owner_,
         address keeper_
     ) Ownable(owner_) {
         if (
             caps_ == address(0) || usdg_ == address(0) || positionManager_ == address(0) || router_ == address(0)
-                || permit2_ == address(0) || reactorVault_ == address(0)
+                || permit2_ == address(0) || reactorVault_ == address(0) || treasury_ == address(0)
         ) revert BadSetting();
+        treasury = treasury_;
         caps = ICaps(caps_);
         usdg = IERC20(usdg_);
         positionManager = IPositionManager(positionManager_);
@@ -708,10 +715,20 @@ contract ReactorBonds is Ownable2Step, ReentrancyGuard {
     }
 
     /// @notice Sends CAPS that no one is owed (never bonders' CAPS) back to the owner.
-    function withdrawFreeCaps(uint256 amount) external onlyOwner {
+    /// @notice Sends spare CAPS (never CAPS owed to bonders) back to the Treasury Lock, whose own limits then apply.
+    function returnFreeCaps(uint256 amount) external onlyOwner {
         uint256 free = freeCaps();
         if (amount > free) revert NotEnoughCaps(amount, free);
-        IERC20(address(caps)).safeTransfer(owner(), amount);
+        IERC20(address(caps)).safeTransfer(treasury, amount);
+        emit FreeCapsReturned(amount);
+    }
+
+    /// @notice Burns spare CAPS (never CAPS owed to bonders).
+    function burnFreeCaps(uint256 amount) external onlyOwner {
+        uint256 free = freeCaps();
+        if (amount > free) revert NotEnoughCaps(amount, free);
+        caps.burn(amount);
+        emit FreeCapsBurned(amount);
     }
 
     /// @notice Returns any other token sent here by mistake. Never CAPS.

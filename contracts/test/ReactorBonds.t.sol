@@ -221,6 +221,7 @@ contract ReactorBondsTest is Test {
 
     address owner = makeAddr("owner");
     address keeper = makeAddr("keeper");
+    address treasury = makeAddr("treasury");
     address fund = makeAddr("welfareFund");
     address alice = makeAddr("alice");
 
@@ -244,7 +245,7 @@ contract ReactorBondsTest is Test {
         pm.setOwner(1, address(rv));
         pm.setOwner(2, address(rv));
         bonds = new ReactorBonds(
-            address(caps), address(usdg), address(pm), address(router), address(p2), address(rv), owner, keeper
+            address(caps), address(usdg), address(pm), address(router), address(p2), address(rv), treasury, owner, keeper
         );
         pm.setLiq(1, 1); // addPosition wants a live position
         pm.setLiq(2, 1);
@@ -545,14 +546,20 @@ contract ReactorBondsTest is Test {
 
     function test_OwedCapsCannotBeWithdrawn() public {
         vm.prank(alice);
-        bonds.bondWithLiquidity(1, 1e18, 10e6, 10e6, 0, block.timestamp);
+        bonds.bondWithLiquidity(1, 1e18, 10e6, L10_OKLO, 0, block.timestamp);
         uint256 free = bonds.freeCaps();
         assertEq(free, 20_000_000e18 - bonds.totalOwed());
         vm.prank(owner);
         vm.expectRevert();
-        bonds.withdrawFreeCaps(free + 1);
+        bonds.returnFreeCaps(free + 1);
         vm.prank(owner);
-        bonds.withdrawFreeCaps(free);
+        bonds.burnFreeCaps(1e18); // spare CAPS can be burned...
+        vm.prank(owner);
+        bonds.returnFreeCaps(free - 1e18); // ...or go back to the treasury, never to a wallet
+        assertEq(caps.balanceOf(treasury), free - 1e18);
+        assertEq(caps.balanceOf(owner), 0);
+        vm.expectRevert();
+        bonds.returnFreeCaps(0); // owner only
         vm.prank(owner);
         vm.expectRevert(ReactorBonds.BadSetting.selector);
         bonds.recover(address(caps), 1);
@@ -564,7 +571,7 @@ contract ReactorBondsTest is Test {
 
     function test_NotEnoughCapsHeld() public {
         vm.prank(owner);
-        bonds.withdrawFreeCaps(20_000_000e18 - 1e18);
+        bonds.returnFreeCaps(20_000_000e18 - 1e18);
         vm.prank(alice);
         vm.expectRevert();
         bonds.bondWithLiquidity(1, 1e18, 10e6, L10_OKLO, 0, block.timestamp);

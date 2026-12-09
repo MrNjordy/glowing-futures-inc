@@ -29,6 +29,7 @@ contract ReactorsForkTest is Test {
     address constant ANT = 0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373;
     address constant LP = 0xDF49f9B857E0f32Cf0056cBe3c1C6177fe7F4288;
     address constant FUND_VAULT = 0xC1ef638D273dA79f3c2a51652eE0FE3b9F490FEe;
+    address constant TREASURY_LOCK = 0xBB394BC14408515be572F95feEE0C15651b865F4;
     address constant WELFARE_FUND = 0x1197453c8b3e140852F8350C3AD3027e6360c15B;
     address constant POSM = 0x58daec3116aae6D93017bAAea7749052E8a04fA7;
     address constant POOL_MANAGER = 0x8366a39CC670B4001A1121B8F6A443A643e40951; // holds plenty of every token
@@ -72,7 +73,7 @@ contract ReactorsForkTest is Test {
     function setUp() public {
         vm.createSelectFork(vm.envString("ROBINHOOD_RPC_URL"));
         rv = new ReactorVault(CAPS, USDG, FUND_VAULT, POSM, PERMIT2, WELFARE_FUND, owner);
-        bonds = new ReactorBonds(CAPS, USDG, POSM, ROUTER, PERMIT2, address(rv), owner, keeper);
+        bonds = new ReactorBonds(CAPS, USDG, POSM, ROUTER, PERMIT2, address(rv), TREASURY_LOCK, owner, keeper);
 
         // the Welfare Fund hands its NNE position to the Reactor Vault
         vm.prank(WELFARE_FUND);
