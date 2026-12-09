@@ -67,8 +67,8 @@ class FallbackProvider(HTTPProvider):
     def __init__(self, urls: list[str]):
         if not urls:
             raise ValueError("no RPC endpoint configured")
-        super().__init__(urls[0], request_kwargs={"timeout": 30})
-        self.providers = [HTTPProvider(url, request_kwargs={"timeout": 30}) for url in urls]
+        super().__init__(urls[0], request_kwargs={"timeout": 8})
+        self.providers = [HTTPProvider(url, request_kwargs={"timeout": 8}) for url in urls]
 
     def make_request(self, method: RPCEndpoint, params) -> RPCResponse:
         last_error: Exception | None = None
