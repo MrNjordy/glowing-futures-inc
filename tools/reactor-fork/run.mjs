@@ -1,0 +1,22 @@
+// Bonds $12 with USDG, then 0.2 NNE + USDG, then redeems 2M CAPS, printing each quote and result.
+import { open, text } from './drive.mjs';
+const { browser, page } = await open();
+const settled = () => page.waitForFunction(() => { const t = document.getElementById('r-status').textContent; return t && !t.includes('confirm in your wallet'); }, null, { timeout: 120000 });
+const flat = async sel => (await text(page, sel)).replace(/\n/g, ' | ');
+await page.waitForFunction(() => document.getElementById('r-state').textContent !== '--', null, { timeout: 90000 });
+console.log('state:', await text(page, '#r-state'), '/', await text(page, '#r-why'));
+await page.fill('#r-b-input', '12'); await page.waitForFunction(() => !document.getElementById('r-b-quote').hidden, null, { timeout: 90000 });
+console.log('usdg quote:', await flat('#r-b-quote'));
+await page.click('#r-b-go'); await settled();
+console.log('usdg bond:', await text(page, '#r-status'));
+await page.click('#r-pay-lp'); await page.fill('#r-b-input', '0.2'); await page.waitForTimeout(3000);
+console.log('nne quote:', await flat('#r-b-quote'));
+await page.click('#r-b-go'); await settled();
+console.log('nne bond:', await text(page, '#r-status'));
+await page.click('#r-tab-notes'); await page.waitForTimeout(1500);
+console.log('notes:', await flat('#r-notes'));
+await page.click('#r-tab-redeem'); await page.fill('#r-x-input', '2000000'); await page.waitForTimeout(3000);
+console.log('redeem quote:', await flat('#r-x-quote'));
+await page.click('#r-x-go'); await settled();
+console.log('redeem:', await text(page, '#r-status'));
+await browser.close();
