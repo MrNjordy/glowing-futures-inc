@@ -697,6 +697,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 .r-head .tag:empty, #r-status:empty, #r-b-hint:empty { display: none; }
 .r-desk .p-tabs { grid-template-columns: repeat(3, 1fr); }
 .r-desk [hidden] { display: none !important; }
+#r-b-hint.warn, #r-x-hint.warn { color: #e08a6a; }
 @media (max-width: 600px) { .terminal .row.r-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .terminal .row.r-gauges .cell b { font-size: 16px; white-space: nowrap; } }
 </style>
 </head>
@@ -1131,6 +1132,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
               <b class="fd-big" id="r-x-total">--</b>
               <div class="fd-swap" id="r-x-lines"></div>
             </div>
+            <div class="fd-box fd-deal" id="r-x-deal" hidden><b id="r-x-vs"></b><small id="r-x-vs-note"></small></div>
             <p class="p-note" id="r-x-hint">Your CAPS are burned once and you get your share of the fund vault and of the reactor, in one transaction. Redeeming on GlazeCorp pays the vault share only.</p>
             <button type="button" class="p-btn main fd-go" id="r-x-go" disabled>Redeem</button>
           </div>
@@ -3202,7 +3204,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   // ---- numbers
   const fmt = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: 0 });
   const num = (v, dec) => Number(v) / Math.pow(10, dec);
-  const usd = n => n == null || !isFinite(n) ? "--" : "$" + fmt(n, n >= 1000 ? 0 : 2);
+  const usd = n => n == null || !isFinite(n) ? "--" : "$" + (n >= 1000 ? fmt(n, 0) : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const tiny = n => n == null || !isFinite(n) ? "--" : "$" + (n >= 0.01 ? fmt(n, 4) : n.toPrecision(3));
   const caps = v => { const n = num(v, 18); return n >= 1e6 ? fmt(n / 1e6, 2) + "M" : fmt(n, n >= 100 ? 0 : 2); };
   const tok = (v, dec) => { const n = num(v, dec); return !n ? "0" : fmt(n, n >= 1000 ? 0 : n >= 1 ? 4 : 6); };
@@ -3481,7 +3483,8 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
 
   // ---- drawing
   const NAMES = {}; LIVE.holdings.forEach(h => NAMES[h.a.toLowerCase()] = h.t); NAMES[USDG] = "USDG"; NAMES[LIVE.lp.toLowerCase()] = "CAPS/WETH LP";
-  const priceOf = t => t === USDG ? 1 : LIVE.stockPrices && LIVE.stockPrices[t] != null ? Number(LIVE.stockPrices[t]) : st && t === st.stock ? num(st.stockPx, 6) : null;
+  const priceOf = t => t === USDG ? 1 : t === LIVE.lp.toLowerCase() ? (LIVE.stockPrices && LIVE.stockPrices.lp != null ? Number(LIVE.stockPrices.lp) : null)
+    : LIVE.stockPrices && LIVE.stockPrices[t] != null ? Number(LIVE.stockPrices[t]) : st && t === st.stock ? num(st.stockPx, 6) : null;
   // fd-line rows: a label on the left, a figure on the right
   function lines(el, rows) {
     el.textContent = "";
@@ -3524,17 +3527,19 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
       $("r-b-caps").textContent = caps(plan.capsOut) + " CAPS";
       $("r-b-mkt").textContent = "\u2248 " + usd(num(plan.capsOut, 18) * mkt) + " at market";
       $("r-b-vest").textContent = "released over " + fmt(st.vesting / 86400, 1) + " days";
-      const cost = Math.max(0, (paid - value - Math.max(0, back)) / paid * 100);
-      $("r-b-credit").textContent = "Credited " + usd(value) + " of " + usd(paid - Math.max(0, back));
-      $("r-b-credit").className = cost > 5 ? "bad" : "good";
-      $("r-b-cost").textContent = plan.mode === "usdg" ? "Swap and pool cost \u2248 " + fmt(cost, 1) + "%" : "Valued at the lower of the keeper's and the pool's " + stockName + " price";
-      if (plan.value > st.maxBond) hint = "Over the " + usd(num(st.maxBond, 6)) + " limit per bond.";
-      else if (plan.capsOut > capsLeft()) hint = "Only " + caps(capsLeft()) + " CAPS left today.";
+      const spent = paid - Math.max(0, back), cost = Math.max(0, (spent - value) / spent * 100);
+      const deal = (num(plan.capsOut, 18) * mkt / spent - 1) * 100;
+      $("r-b-credit").textContent = (deal >= 0 ? "+" : "") + fmt(deal, 1) + "% vs buying CAPS on the market";
+      $("r-b-credit").className = deal >= 0 ? "good" : "bad";
+      $("r-b-cost").textContent = "Credited " + usd(value) + " of " + usd(spent) + (plan.mode === "usdg" ? " (swap and pool cost \u2248 " + fmt(cost, 1) + "%)" : " (" + stockName + " at the lower of the keeper's and the pool's price)") +
+        ", then " + (st.disc / 100) + "% off the CAPS price" + (deal < 0 ? ". Buying on the market is cheaper right now." : ".");
+      if (plan.value > st.maxBond) hint = "Over the " + usd(num(st.maxBond, 6)) + " limit per bond. Press MAX for the most you can bond.";
+      else if (plan.capsOut > capsLeft()) hint = "Only " + caps(capsLeft()) + " CAPS left today, about " + usd(num(capsLeft(), 18) * num(st.bondPrice, 18)) + " of bonds. Press MAX for the most you can bond.";
       else if (lp && me && plan.usdgMax > me.usdg) hint = "Not enough USDG: " + usd(num(plan.usdgMax, 6)) + " needed with it.";
       else ready = true;
     } else if (amount) hint = "Working out the bond\u2026";
     ["r-b-detail", "r-b-get", "r-b-deal"].forEach(id => $(id).hidden = !quoted);
-    $("r-b-hint").textContent = hint;
+    $("r-b-hint").textContent = hint; $("r-b-hint").className = "p-note" + (hint && !ready && amount ? " warn" : "");
     const approve = me && plan && ready && (lp ? (me.aStock < plan.stockMax || me.aUsdg < plan.usdgMax) : me.aUsdg < plan.usdgIn);
     go.textContent = approve ? "Approve + bond" : "Bond";
     go.disabled = busy || !ready;
@@ -3543,7 +3548,9 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     $("r-x-avail").textContent = "WALLET: " + (me ? caps(me.caps) : "--") + " CAPS";
     const xAmount = toUnits($("r-x-input").value, 18);
     let xReady = false;
-    if (xAmount && me && xAmount > me.caps) { $("r-x-get").hidden = true; $("r-x-hint").textContent = "More than your wallet holds."; }
+    if (!xAmount || !rq || rq.amount !== xAmount) $("r-x-deal").hidden = true;
+    $("r-x-hint").className = "p-note";
+    if (xAmount && me && xAmount > me.caps) { $("r-x-get").hidden = true; $("r-x-hint").textContent = "More than your wallet holds."; $("r-x-hint").className = "p-note warn"; }
     else {
       $("r-x-hint").textContent = "Your CAPS are burned once and you get your share of the fund vault and of the reactor, in one transaction. Redeeming on GlazeCorp pays the vault share only.";
       $("r-x-get").hidden = !xAmount;
@@ -3555,9 +3562,16 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
           rows.push([where + " \u00b7 " + tok(v, dec) + " " + (NAMES[t] || short(t)), px == null ? "" : "\u2248 " + usd(num(v, dec) * px)]); };
         rq.vault.forEach(x => add("Fund vault", x.t, x.out));
         rq.reactor.forEach((v, i) => add("Reactor", rq.stocks[i], v));
-        rows.push(["The same CAPS at market", usd(num(xAmount, 18) * (LIVE.capsUsd || num(st.capsPrice, 18)))]);
+        const market = num(xAmount, 18) * (LIVE.capsUsd || num(st.capsPrice, 18));
         lines($("r-x-lines"), rows);
         $("r-x-total").textContent = "\u2248 " + usd(total) + (priced ? "" : " + LP");
+        if (priced && market > 0) {
+          const ratio = total / market * 100;
+          $("r-x-vs").textContent = ratio >= 100 ? "+" + fmt(ratio - 100, 1) + "% vs selling on the market" : fmt(ratio, 0) + "% of what selling on the market pays";
+          $("r-x-vs").className = ratio >= 100 ? "good" : "bad";
+          $("r-x-vs-note").textContent = "The same CAPS sell for about " + usd(market) + " on the market." + (ratio < 100 ? " Redeeming pays what backs them; selling pays the market price." : "");
+        }
+        $("r-x-deal").hidden = !(priced && market > 0);
         xReady = true;
       } else if (xAmount) { $("r-x-total").textContent = "--"; lines($("r-x-lines"), [["Reading the vaults\u2026", ""]]); }
     }

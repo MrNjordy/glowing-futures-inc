@@ -44,6 +44,9 @@ MOVE = 0.01  # post straight away when a number moves more than 1% from the last
 FEED_MAX_AGE = 4 * 86400  # stock markets close for weekends and holidays: accept the last close for 4 days
 STALE_ALERT = 10 * 60  # Telegram alert when nothing was posted for this long
 STATUS_EVERY = 60
+TOKEN_SCAN_EVERY = 10 * 60  # how often to look for tokens arriving in the fund vault
+LOG_CHUNK = 25_000  # blocks per log query (the public RPC allows 30k when no token address is given)
+TRANSFER = "0x" + Web3.keccak(text="Transfer(address,address,uint256)").hex().removeprefix("0x")
 
 # Robinhood Chain
 CAPS = "0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9"
@@ -204,6 +207,7 @@ class ReactorKeeper:
         default = {"last_post": 0, "last_values": None, "posts": 0, "last_prices": {}, "alerted": False}
         self.state = {**default, **(json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {})}
         self.figures: dict = {}
+        self.last_token_scan = 0.0
 
     # ------------------------------------------------------------------ reading
 
@@ -404,6 +408,37 @@ class ReactorKeeper:
             self.notify("Reactor keeper: prices posted again, bonds can run.")
         STATE_FILE.write_text(json.dumps(self.state))
 
+    def watch_tokens(self) -> None:
+        """Alerts when the fund vault receives a token this keeper and the website don't know.
+
+        GlazeCorp's redeem pays only the tokens the caller lists, so a new holding must be added to the website's
+        list (LIVE.holdings) and to STOCKS here, or redeemers leave their share of it behind and backing is understated.
+        """
+        if time.time() - self.last_token_scan < TOKEN_SCAN_EVERY:
+            return
+        self.last_token_scan = time.time()
+        known = {a.lower() for a in (CAPS, WETH, USDG, LP_TOKEN, *(s["address"] for s in STOCKS.values()))}
+        latest = self.w3.eth.block_number
+        start = self.state.get("scan_block") or latest - 1000
+        vault_topic = "0x" + "0" * 24 + FUND_VAULT.lower().removeprefix("0x")
+        unknown = set(self.state.get("unknown_tokens", []))
+        while start < latest:
+            end = min(latest, start + LOG_CHUNK)
+            logs = self.w3.eth.get_logs({"fromBlock": start + 1, "toBlock": end, "topics": [TRANSFER, None, vault_topic]})
+            for entry in logs:
+                token = entry["address"].lower()
+                if token not in known and token not in unknown:
+                    unknown.add(token)
+                    self.log.warning("fund vault received an unknown token: %s", token)
+                    self.notify(
+                        f"⚠️ The fund vault received a token the website and the reactor keeper don't know: {token}. "
+                        "Add it to the website's holdings and the keeper before people redeem through the site."
+                    )
+            start = end
+            self.state["scan_block"] = end
+        self.state["unknown_tokens"] = sorted(unknown)
+        STATE_FILE.write_text(json.dumps(self.state))
+
     def watch_staleness(self) -> None:
         if self.sender.dry_run or self.state["alerted"] or not self.state["last_post"]:
             return
@@ -456,6 +491,7 @@ def main() -> None:
             try:
                 keeper.check()
                 keeper.watch_staleness()
+                keeper.watch_tokens()
                 if time.time() - last_balance_check > 300:
                     last_balance_check = time.time()
                     if keeper.sender.eth_balance() < config.get("low_eth_warning", 0.0005):
