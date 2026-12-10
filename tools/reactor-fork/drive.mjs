@@ -15,7 +15,7 @@ export async function open() {
       const r = await fetch(ANVIL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: route.request().postData() });
       return route.fulfill({ status: 200, contentType: 'application/json', body: await r.text() });
     }
-    if (u.endsWith('/index.html') || u === 'http://localhost:8000/') {
+    if (u.endsWith('/index.html') || u.endsWith('/bonds') || u.split('#')[0] === 'http://localhost:8000/') {
       let body = fs.readFileSync(new URL('../../website/index.html', import.meta.url), 'utf8');
       body = body.replace('reactor: { bonds: "", vault: "" }', `reactor: { bonds: "${addrs.bonds}", vault: "${addrs.vault}" }`);
       return route.fulfill({ status: 200, contentType: 'text/html', body });
@@ -32,7 +32,7 @@ export async function open() {
       throw new Error('timeout'); } };
     window.addEventListener('load', () => setTimeout(() => window.dispatchEvent(new CustomEvent('wallet-change', { detail: { address: USER, chainId: 4663 } })), 300));
   }, [ANVIL, USER]);
-  await page.goto('http://localhost:8000/index.html#reactor');
+  await page.goto('http://localhost:8000/bonds');
   return { browser, page };
 }
 export const text = (page, sel) => page.$eval(sel, e => e.innerText);

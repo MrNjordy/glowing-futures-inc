@@ -1,6 +1,6 @@
 # Reactor fork harness
 
-Tests the website's Reactor Room against the real contracts on a local fork.
+Tests the website's bonds panel (at /bonds) against the real contracts on a local fork.
 
 ```sh
 anvil --fork-url https://rpc.mainnet.chain.robinhood.com --port 8545 &

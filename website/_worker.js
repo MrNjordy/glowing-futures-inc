@@ -64,10 +64,21 @@ async function prices(req, ctx) {
   return res;
 }
 
+// /bonds: the main page, where the Vault shows its Reactor tab before it opens to everyone. Linked from nowhere and
+// kept out of search engines.
+async function bonds(req, env) {
+  const page = await env.ASSETS.fetch(new Request(new URL("/", req.url), req));
+  const res = new Response(page.body, page);
+  res.headers.set("x-robots-tag", "noindex, nofollow");
+  res.headers.set("cache-control", "no-store");
+  return res;
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === "/prices") return req.method === "GET" ? prices(req, ctx) : new Response("Method not allowed", { status: 405 });
+    if (url.pathname === "/bonds" || url.pathname === "/bonds/") return bonds(req, env);
     if (url.pathname !== "/rpc") return env.ASSETS.fetch(req);
 
     if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });

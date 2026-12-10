@@ -692,39 +692,12 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
   .p-claim-cell .p-btn { margin: 0; }
   .p-btn.main, .p-go { width: calc(100% - 5px); }
 }
-/* Reactor room */
-.tab[hidden] { display: none; }
-.terminal .row.r-gauges { margin: 0 0 14px; }
-.r-desk { max-width: 600px; }
-.r-desk .p-panel[hidden] { display: none; }
-.r-tabs { grid-template-columns: repeat(3, 1fr); }
-.r-tabs button { font-size: 19px; }
-#r-tag:empty, #r-status:empty, #r-b-hint:empty { display: none; }
-.r-seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.r-seg button { font: inherit; font-size: 15px; background: transparent; color: var(--orange); border: 0; padding: 9px 6px; cursor: pointer; }
-.r-seg button + button { border-left: 1px solid var(--line); }
-.r-seg button[aria-checked="true"] { background: var(--amber); color: var(--plate); }
-.r-seg.small { grid-template-columns: repeat(3, auto); }
-.r-seg.small button { font-size: 13px; padding: 4px 12px; }
-.r-slip { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: var(--orange); }
-.r-quote { margin: 0; border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; }
-.r-quote div { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-top: 1px dashed rgba(239,230,207,.12); }
-.r-quote div:first-child { border-top: 0; }
-.r-quote dt { color: var(--orange); font-size: 14px; }
-.r-quote dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.r-quote dd small { display: block; color: var(--orange); font-size: 12px; }
-.r-quote .big dd { font-size: 22px; color: var(--amber); }
-.r-quote .warn dd, .r-quote .warn dt { color: #e08a6a; }
-.r-gauges b.g { color: #9fd36b; } .r-gauges b.warn { color: #e08a6a; }
-.r-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.r-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 15px; }
-.r-list li.a-empty { display: block; color: var(--orange); }
-.r-list small { color: var(--orange); font-size: 12px; }
-.r-list .r-bar { grid-column: 1 / -1; height: 5px; background: rgba(239,230,207,.1); border-radius: 3px; overflow: hidden; margin-top: 6px; }
-.r-list .r-bar i { display: block; height: 100%; background: var(--amber); }
-.r-claim { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; letter-spacing: .12em; color: var(--orange); }
-.r-claim b { font-size: 24px; letter-spacing: 0; color: var(--cream); }
-@media (max-width: 600px) { .terminal .row.r-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .r-gauges .cell b { font-size: 17px; overflow-wrap: anywhere; } .r-tabs button { font-size: 16px; } }
+/* Reactor bonds: shown on its own at /bonds until it is deployed and becomes a Vault tab */
+.r-head { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.r-head .tag:empty, #r-status:empty, #r-b-hint:empty { display: none; }
+.r-desk .p-tabs { grid-template-columns: repeat(3, 1fr); }
+.r-desk [hidden] { display: none !important; }
+@media (max-width: 600px) { .terminal .row.r-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .terminal .row.r-gauges .cell b { font-size: 16px; white-space: nowrap; } }
 </style>
 </head>
 <body>
@@ -748,7 +721,6 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <a class="tab" href="#shift" data-tab="shift"><small>Mining</small>Shift</a>
       <a class="tab" href="#pension" data-tab="pension"><small>Benefits</small>Pension</a>
       <a class="tab" href="#vault" data-tab="vault"><small>Treasury</small>Vault</a>
-      <a class="tab" href="#reactor" data-tab="reactor" id="tab-reactor" hidden><small>Power plant</small>Reactor</a>
     </div>
     <button type="button" class="wallet-btn" data-wallet>Connect wallet</button>
   </div>
@@ -1100,72 +1072,77 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
         </div>
       </div>
     </div>
-  </div>
-</section>
-</main>
-
-<main class="view" id="view-reactor" data-view="reactor">
-<header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Power plant</div><h1 style="font-size:clamp(56px,8vw,104px)">The Reactor Room</h1><p class="lede" style="max-width:52ch">Feed the reactor USDG or NNE and take CAPS at a discount, released over a few days. What you bring stays in the reactor for good, and every CAPS holder owns a share of it.</p></div></div></header>
-<section id="reactor">
-  <div class="wrap">
-    <div class="sec-head p-head"><h2>Reactor No. 1 &middot; NNE</h2><button type="button" class="howto-link" data-help="help-reactor">How it works</button><span class="tag" id="r-tag"></span></div>
-    <div class="terminal">
-      <div class="row r-gauges">
-        <div class="cell"><span>REACTOR STATUS</span><b id="r-state">--</b><small class="p-sub" id="r-why"></small></div>
-        <div class="cell"><span>BOND PRICE</span><b id="r-price">--</b><small class="p-sub" id="r-disc"></small></div>
-        <div class="cell"><span>CAPS LEFT TODAY</span><b id="r-left">--</b><small class="p-sub" id="r-left-usd"></small></div>
-        <div class="cell"><span>BACKING PER CAPS</span><b id="r-back">--</b><small class="p-sub" id="r-floor"></small></div>
-      </div>
-      <div class="row r-gauges">
-        <div class="cell"><span>NNE PRICE</span><b id="r-nne">--</b><small class="p-sub" id="r-nne-pool"></small></div>
-        <div class="cell"><span>IN THE REACTOR</span><b id="r-tvl">--</b><small class="p-sub" id="r-pos"></small></div>
-        <div class="cell"><span>RELEASE</span><b id="r-vest">--</b><small class="p-sub" id="r-maxbond"></small></div>
-        <div class="cell"><span>PRICE BOARD</span><b id="r-age">--</b><small class="p-sub">Posted by the company keeper</small></div>
-      </div>
-
-      <div class="p-desk r-desk">
-        <div class="p-tabs r-tabs" role="tablist">
-          <button type="button" role="tab" id="r-tab-bond" aria-selected="true" aria-controls="r-bond">Bond</button>
-          <button type="button" role="tab" id="r-tab-redeem" aria-selected="false" aria-controls="r-redeem">Redeem</button>
-          <button type="button" role="tab" id="r-tab-notes" aria-selected="false" aria-controls="r-notes">Notes</button>
+    <div id="v-reactor" role="tabpanel" hidden>
+      <div class="terminal">
+        <p class="log">&gt; Bring USDG, or NNE with USDG, to the reactor and take CAPS at a discount, released over a few days.
+&gt; What you bring stays in the reactor for good: every CAPS holder owns a share and can redeem it here.</p>
+        <div class="r-head"><button type="button" class="howto-link" data-help="help-reactor">How it works</button><span class="tag" id="r-tag"></span></div>
+        <div class="row r-gauges">
+          <div class="cell"><span>REACTOR STATUS</span><b id="r-state">--</b><small class="p-sub" id="r-why"></small></div>
+          <div class="cell"><span>BOND PRICE</span><b id="r-price">--</b><small class="p-sub" id="r-disc"></small></div>
+          <div class="cell"><span>CAPS LEFT TODAY</span><b id="r-left">--</b><small class="p-sub" id="r-left-usd"></small></div>
+          <div class="cell"><span>BACKING PER CAPS</span><b id="r-back">--</b><small class="p-sub" id="r-floor"></small></div>
         </div>
-        <div class="p-panel" id="r-connect">
-          <p class="p-note">&gt; Identify yourself, employee.</p>
-          <button type="button" class="p-btn main p-go" data-wallet>Connect wallet</button>
+        <div class="row r-gauges">
+          <div class="cell"><span>NNE PRICE</span><b id="r-nne">--</b><small class="p-sub" id="r-nne-pool"></small></div>
+          <div class="cell"><span>IN THE REACTOR</span><b id="r-tvl">--</b><small class="p-sub" id="r-pos"></small></div>
+          <div class="cell"><span>RELEASE</span><b id="r-vest">--</b><small class="p-sub" id="r-maxbond"></small></div>
+          <div class="cell"><span>PRICE BOARD</span><b id="r-age">--</b><small class="p-sub">Posted by the company keeper</small></div>
         </div>
 
-        <div class="p-panel" id="r-bond" role="tabpanel" hidden>
-          <div class="r-seg" role="radiogroup" aria-label="Pay with">
-            <button type="button" role="radio" id="r-pay-usdg" aria-checked="true">Pay with USDG</button>
-            <button type="button" role="radio" id="r-pay-lp" aria-checked="false">NNE + USDG</button>
+        <div class="p-desk r-desk">
+          <div class="p-tabs" role="tablist">
+            <button type="button" role="tab" id="r-tab-bond" aria-selected="true" aria-controls="r-bond">Bond</button>
+            <button type="button" role="tab" id="r-tab-redeem" aria-selected="false" aria-controls="r-redeem">Redeem</button>
+            <button type="button" role="tab" id="r-tab-notes" aria-selected="false" aria-controls="r-notes">Notes</button>
           </div>
-          <div class="p-amount">
-            <div class="p-amount-top"><span id="r-b-label">YOU PAY</span><button type="button" id="r-b-avail">WALLET: --</button></div>
-            <div class="p-amount-row"><input id="r-b-input" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount"><span class="p-unit" id="r-b-unit">USDG</span><button type="button" id="r-b-max">MAX</button></div>
+          <div class="p-panel" id="r-connect">
+            <p class="log">&gt; Identify yourself, employee.</p>
+            <div class="p-wallets"><button type="button" class="p-btn main" data-wallet>Connect wallet</button></div>
           </div>
-          <dl class="r-quote" id="r-b-quote" hidden></dl>
-          <div class="r-slip"><span>Max slippage</span><div class="r-seg small" id="r-slip" role="radiogroup" aria-label="Max slippage"></div></div>
-          <p class="p-note" id="r-b-hint"></p>
-          <button type="button" class="p-btn main p-go" id="r-b-go" disabled>Bond</button>
-        </div>
 
-        <div class="p-panel" id="r-redeem" role="tabpanel" hidden>
-          <div class="p-amount">
-            <div class="p-amount-top"><span>CAPS TO REDEEM</span><button type="button" id="r-x-avail">WALLET: --</button></div>
-            <div class="p-amount-row"><input id="r-x-input" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="CAPS to redeem"><span class="p-unit">CAPS</span><button type="button" id="r-x-max">MAX</button></div>
+          <div class="p-panel" id="r-bond" role="tabpanel" hidden>
+            <div class="fd-with"><span>Pay with</span><div><button type="button" id="r-pay-usdg" aria-pressed="true">USDG</button><button type="button" id="r-pay-lp" aria-pressed="false">NNE + USDG</button></div></div>
+            <div class="p-amount">
+              <div class="p-amount-top"><span>YOU PAY</span><button type="button" id="r-b-avail">WALLET: --</button></div>
+              <div class="p-amount-row"><input id="r-b-input" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount"><span class="p-unit" id="r-b-unit">USDG</span><button type="button" id="r-b-max">MAX</button></div>
+            </div>
+            <div class="fd-box" id="r-b-detail" hidden>
+              <div id="r-b-lines"></div>
+              <div class="fd-swap"><div class="fd-line"><small>Max slippage</small><span class="fd-slip" id="r-slip"></span></div></div>
+            </div>
+            <div class="fd-box" id="r-b-get" hidden>
+              <span class="fd-label">You receive</span>
+              <b class="fd-big" id="r-b-caps">--</b>
+              <div class="fd-line"><small id="r-b-mkt"></small><small id="r-b-vest"></small></div>
+            </div>
+            <div class="fd-box fd-deal" id="r-b-deal" hidden><b id="r-b-credit"></b><small id="r-b-cost"></small></div>
+            <p class="p-note" id="r-b-hint"></p>
+            <button type="button" class="p-btn main fd-go" id="r-b-go" disabled>Bond</button>
           </div>
-          <dl class="r-quote" id="r-x-quote" hidden></dl>
-          <p class="p-note">Your CAPS are burned once and you get your share of the fund vault and of the reactor, in one transaction. Redeeming on GlazeCorp pays the vault share only.</p>
-          <button type="button" class="p-btn main p-go" id="r-x-go" disabled>Redeem</button>
-        </div>
 
-        <div class="p-panel" id="r-notes" role="tabpanel" hidden>
-          <ol class="r-list" id="r-n-list"><li class="a-empty">No bonds yet.</li></ol>
-          <div class="r-claim"><span>READY TO CLAIM</span><b id="r-n-total">--</b></div>
-          <button type="button" class="p-btn main p-go" id="r-n-go" disabled>Claim CAPS</button>
+          <div class="p-panel" id="r-redeem" role="tabpanel" hidden>
+            <div class="p-amount">
+              <div class="p-amount-top"><span>CAPS TO REDEEM</span><button type="button" id="r-x-avail">WALLET: --</button></div>
+              <div class="p-amount-row"><input id="r-x-input" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="CAPS to redeem"><span class="p-unit">CAPS</span><button type="button" id="r-x-max">MAX</button></div>
+            </div>
+            <div class="fd-box" id="r-x-get" hidden>
+              <span class="fd-label">You receive</span>
+              <b class="fd-big" id="r-x-total">--</b>
+              <div class="fd-swap" id="r-x-lines"></div>
+            </div>
+            <p class="p-note" id="r-x-hint">Your CAPS are burned once and you get your share of the fund vault and of the reactor, in one transaction. Redeeming on GlazeCorp pays the vault share only.</p>
+            <button type="button" class="p-btn main fd-go" id="r-x-go" disabled>Redeem</button>
+          </div>
+
+          <div class="p-panel" id="r-notes" role="tabpanel" hidden>
+            <div class="ops" id="r-n-list"><p class="a-empty">No bonds yet.</p></div>
+            <div class="fd-box"><span class="fd-label">Ready to claim</span><b class="fd-big" id="r-n-total">--</b></div>
+            <button type="button" class="p-btn main fd-go" id="r-n-go" disabled>Claim CAPS</button>
+          </div>
         </div>
+        <p class="log m-status" id="r-status"></p>
       </div>
-      <p class="log m-status" id="r-status"></p>
     </div>
   </div>
 </section>
@@ -1334,9 +1311,9 @@ const crackle = (function () {
 })();
 document.querySelectorAll(".tab, .brand").forEach(el => el.addEventListener("click", () => crackle()));
 
-// Departments: route on #home / #company / #shift / #pension / #vault / #reactor
+// Departments: route on #home / #company / #shift / #pension / #vault
 (function () {
-  const views = ["home", "company", "shift", "pension", "vault", "reactor"];
+  const views = ["home", "company", "shift", "pension", "vault"];
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let first = true;
   function show() {
@@ -1450,7 +1427,7 @@ const LIVE = {
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
   splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
   pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
-  reactor: { bonds: "", vault: "" },   // Reactor Bonds + Reactor Vault; empty keeps the Reactor tab hidden (the room still opens at #reactor, offline)
+  reactor: { bonds: "", vault: "" },   // Reactor Bonds + Reactor Vault; the bonds panel shows only at /bonds for now
   jackpotFromBlock: 126027533,   // Jackpot deployment block (winner scan starts here)
   rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback
   holdings: [
@@ -3181,14 +3158,19 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadFund(); loadMe(); } });
 })();
 
-// Reactor Room: bond USDG or NNE + USDG into the reactor for discounted CAPS, redeem CAPS for a share of the fund
+// Reactor (Vault tab): bond USDG or NNE + USDG into the reactor for discounted CAPS, redeem CAPS for a share of the fund
 // vault and the reactor in one go, and claim released CAPS. Reads go straight to the chain; every transaction is sent
 // from the visitor's own wallet.
 (function () {
   const $ = id => document.getElementById(id);
   const BONDS = (LIVE.reactor && LIVE.reactor.bonds || "").toLowerCase(), RVAULT = (LIVE.reactor && LIVE.reactor.vault || "").toLowerCase();
-  if (BONDS) $("tab-reactor").hidden = false;
-  if (!BONDS || !RVAULT) {   // not commissioned yet: the room can be previewed at #reactor, with nothing to press
+  // Only at /bonds for now: the panel on its own, in the Vault, without the Vault's tabs
+  if (location.pathname.replace(/\/+$/, "") !== "/bonds") return;
+  if (location.hash !== "#vault") { history.replaceState(null, "", "#vault"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
+  document.querySelector(".v-tabs").hidden = true;
+  ["v-readout", "v-auctions", "v-ops"].forEach(id => $(id).hidden = true);
+  $("v-reactor").hidden = false;
+  if (!BONDS || !RVAULT) {   // not commissioned yet: the tab shows the reactor offline, with nothing to press
     $("r-state").textContent = "Offline"; $("r-why").textContent = "Not yet commissioned";
     $("r-tag").textContent = "Under construction";
     ["r-tab-bond", "r-tab-redeem", "r-tab-notes"].forEach(id => $(id).disabled = true);
@@ -3373,13 +3355,13 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     status("");
   }
   [["bond", "r-tab-bond"], ["redeem", "r-tab-redeem"], ["notes", "r-tab-notes"]].forEach(([name, id]) => $(id).addEventListener("click", () => { tab = name; showTab(); refresh(); }));
-  const setPay = p => { pay = p; $("r-pay-usdg").setAttribute("aria-checked", p === "usdg"); $("r-pay-lp").setAttribute("aria-checked", p === "lp"); $("r-b-input").value = ""; plan = null; refresh(); };
+  const setPay = p => { pay = p; $("r-pay-usdg").setAttribute("aria-pressed", p === "usdg"); $("r-pay-lp").setAttribute("aria-pressed", p === "lp"); $("r-b-input").value = ""; plan = null; refresh(); };
   $("r-pay-usdg").addEventListener("click", () => setPay("usdg"));
   $("r-pay-lp").addEventListener("click", () => setPay("lp"));
-  [50, 100, 200].forEach(b => {
-    const el = document.createElement("button"); el.type = "button"; el.setAttribute("role", "radio"); el.textContent = (b / 100) + "%";
-    el.setAttribute("aria-checked", b === slipBps);
-    el.addEventListener("click", () => { slipBps = b; $("r-slip").querySelectorAll("button").forEach(x => x.setAttribute("aria-checked", x === el)); planSoon(); });
+  [50, 100, 300].forEach(b => {
+    const el = document.createElement("button"); el.type = "button"; el.textContent = (b / 100) + "%";
+    el.setAttribute("aria-pressed", b === slipBps);
+    el.addEventListener("click", () => { slipBps = b; $("r-slip").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === el)); planSoon(); });
     $("r-slip").appendChild(el);
   });
   const slip = () => slipBps / 10000;
@@ -3500,14 +3482,13 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   // ---- drawing
   const NAMES = {}; LIVE.holdings.forEach(h => NAMES[h.a.toLowerCase()] = h.t); NAMES[USDG] = "USDG"; NAMES[LIVE.lp.toLowerCase()] = "CAPS/WETH LP";
   const priceOf = t => t === USDG ? 1 : LIVE.stockPrices && LIVE.stockPrices[t] != null ? Number(LIVE.stockPrices[t]) : st && t === st.stock ? num(st.stockPx, 6) : null;
+  // fd-line rows: a label on the left, a figure on the right
   function lines(el, rows) {
-    el.hidden = !rows.length; el.innerHTML = "";
-    rows.forEach(([label, value, sub, cls]) => {
-      const d = document.createElement("div"); if (cls) d.className = cls;
-      const dt = document.createElement("dt"); dt.textContent = label;
-      const dd = document.createElement("dd"); dd.textContent = value;
-      if (sub) { const s = document.createElement("small"); s.textContent = sub; dd.appendChild(s); }
-      d.append(dt, dd); el.appendChild(d);
+    el.textContent = "";
+    rows.forEach(([left, right]) => {
+      const d = document.createElement("div"); d.className = "fd-line";
+      const l = document.createElement("small"), r = document.createElement("small"); l.textContent = left; r.textContent = right;
+      d.append(l, r); el.appendChild(d);
     });
   }
 
@@ -3520,32 +3501,39 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     $("r-pay-lp").textContent = stockName + " + USDG";
     $("r-b-avail").textContent = "WALLET: " + (me ? lp ? tok(me.stock, 18) + " " + stockName : tok(me.usdg, 6) + " USDG" : "--");
     const amount = toUnits($("r-b-input").value, lp ? 18 : 6), go = $("r-b-go");
-    let hint = "", ready = false, rows = [];
+    let hint = "", ready = false, quoted = false;
     if (closed) hint = "Bonds are closed for now (" + closed + ").";
     else if (amount && me && (lp ? amount > me.stock : amount > me.usdg)) hint = "More than your wallet holds.";
     else if (amount && plan && plan.error) hint = plan.error;
     else if (amount && plan) {
-      const value = num(plan.value, 6), mkt = LIVE.capsUsd || num(st.capsPrice, 18);
+      quoted = true;
+      const value = num(plan.value, 6), mkt = LIVE.capsUsd || num(st.capsPrice, 18), rows = [];
+      let paid, back = 0;
       if (plan.mode === "usdg") {
-        const paid = num(plan.usdgIn, 6);
-        if (plan.swapIn > 0n) rows.push(["Swapped for " + stockName, usd(num(plan.swapIn, 6)) + " \u2192 " + tok(plan.stockOut, 18), "in the " + stockName + "/USDG pool, " + st.key.fee / 1e4 + "% fee"]);
-        rows.push(["Into the reactor", tok(floorBig(plan.stockUsed), 18) + " " + stockName + " + " + usd(plan.usdgUsed / 1e6)]);
-        const back = plan.backUsdg / 1e6 + plan.backStock / 1e18 * num(st.stockPx, 6);
-        if (back >= 0.01) rows.push(["Back to your wallet", "\u2248 " + usd(back), "what the position doesn't take"]);
-        const cost = (paid - value - Math.max(0, back)) / paid * 100;
-        rows.push(["Credited", usd(value), "swap and pool cost \u2248 " + fmt(Math.max(0, cost), 1) + "%", cost > 5 ? "warn" : ""]);
+        paid = num(plan.usdgIn, 6);
+        if (plan.swapIn > 0n) rows.push(["Swaps " + usd(num(plan.swapIn, 6)) + " to " + tok(plan.stockOut, 18) + " " + stockName, "Uniswap v4 " + st.key.fee / 1e4 + "%"]);
+        back = plan.backUsdg / 1e6 + plan.backStock / 1e18 * num(st.stockPx, 6);
       } else {
+        paid = num(plan.stockMax, 18) * num(st.stockPx, 6) + num(plan.usdgMax, 6);
         rows.push(["USDG with it", "up to " + usd(num(plan.usdgMax, 6))]);
-        rows.push(["Into the reactor", tok(floorBig(plan.stockUsed), 18) + " " + stockName + " + " + usd(plan.usdgUsed / 1e6)]);
-        rows.push(["Credited", usd(value)]);
+        back = paid - plan.stockUsed / 1e18 * num(st.stockPx, 6) - plan.usdgUsed / 1e6;
       }
-      rows.push(["You receive", caps(plan.capsOut) + " CAPS", "\u2248 " + usd(num(plan.capsOut, 18) * mkt) + " at market \u00b7 released over " + fmt(st.vesting / 86400, 1) + " days", "big"]);
+      rows.push(["Into the reactor", tok(floorBig(plan.stockUsed), 18) + " " + stockName + " + " + usd(plan.usdgUsed / 1e6)]);
+      if (back >= 0.01) rows.push(["Back to your wallet", "\u2248 " + usd(back)]);
+      lines($("r-b-lines"), rows);
+      $("r-b-caps").textContent = caps(plan.capsOut) + " CAPS";
+      $("r-b-mkt").textContent = "\u2248 " + usd(num(plan.capsOut, 18) * mkt) + " at market";
+      $("r-b-vest").textContent = "released over " + fmt(st.vesting / 86400, 1) + " days";
+      const cost = Math.max(0, (paid - value - Math.max(0, back)) / paid * 100);
+      $("r-b-credit").textContent = "Credited " + usd(value) + " of " + usd(paid - Math.max(0, back));
+      $("r-b-credit").className = cost > 5 ? "bad" : "good";
+      $("r-b-cost").textContent = plan.mode === "usdg" ? "Swap and pool cost \u2248 " + fmt(cost, 1) + "%" : "Valued at the lower of the keeper's and the pool's " + stockName + " price";
       if (plan.value > st.maxBond) hint = "Over the " + usd(num(st.maxBond, 6)) + " limit per bond.";
       else if (plan.capsOut > capsLeft()) hint = "Only " + caps(capsLeft()) + " CAPS left today.";
       else if (lp && me && plan.usdgMax > me.usdg) hint = "Not enough USDG: " + usd(num(plan.usdgMax, 6)) + " needed with it.";
       else ready = true;
     } else if (amount) hint = "Working out the bond\u2026";
-    lines($("r-b-quote"), rows);
+    ["r-b-detail", "r-b-get", "r-b-deal"].forEach(id => $(id).hidden = !quoted);
     $("r-b-hint").textContent = hint;
     const approve = me && plan && ready && (lp ? (me.aStock < plan.stockMax || me.aUsdg < plan.usdgMax) : me.aUsdg < plan.usdgIn);
     go.textContent = approve ? "Approve + bond" : "Bond";
@@ -3554,20 +3542,25 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     // Redeem
     $("r-x-avail").textContent = "WALLET: " + (me ? caps(me.caps) : "--") + " CAPS";
     const xAmount = toUnits($("r-x-input").value, 18);
-    const xRows = [];
     let xReady = false;
-    if (xAmount && me && xAmount > me.caps) xRows.push(["Too much", "More than your wallet holds", "", "warn"]);
-    else if (xAmount && rq && rq.amount === xAmount) {
-      let total = 0, priced = true;
-      const add = (label, t, v) => { if (v <= 0n) return; const dec = t === USDG ? 6 : 18, px = priceOf(t);
-        if (px == null) priced = false; else total += num(v, dec) * px;
-        xRows.push([label, tok(v, dec) + " " + (NAMES[t] || short(t)), px == null ? "" : "\u2248 " + usd(num(v, dec) * px)]); };
-      rq.vault.forEach(x => add("Fund vault", x.t, x.out));
-      rq.reactor.forEach((v, i) => add("Reactor", rq.stocks[i], v));
-      xRows.push(["Total", "\u2248 " + usd(total) + (priced ? "" : " + LP"), "CAPS at market: " + usd(num(xAmount, 18) * (LIVE.capsUsd || num(st.capsPrice, 18))), "big"]);
-      xReady = true;
-    } else if (xAmount) xRows.push(["Reading the vaults\u2026", ""]);
-    lines($("r-x-quote"), xRows);
+    if (xAmount && me && xAmount > me.caps) { $("r-x-get").hidden = true; $("r-x-hint").textContent = "More than your wallet holds."; }
+    else {
+      $("r-x-hint").textContent = "Your CAPS are burned once and you get your share of the fund vault and of the reactor, in one transaction. Redeeming on GlazeCorp pays the vault share only.";
+      $("r-x-get").hidden = !xAmount;
+      if (xAmount && rq && rq.amount === xAmount) {
+        let total = 0, priced = true;
+        const rows = [];
+        const add = (where, t, v) => { if (v <= 0n) return; const dec = t === USDG ? 6 : 18, px = priceOf(t);
+          if (px == null) priced = false; else total += num(v, dec) * px;
+          rows.push([where + " \u00b7 " + tok(v, dec) + " " + (NAMES[t] || short(t)), px == null ? "" : "\u2248 " + usd(num(v, dec) * px)]); };
+        rq.vault.forEach(x => add("Fund vault", x.t, x.out));
+        rq.reactor.forEach((v, i) => add("Reactor", rq.stocks[i], v));
+        rows.push(["The same CAPS at market", usd(num(xAmount, 18) * (LIVE.capsUsd || num(st.capsPrice, 18)))]);
+        lines($("r-x-lines"), rows);
+        $("r-x-total").textContent = "\u2248 " + usd(total) + (priced ? "" : " + LP");
+        xReady = true;
+      } else if (xAmount) { $("r-x-total").textContent = "--"; lines($("r-x-lines"), [["Reading the vaults\u2026", ""]]); }
+    }
     $("r-x-go").textContent = me && xReady && me.aCaps < xAmount ? "Approve + redeem" : "Redeem";
     $("r-x-go").disabled = busy || !xReady;
 
@@ -3576,18 +3569,17 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
 
   function showNotes() {
     if (!me) return;
-    const list = $("r-n-list"); list.innerHTML = "";
+    const box = $("r-n-list"); box.textContent = "";
     const open = me.notes.map((n, i) => ({ ...n, i })).filter(n => n.claimed < n.amount).reverse();
-    if (!open.length) { const li = document.createElement("li"); li.className = "a-empty"; li.textContent = me.notes.length ? "Every note is fully claimed." : "No bonds yet."; list.appendChild(li); }
+    if (!open.length) { const p = document.createElement("p"); p.className = "a-empty"; p.textContent = me.notes.length ? "Every note is fully claimed." : "No bonds yet."; box.appendChild(p); }
     open.forEach(n => {
       const done = Math.min(1, (now() - n.start) / n.duration);
-      const li = document.createElement("li");
-      const a = document.createElement("span"); a.textContent = "Note No. " + (n.i + 1) + " \u00b7 " + caps(n.amount) + " CAPS";
-      const b = document.createElement("small"); b.textContent = done >= 1 ? "Fully released" : "Released in " + span(n.start + n.duration - now());
-      const c = document.createElement("small"); c.textContent = "Bonded " + new Date(n.start * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " \u00b7 " + caps(n.claimed) + " claimed";
-      const d = document.createElement("small"); d.textContent = Math.floor(done * 100) + "% released";
-      const bar = document.createElement("div"); bar.className = "r-bar"; const fill = document.createElement("i"); fill.style.width = (done * 100) + "%"; bar.appendChild(fill);
-      li.append(a, b, c, d, bar); list.appendChild(li);
+      const d = document.createElement("div"); d.className = "o-row" + (done >= 1 ? " ready" : "");
+      const b = document.createElement("b"), e = document.createElement("em"), s = document.createElement("small");
+      b.textContent = "Note No. " + (n.i + 1); e.textContent = caps(n.amount) + " CAPS";
+      s.textContent = "Bonded " + new Date(n.start * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " \u00b7 " + Math.floor(done * 100) + "% released \u00b7 " +
+        caps(n.claimed) + " claimed \u00b7 " + (done >= 1 ? "fully released" : "fully released in " + span(n.start + n.duration - now()));
+      d.append(b, e, s); box.appendChild(d);
     });
     $("r-n-total").textContent = caps(me.claimable) + " CAPS";
     $("r-tab-notes").textContent = me.claimable > 0n ? "Notes \u2022" : "Notes";
@@ -3701,7 +3693,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   $("r-x-max").addEventListener("click", () => { if (!me) return; $("r-x-input").value = fromUnits(me.caps, 18); $("r-x-input").dispatchEvent(new Event("input")); });
   $("r-x-avail").addEventListener("click", () => $("r-x-max").click());
 
-  const here = () => location.hash === "#reactor" && !document.hidden;
+  const here = () => location.hash === "#vault" && !document.hidden;
   async function load() { if (!here()) return; await loadState(); await loadMe(); }
   showTab(); load();
   window.addEventListener("hashchange", load);
