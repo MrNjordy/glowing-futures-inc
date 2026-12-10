@@ -228,6 +228,18 @@ section { padding: 72px 0; border-top: 2px solid var(--line); }
 .holdings b.zero { color: var(--line); }
 @media (max-width: 600px) { .holdings div:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .holdings small { display: block; margin-top: 2px; font-family: var(--body); font-size: 16px; color: var(--cream); font-variant-numeric: tabular-nums; }
+.alloc { border: 2px solid var(--line); border-top: 0; background: var(--plate-2); padding: 16px 20px; display: grid; gap: 12px; }
+.alloc-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; align-items: baseline; }
+.alloc-head span { font-family: var(--display); letter-spacing: .18em; font-size: 13px; color: var(--orange); }
+.alloc-head small { font-family: var(--body); font-size: 14px; color: var(--cream-dim); }
+.alloc-bar { display: flex; height: 14px; border: 2px solid var(--line); }
+.alloc-bar i { display: block; height: 100%; }
+.alloc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 20px; }
+.alloc-list div { display: grid; grid-template-columns: 12px 1fr; column-gap: 10px; align-items: baseline; }
+.alloc-list i { width: 12px; height: 12px; align-self: center; }
+.alloc-list b { font-family: var(--type); font-weight: 700; font-size: 17px; color: var(--amber); }
+.alloc-list b em { font-style: normal; color: var(--cream); font-family: var(--body); font-weight: 500; font-size: 15px; margin-left: 6px; }
+.alloc-list small { grid-column: 2; font-family: var(--body); font-size: 14px; color: var(--cream-dim); font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .holdings { grid-template-columns: 1fr 1fr; } .holdings div:nth-child(2n) { border-right: 0; } .holdings div { border-bottom: 2px solid var(--line); } .holdings div:nth-last-child(-n+2) { border-bottom: 0; } .holdings b { font-size: 17px; } }
 
 /* recreation */
@@ -677,6 +689,8 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 /* Vault readout: separate cards inside the terminal frame, like the other tabs */
 .ro-term .market, .ro-term .readout, .ro-term .holdings { border: 0; background: transparent; gap: 12px; margin-bottom: 12px; }
 .ro-term .holdings { margin-bottom: 0; }
+.ro-term .alloc { margin-top: 12px; border: 2px solid var(--line); border-radius: 8px; }
+.ro-term .alloc[hidden] { display: none; }
 .ro-term .market[hidden], .ro-term .holdings[hidden] { display: none; }
 .ro-term .market > div, .ro-term .readout > div, .ro-term .holdings > div { background: var(--plate-2); border: 2px solid var(--line); border-radius: 8px; }
 .ro-term .market > div:last-child, .ro-term .readout > div:last-child, .ro-term .holdings > div:last-child { border-right: 2px solid var(--line); }
@@ -1020,6 +1034,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <div><span>Liquidity</span><b id="m-liq">--</b></div>
     </div>
     <div class="holdings" id="holdings" hidden></div>
+    <div class="alloc" id="alloc" hidden></div>
     </div>
     <div class="readout-foot">
       <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Welcome aboard, shareholder! The numbers only go one way. Up, mostly."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure>
@@ -1801,8 +1816,10 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     if (!LIVE.held) return;
     const box = $("holdings"); box.hidden = false; box.innerHTML = "";
     let total = 0, priced = 0;
+    const worth = {};   // asset -> USD value held, for the allocation
     LIVE.holdings.forEach((h, i) => {
       const v = LIVE.held[i], px = stockPrices[h.a.toLowerCase()];
+      if (px) worth[h.a.toLowerCase()] = v * px;
       const d = document.createElement("div"), sp = document.createElement("span"), bb = document.createElement("b"), sm = document.createElement("small");
       sp.append(tokenLogo([h.a], h.t, "sm"), h.t + " held"); bb.textContent = v > 0 ? fmt(v, v < 1 ? 4 : 2) : "0"; if (!v) bb.className = "zero";
       if (px) { total += v * px; priced++; sm.textContent = "$" + fmt(v * px, 2); }
@@ -1817,13 +1834,48 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     if (LIVE.usdgHeld != null) { total += LIVE.usdgHeld; priced++; extra("USDG held", LIVE.usdgHeld, LIVE.usdgHeld); }
     if (LIVE.lpHeld != null) {
       const lpPx = stockPrices.lp, lpVal = lpPx ? LIVE.lpHeld * lpPx : null;
-      if (lpVal != null) { total += lpVal; priced++; }
+      if (lpVal != null) { total += lpVal; priced++; worth[LIVE.lp.toLowerCase()] = lpVal; }
       extra("CAPS/WETH LP", LIVE.lpHeld, lpVal, "no price yet");
     }
+    showAlloc(worth, priced ? total : 0);
     if (priced) set("ro-value", "$" + fmt(total, total >= 1000 ? 0 : 2), "g");
     const missing = LIVE.holdings.filter((h, i) => LIVE.held[i] > 0 && !stockPrices[h.a.toLowerCase()]).map(h => h.t);
     if (LIVE.lpHeld > 0 && !stockPrices.lp) missing.push("LP");
     set("ro-value-note", priced && missing.length ? "excl. " + missing.join(", ") + " (no price)" : "");
+  }
+
+  // Fund allocation: each strategy's share of the fund's USDG (its votes on GlazeCorp's Resonance, read by the worker
+  // at /fund), next to what the vault holds of it now
+  let fundStrategies = null;
+  const ALLOC_COLORS = ["#f6b443", "#e07a26", "#c8ff7a", "#efe6cf", "#6fb3a6", "#b98bd0", "#8a8378", "#5b8fd4"];
+  fetch("/fund").then(r => r.ok ? r.json() : null).then(j => { if (j && Array.isArray(j.strategies)) { fundStrategies = j.strategies; showHoldings(); } }).catch(() => {});
+  function showAlloc(worth, total) {
+    const box = $("alloc"); if (!fundStrategies) return;
+    const list = fundStrategies.map(x => ({ ...x, v: BigInt(x.votes || "0") })).filter(x => x.v > 0n).sort((a, b) => (b.v > a.v) - (b.v < a.v));
+    const sum = list.reduce((a, x) => a + x.v, 0n); if (!sum) return;
+    const caps = (ACCOUNTS.find(a => a.name === "CAPS token") || {}).address;
+    const nameOf = a => { const h = LIVE.holdings.find(h => h.a.toLowerCase() === a); return h ? h.t : a === LIVE.lp.toLowerCase() ? "CAPS/WETH LP" : caps && a === caps.toLowerCase() ? "CAPS buyback" : a.slice(0, 6) + "\u2026" + a.slice(-4); };
+    box.innerHTML = "";
+    const head = document.createElement("div"); head.className = "alloc-head";
+    const hs = document.createElement("span"), hm = document.createElement("small");
+    hs.textContent = "FUND ALLOCATION"; hm.textContent = "How the fund's USDG is split between its auctions, set on GlazeCorp";
+    head.append(hs, hm);
+    const bar = document.createElement("div"), rows = document.createElement("div");
+    bar.className = "alloc-bar"; rows.className = "alloc-list";
+    bar.setAttribute("role", "img");
+    const labels = [];
+    list.forEach((x, i) => {
+      const pct = Number(x.v * 100000n / sum) / 1000, color = ALLOC_COLORS[i % ALLOC_COLORS.length], name = nameOf(x.asset);
+      const seg = document.createElement("i"); seg.style.width = pct + "%"; seg.style.background = color; bar.appendChild(seg);
+      labels.push(name + " " + fmt(pct, 1) + "%");
+      const d = document.createElement("div"), sw = document.createElement("i"), b = document.createElement("b"), em = document.createElement("em"), sm = document.createElement("small");
+      sw.style.background = color; b.textContent = fmt(pct, pct % 1 ? 1 : 0) + "%"; em.textContent = name; b.appendChild(em);
+      const held = worth[x.asset];
+      sm.textContent = name === "CAPS buyback" ? "Bought back into the vault" : held != null && total > 0 ? "Held: " + fmt(held / total * 100, 0) + "% of the vault \u00b7 $" + fmt(held, held >= 100 ? 0 : 2) : "Held: not priced yet";
+      d.append(sw, b, sm); rows.appendChild(d);
+    });
+    bar.setAttribute("aria-label", "Fund allocation: " + labels.join(", "));
+    box.append(head, bar, rows); box.hidden = false;
   }
 
   // Market data from DexScreener, every 60s
@@ -3452,11 +3504,11 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   // share of each position (at the pool price) and of anything waiting in it
   let rq = null, rqSeq = 0, rqTimer = null;
   // GlazeCorp's vault pays only the tokens named, so name every asset the fund buys: the worker reads them from
-  // Resonance's strategy list (as GlazeCorp does); the site's own list stands in if that can't be reached
+  // Resonance's strategies (/fund) (as GlazeCorp does); the site's own list stands in if that can't be reached
   let FUND_TOKENS = [...LIVE.holdings.map(h => h.a), LIVE.lp, LIVE.usdg].map(a => a.toLowerCase());
-  fetch("/fund-tokens").then(r => r.ok ? r.json() : null).then(j => {
-    if (!j || !Array.isArray(j.tokens)) return;
-    const all = new Set([...FUND_TOKENS, ...j.tokens.map(a => String(a).toLowerCase()).filter(a => /^0x[0-9a-f]{40}$/.test(a) && a !== CAPS)]);
+  fetch("/fund").then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !Array.isArray(j.strategies)) return;
+    const all = new Set([...FUND_TOKENS, ...j.strategies.map(x => String(x.asset).toLowerCase()).filter(a => /^0x[0-9a-f]{40}$/.test(a) && a !== CAPS)]);
     FUND_TOKENS = [...all];
   }).catch(() => {});
   async function makeRedeemQuote() {

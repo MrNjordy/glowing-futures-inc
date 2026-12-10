@@ -1,4 +1,4 @@
-// Serves the site, a read-only RPC proxy at /rpc, the vault's stock prices at /prices and the fund's assets at /fund-tokens.
+// Serves the site, a read-only RPC proxy at /rpc, the vault's stock prices at /prices and the fund's strategies at /fund.
 // The private RPC URL lives in the Cloudflare secret RPC_URL and never reaches the browser.
 const ALLOWED = new Set([
   "eth_call", "eth_blockNumber", "eth_chainId", "eth_getLogs",
@@ -64,17 +64,24 @@ async function prices(req, ctx) {
   return res;
 }
 
-// /fund-tokens: every asset the fund buys, the way GlazeCorp lists them: from Resonance's strategy-added events.
-// GlazeCorp's vault pays only the tokens a redeemer names, so the bonds page names all of these. The list up to SEED is
-// written here; newer blocks are scanned and the result is cached, so a new strategy shows up within 10 minutes.
+// /fund: the fund's strategies the way GlazeCorp shows them, from Resonance's own events: each strategy's auction and
+// asset (strategy added) and its weight (votes added minus votes removed; the sum matches Resonance's total votes).
+// The bonds page names every asset on redeem (GlazeCorp's vault pays only the tokens named); the Vault readout shows
+// the allocation. The state up to SEED is written in; newer blocks are scanned, cached for 10 minutes.
 const RESONANCE = "0x2e501353e21fd7c11aa6bf07ab18f9d7d3c94a99";
-const STRATEGY_ADDED = "0x0f6423cc4002349cf549d736d2f2d5eab68b792892082f67bb50a8d8c40b1dbe";   // asset in the data
-const SEED = { block: 134371560, tokens: [
-  "0xdf49f9b857e0f32cf0056cbe3c1c6177fe7f4288", "0x329fcaceb9ad6f9580dd5f643fed0646900d043c", "0x894e1ec2d74ffe5aef8dc8a9e84686accb964f2a",
-  "0x8b2f88497f15a18e9d4ffa1a8ffb8538399ae774", "0xbef75684c43c4ea7bd18dd532a2244674ee8b926", "0xa8614a2307c7abb82db0ab5193391ded5beb6ef9",
-  "0xbbb6c29bcc3a1028a2b54310df73f4f7a3bcb373",
-] };
-const TOKENS_TTL = 600, LOG_STEP = 400000;
+const T_ADDED = "0x0f6423cc4002349cf549d736d2f2d5eab68b792892082f67bb50a8d8c40b1dbe";   // (auction, …) asset in the data
+const T_VOTE = "0x9b86a7de5eff6a5f873fc168e80ac931167049106307adbd429d2de8892d16c5";    // (voter, auction) votes added
+const T_UNVOTE = "0x143aa0dbc8c58983f11ffe4ea2692c7ffcbdf35275b0fc1304ba56f6f2caf3be";  // (voter, auction) votes removed
+const SEED = { block: 134374361, strategies: {
+  "0xfe44bcdc2391aa76d5d942b763c009269846f8fe": ["0xdf49f9b857e0f32cf0056cbe3c1c6177fe7f4288", "9848206400475000000000"],
+  "0xdad0d89ba590a803670d76bb4ede31ea937a1dad": ["0x329fcaceb9ad6f9580dd5f643fed0646900d043c", "9848211293100000000000"],
+  "0x9ce76bf30a61884de251c36d828329fef07c6a07": ["0x894e1ec2d74ffe5aef8dc8a9e84686accb964f2a", "9848211293100000000000"],
+  "0x89074599e56de1708873a195b893fce2e071233a": ["0x8b2f88497f15a18e9d4ffa1a8ffb8538399ae774", "3282737115325000000000"],
+  "0xf6095a4632b26ccfdc0e7c95ee48c62069f28725": ["0xbef75684c43c4ea7bd18dd532a2244674ee8b926", "9847474230650000000000"],
+  "0x108b5bc057360bfba1dfa520a27c7f119fe7119f": ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "16413685579125000000000"],
+  "0xbb5ede211a5d3a4c9da972f39137e478a934a534": ["0xbbb6c29bcc3a1028a2b54310df73f4f7a3bcb373", "6565479331650000000000"],
+} };
+const FUND_TTL = 600, LOG_STEP = 400000;
 async function chainCall(env, method, params) {
   for (const url of [env.RPC_URL, "https://rpc.mainnet.chain.robinhood.com"].filter(Boolean)) {
     try {
@@ -85,25 +92,30 @@ async function chainCall(env, method, params) {
   }
   throw new Error(method + " failed");
 }
-async function fundTokens(req, env, ctx) {
-  const cache = caches.default, key = new Request(new URL("/fund-tokens-state", req.url).toString());
+async function fund(req, env, ctx) {
+  const cache = caches.default, key = new Request(new URL("/fund-state-v1", req.url).toString());
   const hit = await cache.match(key);
   let state = hit ? await hit.json() : { ...SEED, at: 0 };
-  if (Date.now() / 1000 - state.at > TOKENS_TTL) {
+  if (Date.now() / 1000 - state.at > FUND_TTL) {
     try {
       const latest = parseInt(await chainCall(env, "eth_blockNumber", []), 16);
-      const found = new Set(state.tokens);
-      for (let from = state.block + 1; from <= latest; from += LOG_STEP) {
-        const to = Math.min(latest, from + LOG_STEP - 1);
-        const logs = await chainCall(env, "eth_getLogs", [{ address: RESONANCE, topics: [STRATEGY_ADDED], fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) }]);
-        logs.forEach(l => found.add("0x" + l.data.slice(-40).toLowerCase()));
-        state = { block: to, tokens: [...found], at: 0 };
+      const strategies = { ...state.strategies };
+      const addr = topic => "0x" + topic.slice(-40).toLowerCase();
+      let block = state.block;
+      for (let from = block + 1; from <= latest; from += LOG_STEP) {
+        const to = Math.min(latest, from + LOG_STEP - 1), range = { address: RESONANCE, fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) };
+        const [added, votes, unvotes] = await Promise.all([T_ADDED, T_VOTE, T_UNVOTE].map(t => chainCall(env, "eth_getLogs", [{ ...range, topics: [t] }])));
+        added.forEach(l => { const a = addr(l.topics[1]); strategies[a] = ["0x" + l.data.slice(-40).toLowerCase(), strategies[a] ? strategies[a][1] : "0"]; });
+        const move = (l, sign) => { const a = addr(l.topics[2]); if (!strategies[a]) strategies[a] = ["", "0"]; strategies[a][1] = (BigInt(strategies[a][1]) + sign * BigInt(l.data)).toString(); };
+        votes.forEach(l => move(l, 1n)); unvotes.forEach(l => move(l, -1n));
+        block = to;
       }
-      state.at = Math.floor(Date.now() / 1000);
+      state = { block, strategies, at: Math.floor(Date.now() / 1000) };
       ctx.waitUntil(cache.put(key, new Response(JSON.stringify(state), { headers: { "cache-control": "public, max-age=2592000" } })));
     } catch { /* answer with what is known */ }
   }
-  return new Response(JSON.stringify({ tokens: state.tokens, block: state.block }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } });
+  const list = Object.entries(state.strategies).filter(([, [asset]]) => asset).map(([auction, [asset, votes]]) => ({ auction, asset, votes }));
+  return new Response(JSON.stringify({ block: state.block, strategies: list }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } });
 }
 
 // /bonds: the main page, where the Vault shows its Reactor tab before it opens to everyone. Linked from nowhere and
@@ -121,7 +133,7 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === "/prices") return req.method === "GET" ? prices(req, ctx) : new Response("Method not allowed", { status: 405 });
     if (url.pathname === "/bonds" || url.pathname === "/bonds/") return bonds(req, env);
-    if (url.pathname === "/fund-tokens") return req.method === "GET" ? fundTokens(req, env, ctx) : new Response("Method not allowed", { status: 405 });
+    if (url.pathname === "/fund") return req.method === "GET" ? fund(req, env, ctx) : new Response("Method not allowed", { status: 405 });
     if (url.pathname !== "/rpc") return env.ASSETS.fetch(req);
 
     if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
