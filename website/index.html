@@ -3451,7 +3451,14 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   // ---- redeem quote: the fund vault pays balance x amount / supply of each token it holds; the reactor pays the same
   // share of each position (at the pool price) and of anything waiting in it
   let rq = null, rqSeq = 0, rqTimer = null;
-  const FUND_TOKENS = [...LIVE.holdings.map(h => h.a), LIVE.lp, LIVE.usdg].map(a => a.toLowerCase());
+  // GlazeCorp's vault pays only the tokens named, so name every asset the fund buys: the worker reads them from
+  // Resonance's strategy list (as GlazeCorp does); the site's own list stands in if that can't be reached
+  let FUND_TOKENS = [...LIVE.holdings.map(h => h.a), LIVE.lp, LIVE.usdg].map(a => a.toLowerCase());
+  fetch("/fund-tokens").then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !Array.isArray(j.tokens)) return;
+    const all = new Set([...FUND_TOKENS, ...j.tokens.map(a => String(a).toLowerCase()).filter(a => /^0x[0-9a-f]{40}$/.test(a) && a !== CAPS)]);
+    FUND_TOKENS = [...all];
+  }).catch(() => {});
   async function makeRedeemQuote() {
     const seq = ++rqSeq;
     const amount = toUnits($("r-x-input").value, 18);
@@ -3564,7 +3571,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
         rq.reactor.forEach((v, i) => add("Reactor", rq.stocks[i], v));
         const market = num(xAmount, 18) * (LIVE.capsUsd || num(st.capsPrice, 18));
         lines($("r-x-lines"), rows);
-        $("r-x-total").textContent = "\u2248 " + usd(total) + (priced ? "" : " + LP");
+        $("r-x-total").textContent = "\u2248 " + usd(total) + (priced ? "" : " + unpriced tokens");
         if (priced && market > 0) {
           const ratio = total / market * 100;
           $("r-x-vs").textContent = ratio >= 100 ? "+" + fmt(ratio - 100, 1) + "% vs selling on the market" : fmt(ratio, 0) + "% of what selling on the market pays";

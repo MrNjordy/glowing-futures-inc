@@ -1,4 +1,4 @@
-// Serves the site, a read-only RPC proxy at /rpc and the vault's stock prices at /prices.
+// Serves the site, a read-only RPC proxy at /rpc, the vault's stock prices at /prices and the fund's assets at /fund-tokens.
 // The private RPC URL lives in the Cloudflare secret RPC_URL and never reaches the browser.
 const ALLOWED = new Set([
   "eth_call", "eth_blockNumber", "eth_chainId", "eth_getLogs",
@@ -64,6 +64,48 @@ async function prices(req, ctx) {
   return res;
 }
 
+// /fund-tokens: every asset the fund buys, the way GlazeCorp lists them: from Resonance's strategy-added events.
+// GlazeCorp's vault pays only the tokens a redeemer names, so the bonds page names all of these. The list up to SEED is
+// written here; newer blocks are scanned and the result is cached, so a new strategy shows up within 10 minutes.
+const RESONANCE = "0x2e501353e21fd7c11aa6bf07ab18f9d7d3c94a99";
+const STRATEGY_ADDED = "0x0f6423cc4002349cf549d736d2f2d5eab68b792892082f67bb50a8d8c40b1dbe";   // asset in the data
+const SEED = { block: 134371560, tokens: [
+  "0xdf49f9b857e0f32cf0056cbe3c1c6177fe7f4288", "0x329fcaceb9ad6f9580dd5f643fed0646900d043c", "0x894e1ec2d74ffe5aef8dc8a9e84686accb964f2a",
+  "0x8b2f88497f15a18e9d4ffa1a8ffb8538399ae774", "0xbef75684c43c4ea7bd18dd532a2244674ee8b926", "0xa8614a2307c7abb82db0ab5193391ded5beb6ef9",
+  "0xbbb6c29bcc3a1028a2b54310df73f4f7a3bcb373",
+] };
+const TOKENS_TTL = 600, LOG_STEP = 400000;
+async function chainCall(env, method, params) {
+  for (const url of [env.RPC_URL, "https://rpc.mainnet.chain.robinhood.com"].filter(Boolean)) {
+    try {
+      const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+      const j = r.ok ? await r.json() : null;
+      if (j && j.result !== undefined) return j.result;
+    } catch { /* next endpoint */ }
+  }
+  throw new Error(method + " failed");
+}
+async function fundTokens(req, env, ctx) {
+  const cache = caches.default, key = new Request(new URL("/fund-tokens-state", req.url).toString());
+  const hit = await cache.match(key);
+  let state = hit ? await hit.json() : { ...SEED, at: 0 };
+  if (Date.now() / 1000 - state.at > TOKENS_TTL) {
+    try {
+      const latest = parseInt(await chainCall(env, "eth_blockNumber", []), 16);
+      const found = new Set(state.tokens);
+      for (let from = state.block + 1; from <= latest; from += LOG_STEP) {
+        const to = Math.min(latest, from + LOG_STEP - 1);
+        const logs = await chainCall(env, "eth_getLogs", [{ address: RESONANCE, topics: [STRATEGY_ADDED], fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) }]);
+        logs.forEach(l => found.add("0x" + l.data.slice(-40).toLowerCase()));
+        state = { block: to, tokens: [...found], at: 0 };
+      }
+      state.at = Math.floor(Date.now() / 1000);
+      ctx.waitUntil(cache.put(key, new Response(JSON.stringify(state), { headers: { "cache-control": "public, max-age=2592000" } })));
+    } catch { /* answer with what is known */ }
+  }
+  return new Response(JSON.stringify({ tokens: state.tokens, block: state.block }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } });
+}
+
 // /bonds: the main page, where the Vault shows its Reactor tab before it opens to everyone. Linked from nowhere and
 // kept out of search engines.
 async function bonds(req, env) {
@@ -79,6 +121,7 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === "/prices") return req.method === "GET" ? prices(req, ctx) : new Response("Method not allowed", { status: 405 });
     if (url.pathname === "/bonds" || url.pathname === "/bonds/") return bonds(req, env);
+    if (url.pathname === "/fund-tokens") return req.method === "GET" ? fundTokens(req, env, ctx) : new Response("Method not allowed", { status: 405 });
     if (url.pathname !== "/rpc") return env.ASSETS.fetch(req);
 
     if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
