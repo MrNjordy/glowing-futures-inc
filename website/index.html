@@ -716,6 +716,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 @media (max-width: 600px) { .terminal .row.r-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .terminal .row.r-gauges .cell b { font-size: 16px; white-space: nowrap; } }
 /* Employee Benefits: Pension / Hazard Pay (LP farm) sub-tabs */
 .b-tabs { grid-template-columns: repeat(2, 1fr); max-width: 420px; margin: 26px 0 0; }
+.terminal .row.f-gauges { grid-template-columns: repeat(2, 1fr); }
 .f-desk .p-tabs { grid-template-columns: repeat(3, 1fr); }
 .f-desk [hidden], #lpfarm[hidden], #pension[hidden], .chet-note[hidden] { display: none !important; }
 .terminal .row.p-stats.f-stats { grid-template-columns: repeat(3, 1fr); }
@@ -1234,11 +1235,9 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     <div class="terminal">
       <p class="log">&gt; Add CAPS/ETH liquidity to the company pool and stake it here. Hazard pay streams in CAPS, every second you stay on the line.
 &gt; Bring ETH, USDG, or ETH with CAPS: one transaction swaps, adds the liquidity and stakes it for you.</p>
-      <div class="row r-gauges">
+      <div class="row f-gauges">
         <div class="cell"><span>LP ON THE LINE</span><b id="f-total">--</b><small class="p-sub" id="f-total-usd"></small></div>
-        <div class="cell"><span>HAZARD PAY A DAY</span><b id="f-rate">--</b><small class="p-sub" id="f-rate-usd"></small></div>
         <div class="cell"><span>EST. APR</span><b id="f-apr">--</b><small class="p-sub" id="f-apr-sub"></small></div>
-        <div class="cell"><span>FUNDED UNTIL</span><b id="f-end">--</b><small class="p-sub" id="f-left"></small></div>
       </div>
 
       <div class="p-file">
@@ -3356,7 +3355,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   const FARM = (LIVE.farm && LIVE.farm.farm || "").toLowerCase(), ZAP = (LIVE.farm && LIVE.farm.zap || "").toLowerCase();
   if (!FARM || !ZAP) {   // not commissioned yet: figures show offline, with nothing to press
     $("f-tag").textContent = "Under construction";
-    $("f-end").textContent = "Offline"; $("f-left").textContent = "Not yet commissioned";
+    $("f-apr-sub").textContent = "Not yet commissioned";
     $("f-connect").hidden = true;
     return;
   }
@@ -3466,21 +3465,11 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     const t = st;
     $("f-total").textContent = lpText(t.total) + " LP";
     $("f-total-usd").textContent = "≈ " + usd(num(t.total, 18) * t.lpUsd);
-    $("f-rate").textContent = caps(t.rate) + " CAPS";
-    $("f-rate-usd").textContent = "≈ " + usd(num(t.rate, 18) * t.capsUsd);
     const running = t.rate > 0n && t.left > 0n;
     if (t.total > 0n && running) {
       $("f-apr").textContent = pct(num(t.rate, 18) * t.capsUsd * 365 / (num(t.total, 18) * t.lpUsd) * 100);
       $("f-apr-sub").textContent = "At today's prices";
     } else { $("f-apr").textContent = "--"; $("f-apr-sub").textContent = running ? "First on the line takes it all" : ""; }
-    const daysLeft = t.rate > 0n ? Number(t.left) / Number(t.rate) : 0;
-    if (t.rate === 0n) { $("f-end").textContent = "Paused"; $("f-left").textContent = caps(t.left) + " CAPS waiting"; }
-    else if (t.left === 0n) { $("f-end").textContent = "Not funded"; $("f-left").textContent = "Awaiting the next batch"; }
-    else if (t.total === 0n) { $("f-end").textContent = "Waiting"; $("f-left").textContent = fmt(daysLeft, 1) + " days of pay funded, starts with the first stake"; }
-    else {
-      $("f-end").textContent = new Date(t.finish * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-      $("f-left").textContent = span(Math.max(0, t.finish - now())) + " left · " + caps(t.left) + " CAPS";
-    }
   }
 
   // ---- wallet
