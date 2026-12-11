@@ -26,8 +26,8 @@ GlazeCorp Mine --(2% creator fee)--> FeeSplitter --(1%)--> EmployeePension --> s
 | [`DevVesting`](contracts/src/DevVesting.sol) | Locks the dev supply: nothing can be released for 182 days after deployment, then it vests evenly over 365 days (OpenZeppelin `VestingWallet`). Cannot be renounced. |
 | [`TreasuryLock`](contracts/src/TreasuryLock.sol) | Holds the company's CAPS. They can only go to whitelisted addresses, at most 500,000 CAPS in any rolling 24 hours, and any amount can be burned. See [Supply locks](#supply-locks). |
 | [`ShiftNames`](contracts/src/ShiftNames.sol) | A name for your wallet on the shift terminal. Each wallet sets its own; names are unique whatever the capitals, 1 to 20 plain characters. No owner. |
-| [`ReactorBonds`](contracts/src/ReactorBonds.sol) | **In development, not deployed.** Buy CAPS at a discount by adding liquidity to the NNE/USDG and OKLO/USDG reactors (pay USDG, or bring both tokens). CAPS vest over 3 days. |
-| [`ReactorVault`](contracts/src/ReactorVault.sol) | **In development, not deployed.** Holds the two reactors. Redeem burns CAPS once through the fund vault and pays your share of the vault and of both reactors in one transaction. Fees to the Welfare Fund. |
+| [`ReactorBonds`](contracts/src/ReactorBonds.sol) | Buy CAPS at a discount by adding liquidity to the NNE/USDG and OKLO/USDG reactors (pay USDG, or bring both tokens). CAPS vest over 3 days. Deployed; bonds not open yet. |
+| [`ReactorVault`](contracts/src/ReactorVault.sol) | Holds the two reactors. Redeem burns CAPS once through the fund vault and pays your share of the vault and of both reactors in one transaction. Fees to the Welfare Fund. |
 
 ### Deployments (Robinhood Chain, chain id 4663)
 
@@ -45,6 +45,8 @@ GlazeCorp Mine --(2% creator fee)--> FeeSplitter --(1%)--> EmployeePension --> s
 | DevVesting | [`0x2F4C87497a712d1e3B6528455283213823038F46`](https://robin.etherscan.io/address/0x2F4C87497a712d1e3B6528455283213823038F46) |
 | TreasuryLock | [`0xBB394BC14408515be572F95feEE0C15651b865F4`](https://robin.etherscan.io/address/0xBB394BC14408515be572F95feEE0C15651b865F4) |
 | ShiftNames | [`0x0cB8e2872974a8472C138a203F82e6A88A8FC70b`](https://robin.etherscan.io/address/0x0cB8e2872974a8472C138a203F82e6A88A8FC70b) |
+| ReactorVault | [`0x789c84C2c4F0d0813f19F3C6Cd971C0652d9749E`](https://robin.etherscan.io/address/0x789c84C2c4F0d0813f19F3C6Cd971C0652d9749E) |
+| ReactorBonds | [`0x7195135225446B85d47C45F67467c0Df1216867c`](https://robin.etherscan.io/address/0x7195135225446B85d47C45F67467c0Df1216867c) |
 
 ## Supply locks
 
@@ -73,38 +75,39 @@ To watch it: `whitelistReadyAt(address)`, `whitelisted(address)`, `dailyLimit()`
 Both contracts are covered by mainnet fork tests, including adversarial ones, in
 [`contracts/test/fork`](contracts/test/fork).
 
-## Reactor bonds (in development)
+## Reactor bonds
 
-Not deployed yet. Two contracts:
+Deployed 11 December 2026 (addresses above). The NNE reactor holds liquidity and redeems; **bonds are not open yet.**
+Two contracts:
 
 - [`ReactorBonds`](contracts/src/ReactorBonds.sol) sells CAPS at a discount in exchange for liquidity in the
-  company's two reactors, the NNE/USDG and OKLO/USDG Uniswap v4 positions.
+  company's two reactors, the NNE/USDG and OKLO/USDG Uniswap v4 positions. NNE is live first.
 - [`ReactorVault`](contracts/src/ReactorVault.sol) holds those positions as an add-on to the fund vault. Redeeming
   through it burns your CAPS once, through the fund vault (which pays its usual share to you), and pays you the
   same share of both reactors, as NNE, OKLO and USDG, in the same transaction. Liquidity only leaves through
-  redemptions. Trading fees go to the Welfare Fund (collected before every redemption and every bond, so no
-  redeemer or bonder takes them). The owner can move a reactor to a new price range in one transaction; the tokens
-  never leave the contract. Addresses whose CAPS don't share the reactors (locks, treasury, bonds) are set with a
-  48-hour notice and can't redeem.
+  redemptions; the owner can't take it. Trading fees go to the Welfare Fund (collected before every redemption and
+  every bond, so no redeemer or bonder takes them). Each reactor holds up to five positions; the owner can only add
+  one. Nothing is ever moved or removed. The NNE reactor's range is $4 to $80 per NNE.
 
 Bonds:
 
-- **Two ways to pay.** USDG alone (the contract swaps part of it into the stock and adds both to the position, like
-  the auction filler does for auctions), or the stock and USDG directly. Whatever the position doesn't take is sent
-  back. Only what actually goes into the reactor is counted.
-- **Vesting.** Bonded CAPS vest linearly over 3 days; claim any time.
-- **Daily size, automatic.** Half of the CAPS burned the previous day, split 50/50 between the reactors, and only
-  while the CAPS market cap is at least $50,000. Burns are read from CAPS `lifetimeBurned()` at the start of each UTC day.
-- **Everything adjustable by the owner.** Share of burns, market-cap floor, split (anything from 100/0 to 0/100),
-  automatic mode on or off, a manual amount for the day (which replaces the automatic one, at any market cap),
-  discount (max 30%), vesting (max 30 days), size per bond, a hard daily ceiling, pause.
-- **Supply.** Bonded CAPS come from CAPS held by the contract, sent from the treasury. Nothing is minted and no CAPS
-  goes into a pool. CAPS owed to bonders can't be withdrawn.
-- **Prices.** A keeper posts CAPS and stock prices (time-averaged, never the CAPS spot price in the same
-  transaction); bonds stop if the prices are more than 2 hours old.
+- **Two ways to pay.** USDG alone (the contract swaps part of it into the stock and adds both to the position), or
+  the stock and USDG directly. Whatever the position doesn't take is sent back. Only what actually goes into the
+  reactor is counted, at the lower of the keeper's stock price and the pool price.
+- **Price and vesting.** The keeper's CAPS price minus the discount (set to 15%), vesting linearly over 3 days;
+  claim any time. A bond is refused unless its price is above the backing per CAPS (fund vault plus reactors) plus 5%.
+- **Daily size.** Automatic: half of the CAPS burned the previous day, while the CAPS market cap is at least $50,000.
+  Below that, only a manual amount the owner opens for one UTC day.
+- **Owner settings.** Share of burns, market-cap floor, split between the reactors, automatic mode, the day's manual
+  amount, discount (max 30%), vesting (max 30 days), size per bond, a daily ceiling, backing margin, pause, the keeper.
+- **Supply.** Bonded CAPS come from CAPS held by the contract, sent from the treasury lock. Nothing is minted and no
+  CAPS goes into a pool. CAPS owed to bonders can't be withdrawn.
+- **Prices.** Only the keeper posts prices: CAPS as the higher of its 30-minute and 4-hour medians (never the spot
+  price), the stocks, and the fund and reactor values. Bonds stop if the prices are more than 15 minutes old.
 
-Before deployment: fork tests against the live reactor positions and the fund vault, the keeper, a review, and the
-website's reactor room.
+Tested: unit tests, fork tests against the live positions and the fund vault, and a deploy rehearsal on a fork.
+Next: a second bond contract that prices by Dutch auction and reads more of its prices
+on-chain, before the market cap nears $50,000. It plugs into the same vault.
 
 ## How the pieces work
 
