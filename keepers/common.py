@@ -62,6 +62,9 @@ def setup_logging(name: str) -> logging.Logger:
     return logger
 
 
+RPC_REST = 300  # seconds a failing RPC endpoint is skipped
+
+
 class FallbackProvider(HTTPProvider):
     """Sends each request to the first endpoint that answers: the private RPC first, then the public one."""
 
@@ -70,13 +73,21 @@ class FallbackProvider(HTTPProvider):
             raise ValueError("no RPC endpoint configured")
         super().__init__(urls[0], request_kwargs={"timeout": 8})
         self.providers = [HTTPProvider(url, request_kwargs={"timeout": 8}) for url in urls]
+        self.resting: dict[int, float] = {}  # endpoint index -> time it may be tried again
 
     def make_request(self, method: RPCEndpoint, params) -> RPCResponse:
+        """An endpoint that fails rests for 5 minutes, so a dead RPC doesn't slow every call; if all rest, try all."""
+        now = time.time()
+        order = [i for i in range(len(self.providers)) if self.resting.get(i, 0) <= now]
+        order += [i for i in range(len(self.providers)) if i not in order]
         last_error: Exception | None = None
-        for provider in self.providers:
+        for i in order:
             try:
-                return provider.make_request(method, params)
+                response = self.providers[i].make_request(method, params)
+                self.resting.pop(i, None)
+                return response
             except Exception as error:  # timeouts, HTTP errors, rate limits
+                self.resting[i] = time.time() + RPC_REST
                 last_error = error
         raise last_error
 
