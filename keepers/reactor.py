@@ -11,7 +11,7 @@ posts five numbers with setPrices():
      (the vault's own CAPS are left out)
   5. reactor value in USDG (6 decimals): every Reactor Vault position at the pool price, plus idle tokens
 
-Prices: stocks from Pyth (NNE, OKLO, LMT; Hermes needs PYTH_API_KEY in .env since Aug 2026) and Chainlink (PLTR, ANT), and for NNE and OKLO their pools as a fallback. ETH from Chainlink. CAPS from the CAPS/WETH pool times the ETH price.
+Prices: stocks from Pyth if PYTH_API_KEY is set (NNE, OKLO, LMT; paid since Aug 2026), else Yahoo then Stooq quotes, and Chainlink (PLTR, ANT), and for NNE and OKLO their pools as a fallback. ETH from Chainlink. CAPS from the CAPS/WETH pool times the ETH price.
 
 The bond contract only lets its keeper post, so this runs from the wallet set with setKeeper() - the keepers' shared
 wallet (KEEPER_PRIVATE_KEY). common.Sender makes sure no two keepers send from it at the same moment.
@@ -238,11 +238,36 @@ class ReactorKeeper:
         s = self.sqrt_price(CAPS_WETH_POOL) / Q96
         return eth_usd / (s * s)
 
+    def web_quote(self, name: str) -> tuple[float, str] | None:
+        """Last trade from Yahoo's chart API, else Stooq. No key; unofficial, so sanity-checked."""
+        try:
+            meta = _get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{name}?interval=1d&range=5d")["chart"]["result"][0]["meta"]
+            price, at = float(meta["regularMarketPrice"]), int(meta["regularMarketTime"])
+            if price > 0 and time.time() - at <= FEED_MAX_AGE and meta.get("currency") == "USD":
+                return price, "yahoo"
+        except Exception as error:
+            self.log.warning("Yahoo %s failed: %s", name, str(error)[:120])
+        try:
+            request = urllib.request.Request(
+                f"https://stooq.com/q/l/?s={name.lower()}.us&f=sd2t2c&h&e=csv", headers={"user-agent": "glowing-reactor-keeper"}
+            )
+            with urllib.request.urlopen(request, timeout=10) as response:
+                row = response.read().decode().strip().splitlines()[-1].split(",")
+            day, price = row[1], float(row[3])
+            age = time.time() - time.mktime(time.strptime(day, "%Y-%m-%d"))
+            if price > 0 and age <= FEED_MAX_AGE:
+                return price, "stooq"
+        except Exception as error:
+            self.log.warning("Stooq %s failed: %s", name, str(error)[:120])
+        return None
+
     def stock_prices(self, eth_usd: float) -> dict[str, tuple[float, str]]:
         """USD per whole token for each stock, with where it came from."""
         out: dict[str, tuple[float, str]] = {}
-        pyth = {k: v for k, v in STOCKS.items() if "pyth" in v}
+        pyth = {k: v for k, v in STOCKS.items() if "pyth" in v and self.env.get("PYTH_API_KEY")}  # no key: skip Pyth
         try:
+            if not pyth:
+                raise LookupError
             query = urllib.parse.urlencode([("ids[]", v["pyth"]) for v in pyth.values()] + [("parsed", "true")])
             parsed = {
                 "0x" + p["id"].lower().removeprefix("0x"): p["price"] for p in _get_json(f"{HERMES}?{query}", self.env.get("PYTH_API_KEY", ""))["parsed"]
@@ -251,6 +276,8 @@ class ReactorKeeper:
                 p = parsed.get(stock["pyth"].lower())
                 if p and int(p["price"]) > 0 and time.time() - int(p["publish_time"]) <= FEED_MAX_AGE:
                     out[name] = (int(p["price"]) * 10 ** int(p["expo"]), "pyth")
+        except LookupError:
+            pass
         except Exception as error:
             self.log.warning("Pyth unavailable: %s", str(error)[:120])
         for name, stock in STOCKS.items():
@@ -263,6 +290,12 @@ class ReactorKeeper:
                     out[name] = (price, "chainlink")
             except Exception as error:
                 self.log.warning("Chainlink %s failed: %s", name, str(error)[:120])
+        for name in STOCKS:  # no Pyth key: free stock quotes (unofficial, so each one is checked)
+            if name in out:
+                continue
+            price = self.web_quote(name)
+            if price:
+                out[name] = price
         if "NNE" not in out:  # last resort: the pool itself (bonds then credit at the pool price, which they cap at)
             s = self.sqrt_price(pool_id(NNE_POOL_KEY)) / Q96  # USDG is currency0: NNE per USDG, raw units
             out["NNE"] = (1e12 / (s * s), "pool")
