@@ -1478,6 +1478,8 @@ const ACCOUNTS = [
   { name: "The vault", note: "Treasury holding the fund's stocks", address: "0xc1Ef638D273dA79F3C2A51652eE0Fe3b9F490FEE" },
   { name: "Employee Pension", note: "Staking contract: 1% of mining, paid to stakers", address: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c" },
   { name: "Shift Jackpot", note: "Jackpot contract: 1% of mining builds the pot", address: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8" },
+  { name: "Hazard Pay farm", note: "Stake CAPS/WETH liquidity, earn CAPS daily", address: "0x76f7Ee32D087BA5B1F26e4a48BA6978b4EE7113E" },
+  { name: "Hazard Pay zap", note: "ETH, USDG or ETH + CAPS to staked liquidity in one go", address: "0x22059592c1ff854b2Ee85BaBdc394A75b130ABf8" },
   { name: "Fee Splitter", note: "Receives the 2% mining fee and splits it", address: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264" },
   { name: "Auction Filler", note: "Fills the fund's auctions with USDG", address: "0x973D0A1BF631988b3f950a7480900fC66B267F42" },
   { name: "Shift Scheduler", note: "Takes your scheduled shifts at your price", address: "0xB87f713E9d17f86Fe9F96e7F0F38c7B31B692fDf" },
@@ -1555,7 +1557,7 @@ const LIVE = {
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
   splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
   pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
-  farm: { farm: "", zap: "" },   // Hazard Pay: LP Farm + LP Zap (empty: shown as not yet commissioned)
+  farm: { farm: "0x76f7Ee32D087BA5B1F26e4a48BA6978b4EE7113E", zap: "0x22059592c1ff854b2Ee85BaBdc394A75b130ABf8" },   // Hazard Pay: LP Farm + LP Zap (deployed 12 Dec 2026)
   reactor: { bonds: "0x7195135225446B85d47C45F67467c0Df1216867c", vault: "0x789c84C2c4F0d0813f19F3C6Cd971C0652d9749E" },   // Reactor Bonds + Reactor Vault (deployed 11 Dec 2026)
   jackpotFromBlock: 126027533,   // Jackpot deployment block (winner scan starts here)
   rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback

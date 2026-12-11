@@ -28,6 +28,8 @@ GlazeCorp Mine --(2% creator fee)--> FeeSplitter --(1%)--> EmployeePension --> s
 | [`ShiftNames`](contracts/src/ShiftNames.sol) | A name for your wallet on the shift terminal. Each wallet sets its own; names are unique whatever the capitals, 1 to 20 plain characters. No owner. |
 | [`ReactorBonds`](contracts/src/ReactorBonds.sol) | Buy CAPS at a discount by adding liquidity to the NNE/USDG and OKLO/USDG reactors (pay USDG, or bring both tokens). CAPS vest over 3 days. Deployed; bonds not open yet. |
 | [`ReactorVault`](contracts/src/ReactorVault.sol) | Holds the two reactors. Redeem burns CAPS once through the fund vault and pays your share of the vault and of both reactors in one transaction. Fees to the Welfare Fund. |
+| [`LPFarm`](contracts/src/LPFarm.sol) | Hazard Pay: stake the CAPS/WETH full-range LP token and earn CAPS at a fixed daily rate (500,000 a day at launch), shared by stake, until the funded CAPS run out. Nothing streams while nothing is staked. Nothing is locked. The owner can add CAPS and change the rate (at most 2,000,000 a day); it can never take staked LP or any CAPS. |
+| [`LPZap`](contracts/src/LPZap.sol) | ETH, USDG or ETH + CAPS to staked LP in one transaction: swaps through the Universal Router, adds the liquidity on GlazeCorp's full-range pool, stakes it in the farm for the caller and sends back what the pool didn't take. Holds nothing between calls and has no owner. |
 
 ### Deployments (Robinhood Chain, chain id 4663)
 
@@ -47,6 +49,8 @@ GlazeCorp Mine --(2% creator fee)--> FeeSplitter --(1%)--> EmployeePension --> s
 | ShiftNames | [`0x0cB8e2872974a8472C138a203F82e6A88A8FC70b`](https://robin.etherscan.io/address/0x0cB8e2872974a8472C138a203F82e6A88A8FC70b) |
 | ReactorVault | [`0x789c84C2c4F0d0813f19F3C6Cd971C0652d9749E`](https://robin.etherscan.io/address/0x789c84C2c4F0d0813f19F3C6Cd971C0652d9749E) |
 | ReactorBonds | [`0x7195135225446B85d47C45F67467c0Df1216867c`](https://robin.etherscan.io/address/0x7195135225446B85d47C45F67467c0Df1216867c) |
+| LPFarm | [`0x76f7Ee32D087BA5B1F26e4a48BA6978b4EE7113E`](https://robin.etherscan.io/address/0x76f7Ee32D087BA5B1F26e4a48BA6978b4EE7113E) |
+| LPZap | [`0x22059592c1ff854b2Ee85BaBdc394A75b130ABf8`](https://robin.etherscan.io/address/0x22059592c1ff854b2Ee85BaBdc394A75b130ABf8) |
 
 ## Supply locks
 
@@ -135,7 +139,7 @@ behind real time, a worker could learn a roll before mining.
 ```
 contracts/      Foundry project
   src/          EmployeePension, FeeSplitter, Jackpot, AuctionFiller, ShiftScheduler, DevVesting,
-                TreasuryLock, ShiftNames, ReactorBonds, ReactorVault, interfaces, vendored drand BLS library
+                TreasuryLock, ShiftNames, ReactorBonds, ReactorVault, LPFarm, LPZap, interfaces, vendored drand BLS library
   test/         unit, edge-case, invariant and mainnet fork tests
   script/       deployment
 keepers/        harvest, jackpot and shift-scheduler keepers (Python)
