@@ -714,6 +714,14 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 #r-b-hint.warn, #r-x-hint.warn { color: #e08a6a; }
 @media (max-width: 600px) { .v-tabs { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 600px) { .terminal .row.r-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .terminal .row.r-gauges .cell b { font-size: 16px; white-space: nowrap; } }
+/* Employee Benefits: Pension / Hazard Pay (LP farm) sub-tabs */
+.b-tabs { grid-template-columns: repeat(2, 1fr); max-width: 420px; margin: 26px 0 0; }
+.f-desk .p-tabs { grid-template-columns: repeat(3, 1fr); }
+.f-desk [hidden], #lpfarm[hidden], #pension[hidden], .chet-note[hidden] { display: none !important; }
+.terminal .row.p-stats.f-stats { grid-template-columns: repeat(3, 1fr); }
+#f-tag:empty, #f-status:empty, #f-z-hint:empty { display: none; }
+#f-z-hint.warn { color: #e08a6a; }
+@media (max-width: 600px) { .b-tabs { grid-template-columns: repeat(2, 1fr); } .terminal .row.p-stats.f-stats { grid-template-columns: 1fr 1fr; } .f-stats .p-claim-cell { grid-column: 1 / -1; } .f-desk .p-tabs button { font-size: 15px; } #f-zap .fd-with { flex-direction: column; align-items: stretch; } #f-zap .fd-with div button { flex: 1; padding: 6px 6px 4px; white-space: nowrap; } }
 </style>
 </head>
 <body>
@@ -735,7 +743,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <a class="tab" href="#home" data-tab="home"><small>Lobby</small>Home</a>
       <a class="tab" href="#company" data-tab="company"><small>Prospectus</small>Company</a>
       <a class="tab" href="#shift" data-tab="shift"><small>Mining</small>Shift</a>
-      <a class="tab" href="#pension" data-tab="pension"><small>Benefits</small>Pension</a>
+      <a class="tab" href="#pension" data-tab="pension"><small>Employee</small>Benefits</a>
       <a class="tab" href="#vault" data-tab="vault"><small>Treasury</small>Vault</a>
     </div>
     <button type="button" class="wallet-btn" data-wallet>Connect wallet</button>
@@ -1168,8 +1176,13 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 </main>
 
 <main class="view" id="view-pension" data-view="pension">
-<header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Employee benefits</div><h1 style="font-size:clamp(56px,8vw,104px)">The Employee Pension</h1><p class="lede" style="max-width:50ch">Stake your CAPS and draw USDG from every shift worked at the mine. Stay longer, earn more.</p></div>
-    <figure class="chet-note"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Your pension is in safe hands. Mostly yours."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure></div></header>
+<header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Employee benefits</div><h1 style="font-size:clamp(56px,8vw,104px)" id="b-title">The Employee Pension</h1><p class="lede" style="max-width:50ch" id="b-lede">Stake your CAPS and draw USDG from every shift worked at the mine. Stay longer, earn more.</p></div>
+    <figure class="chet-note" id="b-chet-pension"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Your pension is in safe hands. Mostly yours."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure>
+    <figure class="chet-note" id="b-chet-farm" hidden><img src="assets/chet-panic.webp" width="360" height="530" alt="Chet Lumen sweating"><figcaption>"Hazard pay is paid daily. So is the hazard."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure></div></header>
+<div class="wrap"><div class="p-tabs s-tabs v-tabs b-tabs" role="tablist">
+  <button type="button" role="tab" id="b-tab-pension" aria-selected="true" aria-controls="pension">Pension</button>
+  <button type="button" role="tab" id="b-tab-farm" aria-selected="false" aria-controls="lpfarm">Hazard Pay</button>
+</div></div>
 <section id="pension">
   <div class="wrap">
     <div class="sec-head p-head"><h2>Pension office</h2><button type="button" class="howto-link" data-help="help-pension">How it works</button><span class="tag" id="p-tag"></span></div>
@@ -1214,6 +1227,87 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     </div>
   </div>
 </section>
+
+<section id="lpfarm" hidden>
+  <div class="wrap">
+    <div class="sec-head p-head"><h2>Hazard pay office</h2><button type="button" class="howto-link" data-help="help-farm">How it works</button><span class="tag" id="f-tag"></span></div>
+    <div class="terminal">
+      <p class="log">&gt; Add CAPS/ETH liquidity to the company pool and stake it here. Hazard pay streams in CAPS, every second you stay on the line.
+&gt; Bring ETH, USDG, or ETH with CAPS: one transaction swaps, adds the liquidity and stakes it for you.</p>
+      <div class="row r-gauges">
+        <div class="cell"><span>LP ON THE LINE</span><b id="f-total">--</b><small class="p-sub" id="f-total-usd"></small></div>
+        <div class="cell"><span>HAZARD PAY A DAY</span><b id="f-rate">--</b><small class="p-sub" id="f-rate-usd"></small></div>
+        <div class="cell"><span>EST. APR</span><b id="f-apr">--</b><small class="p-sub" id="f-apr-sub"></small></div>
+        <div class="cell"><span>FUNDED UNTIL</span><b id="f-end">--</b><small class="p-sub" id="f-left"></small></div>
+      </div>
+
+      <div class="p-file">
+        <h3>YOUR HAZARD FILE</h3>
+        <div id="f-connect">
+          <p class="log">&gt; Identify yourself, employee.</p>
+          <div class="p-wallets"><button type="button" class="p-btn main" data-wallet>Connect wallet</button></div>
+        </div>
+        <div id="f-me" hidden>
+          <div class="row p-stats f-stats">
+            <div class="cell"><span>LP STAKED</span><b id="f-staked">--</b><small class="p-sub" id="f-staked-usd"></small></div>
+            <div class="cell"><span>YOUR PAY</span><b id="f-mine">--</b><small class="p-sub" id="f-share"></small></div>
+            <div class="cell p-claim-cell"><span>CAPS TO CLAIM</span><b id="f-earned">--</b><button type="button" class="p-btn small" id="f-claim">Claim</button></div>
+          </div>
+          <div class="p-desk f-desk">
+            <div class="p-tabs" role="tablist">
+              <button type="button" role="tab" id="f-tab-zap" aria-selected="true" aria-controls="f-zap">Zap in</button>
+              <button type="button" role="tab" id="f-tab-stake" aria-selected="false" aria-controls="f-stake">Stake LP</button>
+              <button type="button" role="tab" id="f-tab-withdraw" aria-selected="false" aria-controls="f-withdraw">Withdraw</button>
+            </div>
+
+            <div class="p-panel" id="f-zap" role="tabpanel">
+              <div class="fd-with"><span>Pay with</span><div><button type="button" id="f-pay-eth" aria-pressed="true">ETH</button><button type="button" id="f-pay-usdg" aria-pressed="false">USDG</button><button type="button" id="f-pay-pair" aria-pressed="false">ETH + CAPS</button></div></div>
+              <div class="p-amount">
+                <div class="p-amount-top"><span>YOU PAY</span><button type="button" id="f-z-avail">WALLET: --</button></div>
+                <div class="p-amount-row"><input id="f-z-input" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount"><span class="p-unit" id="f-z-unit">ETH</span><button type="button" id="f-z-max">MAX</button></div>
+              </div>
+              <div class="p-amount" id="f-z-caps-box" hidden>
+                <div class="p-amount-top"><span>AND CAPS</span><button type="button" id="f-z-caps-avail">WALLET: --</button></div>
+                <div class="p-amount-row"><input id="f-z-caps" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="CAPS"><span class="p-unit">CAPS</span><button type="button" id="f-z-caps-match">MATCH</button></div>
+              </div>
+              <div class="fd-box" id="f-z-detail" hidden>
+                <div id="f-z-lines"></div>
+                <div class="fd-swap"><div class="fd-line"><small>Max slippage</small><span class="fd-slip" id="f-slip"></span></div></div>
+              </div>
+              <div class="fd-box" id="f-z-get" hidden>
+                <span class="fd-label">You stake</span>
+                <b class="fd-big" id="f-z-lp">--</b>
+                <div class="fd-line"><small id="f-z-usd"></small><small id="f-z-day"></small></div>
+              </div>
+              <p class="p-note" id="f-z-hint"></p>
+              <button type="button" class="p-btn main fd-go" id="f-z-go" disabled>Zap in</button>
+            </div>
+
+            <div class="p-panel" id="f-stake" role="tabpanel" hidden>
+              <div class="p-amount">
+                <div class="p-amount-top"><span>LP TO STAKE</span><button type="button" id="f-s-avail">WALLET: --</button></div>
+                <div class="p-amount-row"><input id="f-s-input" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="LP tokens to stake"><span class="p-unit">LP</span><button type="button" id="f-s-max">MAX</button></div>
+              </div>
+              <p class="p-note">Already hold the CAPS/WETH LP token (added on GlazeCorp, say)? Stake it here as it is.</p>
+              <button type="button" class="p-btn main fd-go" id="f-s-go" disabled>Stake</button>
+            </div>
+
+            <div class="p-panel" id="f-withdraw" role="tabpanel" hidden>
+              <div class="p-amount">
+                <div class="p-amount-top"><span>LP TO WITHDRAW</span><button type="button" id="f-w-avail">STAKED: --</button></div>
+                <div class="p-amount-row"><input id="f-w-input" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="LP tokens to withdraw"><span class="p-unit">LP</span><button type="button" id="f-w-max">MAX</button></div>
+              </div>
+              <p class="p-note">The LP tokens come back to your wallet. Your unclaimed CAPS stay here to claim any time. To turn LP back into ETH and CAPS, remove the liquidity on GlazeCorp.</p>
+              <button type="button" class="p-btn main fd-go" id="f-w-go" disabled>Withdraw</button>
+              <button type="button" class="p-link" id="f-exit" hidden>Withdraw everything and claim CAPS</button>
+            </div>
+          </div>
+          <p class="log m-status" id="f-status"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
 </main>
 
 <dialog class="howto" id="help-reactor" aria-labelledby="help-reactor-t">
@@ -1229,6 +1323,21 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     <li><b>Prices.</b> The company keeper posts CAPS, NNE and backing figures every few minutes. If they go stale, bonds stop until fresh ones arrive.</li>
   </ul>
   <p class="howto-foot" id="help-reactor-c">Contracts are listed here once the reactor is commissioned.</p>
+</dialog>
+
+<dialog class="howto" id="help-farm" aria-labelledby="help-farm-t">
+  <button type="button" class="howto-x" aria-label="Close">&times;</button>
+  <h3 id="help-farm-t">How hazard pay works</h3>
+  <ul>
+    <li><b>Provide liquidity, earn CAPS.</b> Stake the CAPS/WETH LP token of the company pool. A fixed amount of CAPS a day is shared between stakers by stake, streamed every second.</li>
+    <li><b>Zap in.</b> Bring ETH, USDG, or ETH with CAPS. One transaction swaps what's needed, adds the liquidity on GlazeCorp's pool and stakes the LP for you. What the pool doesn't take comes straight back.</li>
+    <li><b>Already have LP?</b> Stake it on the Stake LP tab.</li>
+    <li><b>Nothing is locked.</b> Withdraw your LP and claim your CAPS any time. Withdrawing never needs CAPS to move.</li>
+    <li><b>Funded in batches.</b> Management sends CAPS in batches; pay runs at the daily rate until the batch is used up, and each top-up pushes the end date out. While nobody is staked, nothing is spent.</li>
+    <li><b>What you hold.</b> LP is half ETH, half CAPS. As the price moves, the mix changes (impermanent loss). The pool's trading fees go to the Employee Welfare Fund, not to LPs: your return is the CAPS.</li>
+    <li><b>APR is an estimate</b> from today's rate, today's stakers and today's prices. It falls as more liquidity joins.</li>
+  </ul>
+  <p class="howto-foot" id="help-farm-c">Contracts are listed here once the program is commissioned.</p>
 </dialog>
 
 <dialog class="howto" id="help-pension" aria-labelledby="help-pension-t">
@@ -1330,14 +1439,14 @@ const crackle = (function () {
 })();
 document.querySelectorAll(".tab, .brand").forEach(el => el.addEventListener("click", () => crackle()));
 
-// Departments: route on #home / #company / #shift / #pension / #vault
+// Departments: route on #home / #company / #shift / #pension / #vault (#farm opens Benefits on Hazard Pay)
 (function () {
-  const views = ["home", "company", "shift", "pension", "vault"];
+  const views = ["home", "company", "shift", "pension", "vault"], alias = { farm: "pension" };
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let first = true;
   function show() {
     const want = location.hash.slice(1);
-    const name = views.includes(want) ? want : "home";
+    const name = views.includes(want) ? want : alias[want] || "home";
     document.querySelectorAll(".view").forEach(v => {
       const on = v.dataset.view === name;
       v.classList.toggle("on", on);
@@ -1446,6 +1555,7 @@ const LIVE = {
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
   splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
   pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
+  farm: { farm: "", zap: "" },   // Hazard Pay: LP Farm + LP Zap (empty: shown as not yet commissioned)
   reactor: { bonds: "0x7195135225446B85d47C45F67467c0Df1216867c", vault: "0x789c84C2c4F0d0813f19F3C6Cd971C0652d9749E" },   // Reactor Bonds + Reactor Vault (deployed 11 Dec 2026)
   jackpotFromBlock: 126027533,   // Jackpot deployment block (winner scan starts here)
   rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback
@@ -3212,6 +3322,393 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   loadFund();
   setInterval(loadFund, 30000); setInterval(loadMe, 30000); setInterval(tick, 1000); setInterval(showPaid, 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadFund(); loadMe(); } });
+})();
+
+// Employee Benefits sub-tabs: Pension (#pension) and Hazard Pay, the LP farm (#farm)
+(function () {
+  const $ = id => document.getElementById(id);
+  const HERO = {
+    pension: ["The Employee Pension", "Stake your CAPS and draw USDG from every shift worked at the mine. Stay longer, earn more."],
+    farm: ["Hazard Pay", "Put ETH and CAPS on the line in the company pool and draw CAPS for every second you stay."],
+  };
+  function pick(which, push) {
+    const farm = which === "farm";
+    $("b-tab-pension").setAttribute("aria-selected", !farm); $("b-tab-farm").setAttribute("aria-selected", farm);
+    $("pension").hidden = farm; $("lpfarm").hidden = !farm;
+    $("b-chet-pension").hidden = farm; $("b-chet-farm").hidden = !farm;
+    $("b-title").textContent = HERO[which][0]; $("b-lede").textContent = HERO[which][1];
+    if (push) history.replaceState(null, "", farm ? "#farm" : "#pension");
+    if (farm) window.dispatchEvent(new Event("farm-shown"));
+  }
+  $("b-tab-pension").addEventListener("click", () => pick("pension", true));
+  $("b-tab-farm").addEventListener("click", () => pick("farm", true));
+  const fromHash = () => { if (location.hash === "#farm") pick("farm"); else if (location.hash === "#pension") pick("pension"); };
+  window.addEventListener("hashchange", fromHash); fromHash();
+})();
+
+// Hazard Pay (LP farm): stake the CAPS/WETH LP token and earn CAPS at a daily rate. Zap in with ETH, USDG or ETH + CAPS
+// through the LP Zap (swap, add liquidity on GlazeCorp's full-range pool and stake, in one transaction), or stake LP
+// already held. Reads go straight to the chain; every transaction is sent from the visitor's own wallet.
+(function () {
+  const $ = id => document.getElementById(id);
+  const FARM = (LIVE.farm && LIVE.farm.farm || "").toLowerCase(), ZAP = (LIVE.farm && LIVE.farm.zap || "").toLowerCase();
+  if (!FARM || !ZAP) {   // not commissioned yet: figures show offline, with nothing to press
+    $("f-tag").textContent = "Under construction";
+    $("f-end").textContent = "Offline"; $("f-left").textContent = "Not yet commissioned";
+    $("f-connect").hidden = true;
+    return;
+  }
+  const CAPS = "0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", WETH = "0x0bd7d308f8e1639fab988df18a8011f41eacad73";
+  const USDG = LIVE.usdg.toLowerCase(), LP = LIVE.lp.toLowerCase(), ETH = "0x0000000000000000000000000000000000000000";
+  const HOOK = "0x07b80789253ae7a4c5bc3d56b84ac9e639f92800", QUOTER = "0x8dc178efb8111bb0973dd9d722ebeff267c98f94";
+  const STATE_VIEW = "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b";
+  const POOL_ID = "6cd3a046a0c44dfd348c3874f4b4aac9f5eecb5f9034a3ac71f84dbdc4d6b560";
+  const FEE = 0.01, GAS_RESERVE = 3n * 10n ** 14n, DAY = 86400;
+  const short = a => a.slice(0, 6) + "…" + a.slice(-4);
+  const link = a => "<a href=\"" + LIVE.explorer + "/address/" + a + "\" target=\"_blank\" rel=\"noopener\">" + short(a) + "</a>";
+  $("help-farm-c").innerHTML = "Contracts: farm " + link(FARM) + " &middot; zap " + link(ZAP) + " &middot; LP token " + link(LP) +
+    ". Owner: can add CAPS and change the daily rate (at most 2,000,000 CAPS a day), can't take anyone's LP or CAPS. The zap has no owner.";
+
+  // ---- ABI pieces (hex without 0x)
+  const W = v => (BigInt(v) & ((1n << 256n) - 1n)).toString(16).padStart(64, "0");
+  const A = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  const B = hex => { hex = hex.replace(/^0x/, ""); return W(hex.length / 2) + hex.padEnd(Math.ceil(hex.length / 64) * 64, "0"); };
+  function tuple(parts) {
+    let head = "", tail = "";
+    const size = parts.length * 32;
+    parts.forEach(p => { if (p.dyn) { head += W(size + tail.length / 2); tail += p.hex; } else head += p.hex; });
+    return head + tail;
+  }
+  const bytesArr = list => W(list.length) + tuple(list.map(h => ({ hex: B(h), dyn: true })));
+  const word = (hex, i) => BigInt("0x" + ((hex || "0x").slice(2 + i * 64, 2 + i * 64 + 64) || "0"));
+  const key = (c0, c1, fee, ts, hooks) => A(c0) + A(c1) + W(fee) + W(ts) + A(hooks);
+  const CAPS_KEY = key(WETH, CAPS, 10000, 60, HOOK), ETH_KEY = key(ETH, USDG, 500, 10, ETH);
+  // Universal Router leg: one v4 exact-in swap, paid from the zap, output taken to the zap
+  function leg(tokenIn, poolKey, zeroForOne, amountIn, minOut, currencyOut) {
+    const swap = W(32) + poolKey + W(zeroForOne ? 1 : 0) + W(amountIn) + W(minOut) + W(0) + W(10 * 32) + W(0);
+    const v4 = tuple([{ hex: B("060c0e"), dyn: true }, { hex: bytesArr([swap, A(tokenIn) + W(amountIn), A(currencyOut) + A(ZAP) + W(0)]), dyn: true }]);
+    return tuple([{ hex: A(tokenIn) }, { hex: W(amountIn) }, { hex: B("10"), dyn: true }, { hex: bytesArr([v4]), dyn: true }]);
+  }
+  // zap(address tokenIn, uint256 amountIn, uint256 capsIn, Leg[] legs, (wethMin, capsMin, minLiquidity, deadline))
+  function zapCall(tokenIn, amountIn, capsIn, legs, minLiquidity) {
+    const arr = W(legs.length) + tuple(legs.map(h => ({ hex: h, dyn: true })));
+    return "0x1cf2cc31" + tuple([{ hex: A(tokenIn) }, { hex: W(amountIn) }, { hex: W(capsIn) }, { hex: arr, dyn: true },
+      { hex: W(0) }, { hex: W(0) }, { hex: W(minLiquidity) }, { hex: W(Math.floor(Date.now() / 1000) + 600) }]);
+  }
+  const quoteCall = (poolKey, zeroForOne, amount) => [QUOTER, "aa9d21cb" + W(32) + poolKey + W(zeroForOne ? 1 : 0) + W(amount) + W(8 * 32) + W(0)];
+
+  // ---- numbers
+  const fmt = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  const num = (v, dec) => Number(v) / Math.pow(10, dec);
+  const usd = n => n == null || !isFinite(n) ? "--" : "$" + (n >= 1000 ? fmt(n, 0) : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const caps = v => { const n = num(v, 18); return n >= 1e6 ? fmt(n / 1e6, 2) + "M" : n >= 1e3 ? fmt(n / 1e3, 1) + "K" : fmt(n, 2); };
+  const tok = (v, dec) => { const n = num(v, dec); return !n ? "0" : fmt(n, n >= 1000 ? 0 : n >= 1 ? 4 : 6); };
+  const lpText = v => tok(v, 18);
+  const pct = p => p == null || !isFinite(p) ? "--" : p >= 10000 ? ">9,999%" : fmt(p, p >= 100 ? 0 : 1) + "%";
+  function toUnits(text, dec) {
+    const m = /^\s*(\d*)(?:\.(\d*))?\s*$/.exec(text || "");
+    if (!m || (!m[1] && !m[2])) return null;
+    const frac = (m[2] || "").slice(0, dec).padEnd(dec, "0");
+    const v = BigInt(m[1] || "0") * 10n ** BigInt(dec) + BigInt(frac || "0");
+    return v > 0n ? v : null;
+  }
+  const fromUnits = (v, dec) => { const s = v.toString().padStart(dec + 1, "0"); const i = s.slice(0, -dec), f = s.slice(-dec).replace(/0+$/, ""); return f ? i + "." + f : i; };
+  const floorBig = x => BigInt(Math.floor(Math.max(0, x)).toLocaleString("en-US", { useGrouping: false }));
+  const now = () => Math.floor(Date.now() / 1000);
+  const span = s => s >= DAY ? Math.floor(s / DAY) + "d " + Math.floor(s % DAY / 3600) + "h" : s >= 3600 ? Math.floor(s / 3600) + "h " + Math.floor(s % 3600 / 60) + "m" : Math.max(1, Math.ceil(s / 60)) + "m";
+
+  // ---- chain reads
+  async function rpc(batch) {
+    for (const url of LIVE.rpcs) {
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
+        if (!r.ok) continue;
+        const j = await r.json(); if (!Array.isArray(j)) continue;
+        return j;
+      } catch (e) { /* next endpoint */ }
+    }
+    return null;
+  }
+  async function read(calls, loose) {
+    const list = Object.entries(calls), out = {};
+    for (let i = 0; i < list.length; i += 20) {
+      const j = await rpc(list.slice(i, i + 20).map(([id, [to, data]]) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data: "0x" + data.replace(/^0x/, "") }, "latest"] })));
+      if (!j) return null;
+      j.forEach(x => { if (typeof x.result === "string" && x.result.length > 2) out[x.id] = x.result; });
+    }
+    if (!loose && Object.keys(out).length !== list.length) return null;
+    return out;
+  }
+
+  // ---- the program and the pool
+  // The pool is full range, so it trades like x * y = L^2 with x = L / s WETH and y = L * s CAPS (s = sqrt price).
+  // One LP token is one unit of the pool's liquidity.
+  let st = null;
+  async function loadState() {
+    if (document.hidden || $("lpfarm").hidden) return;
+    const r = await read({
+      total: [FARM, "18160ddd"], rate: [FARM, "74df19c3"], left: [FARM, "78c196f3"], finish: [FARM, "ebe2b12b"],
+      slot0: [STATE_VIEW, "c815641c" + POOL_ID], liq: [STATE_VIEW, "fa6793d5" + POOL_ID], eth: quoteCall(ETH_KEY, true, 10n ** 16n),
+    });
+    if (!r) { $("f-tag").textContent = "Signal lost · retrying"; return; }
+    $("f-tag").textContent = "";
+    const sqrtP = word(r.slot0, 0), L = word(r.liq, 0);
+    const s = Number(sqrtP) / 2 ** 96, ethUsd = Number(word(r.eth, 0)) / 1e6 * 100;
+    st = { total: word(r.total, 0), rate: word(r.rate, 0), left: word(r.left, 0), finish: Number(word(r.finish, 0)), L, s,
+      x: Number(L) / s, y: Number(L) * s, ethUsd, capsUsd: ethUsd / (s * s), lpUsd: 2 * ethUsd / s, at: Date.now() };
+    LIVE.lpUsd = st.lpUsd;
+    showState(); tick(); refresh();
+  }
+  const capsADay = lp => st && st.total + lp > 0n ? Number(st.rate) * Number(lp) / Number(st.total + lp) : 0;
+  function showState() {
+    const t = st;
+    $("f-total").textContent = lpText(t.total) + " LP";
+    $("f-total-usd").textContent = "≈ " + usd(num(t.total, 18) * t.lpUsd);
+    $("f-rate").textContent = caps(t.rate) + " CAPS";
+    $("f-rate-usd").textContent = "≈ " + usd(num(t.rate, 18) * t.capsUsd);
+    const running = t.rate > 0n && t.left > 0n;
+    if (t.total > 0n && running) {
+      $("f-apr").textContent = pct(num(t.rate, 18) * t.capsUsd * 365 / (num(t.total, 18) * t.lpUsd) * 100);
+      $("f-apr-sub").textContent = "At today's prices";
+    } else { $("f-apr").textContent = "--"; $("f-apr-sub").textContent = running ? "First on the line takes it all" : ""; }
+    const daysLeft = t.rate > 0n ? Number(t.left) / Number(t.rate) : 0;
+    if (t.rate === 0n) { $("f-end").textContent = "Paused"; $("f-left").textContent = caps(t.left) + " CAPS waiting"; }
+    else if (t.left === 0n) { $("f-end").textContent = "Not funded"; $("f-left").textContent = "Awaiting the next batch"; }
+    else if (t.total === 0n) { $("f-end").textContent = "Waiting"; $("f-left").textContent = fmt(daysLeft, 1) + " days of pay funded, starts with the first stake"; }
+    else {
+      $("f-end").textContent = new Date(t.finish * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+      $("f-left").textContent = span(Math.max(0, t.finish - now())) + " left · " + caps(t.left) + " CAPS";
+    }
+  }
+
+  // ---- wallet
+  let account = null, me = null, busy = false, tab = "zap", pay = "eth", slipBps = 100;
+  window.addEventListener("wallet-change", e => {
+    const next = e.detail.address ? e.detail.address.toLowerCase() : null;
+    if (next === account) return;
+    account = next; me = null; plan = null;
+    $("f-connect").hidden = !!account; $("f-me").hidden = !account;
+    if (account) loadMe();
+  });
+  async function loadMe() {
+    if (!account || document.hidden) return;
+    const a = A(account);
+    const [r, bal] = await Promise.all([read({
+      caps: [CAPS, "70a08231" + a], usdg: [USDG, "70a08231" + a], lp: [LP, "70a08231" + a],
+      staked: [FARM, "70a08231" + a], earned: [FARM, "008cc262" + a],
+      aUsdg: [USDG, "dd62ed3e" + a + A(ZAP)], aCaps: [CAPS, "dd62ed3e" + a + A(ZAP)], aLp: [LP, "dd62ed3e" + a + A(FARM)],
+    }), rpc([{ jsonrpc: "2.0", id: 1, method: "eth_getBalance", params: [account, "latest"] }])]);
+    if (!r || !bal || !bal[0] || !bal[0].result) return;
+    me = { eth: BigInt(bal[0].result), caps: word(r.caps, 0), usdg: word(r.usdg, 0), lp: word(r.lp, 0), staked: word(r.staked, 0),
+      earned: word(r.earned, 0), aUsdg: word(r.aUsdg, 0), aCaps: word(r.aCaps, 0), aLp: word(r.aLp, 0), at: Date.now() };
+    tick(); refresh();
+  }
+
+  // Earned CAPS and personal figures between reads
+  function tick() {
+    if (!me || !st) return;
+    let earned = Number(me.earned);
+    if (st.total > 0n && st.rate > 0n && st.left > 0n && me.staked > 0n)
+      earned += Number(st.rate) / DAY * Number(me.staked) / Number(st.total) * (Date.now() - me.at) / 1000;
+    $("f-earned").textContent = fmt(earned / 1e18, earned >= 1e21 ? 0 : 2);
+    $("f-staked").textContent = lpText(me.staked) + " LP";
+    $("f-staked-usd").textContent = me.staked ? "≈ " + usd(num(me.staked, 18) * st.lpUsd) : "";
+    const mine = me.staked && st.total ? Number(st.rate) * Number(me.staked) / Number(st.total) : 0;
+    $("f-mine").textContent = me.staked ? caps(BigInt(Math.floor(mine))) + " / DAY" : "--";
+    $("f-share").textContent = me.staked && st.total ? fmt(Number(me.staked) / Number(st.total) * 100, 2) + "% of the line · ≈ " + usd(mine / 1e18 * st.capsUsd) + " a day" : "";
+  }
+
+  // ---- tabs and inputs
+  function showTab() {
+    [["zap", "f-tab-zap", "f-zap"], ["stake", "f-tab-stake", "f-stake"], ["withdraw", "f-tab-withdraw", "f-withdraw"]].forEach(([name, t, panel]) => {
+      $(t).setAttribute("aria-selected", tab === name); $(panel).hidden = tab !== name;
+    });
+    status(""); refresh();
+  }
+  [["zap", "f-tab-zap"], ["stake", "f-tab-stake"], ["withdraw", "f-tab-withdraw"]].forEach(([name, id]) => $(id).addEventListener("click", () => { tab = name; showTab(); }));
+  const setPay = p => {
+    pay = p;
+    [["eth", "f-pay-eth"], ["usdg", "f-pay-usdg"], ["pair", "f-pay-pair"]].forEach(([n, id]) => $(id).setAttribute("aria-pressed", n === p));
+    $("f-z-unit").textContent = p === "usdg" ? "USDG" : "ETH"; $("f-z-caps-box").hidden = p !== "pair";
+    $("f-z-input").value = ""; $("f-z-caps").value = ""; planSoon();
+  };
+  $("f-pay-eth").addEventListener("click", () => setPay("eth"));
+  $("f-pay-usdg").addEventListener("click", () => setPay("usdg"));
+  $("f-pay-pair").addEventListener("click", () => setPay("pair"));
+  [50, 100, 300].forEach(b => {
+    const el = document.createElement("button"); el.type = "button"; el.textContent = (b / 100) + "%";
+    el.setAttribute("aria-pressed", b === slipBps);
+    el.addEventListener("click", () => { slipBps = b; $("f-slip").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === el)); planSoon(); });
+    $("f-slip").appendChild(el);
+  });
+  const slip = () => slipBps / 10000;
+  const payDec = () => pay === "usdg" ? 6 : 18;
+  const payBal = () => !me ? null : pay === "usdg" ? me.usdg : me.eth > GAS_RESERVE ? me.eth - GAS_RESERVE : 0n;
+
+  // ---- zap quote
+  // ETH (or the ETH a USDG swap buys) is split: a part is swapped into CAPS so that what comes out and the ETH left
+  // match the pool after the swap. For x * y = k with fee f, swapping s of an amount a gives that match when
+  // s = (sqrt(x^2 (2-f)^2 + 4 (1-f) x a) - x (2-f)) / (2 (1-f)). The quoter then prices the swap exactly.
+  const split = a => { const x = st.x, f = FEE; return (Math.sqrt(x * x * (2 - f) * (2 - f) + 4 * (1 - f) * x * a) - x * (2 - f)) / (2 * (1 - f)); };
+  let plan = null, planSeq = 0, planTimer = null;
+  function planSoon() { clearTimeout(planTimer); plan = null; refresh(); planTimer = setTimeout(makePlan, 350); }
+  async function makePlan() {
+    const seq = ++planSeq;
+    const amount = toUnits($("f-z-input").value, payDec());
+    if (!st || !amount) { plan = null; refresh(); return; }
+    let p = null;
+    try {
+      if (pay === "pair") {
+        const capsIn = toUnits($("f-z-caps").value, 18);
+        if (!capsIn) { plan = null; refresh(); return; }
+        const lAdd = Math.min(Number(amount) / st.x, Number(capsIn) / st.y) * Number(st.L);
+        const ethUse = lAdd * st.x / Number(st.L), capsUse = lAdd * st.y / Number(st.L);
+        p = { pay, amount, capsIn, lp: lAdd, minL: floorBig(lAdd * (1 - slip())), legs: [], value: amount,
+          rows: [["Adds", tok(floorBig(ethUse), 18) + " ETH + " + caps(floorBig(capsUse)) + " CAPS"],
+            ["Comes back", Number(amount) - ethUse > Number(amount) * 0.001 ? "≈ " + tok(floorBig(Number(amount) - ethUse), 18) + " ETH" : Number(capsIn) - capsUse > Number(capsIn) * 0.001 ? "≈ " + caps(floorBig(Number(capsIn) - capsUse)) + " CAPS" : "Nothing much"]] };
+      } else {
+        let ethIn = amount, legs = [], rows = [], minEth = null;
+        if (pay === "usdg") {
+          const q = await read({ q: quoteCall(ETH_KEY, false, amount) });
+          if (!q) throw new Error("no USDG quote");
+          ethIn = word(q.q, 0);
+          minEth = floorBig(Number(ethIn) * (1 - slip()));
+          legs.push(leg(USDG, ETH_KEY, false, amount, minEth, ETH));
+          rows.push(["Swap", tok(amount, 6) + " USDG → " + tok(ethIn, 18) + " ETH"]);
+        }
+        const s = floorBig(split(Number(ethIn)));
+        const q2 = await read({ q: quoteCall(CAPS_KEY, true, s) });
+        if (!q2) throw new Error("no CAPS quote");
+        const out = word(q2.q, 0);
+        legs.push(leg(WETH, CAPS_KEY, true, s, floorBig(Number(out) * (1 - slip())), CAPS));
+        const x2 = st.x + Number(s) * (1 - FEE), y2 = st.y - Number(out);
+        const lAdd = Math.min((Number(ethIn) - Number(s)) / x2, Number(out) / y2) * Number(st.L);
+        rows.push(["Swap", tok(s, 18) + " ETH → " + caps(out) + " CAPS"]);
+        rows.push(["Adds", tok(ethIn - s, 18) + " ETH + " + caps(out) + " CAPS"]);
+        const guard = pay === "usdg" ? 2 * slip() : slip();   // the USDG swap can come in low too
+        p = { pay, amount, capsIn: 0n, lp: lAdd, minL: floorBig(lAdd * (1 - guard)), legs, value: pay === "eth" ? amount : 0n, rows };
+      }
+    } catch (e) { p = { error: true }; }
+    if (seq !== planSeq) return;
+    plan = p; plan.at = Date.now(); refresh();
+  }
+  $("f-z-input").addEventListener("input", planSoon);
+  $("f-z-caps").addEventListener("input", planSoon);
+  const fillPay = () => { const b = payBal(); if (b == null) return; $("f-z-input").value = fromUnits(b, payDec()); planSoon(); };
+  $("f-z-max").addEventListener("click", fillPay); $("f-z-avail").addEventListener("click", fillPay);
+  $("f-z-caps-avail").addEventListener("click", () => { if (!me) return; $("f-z-caps").value = fromUnits(me.caps, 18); planSoon(); });
+  $("f-z-caps-match").addEventListener("click", () => {   // the CAPS that match the ETH typed at the pool's price
+    const e = toUnits($("f-z-input").value, 18); if (!e || !st) return;
+    $("f-z-caps").value = fromUnits(floorBig(Number(e) * st.y / st.x * 1.001), 18); planSoon();
+  });
+
+  function lines(el, rows) {
+    el.textContent = "";
+    rows.forEach(([left, right]) => {
+      const d = document.createElement("div"); d.className = "fd-line";
+      const l = document.createElement("small"), r = document.createElement("small"); l.textContent = left; r.textContent = right;
+      d.append(l, r); el.appendChild(d);
+    });
+  }
+
+  // Everything that depends on the tab, the amounts typed and the wallet's figures
+  function refresh() {
+    $("f-claim").disabled = busy || !me || !(me.earned > 0n || me.staked > 0n);
+    // Zap
+    const unit = pay === "usdg" ? "USDG" : "ETH", bal = payBal();
+    $("f-z-avail").textContent = "WALLET: " + (bal == null ? "--" : tok(bal, payDec())) + " " + unit;
+    $("f-z-caps-avail").textContent = "WALLET: " + (me ? caps(me.caps) : "--") + " CAPS";
+    const amount = toUnits($("f-z-input").value, payDec()), capsIn = pay === "pair" ? toUnits($("f-z-caps").value, 18) : null;
+    const short = me && amount && (amount > (pay === "usdg" ? me.usdg : me.eth)) ? unit : me && capsIn && capsIn > me.caps ? "CAPS" : null;
+    const ready = plan && !plan.error && plan.pay === pay;
+    $("f-z-detail").hidden = !ready; $("f-z-get").hidden = !ready;
+    if (ready) {
+      lines($("f-z-lines"), plan.rows);
+      $("f-z-lp").textContent = "≈ " + fmt(plan.lp / 1e18, 4) + " LP";
+      $("f-z-usd").textContent = "≈ " + usd(plan.lp / 1e18 * st.lpUsd);
+      $("f-z-day").textContent = st.rate > 0n && st.left > 0n ? "≈ " + caps(floorBig(capsADay(floorBig(plan.lp)))) + " CAPS a day" : "";
+    }
+    const hint = $("f-z-hint"); hint.classList.remove("warn"); hint.textContent = "";
+    let label = "Zap in", ok = !!(me && ready && !short && !busy);
+    if (short) { label = "Not enough " + short; ok = false; }
+    else if (plan && plan.error) { hint.textContent = "No quote from the pool right now. Try again in a moment."; hint.classList.add("warn"); ok = false; }
+    else if (amount && !plan) { label = "Quoting…"; ok = false; }
+    else if (ready && pay === "usdg" && me && amount > me.aUsdg) label = "Approve USDG + zap in";
+    else if (ready && pay === "pair" && me && capsIn > me.aCaps) label = "Approve CAPS + zap in";
+    if (ready && !short) hint.textContent = "Swap, add and stake in one transaction. If prices move more than " + slipBps / 100 + "% before it lands, it fails and nothing is spent but gas.";
+    $("f-z-go").textContent = label; $("f-z-go").disabled = !ok;
+    // Stake LP
+    $("f-s-avail").textContent = "WALLET: " + (me ? lpText(me.lp) : "--") + " LP";
+    const sAmt = toUnits($("f-s-input").value, 18), sTooMuch = !!(me && sAmt && sAmt > me.lp);
+    $("f-s-go").textContent = sTooMuch ? "Not enough LP" : me && sAmt && sAmt > me.aLp ? "Approve + stake" : "Stake";
+    $("f-s-go").disabled = busy || !me || !sAmt || sTooMuch;
+    // Withdraw
+    $("f-w-avail").textContent = "STAKED: " + (me ? lpText(me.staked) : "--") + " LP";
+    const wAmt = toUnits($("f-w-input").value, 18), wTooMuch = !!(me && wAmt && wAmt > me.staked);
+    $("f-w-go").textContent = wTooMuch ? "More than you have staked" : "Withdraw";
+    $("f-w-go").disabled = busy || !me || !wAmt || wTooMuch;
+    $("f-exit").hidden = !me || !me.staked; $("f-exit").disabled = busy;
+  }
+  ["f-s-input", "f-w-input"].forEach(id => $(id).addEventListener("input", refresh));
+  const fill = (id, v) => { if (v == null) return; $(id).value = fromUnits(v, 18); refresh(); };
+  $("f-s-max").addEventListener("click", () => fill("f-s-input", me && me.lp)); $("f-s-avail").addEventListener("click", () => fill("f-s-input", me && me.lp));
+  $("f-w-max").addEventListener("click", () => fill("f-w-input", me && me.staked)); $("f-w-avail").addEventListener("click", () => fill("f-w-input", me && me.staked));
+
+  // ---- transactions
+  const status = text => { $("f-status").textContent = text ? "> " + text : ""; };
+  function message(e) {
+    if (e && (e.code === 4001 || /reject|denied|cancel/i.test(e.message || ""))) return "Cancelled in your wallet.";
+    return (e && (e.shortMessage || e.message)) || String(e);
+  }
+  async function act(steps, done) {
+    if (busy) return;
+    busy = true; refresh();
+    try {
+      for (const [to, data, label, value] of steps()) {
+        status(label + ": confirm in your wallet, then wait for the block…");
+        await window.GFWallet.send(value ? { to, data, value } : { to, data });
+      }
+      status(done);
+      ["f-z-input", "f-z-caps", "f-s-input", "f-w-input"].forEach(id => $(id).value = "");
+      plan = null;
+    } catch (e) { status(message(e)); }
+    busy = false;
+    await Promise.all([loadState(), loadMe()]);
+  }
+
+  $("f-z-go").addEventListener("click", async () => {
+    if (!plan || plan.error) return;
+    if (Date.now() - plan.at > 30000) { await makePlan(); if (!plan || plan.error) return; }   // stale quote: price again first
+    const p = plan;
+    act(() => {
+      const steps = [];
+      if (p.pay === "usdg" && p.amount > me.aUsdg) steps.push([USDG, "0x095ea7b3" + A(ZAP) + W(p.amount), "Approve USDG"]);
+      if (p.pay === "pair" && p.capsIn > me.aCaps) steps.push([CAPS, "0x095ea7b3" + A(ZAP) + W(p.capsIn), "Approve CAPS"]);
+      steps.push([ZAP, zapCall(p.pay === "usdg" ? USDG : ETH, p.amount, p.capsIn, p.legs, p.minL), "Zap in", p.value]);
+      return steps;
+    }, "Clocked in. ≈ " + fmt(p.lp / 1e18, 4) + " LP on the line; what the pool didn't take is back in your wallet.");
+  });
+  $("f-s-go").addEventListener("click", () => {
+    const amount = toUnits($("f-s-input").value, 18);
+    act(() => {
+      const steps = [];
+      if (amount > me.aLp) steps.push([LP, "0x095ea7b3" + A(FARM) + W(amount), "Approve LP"]);
+      steps.push([FARM, "0xa694fc3a" + W(amount), "Stake"]);
+      return steps;
+    }, fromUnits(amount, 18) + " LP on the line. Hazard pay starts now.");
+  });
+  $("f-w-go").addEventListener("click", () => {
+    const amount = toUnits($("f-w-input").value, 18);
+    act(() => [[FARM, "0x2e1a7d4d" + W(amount), "Withdraw"]], fromUnits(amount, 18) + " LP back in your wallet. Unclaimed CAPS wait here.");
+  });
+  $("f-claim").addEventListener("click", () => act(() => [[FARM, "0x3d18b912", "Claim"]], "Hazard pay sent to your wallet."));
+  $("f-exit").addEventListener("click", () => act(() => [[FARM, "0xe9fad8ee", "Withdraw all"]], "All LP and CAPS sent to your wallet. Shift over."));
+
+  window.addEventListener("farm-shown", () => { loadState(); loadMe(); });
+  setInterval(loadState, 30000); setInterval(loadMe, 30000); setInterval(tick, 1000);
+  setInterval(() => { if (plan && !plan.error && Date.now() - plan.at > 30000 && !busy && !$("lpfarm").hidden) makePlan(); }, 5000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadState(); loadMe(); } });
+  if (!$("lpfarm").hidden) loadState();
 })();
 
 // Reactor (Vault tab): bond USDG or NNE + USDG into the reactor for discounted CAPS, redeem CAPS for a share of the fund
