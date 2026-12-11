@@ -184,4 +184,36 @@ contract LPFarmReviewTest is Test {
         farm.exit();
         assertEq(lp.balanceOf(alice), 1_000_000e18);
     }
+
+    /// Fixed (second review L-1): rewards accrued in rewardPerTokenStored but not yet settled for the leaver
+    /// (because another staker poked the farm) go back into the stream too, not stuck.
+    function test_EmergencyAfterOthersPokedNothingStuck() public {
+        _fund(10_000_000e18);
+        vm.prank(alice);
+        farm.stake(100e18);
+        vm.prank(bob);
+        farm.stake(100e18);
+        for (uint256 d; d < 10; d++) {
+            skip(1 days);
+            vm.prank(bob);
+            farm.getReward(); // moves alice's share into rewardPerTokenStored, not into rewards[alice]
+        }
+        uint256 before = farm.rewardsRemaining();
+        vm.prank(alice);
+        farm.emergencyWithdraw();
+        assertApproxEqAbs(
+            farm.rewardsRemaining(), before + 10 * RATE / 2, 1e9, "alice's 2.5M back in the stream"
+        );
+        assertEq(farm.earned(alice), 0);
+        // the rest streams out to bob; only dust is left
+        skip(100 days);
+        vm.prank(bob);
+        farm.exit();
+        assertEq(farm.rewardsRemaining(), 0);
+        assertLt(caps.balanceOf(address(farm)), 1e9, "only dust left");
+        // alice can stake again with no stale credit
+        vm.prank(alice);
+        farm.stake(1e18);
+        assertEq(farm.earned(alice), 0);
+    }
 }

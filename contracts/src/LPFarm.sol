@@ -132,15 +132,19 @@ contract LPFarm is Ownable2Step, ReentrancyGuard {
         _payReward(msg.sender);
     }
 
-    /// @notice Take the LP tokens back without touching reward accounting. Unclaimed CAPS are forfeited: what was
-    ///         settled goes back into the stream, the rest goes to the other stakers. Use only if a normal withdraw
-    ///         fails.
+    /// @notice Take the LP tokens back without settling rewards first. Unclaimed CAPS are forfeited: everything
+    ///         already booked (settled, or streamed up to the last update) goes back into the stream; the stream
+    ///         since the last update goes to the other stakers. Use only if a normal withdraw fails.
+    /// @dev Uses stored values only (no _update), so it works even if streaming maths ever reverted.
     function emergencyWithdraw() external nonReentrant {
         uint256 balance = balanceOf[msg.sender];
         if (balance == 0) revert ZeroAmount();
-        uint256 forfeited = rewards[msg.sender];
+        uint256 stored = rewardPerTokenStored;
+        uint256 forfeited =
+            rewards[msg.sender] + (balance * (stored - userRewardPerTokenPaid[msg.sender])) / PRECISION;
         balanceOf[msg.sender] = 0;
         rewards[msg.sender] = 0;
+        userRewardPerTokenPaid[msg.sender] = stored;
         rewardsRemaining += forfeited;
         totalSupply -= balance;
         stakingToken.safeTransfer(msg.sender, balance);
