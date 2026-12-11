@@ -3506,8 +3506,10 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   // GlazeCorp's vault pays only the tokens named, so name every asset the fund buys: the worker reads them from
   // Resonance's strategies (/fund) (as GlazeCorp does); the site's own list stands in if that can't be reached
   let FUND_TOKENS = [...LIVE.holdings.map(h => h.a), LIVE.lp, LIVE.usdg].map(a => a.toLowerCase());
+  let fundListOk = false;   // the worker answered with an up-to-date list
   fetch("/fund").then(r => r.ok ? r.json() : null).then(j => {
     if (!j || !Array.isArray(j.strategies)) return;
+    fundListOk = !j.behind; refresh();
     const all = new Set([...FUND_TOKENS, ...j.strategies.map(x => String(x.asset).toLowerCase()).filter(a => /^0x[0-9a-f]{40}$/.test(a) && a !== CAPS)]);
     FUND_TOKENS = [...all];
   }).catch(() => {});
@@ -3535,7 +3537,9 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
       out[0] += st.stockIs0 ? a1 : a0; out[1] += st.stockIs0 ? a0 : a1;
     });
     [0, 1, 2].forEach(i => { if (idle["b" + i]) out[i] += Number(word(idle["b" + i], 0)) * share; });
-    rq = { amount, vault, reactor: out.map(x => floorBig(x)), stocks };
+    // reactor 1 (OKLO) isn't priced here yet: with positions there, its share would go unprotected, so redeem waits
+    const oklo = word(r.pos1, 1) > 0n;
+    rq = { amount, vault, reactor: out.map(x => floorBig(x)), stocks, oklo };
     refresh();
   }
   $("r-x-input").addEventListener("input", () => { clearTimeout(rqTimer); rq = null; refresh(); rqTimer = setTimeout(makeRedeemQuote, 350); });
@@ -3613,7 +3617,10 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     else {
       $("r-x-hint").textContent = "Your CAPS are burned once and you get your share of the fund vault and of the reactor, in one transaction. Redeeming on GlazeCorp pays the vault share only.";
       $("r-x-get").hidden = !xAmount;
-      if (xAmount && rq && rq.amount === xAmount) {
+      if (xAmount && !fundListOk) { $("r-x-hint").textContent = "Couldn't confirm the fund's current list of assets just now. This redeem pays every asset the page knows; one added in the last hour could be missed."; $("r-x-hint").className = "p-note warn"; }
+      if (xAmount && rq && rq.amount === xAmount && rq.oklo) {
+        $("r-x-get").hidden = true; $("r-x-hint").textContent = "The OKLO reactor now holds liquidity, which this page doesn't handle yet. Redeeming here is off until the page is updated."; $("r-x-hint").className = "p-note warn";
+      } else if (xAmount && rq && rq.amount === xAmount) {
         let total = 0, priced = true;
         const rows = [];
         const add = (where, t, v) => { if (v <= 0n) return; const dec = t === USDG ? 6 : 18, px = priceOf(t);

@@ -28,6 +28,10 @@ contract FundVaultProbeForkTest is Test {
     address constant ANT = 0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373;
     address constant LP = 0xDF49f9B857E0f32Cf0056cBe3c1C6177fe7F4288;
 
+    function setUp() public {
+        vm.createSelectFork(vm.envString("ROBINHOOD_RPC_URL"));
+    }
+
     function _supplyFromMine() internal view returns (uint256) {
         return IMine(MINE).effectiveTotalSupply();
     }

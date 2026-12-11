@@ -2,15 +2,16 @@
 
 Every minute it samples the CAPS price; every 5 minutes (or straight away when a number moves more than 1%) it
 posts five numbers with setPrices():
-  1. CAPS price in USD (18 decimals): the median of the last 30 minutes of one-minute samples, never one spot read
+  1. CAPS price in USD (18 decimals): the higher of the 30-minute and 4-hour medians of one-minute samples, never
+     one spot read. Pushing the pool down for a while can't lower it; a real fall shows after a few hours (until then
+     bonds price CAPS high, which costs bonders, never the fund)
   2. NNE price in USDG (6 decimals)   - reactor 0's stock
   3. OKLO price in USDG (6 decimals)  - reactor 1's stock
   4. fund vault value in USDG (6 decimals): its stocks and its CAPS/WETH LP at market value, plus the fund's USDG
      (the vault's own CAPS are left out)
   5. reactor value in USDG (6 decimals): every Reactor Vault position at the pool price, plus idle tokens
 
-Prices: stocks from Pyth (NNE, OKLO, LMT) and Chainlink (PLTR, ANT), the explorer's rate as a fallback, and for
-NNE and OKLO their pools as a last resort. ETH from Chainlink. CAPS from the CAPS/WETH pool times the ETH price.
+Prices: stocks from Pyth (NNE, OKLO, LMT) and Chainlink (PLTR, ANT), and for NNE and OKLO their pools as a fallback. ETH from Chainlink. CAPS from the CAPS/WETH pool times the ETH price.
 
 The bond contract only lets its keeper post, so this runs from the wallet set with setKeeper() - the keepers' shared
 wallet (KEEPER_PRIVATE_KEY). common.Sender makes sure no two keepers send from it at the same moment.
@@ -37,11 +38,13 @@ SAMPLES_FILE = STATE_DIR / "reactor-samples.json"
 STATE_FILE = STATE_DIR / "reactor-state.json"
 
 SAMPLE_EVERY = 60  # seconds between CAPS samples (and checks)
-CAPS_WINDOW = 30 * 60  # the CAPS price is the median of this many seconds of samples
+CAPS_WINDOW = 30 * 60  # short window for the CAPS median
+CAPS_LONG_WINDOW = 4 * 3600  # long window: the posted CAPS price is the higher of the two medians
 MIN_SAMPLES = 10  # no post until the window holds at least this many samples
 HEARTBEAT = 5 * 60  # post at least this often (the contract treats prices older than 15 minutes as stale)
 MOVE = 0.01  # post straight away when a number moves more than 1% from the last post
 FEED_MAX_AGE = 4 * 86400  # stock markets close for weekends and holidays: accept the last close for 4 days
+ETH_MAX_AGE = 25 * 3600  # ETH trades all week: Chainlink updates it at least daily, so older means the feed is down
 STALE_ALERT = 10 * 60  # Telegram alert when nothing was posted for this long
 STATUS_EVERY = 60
 TOKEN_SCAN_EVERY = 10 * 60  # how often to look for tokens arriving in the fund vault
@@ -97,7 +100,6 @@ ZERO = "0x0000000000000000000000000000000000000000"
 NNE_POOL_KEY = (USDG, STOCKS["NNE"]["address"], 10000, 100, ZERO)  # USDG is currency0
 OKLO_POOL_KEY = (ZERO, STOCKS["OKLO"]["address"], 50000, 500, ZERO)  # native ETH is currency0 (no OKLO/USDG pool)
 HERMES = "https://hermes.pyth.network/v2/updates/price/latest"
-EXPLORER = "https://robinhoodchain.blockscout.com/api/v2/tokens/"
 Q96 = 2**96
 
 
@@ -218,14 +220,14 @@ class ReactorKeeper:
     def sqrt_price(self, pool: bytes | str) -> int:
         return self.state_view.functions.getSlot0(pool).call()[0]
 
-    def chainlink(self, feed) -> float | None:
+    def chainlink(self, feed, max_age: int = FEED_MAX_AGE) -> float | None:
         _, answer, _, updated_at, _ = feed.functions.latestRoundData().call()
-        if answer <= 0 or time.time() - updated_at > FEED_MAX_AGE:
+        if answer <= 0 or time.time() - updated_at > max_age:
             return None
         return answer / 10 ** feed.functions.decimals().call()
 
     def eth_usd(self) -> float:
-        price = self.chainlink(self.eth_feed)
+        price = self.chainlink(self.eth_feed, ETH_MAX_AGE)
         if not price:
             raise RuntimeError("no fresh ETH/USD price from Chainlink")
         return price
@@ -260,15 +262,6 @@ class ReactorKeeper:
                     out[name] = (price, "chainlink")
             except Exception as error:
                 self.log.warning("Chainlink %s failed: %s", name, str(error)[:120])
-        for name, stock in STOCKS.items():
-            if name in out:
-                continue
-            try:
-                rate = float(_get_json(EXPLORER + stock["address"]).get("exchange_rate") or 0)
-                if rate > 0:
-                    out[name] = (rate, "explorer")
-            except Exception as error:
-                self.log.warning("explorer price for %s failed: %s", name, str(error)[:120])
         if "NNE" not in out:  # last resort: the pool itself (bonds then credit at the pool price, which they cap at)
             s = self.sqrt_price(pool_id(NNE_POOL_KEY)) / Q96  # USDG is currency0: NNE per USDG, raw units
             out["NNE"] = (1e12 / (s * s), "pool")
@@ -333,12 +326,15 @@ class ReactorKeeper:
     def sample(self, eth_usd: float) -> None:
         now = time.time()
         self.samples.append([now, self.caps_spot(eth_usd)])
-        self.samples = [s for s in self.samples if now - s[0] <= CAPS_WINDOW]
+        self.samples = [s for s in self.samples if now - s[0] <= CAPS_LONG_WINDOW]
         SAMPLES_FILE.write_text(json.dumps(self.samples))
 
     def caps_price(self) -> float | None:
-        window = [p for t, p in self.samples if time.time() - t <= CAPS_WINDOW]
-        return statistics.median(window) if len(window) >= MIN_SAMPLES else None
+        now = time.time()
+        short = [p for t, p in self.samples if now - t <= CAPS_WINDOW]
+        if len(short) < MIN_SAMPLES:
+            return None
+        return max(statistics.median(short), statistics.median(p for _, p in self.samples))
 
     # ------------------------------------------------------------------ posting
 
@@ -424,7 +420,9 @@ class ReactorKeeper:
         unknown = set(self.state.get("unknown_tokens", []))
         while start < latest:
             end = min(latest, start + LOG_CHUNK)
-            logs = self.w3.eth.get_logs({"fromBlock": start + 1, "toBlock": end, "topics": [TRANSFER, None, vault_topic]})
+            logs = self.w3.eth.get_logs(
+                {"fromBlock": start + 1, "toBlock": end, "topics": [TRANSFER, None, vault_topic]}
+            )
             for entry in logs:
                 token = entry["address"].lower()
                 if token not in known and token not in unknown:
@@ -488,17 +486,20 @@ def main() -> None:
         last_balance_check = 0.0
         while True:
             started = time.time()
+            # each step on its own, so a failing price read never silences the alerts
+            for step in (keeper.check, keeper.watch_staleness, keeper.watch_tokens):
+                try:
+                    step()
+                except Exception as error:  # keep the loop alive through RPC hiccups
+                    keeper.log.error("%s failed: %s", step.__name__, str(error)[:300])
             try:
-                keeper.check()
-                keeper.watch_staleness()
-                keeper.watch_tokens()
                 if time.time() - last_balance_check > 300:
                     last_balance_check = time.time()
                     if keeper.sender.eth_balance() < config.get("low_eth_warning", 0.0005):
                         keeper.log.warning("keeper wallet is low on gas")
                 keeper.status.write(keeper.snapshot())
-            except Exception as error:  # keep the loop alive through RPC hiccups
-                keeper.log.error("loop failed: %s", str(error)[:300])
+            except Exception as error:
+                keeper.log.error("status failed: %s", str(error)[:300])
             time.sleep(max(5.0, SAMPLE_EVERY - (time.time() - started)))
     else:
         sys.exit(__doc__)

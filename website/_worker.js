@@ -67,7 +67,9 @@ async function prices(req, ctx) {
 // /fund: the fund's strategies the way GlazeCorp shows them, from Resonance's own events: each strategy's auction and
 // asset (strategy added) and its weight (votes added minus votes removed; the sum matches Resonance's total votes).
 // The bonds page names every asset on redeem (GlazeCorp's vault pays only the tokens named); the Vault readout shows
-// the allocation. The state up to SEED is written in; newer blocks are scanned, cached for 10 minutes.
+// the allocation. The state up to SEED is written in; newer blocks are scanned, cached for 10 minutes. Each request
+// scans at most MAX_STEPS steps and saves its progress, so a data centre starting from SEED catches up over a few
+// requests instead of hitting the subrequest limit; until it has, the answer says it is behind ("behind": true).
 const RESONANCE = "0x2e501353e21fd7c11aa6bf07ab18f9d7d3c94a99";
 const T_ADDED = "0x0f6423cc4002349cf549d736d2f2d5eab68b792892082f67bb50a8d8c40b1dbe";   // (auction, …) asset in the data
 const T_VOTE = "0x9b86a7de5eff6a5f873fc168e80ac931167049106307adbd429d2de8892d16c5";    // (voter, auction) votes added
@@ -81,7 +83,7 @@ const SEED = { block: 134374361, strategies: {
   "0x108b5bc057360bfba1dfa520a27c7f119fe7119f": ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "16413685579125000000000"],
   "0xbb5ede211a5d3a4c9da972f39137e478a934a534": ["0xbbb6c29bcc3a1028a2b54310df73f4f7a3bcb373", "6565479331650000000000"],
 } };
-const FUND_TTL = 600, LOG_STEP = 400000;
+const FUND_TTL = 600, LOG_STEP = 400000, MAX_STEPS = 10, BEHIND = 20000;   // ~36 min of blocks
 async function chainCall(env, method, params) {
   for (const url of [env.RPC_URL, "https://rpc.mainnet.chain.robinhood.com"].filter(Boolean)) {
     try {
@@ -95,14 +97,14 @@ async function chainCall(env, method, params) {
 async function fund(req, env, ctx) {
   const cache = caches.default, key = new Request(new URL("/fund-state-v1", req.url).toString());
   const hit = await cache.match(key);
-  let state = hit ? await hit.json() : { ...SEED, at: 0 };
-  if (Date.now() / 1000 - state.at > FUND_TTL) {
+  let state = hit ? await hit.json() : { ...SEED, at: 0, latest: 0 };
+  if (Date.now() / 1000 - state.at > FUND_TTL || state.latest - state.block > BEHIND) {
+    const strategies = { ...state.strategies };
+    let block = state.block, latest = state.latest || 0;
     try {
-      const latest = parseInt(await chainCall(env, "eth_blockNumber", []), 16);
-      const strategies = { ...state.strategies };
+      latest = parseInt(await chainCall(env, "eth_blockNumber", []), 16);
       const addr = topic => "0x" + topic.slice(-40).toLowerCase();
-      let block = state.block;
-      for (let from = block + 1; from <= latest; from += LOG_STEP) {
+      for (let from = block + 1, steps = 0; from <= latest && steps < MAX_STEPS; from += LOG_STEP, steps++) {
         const to = Math.min(latest, from + LOG_STEP - 1), range = { address: RESONANCE, fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) };
         const [added, votes, unvotes] = await Promise.all([T_ADDED, T_VOTE, T_UNVOTE].map(t => chainCall(env, "eth_getLogs", [{ ...range, topics: [t] }])));
         added.forEach(l => { const a = addr(l.topics[1]); strategies[a] = ["0x" + l.data.slice(-40).toLowerCase(), strategies[a] ? strategies[a][1] : "0"]; });
@@ -110,12 +112,15 @@ async function fund(req, env, ctx) {
         votes.forEach(l => move(l, 1n)); unvotes.forEach(l => move(l, -1n));
         block = to;
       }
-      state = { block, strategies, at: Math.floor(Date.now() / 1000) };
+    } catch { /* keep what was scanned; the answer says how far it got */ }
+    if (block > state.block || latest > (state.latest || 0)) {
+      state = { block, latest, strategies, at: Math.floor(Date.now() / 1000) };
       ctx.waitUntil(cache.put(key, new Response(JSON.stringify(state), { headers: { "cache-control": "public, max-age=2592000" } })));
-    } catch { /* answer with what is known */ }
+    }
   }
   const list = Object.entries(state.strategies).filter(([, [asset]]) => asset).map(([auction, [asset, votes]]) => ({ auction, asset, votes }));
-  return new Response(JSON.stringify({ block: state.block, strategies: list }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } });
+  const behind = !state.latest || state.latest - state.block > BEHIND || Date.now() / 1000 - state.at > 3 * FUND_TTL;
+  return new Response(JSON.stringify({ block: state.block, latest: state.latest || null, behind, strategies: list }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } });
 }
 
 // /bonds: the main page, where the Vault shows its Reactor tab before it opens to everyone. Linked from nowhere and

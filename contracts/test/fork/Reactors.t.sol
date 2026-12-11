@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import {Test, console2} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
-import {ReactorBonds, IPositionManager} from "../../src/ReactorBonds.sol";
+import {ReactorBonds, IPositionManager, PoolPrice} from "../../src/ReactorBonds.sol";
 import {ReactorVault} from "../../src/ReactorVault.sol";
 
 interface IERC721Min {
@@ -143,7 +143,14 @@ contract ReactorsForkTest is Test {
 
     function test_BondWithUsdgZap() public {
         PoolKey memory key = PoolKey(USDG, NNE, 10_000, 100, address(0));
-        uint128 nneOut = 0.3e18;
+        // the NNE the new liquidity needs at today's pool price (+2%), so the test follows the live chain head
+        (, uint256 nneNeeded) = PoolPrice.amountsForLiquidity(
+            PoolPrice.sqrtPriceX96(IPositionManager(POSM), IPositionManager.PoolKey(USDG, NNE, 10_000, 100, address(0))),
+            PoolPrice.sqrtPriceAtTick(238_300),
+            PoolPrice.sqrtPriceAtTick(262_200),
+            posLiquidity / 10
+        );
+        uint128 nneOut = uint128(nneNeeded * 102 / 100);
         uint128 maxIn = 10e6;
         bytes[] memory params = new bytes[](3);
         params[0] = abi.encode(ExactOutputSingleParams(key, true, nneOut, maxIn, 0, ""));
