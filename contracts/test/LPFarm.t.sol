@@ -136,6 +136,26 @@ contract LPFarmTest is Test {
         assertApproxEqAbs(farm.earned(bob), RATE / 2, 1e6);
     }
 
+    function test_StakeForCreditsAccount() public {
+        _fund(FUND);
+        vm.prank(bob);
+        farm.stakeFor(alice, 100e18);
+        assertEq(farm.balanceOf(alice), 100e18);
+        assertEq(farm.balanceOf(bob), 0);
+        assertEq(lp.balanceOf(bob), 900e18, "taken from the caller");
+        skip(1 days);
+        vm.prank(bob);
+        farm.exit();
+        assertEq(caps.balanceOf(bob), 0, "bob gets nothing");
+        vm.prank(alice);
+        farm.exit();
+        assertApproxEqAbs(caps.balanceOf(alice), RATE, 1e6);
+        assertEq(lp.balanceOf(alice), 1100e18, "alice owns the stake");
+        vm.prank(bob);
+        vm.expectRevert(LPFarm.ZeroAddress.selector);
+        farm.stakeFor(address(0), 1);
+    }
+
     // ---- withdraw / exit / emergency
 
     function test_WithdrawPartialKeepsEarning() public {

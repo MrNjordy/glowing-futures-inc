@@ -54,6 +54,7 @@ contract LPFarm is Ownable2Step, ReentrancyGuard {
     error RateTooHigh();
     error ProtectedToken();
     error CannotRenounce();
+    error ZeroAddress();
 
     constructor(address stakingToken_, address rewardsToken_, uint256 dailyRate_, address owner_)
         Ownable(owner_)
@@ -102,15 +103,14 @@ contract LPFarm is Ownable2Step, ReentrancyGuard {
     // ---------------------------------------------------------------------------------------------------------
 
     function stake(uint256 amount) external nonReentrant {
-        if (amount == 0) revert ZeroAmount();
-        _update(msg.sender);
-        uint256 before = stakingToken.balanceOf(address(this));
-        stakingToken.safeTransferFrom(msg.sender, address(this), amount);
-        uint256 received = stakingToken.balanceOf(address(this)) - before;
-        if (received == 0) revert ZeroAmount();
-        totalSupply += received;
-        balanceOf[msg.sender] += received;
-        emit Staked(msg.sender, received);
+        _stake(msg.sender, amount);
+    }
+
+    /// @notice Stake LP tokens taken from the caller for `account` (used by the zap). The stake and its rewards are
+    ///         `account`'s alone.
+    function stakeFor(address account, uint256 amount) external nonReentrant {
+        if (account == address(0)) revert ZeroAddress();
+        _stake(account, amount);
     }
 
     function withdraw(uint256 amount) public nonReentrant {
@@ -132,14 +132,16 @@ contract LPFarm is Ownable2Step, ReentrancyGuard {
         _payReward(msg.sender);
     }
 
-    /// @notice Take the LP tokens back without touching reward accounting. Unclaimed CAPS are forfeited and stay
-    ///         in the contract. Use only if a normal withdraw fails.
+    /// @notice Take the LP tokens back without touching reward accounting. Unclaimed CAPS are forfeited: what was
+    ///         settled goes back into the stream, the rest goes to the other stakers. Use only if a normal withdraw
+    ///         fails.
     function emergencyWithdraw() external nonReentrant {
         uint256 balance = balanceOf[msg.sender];
         if (balance == 0) revert ZeroAmount();
         uint256 forfeited = rewards[msg.sender];
         balanceOf[msg.sender] = 0;
         rewards[msg.sender] = 0;
+        rewardsRemaining += forfeited;
         totalSupply -= balance;
         stakingToken.safeTransfer(msg.sender, balance);
         emit EmergencyWithdrawn(msg.sender, balance, forfeited);
@@ -197,6 +199,19 @@ contract LPFarm is Ownable2Step, ReentrancyGuard {
             rewards[account] = earned(account);
             userRewardPerTokenPaid[account] = rewardPerTokenStored;
         }
+    }
+
+    /// @dev Takes the LP tokens from the caller and credits `account` with what arrived.
+    function _stake(address account, uint256 amount) internal {
+        if (amount == 0) revert ZeroAmount();
+        _update(account);
+        uint256 before = stakingToken.balanceOf(address(this));
+        stakingToken.safeTransferFrom(msg.sender, address(this), amount);
+        uint256 received = stakingToken.balanceOf(address(this)) - before;
+        if (received == 0) revert ZeroAmount();
+        totalSupply += received;
+        balanceOf[account] += received;
+        emit Staked(account, received);
     }
 
     function _withdraw(address account, uint256 amount) internal {
