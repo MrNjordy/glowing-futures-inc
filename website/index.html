@@ -557,7 +557,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 @media (max-width: 600px) { .terminal .row.s-records { grid-template-columns: 1fr 1fr; } .s-jp { grid-template-columns: 1fr; } }
 
 /* Vault: readout moved here, auctions and operations */
-.v-tabs { margin: 0 0 22px; max-width: 640px; grid-template-columns: repeat(3, 1fr); }
+.v-tabs { margin: 0 0 22px; max-width: 760px; grid-template-columns: repeat(4, 1fr); }
 .m-tabs button { font-size: 20px; }
 .m-desk .p-panel[hidden] { display: none; }
 .sc-top { flex-wrap: wrap; }
@@ -706,12 +706,13 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
   .p-claim-cell .p-btn { margin: 0; }
   .p-btn.main, .p-go { width: calc(100% - 5px); }
 }
-/* Reactor bonds: shown on its own at /bonds until it is deployed and becomes a Vault tab */
+/* Reactor bonds: the Vault's Reactor tab (also opened directly at /bonds) */
 .r-head { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
 .r-head .tag:empty, #r-status:empty, #r-b-hint:empty { display: none; }
 .r-desk .p-tabs { grid-template-columns: repeat(3, 1fr); }
 .r-desk [hidden] { display: none !important; }
 #r-b-hint.warn, #r-x-hint.warn { color: #e08a6a; }
+@media (max-width: 600px) { .v-tabs { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 600px) { .terminal .row.r-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .terminal .row.r-gauges .cell b { font-size: 16px; white-space: nowrap; } }
 </style>
 </head>
@@ -1016,6 +1017,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       <button type="button" role="tab" id="v-tab-readout" aria-selected="true" aria-controls="v-readout">Readout</button>
       <button type="button" role="tab" id="v-tab-auctions" aria-selected="false" aria-controls="v-auctions">Auctions</button>
       <button type="button" role="tab" id="v-tab-ops" aria-selected="false" aria-controls="v-ops">Operations</button>
+      <button type="button" role="tab" id="v-tab-reactor" aria-selected="false" aria-controls="v-reactor">Reactor</button>
     </div>
 
     <div id="v-readout" role="tabpanel">
@@ -1444,7 +1446,7 @@ const LIVE = {
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
   splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
   pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
-  reactor: { bonds: "", vault: "" },   // Reactor Bonds + Reactor Vault; the bonds panel shows only at /bonds for now
+  reactor: { bonds: "0x7195135225446B85d47C45F67467c0Df1216867c", vault: "0x789c84C2c4F0d0813f19F3C6Cd971C0652d9749E" },   // Reactor Bonds + Reactor Vault (deployed 11 Dec 2026)
   jackpotFromBlock: 126027533,   // Jackpot deployment block (winner scan starts here)
   rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback
   holdings: [
@@ -2534,7 +2536,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
 // The Vault: sub-tabs, the asset auctions and fund maintenance
 (function () {
   const $ = id => document.getElementById(id);
-  const panels = [["v-tab-readout", "v-readout"], ["v-tab-auctions", "v-auctions"], ["v-tab-ops", "v-ops"]];
+  const panels = [["v-tab-readout", "v-readout"], ["v-tab-auctions", "v-auctions"], ["v-tab-ops", "v-ops"], ["v-tab-reactor", "v-reactor"]];
   let active = "v-readout";
   panels.forEach(([tab]) => $(tab).addEventListener("click", () => panels.forEach(([t, panel]) => {
     const on = t === tab;
@@ -3218,12 +3220,11 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
 (function () {
   const $ = id => document.getElementById(id);
   const BONDS = (LIVE.reactor && LIVE.reactor.bonds || "").toLowerCase(), RVAULT = (LIVE.reactor && LIVE.reactor.vault || "").toLowerCase();
-  // Only at /bonds for now: the panel on its own, in the Vault, without the Vault's tabs
-  if (location.pathname.replace(/\/+$/, "") !== "/bonds") return;
-  if (location.hash !== "#vault") { history.replaceState(null, "", "#vault"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
-  document.querySelector(".v-tabs").hidden = true;
-  ["v-readout", "v-auctions", "v-ops"].forEach(id => $(id).hidden = true);
-  $("v-reactor").hidden = false;
+  // /bonds opens the Vault on its Reactor tab
+  if (location.pathname.replace(/\/+$/, "") === "/bonds") {
+    if (location.hash !== "#vault") { history.replaceState(null, "", "#vault"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
+    $("v-tab-reactor").click();
+  }
   if (!BONDS || !RVAULT) {   // not commissioned yet: the tab shows the reactor offline, with nothing to press
     $("r-state").textContent = "Offline"; $("r-why").textContent = "Not yet commissioned";
     $("r-tag").textContent = "Under construction";
@@ -3351,6 +3352,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     if (!st) return "Reading\u2026";
     if (st.paused) return "Shut down by management";
     if (!st.enabled || !st.tokenId) return "Reactor offline";
+    if (!st.updated) return "Bonds not open yet";
     if (now() > st.updated + st.maxAge) return "Price board stale";
     if (st.bondPrice <= st.floor) return "Bond price too close to backing";
     if (capsLeft() === 0n) return "No CAPS left today";
@@ -3367,6 +3369,11 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     $("r-nne").textContent = usd(num(st.stockPx, 6)); $("r-nne-pool").textContent = st.poolPx ? "Pool " + usd(num(st.poolPx, 6)) : "";
     $("r-tvl").textContent = usd(num(st.rValue, 6)); $("r-pos").textContent = st.positions.length + (st.positions.length === 1 ? " position" : " positions") + " \u00b7 permanent";
     $("r-vest").textContent = fmt(st.vesting / 86400, 1) + " days"; $("r-maxbond").textContent = "Max " + usd(num(st.maxBond, 6)) + " per bond";
+    if (!st.updated) {   // no price posted yet: bonds have never opened, so there is nothing to price
+      ["r-price", "r-back", "r-nne", "r-tvl"].forEach(id => $(id).textContent = "--");
+      $("r-disc").textContent = (st.disc / 100) + "% under the CAPS price"; $("r-left-usd").textContent = "Bonds not open yet";
+      $("r-floor").textContent = "Posted once bonds open";
+    }
     ageTick();
     refresh();
   }
@@ -3773,10 +3780,11 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   $("r-x-max").addEventListener("click", () => { if (!me) return; $("r-x-input").value = fromUnits(me.caps, 18); $("r-x-input").dispatchEvent(new Event("input")); });
   $("r-x-avail").addEventListener("click", () => $("r-x-max").click());
 
-  const here = () => location.hash === "#vault" && !document.hidden;
+  const here = () => location.hash === "#vault" && !document.hidden && !$("v-reactor").hidden;
   async function load() { if (!here()) return; await loadState(); await loadMe(); }
   showTab(); load();
   window.addEventListener("hashchange", load);
+  $("v-tab-reactor").addEventListener("click", () => setTimeout(load));
   document.addEventListener("visibilitychange", load);
   window.addEventListener("stock-prices", refresh); window.addEventListener("caps-price", refresh);
   setInterval(() => { if (here() && !busy) load(); }, 30000);
