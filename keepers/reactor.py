@@ -11,7 +11,7 @@ posts five numbers with setPrices():
      (the vault's own CAPS are left out)
   5. reactor value in USDG (6 decimals): every Reactor Vault position at the pool price, plus idle tokens
 
-Prices: stocks from Pyth (NNE, OKLO, LMT) and Chainlink (PLTR, ANT), and for NNE and OKLO their pools as a fallback. ETH from Chainlink. CAPS from the CAPS/WETH pool times the ETH price.
+Prices: stocks from Pyth (NNE, OKLO, LMT; Hermes needs PYTH_API_KEY in .env since Aug 2026) and Chainlink (PLTR, ANT), and for NNE and OKLO their pools as a fallback. ETH from Chainlink. CAPS from the CAPS/WETH pool times the ETH price.
 
 The bond contract only lets its keeper post, so this runs from the wallet set with setKeeper() - the keepers' shared
 wallet (KEEPER_PRIVATE_KEY). common.Sender makes sure no two keepers send from it at the same moment.
@@ -171,10 +171,11 @@ def amounts_for_liquidity(sqrt_price_x96: int, tick_lower: int, tick_upper: int,
     return liquidity * (sb - s) / (s * sb), liquidity * (s - sa)
 
 
-def _get_json(url: str) -> dict:
-    request = urllib.request.Request(
-        url, headers={"accept": "application/json", "user-agent": "glowing-reactor-keeper"}
-    )
+def _get_json(url: str, token: str = "") -> dict:
+    headers = {"accept": "application/json", "user-agent": "glowing-reactor-keeper"}
+    if token:
+        headers["authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=10) as response:
         return json.loads(response.read())
 
@@ -244,7 +245,7 @@ class ReactorKeeper:
         try:
             query = urllib.parse.urlencode([("ids[]", v["pyth"]) for v in pyth.values()] + [("parsed", "true")])
             parsed = {
-                "0x" + p["id"].lower().removeprefix("0x"): p["price"] for p in _get_json(f"{HERMES}?{query}")["parsed"]
+                "0x" + p["id"].lower().removeprefix("0x"): p["price"] for p in _get_json(f"{HERMES}?{query}", self.env.get("PYTH_API_KEY", ""))["parsed"]
             }
             for name, stock in pyth.items():
                 p = parsed.get(stock["pyth"].lower())
