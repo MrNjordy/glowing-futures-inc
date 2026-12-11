@@ -715,7 +715,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 @media (max-width: 600px) { .v-tabs { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 600px) { .terminal .row.r-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .terminal .row.r-gauges .cell b { font-size: 16px; white-space: nowrap; } }
 /* Employee Benefits: Pension / Hazard Pay (LP farm) sub-tabs */
-.b-tabs { grid-template-columns: repeat(2, 1fr); max-width: 420px; margin: 26px 0 0; }
+.b-tabs { grid-template-columns: repeat(2, 1fr); max-width: 380px; }
 .terminal .row.f-gauges { grid-template-columns: repeat(2, 1fr); }
 .f-desk .p-tabs { grid-template-columns: repeat(3, 1fr); }
 .f-desk [hidden], #lpfarm[hidden], #pension[hidden], .chet-note[hidden] { display: none !important; }
@@ -1180,11 +1180,12 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 <header class="hero" style="padding-bottom:0"><div class="wrap shift-head"><div><div class="eyebrow">Employee benefits</div><h1 style="font-size:clamp(56px,8vw,104px)" id="b-title">The Employee Pension</h1><p class="lede" style="max-width:50ch" id="b-lede">Stake your CAPS and draw USDG from every shift worked at the mine. Stay longer, earn more.</p></div>
     <figure class="chet-note" id="b-chet-pension"><img src="assets/chet-beam.webp" width="360" height="530" alt="Chet Lumen beaming"><figcaption>"Your pension is in safe hands. Mostly yours."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure>
     <figure class="chet-note" id="b-chet-farm" hidden><img src="assets/chet-panic.webp" width="360" height="530" alt="Chet Lumen sweating"><figcaption>"Hazard pay is paid daily. So is the hazard."<span>Chet Lumen, Head of Shareholder Relations</span></figcaption></figure></div></header>
+<section id="benefits">
 <div class="wrap"><div class="p-tabs s-tabs v-tabs b-tabs" role="tablist">
   <button type="button" role="tab" id="b-tab-pension" aria-selected="true" aria-controls="pension">Pension</button>
   <button type="button" role="tab" id="b-tab-farm" aria-selected="false" aria-controls="lpfarm">Hazard Pay</button>
 </div></div>
-<section id="pension">
+<div id="pension">
   <div class="wrap">
     <div class="sec-head p-head"><h2>Pension office</h2><button type="button" class="howto-link" data-help="help-pension">How it works</button><span class="tag" id="p-tag"></span></div>
     <div class="terminal">
@@ -1227,9 +1228,9 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       </div>
     </div>
   </div>
-</section>
+</div>
 
-<section id="lpfarm" hidden>
+<div id="lpfarm" hidden>
   <div class="wrap">
     <div class="sec-head p-head"><h2>Hazard pay office</h2><button type="button" class="howto-link" data-help="help-farm">How it works</button><span class="tag" id="f-tag"></span></div>
     <div class="terminal">
@@ -1306,6 +1307,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
       </div>
     </div>
   </div>
+</div>
 </section>
 </main>
 
