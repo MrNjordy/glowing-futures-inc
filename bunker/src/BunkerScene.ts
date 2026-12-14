@@ -23,8 +23,10 @@ type Lamp = {
 const R = 0.28;     // player radius, in tiles
 const SPEED = 3.4;  // tiles per second
 const PIXEL_TINT = 0xf3ead8;
-// ?px=2 or 3: render the room through a pixel filter with blocks that size (1 = off).
-const PX = Phaser.Math.Clamp(parseInt(new URLSearchParams(location.search).get('px') ?? '1', 10) || 1, 1, 4);
+// The room is drawn through a pixel filter whose blocks match the player's pixels (his
+// integer scale, 3 at a usual window size). ?px=1 turns it off; ?px=2..6 forces a size.
+const PX_PARAM = new URLSearchParams(location.search).get('px');
+const PX: number | null = PX_PARAM ? Phaser.Math.Clamp(parseInt(PX_PARAM, 10) || 1, 1, 6) : null; // null = follow him
 
 export class BunkerScene extends Phaser.Scene {
   private solids: Rect[] = [];
@@ -353,9 +355,10 @@ export class BunkerScene extends Phaser.Scene {
 
   /** Whole screen pixels per art pixel, so he stays crisp: about 3x at the usual window size. */
   private pixelScale() {
-    if (!this.pixel) return;
     const zoom = this.cameras.main.zoom, n = Math.max(2, Math.round((88 / ART_HEIGHT) * zoom));
     this.artPx = n;
+    if (PX === null) PixelFX.size = n; // the room's pixels follow his
+    if (!this.pixel) return;
     for (const s of [this.player, ...this.lineup, ...this.walkStrip]) s.setScale(n / zoom);
   }
 
@@ -532,8 +535,8 @@ export class BunkerScene extends Phaser.Scene {
    * way, so he still walks behind things.
    */
   private setupPixelFilter() {
-    if (PX < 2 || !(this.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
-    PixelFX.size = PX;
+    if (PX === 1 || !(this.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
+    PixelFX.size = PX ?? this.artPx;
     this.renderer.pipelines.addPostPipeline('PixelFX', PixelFX);
     const main = this.cameras.main;
     main.setPostPipeline(PixelFX);

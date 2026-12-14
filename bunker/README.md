@@ -74,13 +74,15 @@ lamps and the reactor near him tint him slightly, warmer and brighter on the sid
 facing them, and put a one-pixel rim of their colour on his lit edge; both fade with
 distance. A small dark contact shadow sits under his feet.
 
-### Pixel filter (try-out)
+### Pixel filter
 
-`?px=2` or `?px=3` draws the room through a pixel filter with blocks that size, so the
-smooth room art gets a pixel grid like his (`?px=3` matches him at the usual window
-size). `?px=1` or nothing turns it off. He is drawn by a second, unfiltered camera on
-top, snapped to the same grid; furniture in front of him is redrawn over him through
-the same filter. The HUD and the poster overlay are HTML, so they stay sharp.
+The room is drawn through a pixel filter whose blocks are the size of his pixels (his
+integer scale: 3 at 1440×900, 4 on bigger screens, 2 on small ones), so the smooth room
+art and the pixel player share one grid. It follows the window as it resizes. `?px=1`
+turns it off for debugging; `?px=2`…`?px=6` forces a size. He is drawn by a second,
+unfiltered camera on top, snapped to the same grid; furniture in front of him is
+redrawn over him through the same filter. The HUD and the poster overlay are HTML, so
+they stay sharp.
 
 ### PVGames characters (for later)
 

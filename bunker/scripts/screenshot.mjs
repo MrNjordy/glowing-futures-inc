@@ -10,7 +10,7 @@
 //   shots/bunker-reading.png close-up of him facing the board
 //   shots/bunker-hairdos.png every hairdo in a row (?lineup), front and back
 //   shots/bunker-facings.png the 8 facings standing, and the front-¾ walk frames (?facings)
-//   shots/bunker-px1/2/3.png the same spot with the room pixel filter off, at 2 and at 3
+//   shots/bunker-px1/2/3.png the same spot with the room pixel filter off (?px=1), at 2 and at 3
 //   shots/bunker-px*-close.png  close-ups of the same, between the table lamp and the reactor
 //   shots/bunker-noart.png   placeholder look without the PVGames tiles
 import { createServer } from 'vite';
