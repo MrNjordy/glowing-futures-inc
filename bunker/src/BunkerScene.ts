@@ -1,0 +1,334 @@
+import Phaser from 'phaser';
+import { ART, ensurePlaceholders, preloadArt } from './assets';
+import { HH, HW, ROOM, grid, iso } from './iso';
+
+type Rect = { x0: number; y0: number; x1: number; y1: number };
+type Lamp = {
+  light: Phaser.GameObjects.Light;
+  pool: Phaser.GameObjects.Image;
+  halo?: Phaser.GameObjects.Image;
+  base: number;
+  poolAlpha: number;
+  seed: number;
+  dip: number;
+  pulse?: boolean;
+};
+
+const R = 0.28;     // player radius, in tiles
+const SPEED = 3.4;  // tiles per second
+
+export class BunkerScene extends Phaser.Scene {
+  private solids: Rect[] = [];
+  private lamps: Lamp[] = [];
+  private player!: Phaser.GameObjects.Image;
+  private shadow!: Phaser.GameObjects.Image;
+  private marker!: Phaser.GameObjects.Image;
+  private pos = { x: 5.5, y: 7.5 };
+  private path: { x: number; y: number }[] = [];
+  private keys!: Record<string, Phaser.Input.Keyboard.Key>;
+  private walkT = 0;
+  private radEl = document.getElementById('rad');
+  private radPos = { x: 8.5, y: 6.5 };
+
+  constructor() { super('bunker'); }
+
+  preload() { preloadArt(this); }
+
+  create() {
+    const realArt = ensurePlaceholders(this);
+    if (!realArt) console.info('[bunker] PVGames art not found, using placeholder shapes.');
+    this.makeFxTextures();
+
+    this.lights.enable().setAmbientColor(0x221f2a);
+
+    this.buildFloor();
+    this.buildWalls();
+    this.buildProps();
+    this.buildPlayer();
+    this.buildLights();
+    this.setupInput();
+    this.fitCamera();
+    this.scale.on('resize', () => this.fitCamera());
+    (window as unknown as { __bunker: unknown }).__bunker = this; // handy in the devtools console
+  }
+
+  // ---------- room ----------
+
+  private buildFloor() {
+    const shape = this.make.graphics({}, false);
+    const c = [iso(0, 0), iso(ROOM, 0), iso(ROOM, ROOM), iso(0, ROOM)];
+    shape.fillStyle(0xffffff).fillPoints(c.map((q) => new Phaser.Math.Vector2(q.x, q.y)), true);
+    const mask = shape.createGeometryMask();
+    const slabs = Math.ceil(ROOM / 4);
+    for (let sx = 0; sx < slabs; sx++)
+      for (let sy = 0; sy < slabs; sy++) {
+        const t = iso(sx * 4, sy * 4);
+        this.add.image(t.x, t.y, 'floor').setOrigin(0.5, 0).setDepth(-10000).setMask(mask).setPipeline('Light2D');
+      }
+    // Floor thickness along the open (front) edges, so the room reads as a cut-away.
+    const lip = this.add.graphics().setDepth(-9900);
+    const L = iso(0, ROOM), B = iso(ROOM, ROOM), Rt = iso(ROOM, 0), d = 22;
+    lip.fillStyle(0x15130f).fillPoints([v(L.x, L.y), v(B.x, B.y), v(B.x, B.y + d), v(L.x, L.y + d)], true);
+    lip.fillStyle(0x0d0c0a).fillPoints([v(B.x, B.y), v(Rt.x, Rt.y), v(Rt.x, Rt.y + d), v(B.x, B.y + d)], true);
+    lip.lineStyle(2, 0xe07a26, 0.35).lineBetween(L.x, L.y, B.x, B.y).lineBetween(B.x, B.y, Rt.x, Rt.y);
+  }
+
+  private buildWalls() {
+    // Back-right wall runs along gy = 0, back-left wall along gx = 0. Each PVGames wall
+    // section spans 4 tiles; the last one is cropped to fit the room.
+    for (let k = 0; k * 4 < ROOM; k++) {
+      const span = Math.min(4, ROOM - k * 4);
+      const a = iso(k * 4, 0);
+      const ne = this.add.image(a.x, a.y, 'wallNE').setDisplayOrigin(0, 153).setDepth(-5000).setPipeline('Light2D');
+      if (span < 4) ne.setCrop(0, 0, span * HW + 1, ne.height);
+      const b = iso(0, k * 4);
+      const nw = this.add.image(b.x, b.y, 'wallNW').setDisplayOrigin(236, 152).setDepth(-5000).setPipeline('Light2D');
+      if (span < 4) nw.setCrop(236 - span * HW - 1, 0, span * HW + 1, nw.height);
+    }
+    const door = iso(4.6, 0);
+    this.add.image(door.x, door.y, 'door').setDisplayOrigin(0, 225 - 195 * (HH / HW)).setDepth(-4990).setPipeline('Light2D');
+    const top = iso(0, 0);
+    this.add.image(top.x, top.y + 4, 'corner').setOrigin(0.5, 1).setDepth(-4980).setPipeline('Light2D');
+  }
+
+  private prop(key: string, gx: number, gy: number, fw: number, fh: number,
+               o: { solid?: boolean; dy?: number; dx?: number; flat?: boolean; depth?: number } = {}) {
+    const c = iso(gx + fw / 2, gy + fh / 2);
+    const f = iso(gx + fw, gy + fh);
+    const img = this.add.image(c.x + (o.dx ?? 0), f.y + (o.dy ?? 0), key).setOrigin(0.5, 1).setPipeline('Light2D');
+    img.setDepth(o.flat ? -9000 : o.depth ?? gx + fw / 2 + gy + fh / 2);
+    if (o.solid ?? !o.flat) this.solids.push({ x0: gx, y0: gy, x1: gx + fw, y1: gy + fh });
+    return img;
+  }
+
+  private buildProps() {
+    // Back-left wall: bunks, then ration shelves.
+    this.prop('bed', 0, 0.9, 1.05, 2.1);
+    this.prop('bed2', 0, 3.6, 1.05, 2.1);
+    this.prop('shelfFood', 0, 6.4, 1, 1);
+    this.prop('shelfFood2', 0, 7.5, 1, 1);
+    this.prop('locker', 0, 8.7, 0.6, 0.6);
+    this.prop('locker', 0, 9.3, 0.6, 0.6);
+
+    // Back-right wall: terminal, door, generator.
+    this.prop('terminal', 1.3, 0, 1.1, 1);
+    this.prop('locker', 2.6, 0, 0.6, 0.6);
+    this.prop('locker', 3.2, 0, 0.6, 0.6);
+    this.prop('generator', 7.9, 0, 2.1, 2.1);
+
+    // Middle: mess table, radio, rations crates.
+    this.prop('rug', 3.4, 3.4, 2.2, 2.2, { flat: true });
+    this.prop('table', 4, 4, 1, 1);
+    this.prop('chair', 3.3, 4.2, 0.55, 0.55);
+    this.prop('chair', 4.3, 5.1, 0.55, 0.55);
+    this.prop('radio', 4.45, 4.4, 0.15, 0.15, { solid: false, dy: -40, depth: 9.1 });
+    for (const [x, y, k] of [[1.3, 6.6, 'foodBox'], [1.5, 6.9, 'foodBox2'], [1.25, 7.1, 'foodBox'], [1.6, 7.35, 'carton'],
+                             [1.35, 7.6, 'can'], [1.15, 8.0, 'foodBox2'], [6.9, 1.2, 'foodBox'], [7.1, 1.5, 'carton']] as const)
+      this.prop(k, x, y, 0.16, 0.16, { solid: false }).setScale(1.5);
+    this.solids.push({ x0: 1.1, y0: 6.5, x1: 1.75, y1: 8.15 });
+
+    // The leaking machine, with a green floor panel and a grate.
+    this.prop('radPanel', 7.3, 6.9, 1.2, 1.2, { flat: true }).setScale(1.6);
+    this.prop('grate', 7.0, 5.0, 0.9, 0.9, { flat: true });
+    this.prop('radMachine', 8.1, 6.2, 1, 1);
+  }
+
+  // ---------- player ----------
+
+  private buildPlayer() {
+    this.shadow = this.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(0.55).setScale(0.22, 0.13).setDepth(-8400);
+    this.player = this.add.image(0, 0, 'player').setOrigin(0.5, 0.96).setPipeline('Light2D');
+    this.marker = this.add.image(0, 0, 'ring').setTint(0xc8ff7a).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setDepth(-8300);
+    this.placePlayer();
+  }
+
+  private placePlayer() {
+    const s = iso(this.pos.x, this.pos.y);
+    const moving = this.walkT > 0;
+    const bob = moving ? Math.abs(Math.sin(this.walkT * 11)) * 3 : 0;
+    this.player.setPosition(s.x, s.y - bob).setDepth(this.pos.x + this.pos.y);
+    this.shadow.setPosition(s.x, s.y);
+  }
+
+  private collides(x: number, y: number) {
+    if (x < R || y < R || x > ROOM - R || y > ROOM - R) return true;
+    return this.solids.some((r) => {
+      const cx = Phaser.Math.Clamp(x, r.x0, r.x1), cy = Phaser.Math.Clamp(y, r.y0, r.y1);
+      return (x - cx) ** 2 + (y - cy) ** 2 < R * R;
+    });
+  }
+
+  private findPath(tx: number, ty: number) {
+    const free = (i: number, j: number) => i >= 0 && j >= 0 && i < ROOM && j < ROOM && !this.collides(i + 0.5, j + 0.5);
+    const si = Math.floor(this.pos.x), sj = Math.floor(this.pos.y), ti = Math.floor(tx), tj = Math.floor(ty);
+    if (!free(ti, tj)) return [];
+    const prev = new Map<number, number>(), id = (i: number, j: number) => i * ROOM + j;
+    const q = [[si, sj]]; prev.set(id(si, sj), -1);
+    while (q.length) {
+      const [i, j] = q.shift()!;
+      if (i === ti && j === tj) break;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const ni = i + di, nj = j + dj;
+        if (!free(ni, nj) || prev.has(id(ni, nj))) continue;
+        if (di && dj && (!free(i + di, j) || !free(i, j + dj))) continue; // no corner cutting
+        prev.set(id(ni, nj), id(i, j)); q.push([ni, nj]);
+      }
+    }
+    if (!prev.has(id(ti, tj))) return [];
+    const out: { x: number; y: number }[] = [];
+    for (let n = id(ti, tj); n !== id(si, sj) && n !== -1; n = prev.get(n)!) out.unshift({ x: Math.floor(n / ROOM) + 0.5, y: (n % ROOM) + 0.5 });
+    if (out.length) out[out.length - 1] = { x: tx, y: ty };
+    return out;
+  }
+
+  private setupInput() {
+    const kb = this.input.keyboard!;
+    this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<string, Phaser.Input.Keyboard.Key>;
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      const g = grid(p.worldX, p.worldY);
+      if (g.gx < 0 || g.gy < 0 || g.gx > ROOM || g.gy > ROOM) return;
+      this.path = this.findPath(g.gx, g.gy);
+      if (!this.path.length) return;
+      const s = iso(g.gx, g.gy);
+      this.marker.setPosition(s.x, s.y).setAlpha(0.9).setScale(0.5, 0.35);
+      this.tweens.add({ targets: this.marker, alpha: 0, scaleX: 0.8, scaleY: 0.56, duration: 700 });
+    });
+  }
+
+  // ---------- lighting ----------
+
+  private makeFxTextures() {
+    const tex = this.textures.createCanvas('glow', 256, 256)!;
+    const ctx = tex.getContext();
+    const grd = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grd; ctx.fillRect(0, 0, 256, 256); tex.refresh();
+
+    const ring = this.make.graphics({}, false);
+    ring.lineStyle(10, 0xffffff, 1).strokeCircle(64, 64, 56);
+    ring.generateTexture('ring', 128, 128); ring.destroy();
+
+    const dot = this.make.graphics({}, false);
+    dot.fillStyle(0xffffff).fillCircle(2, 2, 2); dot.generateTexture('mote', 4, 4); dot.destroy();
+
+    // Placeholder character: a teal jumpsuit with gold trim.
+    const g = this.make.graphics({}, false);
+    g.fillStyle(0x0c1f1c).fillRoundedRect(12, 58, 7, 34, 3).fillRoundedRect(21, 58, 7, 34, 3);  // legs
+    g.fillStyle(0x3a2a1c).fillRoundedRect(11, 88, 9, 6, 2).fillRoundedRect(20, 88, 9, 6, 2);    // boots
+    g.fillStyle(0x7a4a22).fillRoundedRect(6, 26, 8, 26, 3);                                       // pack
+    g.fillStyle(0x1f5a50).fillRoundedRect(9, 24, 22, 38, 6);                                     // torso
+    g.fillStyle(0xf0a83a).fillRect(9, 50, 22, 4).fillRect(18, 24, 4, 26);                         // belt + zip
+    g.fillStyle(0x1f5a50).fillRoundedRect(4, 27, 6, 26, 3).fillRoundedRect(30, 27, 6, 26, 3);    // arms
+    g.fillStyle(0xefe6cf).fillCircle(20, 14, 10);                                                 // head
+    g.fillStyle(0x3a2616).fillRoundedRect(10, 3, 20, 8, 4);                                       // hair
+    g.generateTexture('player', 40, 96); g.destroy();
+  }
+
+  private addLamp(at: { x: number; y: number }, floor: { x: number; y: number }, color: number,
+                  o: { radius?: number; intensity?: number; pool?: number; halo?: boolean; pulse?: boolean } = {}) {
+    const light = this.lights.addLight(floor.x, floor.y - 30, o.radius ?? 420, color, o.intensity ?? 1.8);
+    const pool = this.add.image(floor.x, floor.y, 'glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD)
+      .setScale((o.pool ?? 1.6), (o.pool ?? 1.6) * 0.71).setAlpha(0.32).setDepth(-8000);
+    let halo: Phaser.GameObjects.Image | undefined;
+    if (o.halo !== false) {
+      halo = this.add.image(at.x, at.y, 'glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.45).setAlpha(0.9).setDepth(5000);
+      // A faint shaft from the lamp down to its pool.
+      const sh = this.add.image((at.x + floor.x) / 2, (at.y + floor.y) / 2, 'glow').setTint(color)
+        .setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.07).setDepth(4000);
+      sh.setScale(0.9, Math.max(0.6, Math.abs(floor.y - at.y) / 140)).setRotation(Math.atan2(floor.x - at.x, at.y - floor.y) * -1);
+      this.add.particles(floor.x, floor.y - 90, 'mote', {
+        x: { min: -90, max: 90 }, y: { min: -80, max: 80 }, lifespan: 5000, speedY: { min: -6, max: 4 }, speedX: { min: -5, max: 5 },
+        alpha: { start: 0, end: 0, ease: (t: number) => Math.sin(t * Math.PI) * 4 }, scale: { min: 0.4, max: 0.9 },
+        frequency: 260, tint: color, blendMode: Phaser.BlendModes.ADD,
+      }).setDepth(4500).setAlpha(0.5);
+    }
+    this.lamps.push({ light, pool, halo, base: o.intensity ?? 1.8, poolAlpha: 0.32, seed: Math.random() * 100, dip: 0, pulse: o.pulse });
+  }
+
+  private buildLights() {
+    const warm = 0xffa850;
+    // 1. Back-left wall, between the bunks.
+    const a = iso(0, 3.15), af = iso(1.6, 3.2);
+    this.add.image(a.x + 6, a.y - 128, 'lampNW').setDepth(-4900).setPipeline('Light2D');
+    this.addLamp({ x: a.x + 8, y: a.y - 124 }, af, warm, { radius: 430, intensity: 2.1, pool: 1.7 });
+    // 2. Back-right wall, over the terminal.
+    const b = iso(2.65, 0), bf = iso(2.6, 1.8);
+    this.add.image(b.x - 6, b.y - 128, 'lampNE').setDepth(-4900).setPipeline('Light2D');
+    this.addLamp({ x: b.x - 8, y: b.y - 124 }, bf, warm, { radius: 420, intensity: 2.0, pool: 1.6 });
+    // 3. A bare bulb hanging over the mess table.
+    const c = iso(4.5, 4.5);
+    this.addLamp({ x: c.x, y: c.y - 230 }, c, 0xffb870, { radius: 470, intensity: 1.9, pool: 1.9 });
+    // Radiation: sickly green from the leaking machine and its floor panel.
+    const r = iso(this.radPos.x, this.radPos.y);
+    this.addLamp(r, iso(8.0, 7.4), 0x8cff3a, { radius: 380, intensity: 1.7, pool: 1.5, halo: false, pulse: true });
+    this.add.particles(r.x, r.y - 30, 'mote', {
+      x: { min: -60, max: 60 }, lifespan: 2600, speedY: { min: -26, max: -10 }, alpha: { start: 0.8, end: 0 },
+      scale: { min: 0.5, max: 1.1 }, frequency: 140, tint: 0xc8ff7a, blendMode: Phaser.BlendModes.ADD,
+    }).setDepth(4500);
+    // Generator battery cells give off a low amber glow.
+    const gpos = iso(8.9, 1.9);
+    this.addLamp(gpos, iso(8.4, 2.6), 0xf0a83a, { radius: 260, intensity: 0.9, pool: 0.9, halo: false });
+  }
+
+  // ---------- camera / loop ----------
+
+  private fitCamera() {
+    const cam = this.cameras.main;
+    const w = this.scale.width, h = this.scale.height;
+    cam.setZoom(Math.min(w / 1240, h / 1060));
+    cam.centerOn(0, iso(ROOM / 2, ROOM / 2).y - 70);
+  }
+
+  update(time: number, dtMs: number) {
+    const dt = Math.min(dtMs, 50) / 1000;
+    const k = this.keys;
+    let mx = 0, my = 0;
+    if (k.W.isDown || k.UP.isDown) { mx -= 1; my -= 1; }
+    if (k.S.isDown || k.DOWN.isDown) { mx += 1; my += 1; }
+    if (k.A.isDown || k.LEFT.isDown) { mx -= 1; my += 1; }
+    if (k.D.isDown || k.RIGHT.isDown) { mx += 1; my -= 1; }
+    if (mx || my) this.path = [];
+    else if (this.path.length) {
+      const t = this.path[0], dx = t.x - this.pos.x, dy = t.y - this.pos.y, d = Math.hypot(dx, dy);
+      if (d < 0.06) this.path.shift(); else { mx = dx / d; my = dy / d; }
+    }
+    const len = Math.hypot(mx, my);
+    if (len) {
+      const step = (SPEED * dt) / len;
+      const nx = this.pos.x + mx * step, ny = this.pos.y + my * step;
+      if (!this.collides(nx, this.pos.y)) this.pos.x = nx;
+      if (!this.collides(this.pos.x, ny)) this.pos.y = ny;
+      this.walkT += dt;
+      const sx = mx - my; if (Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
+    } else this.walkT = 0;
+    this.placePlayer();
+
+    // Lamps flicker: slow wobble, rare brownout dips. Radiation pulses.
+    for (const l of this.lamps) {
+      let f: number;
+      if (l.pulse) f = 0.8 + 0.2 * Math.sin(time / 520 + l.seed) + 0.05 * Math.sin(time / 97);
+      else {
+        if (l.dip <= 0 && Math.random() < 0.0035) l.dip = 0.06 + Math.random() * 0.12;
+        l.dip -= dt;
+        f = 0.93 + 0.05 * Math.sin(time / 130 + l.seed) + 0.03 * Math.sin(time / 47 + l.seed * 3);
+        if (l.dip > 0) f *= 0.45 + Math.random() * 0.2;
+      }
+      l.light.intensity = l.base * f;
+      l.pool.setAlpha(l.poolAlpha * f);
+      l.halo?.setAlpha(0.9 * f);
+    }
+
+    if (this.radEl) {
+      const d2 = (this.pos.x - this.radPos.x) ** 2 + (this.pos.y - this.radPos.y) ** 2;
+      const rad = 0.18 + 6 / (d2 + 2) + Math.random() * 0.04;
+      this.radEl.textContent = rad.toFixed(2);
+    }
+  }
+}
+
+const v = (x: number, y: number) => new Phaser.Math.Vector2(x, y);
+
+// Exported for the screenshot script / debugging.
+export const ART_KEYS = Object.keys(ART);

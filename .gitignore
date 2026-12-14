@@ -19,3 +19,8 @@ wallet/node_modules/
 
 # Site uploads
 *.zip
+
+# Bunker (PVGames art is licensed, never in git)
+bunker/assets/pvgames/
+bunker/dist/
+bunker/node_modules/

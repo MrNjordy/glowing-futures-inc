@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bunker · Glowing Futures Inc.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="game"></div>
+  <div id="vignette"></div>
+  <div id="hud">
+    <div class="panel title">
+      <div class="brand">GLOWING FUTURES INC.</div>
+      <div class="room">SHELTER BLOCK C · DORMITORY</div>
+    </div>
+    <div class="panel status">
+      <div><span class="label">REACTOR</span> <span class="ok">NOMINAL</span></div>
+      <div><span class="label">RAD</span> <span id="rad" class="glow">0.42</span> <span class="unit">mSv/h</span></div>
+      <div><span class="label">RATIONS</span> <span class="cream">214 DAYS</span></div>
+    </div>
+    <div class="hint">WASD or click to walk</div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

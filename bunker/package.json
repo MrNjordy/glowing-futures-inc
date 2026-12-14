@@ -1,0 +1,20 @@
+{
+  "name": "bunker",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "shot": "node scripts/screenshot.mjs"
+  },
+  "dependencies": {
+    "phaser": "3.80.1"
+  },
+  "devDependencies": {
+    "playwright": "1.47.2",
+    "typescript": "5.5.4",
+    "vite": "5.4.8"
+  }
+}
