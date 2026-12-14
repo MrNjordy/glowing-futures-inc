@@ -87,7 +87,7 @@ they stay sharp.
 ### Dweller experiment (A/B)
 
 A bobblehead "dweller" built from the PVGames Doomsday kit, to compare with our pixel
-player. Nothing is replaced: he just stands in the room by the reactor.
+player. Nothing is replaced.
 
 - `npm run dweller` packs him (`tools/dweller.mjs`, kit needed, output gitignored) with
   two head sizes: 1.3× and 1.8×. Per frame the head and hair are scaled up from the neck,
@@ -104,8 +104,8 @@ player. Nothing is replaced: he just stands in the room by the reactor.
 - Keys `1` `2` `3` make every dweller emote (a hop and a bubble): radiation, surprise, love.
 - `?compare=1`: our player, the 1.3× dweller and the 1.8× dweller side by side: front,
   walking SE, back.
-- `?head=1.8` puts the bigger-headed one in the room. `?as=dweller` lets you walk around
-  as him.
+- `?head=1.3` or `?head=1.8` puts that one in the room (the hybrid is there otherwise).
+  `?as=dweller` lets you walk around as him.
 
 He's lit by the room's lamps and goes through the room's pixel filter, like the furniture.
 
@@ -122,6 +122,19 @@ blink. He shares the dweller's bounce, fidgets and emotes, and the room's lamps 
 
 - `?compare=1` shows him second in each row, after our pixel player.
 - `?as=toon` lets you walk around as him.
+
+### Hybrid experiment: kit body, toon head
+
+The kit's painted body (attached arms, real folds) with the toon's head and face. The
+packer's `hybrid` variant takes the kit body without its head and makes it shorter and
+chunkier (squashed toward the feet, a little wider), and records the neck point of every
+frame. The game renders a toon head (`buildToonHead` in `src/toon.ts`: 5 views × smile,
+blink, grin), sizes it to the body, and puts it on that neck every frame. So it follows
+the kit's walk, blinks now and then, and grins with happy closed eyes on emotes.
+
+He's the one standing in the room now (`?head=1.3` / `?head=1.8` bring back the kit
+dweller). `?as=hybrid` lets you walk around as him, and `?compare=1` shows him third in
+each row.
 
 ### PVGames characters (for later)
 

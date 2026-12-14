@@ -13,7 +13,9 @@
 //     forehead (a pompadour) and draws a bottle-cap badge on the chest, as an overlay
 //     layer so the load-time recolour leaves it alone. The face is the kit's own.
 // Two head sizes are packed, for comparing: dweller-13 (1.3×) and dweller-18 (1.8×).
-// HEADS=1.3,2 npm run dweller packs others. Each gets its layers (body, bottoms, tops,
+// HEADS=1.3,2 npm run dweller packs others. A third, `hybrid`, has no head at all: its
+// body is made shorter and chunkier (closer to the round-headed toon), and the game puts
+// a toon head with a face on its neck (src/toon.ts). Each gets its layers (body, bottoms, tops,
 // head, hair, badge) and a JSON description.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -198,27 +200,59 @@ const fixed = Object.fromEntries(Object.entries(offs).map(([g, ns]) => [g, {
   dy: mode(ns.map((n) => n.y - n.top)), dx: mode(ns.map((n) => Math.round((n.x - n.hx) * 2) / 2)),
 }]));
 
-for (HEAD of HEADS) {
-  const NAME = `dweller-${Math.round(HEAD * 10)}`;
+// The hybrid's proportions: squashed toward the feet, and a little wider.
+const SQUASH = 0.74, WIDEN = 1.14;
+const ground = (() => {
+  const b = loaded.find((l) => l.f === ANIMS.idle.start).base;
+  let feet = 0; for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) if (A(b, x, y) > 40) feet = Math.max(feet, y);
+  let sx = 0, n = 0; for (let y = feet - 6; y <= feet; y++) for (let x = 0; x < FW; x++) if (A(b, x, y) > 40) { sx += x; n++; }
+  return { y: feet + 1, x: sx / n };
+})();
+const reshapeXY = (x, y) => ({ x: ground.x + (x - ground.x) * WIDEN, y: ground.y - (ground.y - y) * SQUASH });
+function reshape(img) {
+  const out = blank();
+  for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
+    const sx = ground.x + (x + 0.5 - ground.x) / WIDEN - 0.5, sy = ground.y - (ground.y - (y + 0.5)) / SQUASH - 0.5;
+    if (sy < -2) continue;
+    out.set(sample(img, sx, sy, FH), (y * FW + x) * 4);
+  }
+  return out;
+}
+
+const VARIANTS = [...HEADS.map((h) => ({ name: `dweller-${Math.round(h * 10)}`, head: h })), { name: 'hybrid', head: 0 }];
+for (const V of VARIANTS) {
+  const NAME = V.name, hybrid = !V.head;
+  HEAD = V.head || 1;
   const out = { body: [], bottoms: [], tops: [], head: [], hair: [], badge: [] };
   const neckLog = [];
   for (const [i, { f, dir, base }] of loaded.entries()) {
     const bottoms = grab('bottoms', f), tops = grab('tops', f), hair0 = grab('hair', f);
     const m = measured[i], o = fixed[groupOf(i)];
-    const neck = { x: m.hx + o.dx, y: m.top + o.dy, top: m.top, hx: m.hx };
+    let neck = { x: m.hx + o.dx, y: m.top + o.dy, top: m.top, hx: m.hx };
     const mask = headMask(base, neck);
-    const head = scaleHead(masked(base, mask, true), neck), hair = scaleHead(hair0, neck);
+    let head, hair, body = base, bot = bottoms, top = tops;
+    if (hybrid) {
+      // No head (the game adds the toon's); the rest shorter and chunkier.
+      head = blank(); hair = blank();
+      body = reshape(masked(base, mask, false)); bot = reshape(bottoms); top = reshape(tops);
+      const n2 = reshapeXY(neck.x, neck.y);
+      neck = { ...neck, x: n2.x, y: Math.round(n2.y) };
+    } else {
+      head = scaleHead(masked(base, mask, true), neck); hair = scaleHead(hair0, neck);
+    }
+    const tops2 = top;
     const badge = blank();
     if (FRONT.has(dir)) {
-      const face = faceOf(head, hair, neck, dir);
+      if (!hybrid) faceOf(head, hair, neck, dir);
       // Chest: on his left (our right when he faces us), a few rows under the collar.
       let x0 = FW, x1 = 0;
-      for (let x = 0; x < FW; x++) if (A(tops, x, neck.y + 9) > 60) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
-      const chest = { x: neck.x + (x1 - x0) * (dir === 'S' ? 0.24 : dir === 'SE' ? 0.3 : 0.12), y: neck.y + 9 };
+      const down = hybrid ? 7 : 9;
+      for (let x = 0; x < FW; x++) if (A(tops2, x, neck.y + down) > 60) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+      const chest = { x: neck.x + (x1 - x0) * (dir === 'S' ? 0.24 : dir === 'SE' ? 0.3 : 0.12), y: neck.y + down };
       stamp(badge, chest.x - 2, chest.y - 2, CAP_ART, CAPPAL);
     }
     neckLog.push({ dir, f, neck });
-    out.body.push(base); out.bottoms.push(bottoms); out.tops.push(tops);
+    out.body.push(body); out.bottoms.push(bot); out.tops.push(top);
     out.head.push(head); out.hair.push(hair); out.badge.push(badge);
   }
 
@@ -239,6 +273,7 @@ for (HEAD of HEADS) {
 
   mkdirSync(OUT, { recursive: true });
   for (const [k, frames] of Object.entries(out)) {
+    if (hybrid && (k === 'head' || k === 'hair')) continue;
     const sheet = Buffer.alloc(cols * fw * outRows * fh * 4);
     frames.forEach((img, i) => {
       const ox = (i % cols) * fw, oy = Math.floor(i / cols) * fh;
@@ -255,15 +290,17 @@ for (HEAD of HEADS) {
     anims[name] = Object.fromEntries(DIRS.map((d, i) => [d, Array.from({ length: a.per }, (_, j) => at + i * a.per + j)]));
     at += a.per * DIRS.length;
   }
-  // Where the top of the head (hair included) is, per frame, for emote bubbles.
-  const headTop = out.hair.map((hair, i) => {
+  // Where the top of the head (hair included) is, per frame, for emote bubbles (the
+  // hybrid's is its neck: the game knows how tall the toon head on it is).
+  const headTop = hybrid ? neckLog.map(({ neck }) => neck.y - y0) : out.hair.map((hair, i) => {
     for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) if (hair[(y * FW + x) * 4 + 3] > 60 || out.head[i][(y * FW + x) * 4 + 3] > 60) return y - y0;
     return 0;
   });
   const necks = neckLog.map(({ neck }) => ({ x: +(neck.x - x0).toFixed(1), y: neck.y - y0 }));
   writeFileSync(join(OUT, `${NAME}.json`), JSON.stringify({
     name: NAME, head: HEAD, frameWidth: fw, frameHeight: fh, columns: cols, frames: list.length, anchor,
-    layers: ['body', 'bottoms', 'tops', 'head', 'hair'], overlays: ['badge'], anims, headTop, necks,
+    layers: hybrid ? ['body', 'bottoms', 'tops'] : ['body', 'bottoms', 'tops', 'head', 'hair'], overlays: ['badge'], anims, headTop, necks,
+    toonHead: hybrid,
   }) + '\n');
-  console.log(`${list.length} frames of ${fw}×${fh} -> assets/pvgames/chars/packed/${NAME}-* (anchor ${anchor.x},${anchor.y}, head ×${HEAD})`);
+  console.log(`${list.length} frames of ${fw}×${fh} -> assets/pvgames/chars/packed/${NAME}-* (anchor ${anchor.x},${anchor.y}, ${hybrid ? 'toon head' : `head ×${HEAD}`})`);
 }

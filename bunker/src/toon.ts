@@ -26,16 +26,21 @@ const HEAD_Y = 94, HEAD_R = 33;
 const lonlat = (q: V) => ({ lon: Math.atan2(q[0], q[2]), lat: Math.asin(Math.max(-1, Math.min(1, q[1]))) });
 
 /** The face and hair, painted on the head by longitude/latitude. */
-function headShader(blink: boolean): Shader {
+type Mood = 'smile' | 'blink' | 'grin';
+function headShader(mood: Mood | boolean): Shader {
+  const blink = mood === true || mood === 'blink', grin = mood === 'grin';
   return (q) => {
     const { lon, lat } = lonlat(q), c = Math.cos(lon);
     // Hair: high on the forehead, down to the ears at the sides, low at the nape.
-    const hairline = c > 0 ? -0.02 + 0.4 * c ** 1.6 : -0.02 + 0.42 * c;
+    const hairline = c > 0 ? -0.02 + 0.5 * c ** 1.6 : -0.02 + 0.42 * c; // high on the forehead: hair swept up
     if (lat > hairline) return mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(lon * 7 + lat * 3)) * 0.25 * Math.max(0, q[1]));
     for (const s of [-1, 1]) {
       const el = lon - s * 0.37, ea = lat + 0.1;
       // Eyes: tall ovals with a shine (or closed arcs when blinking).
-      if (blink) {
+      if (grin) {
+        // Happy closed eyes: little upturned arches.
+        if (Math.abs(el) < 0.12 && Math.abs(ea - 0.02 + 6 * sq(el)) < 0.03) return INK;
+      } else if (blink) {
         if (Math.abs(el) < 0.11 && Math.abs(ea + 0.03 - 0.5 * sq(el)) < 0.025) return INK;
       } else if (sq(el / 0.135) + sq(ea / 0.2) < 1) {
         return sq((el + 0.045) / 0.05) + sq((ea - 0.075) / 0.06) < 1 ? WHITE : INK;
@@ -46,8 +51,11 @@ function headShader(blink: boolean): Shader {
       const b = sq((lon - s * 0.6) / 0.13) + sq((lat + 0.31) / 0.065);
       if (b < 1) return mix(SKIN, BLUSH, 0.55 * (1 - b * b));
     }
-    // A small smile and a hint of a nose.
-    if (Math.abs(lon) < 0.11 && Math.abs(lat + 0.44 - 4.5 * sq(lon)) < 0.022) return MOUTH;
+    // A small smile (or a big open grin) and a hint of a nose.
+    if (grin) {
+      const top = -0.38, bottom = -0.38 - 0.16 * (1 - sq(lon / 0.17));
+      if (Math.abs(lon) < 0.17 && lat < top && lat > bottom) return lat > top - 0.035 ? WHITE : MOUTH;
+    } else if (Math.abs(lon) < 0.11 && Math.abs(lat + 0.44 - 4.5 * sq(lon)) < 0.022) return MOUTH;
     if (sq(lon / 0.045) + sq((lat + 0.29) / 0.035) < 1) return SKIN_DARK;
     return null;
   };
@@ -67,6 +75,18 @@ const bodyShader: Shader = (q) => {
   return null;
 };
 
+/** Head, ears and pompadour, the head's centre at (0, cy, 0), radius R. */
+function headShapes(R: number, cy: number, mood: Mood | boolean): Shape[] {
+  return [
+    { c: [0, cy, 0], r: [R, R * 0.95, R], base: SKIN, shade: headShader(mood) },
+    { c: [-R + R * 0.03, cy - R * 0.09, -R * 0.06], r: [R * 0.18, R * 0.27, R * 0.15], base: SKIN_DARK },
+    { c: [R - R * 0.03, cy - R * 0.09, -R * 0.06], r: [R * 0.18, R * 0.27, R * 0.15], base: SKIN_DARK },
+    // The pompadour: a swoop of hair low over the forehead, swept up and back.
+    { c: [0, cy + R * 0.56, R * 0.6], r: [R * 0.6, R * 0.3, R * 0.44], base: HAIR, spec: 0.5,
+      shade: (q) => mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(q[0] * 9 + q[2] * 3)) * 0.3 * Math.max(0, q[1])) },
+  ];
+}
+
 function figure(pose: { legs: number; lift: number; arms: number; bob: number; blink: boolean }): Shape[] {
   const { legs, lift, arms, bob, blink } = pose;
   const y = (v: number) => v + bob;
@@ -78,17 +98,15 @@ function figure(pose: { legs: number; lift: number; arms: number; bob: number; b
     { c: [8, 16 + Math.max(0, -lift), -legs * 0.6], r: [7.5, 11, 7.5], base: TEAL },
     // Body.
     { c: [0, y(44), 0], r: [21, 22, 16], base: TEAL, shade: bodyShader },
-    // Arms and hands, swinging against the legs.
-    { c: [-25, y(48), -arms * 0.6], r: [6.5, 14, 6.5], base: TEAL },
-    { c: [25, y(48), arms * 0.6], r: [6.5, 14, 6.5], base: TEAL },
-    { c: [-26, y(34), -arms], r: [6, 6, 6], base: SKIN },
-    { c: [26, y(34), arms], r: [6, 6, 6], base: SKIN },
-    // Head, ears, pompadour.
-    { c: [0, y(HEAD_Y), 0], r: [HEAD_R, HEAD_R * 0.95, HEAD_R], base: SKIN, shade: headShader(blink) },
-    { c: [-HEAD_R + 1, y(HEAD_Y - 3), -2], r: [6, 9, 5], base: SKIN_DARK },
-    { c: [HEAD_R - 1, y(HEAD_Y - 3), -2], r: [6, 9, 5], base: SKIN_DARK },
-    { c: [0, y(HEAD_Y + HEAD_R * 0.68), HEAD_R * 0.55], r: [HEAD_R * 0.62, HEAD_R * 0.42, HEAD_R * 0.5], base: HAIR, spec: 0.5,
-      shade: (q) => mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(q[0] * 9 + q[2] * 3)) * 0.3 * Math.max(0, q[1])) },
+    // Shoulders, then arms and hands swinging against the legs: the arms start inside the
+    // shoulders so they read as attached.
+    { c: [-17, y(57), 0], r: [8, 7.5, 8], base: TEAL },
+    { c: [17, y(57), 0], r: [8, 7.5, 8], base: TEAL },
+    { c: [-21, y(47), -arms * 0.6], r: [6.5, 13, 6.5], base: TEAL },
+    { c: [21, y(47), arms * 0.6], r: [6.5, 13, 6.5], base: TEAL },
+    { c: [-22, y(34), -arms], r: [6, 6, 6], base: SKIN },
+    { c: [22, y(34), arms], r: [6, 6, 6], base: SKIN },
+    ...headShapes(HEAD_R, y(HEAD_Y), blink),
   ];
 }
 
@@ -97,9 +115,9 @@ const PITCH = 0.32;           // how far the camera looks down
 const LIGHT: V = norm([-0.45, 0.7, 0.55]);
 function norm(v: V): V { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }
 
-function render(shapes: Shape[], yaw: number, fw: number, fh: number, feetY: number): Uint8ClampedArray {
+function render(shapes: Shape[], yaw: number, fw: number, fh: number, feetY: number, pitch = PITCH): Uint8ClampedArray {
   const out = new Uint8ClampedArray(fw * fh * 4);
-  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(PITCH), sp = Math.sin(PITCH);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   // camera -> model: undo the pitch (about x), then the yaw (about y)
   const toModel = (v: V): V => {
     const y1 = v[1] * cp + v[2] * sp, z1 = -v[1] * sp + v[2] * cp;
@@ -202,4 +220,38 @@ export function buildToon(scene: Phaser.Scene) {
     name: key, head: 1, frameWidth: FW, frameHeight: FH, columns: perView, frames: perView * views.length,
     anchor: { x: FW / 2, y: FEET }, layers: [], overlays: [], anims, headTop, mirror: true,
   };
+}
+
+// ---- a toon head on its own, for the kit body (the "hybrid") ----
+export const HEAD_VIEWS = ['S', 'SE', 'E', 'NE', 'N'] as const;
+export const MOODS: Mood[] = ['smile', 'blink', 'grin'];
+// Seen from higher up than the toon, the head turns its face toward the camera a bit more.
+const HEAD_YAW: Record<(typeof HEAD_VIEWS)[number], number> = { S: 0, SE: 0.55, E: 1.0, NE: 2.25, N: Math.PI };
+
+/**
+ * Renders texture `key`: the toon head (radius R, in the kit's pixels) in the 5 views × 3
+ * moods, frame index view * 3 + mood. Each frame's origin is the neck point: put it on the
+ * body's neck. Returns how far the head reaches above the neck, per view, for bubbles.
+ */
+export function buildToonHead(scene: Phaser.Scene, key: string, R: number) {
+  const fw = Math.ceil(R * 2.9), fh = Math.ceil(R * 2.9), neckY = Math.round(fh - R * 0.42);
+  const canvas = document.createElement('canvas');
+  canvas.width = fw * MOODS.length; canvas.height = fh * HEAD_VIEWS.length;
+  const ctx = canvas.getContext('2d')!;
+  const above: number[] = [];
+  HEAD_VIEWS.forEach((v, row) => MOODS.forEach((mood, col) => {
+    // The kit is seen from higher up than the toon: tilt a little more, not so much the
+    // face hides.
+    const px = render(headShapes(R, R * 0.72, mood), HEAD_YAW[v], fw, fh, neckY, 0.42);
+    ctx.putImageData(new ImageData(px, fw, fh), col * fw, row * fh);
+    if (col === 0) {
+      let top = 0;
+      for (let y = 0; y < fh && !top; y++) for (let x = 0; x < fw; x++) if (px[(y * fw + x) * 4 + 3] > 60) { top = y; break; }
+      above[row] = neckY - top;
+    }
+  }));
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  const tex = scene.textures.addCanvas(key, canvas)!;
+  for (let i = 0; i < HEAD_VIEWS.length * MOODS.length; i++) tex.add(i, 0, (i % MOODS.length) * fw, Math.floor(i / MOODS.length) * fh, fw, fh);
+  return { fw, fh, neckY, above };
 }

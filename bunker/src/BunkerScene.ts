@@ -35,9 +35,11 @@ const PX: number | null = PX_PARAM ? Phaser.Math.Clamp(parseInt(PX_PARAM, 10) ||
 const QUERY = new URLSearchParams(location.search);
 const COMPARE = QUERY.has('compare');
 const AS = QUERY.get('as');
-const AS_DWELLER = AS === 'dweller' || AS === 'toon'; // ?as=toon: play the round-headed toon
+const AS_DWELLER = AS === 'dweller' || AS === 'toon' || AS === 'hybrid'; // ?as=toon / ?as=hybrid: play those instead
 const DWELLER_SPOT = { x: 6.35, y: 7.75 };
-const ROOM_VARIANT: Variant | 'toon' = AS === 'toon' ? 'toon' : QUERY.get('head') === '1.8' ? 'dweller-18' : 'dweller-13';
+// The one in the room: the hybrid (kit body, toon head) unless ?head=1.3 / 1.8 asks for a kit dweller.
+const HEAD_Q = QUERY.get('head');
+const ROOM_VARIANT: Variant | 'toon' = AS === 'toon' ? 'toon' : AS === 'dweller' || HEAD_Q ? (HEAD_Q === '1.8' ? 'dweller-18' : 'dweller-13') : 'hybrid';
 
 export class BunkerScene extends Phaser.Scene {
   private solids: Rect[] = [];
@@ -326,7 +328,7 @@ export class BunkerScene extends Phaser.Scene {
   // ---------- the dweller experiment ----------
 
   private buildDwellers(pixel: boolean) {
-    const metas = { 'dweller-13': buildDweller(this, 'dweller-13'), 'dweller-18': buildDweller(this, 'dweller-18') };
+    const metas = { 'dweller-13': buildDweller(this, 'dweller-13'), 'dweller-18': buildDweller(this, 'dweller-18'), hybrid: buildDweller(this, 'hybrid') };
     // The toon is rendered at load, so only when it's asked for.
     const toon = COMPARE || AS === 'toon' ? buildToon(this) as Meta : null;
     const all: Record<string, Meta | null> = { ...metas, toon };
@@ -356,8 +358,8 @@ export class BunkerScene extends Phaser.Scene {
       show(spr, 'hero', f, walking);
       this.compareHeroes.push({ spr, at: sa });
       this.unfiltered.push(spr);
-      // Then the round-headed toon, and the kit dweller with each head size: 1.3x, 1.8x.
-      (['toon', 'dweller-13', 'dweller-18'] as const).forEach((v, k) => {
+      // Then the round-headed toon, the hybrid (kit body, toon head), and the kit dweller at 1.8x.
+      (['toon', 'hybrid', 'dweller-18'] as const).forEach((v, k) => {
         const b = { x: a.x + 0.55 * (k + 1), y: a.y - 0.55 * (k + 1) }, sb = iso(b.x, b.y);
         const d = add(v);
         d.calm = true; d.facing = f as Dir; d.walking = walking;

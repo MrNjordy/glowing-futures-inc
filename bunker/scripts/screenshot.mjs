@@ -15,13 +15,15 @@
 //   (the dweller shots are taken without the pixel filter, ?px=1: if the kit characters
 //   are chosen, the room stays smooth like them)
 //   shots/bunker-compare.png        ?compare=1: our pixel player, the round-headed toon, the
-//                                   dweller at 1.3× and 1.8× head; front / walking SE / back
+//                                   hybrid (kit body, toon head), the kit dweller at 1.8×;
+//                                   front / walking SE / back
 //   shots/bunker-compare-emote.png  the front four, zoomed 3×, the others emoting ♥
 //   shots/bunker-toon-sheet.png     the toon's sheet as rendered at load (S, SE, E, NE, N;
 //                                   idle, blink, walk ×4)
 //   shots/bunker-dweller-face.png   the dweller's front heads as packed (SW, S, SE; 1.3×
 //                                   then 1.8×), 5×, before the room's recolour and light
-//   shots/bunker-dweller-room.png   the dweller standing in the room, and walking as him
+//   shots/bunker-hybrid-dirs.png    the hybrid in all 8 facings, standing (top) and walking
+//   shots/bunker-dweller-room.png   the hybrid standing in the room, and walking as him
 //   shots/bunker-noart.png   placeholder look without the PVGames tiles
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -150,13 +152,30 @@ if (existsSync(PACK + 'dweller-13.json')) {
   }
   await sharp({ create: { width: x, height: 250, channels: 4, background: '#444' } }).composite(tiles).png().toFile('shots/bunker-dweller-face.png');
 
+  // The hybrid in every facing, standing and mid-stride.
+  await page.goto(url + '?as=hybrid&px=1');
+  await page.waitForTimeout(2500);
+  const tiles8 = [];
+  for (const [i, d] of ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'].entries()) for (const [j, walking] of [false, true].entries()) {
+    const at = await page.evaluate(([d, walking]) => {
+      const s = window.__bunker, r = s.roomDweller, c = s.cameras.main;
+      s.updateDwellers = () => {}; // hold him still in this pose
+      r.facing = d; r.walking = walking; r.update(0.31);
+      return { x: (r.body.x - c.worldView.x) * c.zoom, y: (r.body.y - c.worldView.y) * c.zoom };
+    }, [d, walking]);
+    await page.waitForTimeout(60);
+    const shot = await page.screenshot({ clip: { x: Math.round(at.x - 50), y: Math.round(at.y - 120), width: 100, height: 130 } });
+    tiles8.push({ input: await sharp(shot).resize({ width: 200, kernel: 'nearest' }).toBuffer(), left: i * 202, top: j * 262 });
+  }
+  await sharp({ create: { width: 8 * 202, height: 524, channels: 4, background: '#222' } }).composite(tiles8).png().toFile('shots/bunker-hybrid-dirs.png');
+
   // In the room: he stands by the reactor; walk up to him and he says hello. Then play as him.
   await page.goto(url + '?px=1');
   await page.waitForTimeout(2500);
   await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 5.4, y: 7.2 }; s.face = 'SE'; });
   await page.waitForTimeout(700);
   const room = await page.screenshot({ clip: { x: 560, y: 360, width: 340, height: 260 } });
-  await page.goto(url + '?as=dweller&px=1');
+  await page.goto(url + '?as=hybrid&px=1');
   await page.waitForTimeout(2500);
   await page.keyboard.down('KeyS'); await page.keyboard.down('KeyD');
   await page.waitForTimeout(500);
@@ -171,6 +190,6 @@ await page.goto(url + '?noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -dweller-face, -dweller-room, -noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart');
 await browser.close();
 await server.close();

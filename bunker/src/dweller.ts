@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { C } from './decor';
+import { HEAD_VIEWS, MOODS, buildToonHead } from './toon';
 
 // Experiment (A/B with our pixel player): a bobblehead "dweller" made from the PVGames
 // Doomsday Character Creator Kit. tools/dweller.mjs packs it into
@@ -13,7 +14,7 @@ export const DIRS = ['S', 'W', 'E', 'N', 'SW', 'NW', 'SE', 'NE'] as const;
 export type Dir = (typeof DIRS)[number];
 export const EMOTES = ['rad', 'bang', 'heart'] as const;
 export type Emote = (typeof EMOTES)[number];
-export const VARIANTS = ['dweller-13', 'dweller-18'] as const;
+export const VARIANTS = ['dweller-13', 'dweller-18', 'hybrid'] as const;
 export type Variant = (typeof VARIANTS)[number];
 
 export type Meta = {
@@ -21,6 +22,8 @@ export type Meta = {
   anchor: { x: number; y: number }; layers: string[]; overlays: string[];
   anims: Record<'walk' | 'idle', Record<Dir, number[]>>; headTop: number[];
   mirror?: boolean; // W, SW, NW are drawn as E, SE, NE flipped
+  necks?: { x: number; y: number }[];
+  toonHead?: boolean; // the hybrid: a headless kit body, the toon's head goes on its neck
 };
 
 export function preloadDweller(scene: Phaser.Scene) {
@@ -83,7 +86,7 @@ function recolourLayer(layer: string, src: HTMLImageElement, meta: Meta): HTMLCa
     let col: RGB;
     if (layer === 'hair') col = ramp(HAIR, Phaser.Math.Clamp((L - lo) / Math.max(1, hi - lo), 0, 1) ** 1.4 * 0.85); // glossy near-black, light catching the top
     else if (layer === 'tops' && sat > 0.38 && r > g && g > b) col = ramp(GOLD, 0.15 + L / 190); // vest straps -> gold trim
-    else if (layer === 'bottoms' && Math.floor(p / c.width) % meta.frameHeight > meta.anchor.y - 13) col = ramp(BOOT, L / 90);
+    else if (layer === 'bottoms' && Math.floor(p / c.width) % meta.frameHeight > meta.anchor.y - (meta.toonHead ? 10 : 13)) col = ramp(BOOT, L / 90);
     else col = ramp(TEAL, 0.2 + Math.min(1, L / 120) * 0.5);              // the jumpsuit: bright, even teal
     d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2];
   }
@@ -183,7 +186,9 @@ export function facing(dx: number, dy: number): Dir {
 
 type Fidget = { kind: 'hop' | 'look' | 'stretch'; t: number };
 
-/** One dweller: body sheet, badge overlay, shadow and an emote bubble. */
+const headCache: Record<string, ReturnType<typeof buildToonHead>> = {};
+
+/** One dweller: body sheet, badge overlay, shadow and an emote bubble (and a toon head on the hybrid). */
 export class Dweller {
   readonly body: Phaser.GameObjects.Sprite;
   readonly badge: Phaser.GameObjects.Sprite;
@@ -201,6 +206,9 @@ export class Dweller {
   private emoteT = 0;
   private hopT = -1;
   private bubbleScale = 1;
+  private blinkT = 2 + Math.random() * 2;
+  readonly head?: Phaser.GameObjects.Sprite;
+  private headInfo?: { above: number[] };
   /** Bubbles are drawn sharp, on the player's pixel grid: the scene passes its snapping. */
   snap: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
 
@@ -212,19 +220,31 @@ export class Dweller {
     this.badge = scene.add.sprite(0, 0, overlay, 0).setOrigin(ox, oy).setPipeline('Light2D').setVisible(meta.overlays.length > 0);
     this.bubble = scene.add.image(0, 0, 'emote-bang').setOrigin(0.4, 1).setVisible(false).setDepth(9500);
     this.body.play(`${meta.name}-idle-S`);
+    if (meta.toonHead && meta.necks) {
+      // The toon head, sized to the body like the toon: about 0.42 of the body's height as radius.
+      const key = `${meta.name}-toonhead`, i0 = meta.anims.idle.S[0];
+      const R = (meta.anchor.y - meta.necks[i0].y) * 0.42;
+      const info = (headCache[key] ??= buildToonHead(scene, key, R));
+      this.headInfo = info;
+      this.head = scene.add.sprite(0, 0, key, 0).setOrigin(0.5, info.neckY / info.fh).setPipeline('Light2D');
+    }
   }
 
-  get sprites() { return [this.body, this.badge]; }
+  get sprites() { return this.head ? [this.body, this.badge, this.head] : [this.body, this.badge]; }
 
   /** Height in world units of the figure from feet to the top of the hair (idle, front). */
-  heightAt(scale: number) { return (this.meta.anchor.y - this.meta.headTop[this.meta.anims.idle.S[0]]) * scale; }
+  heightAt(scale: number) {
+    const m = this.meta, i0 = m.anims.idle.S[0];
+    if (this.headInfo && m.necks) return (m.anchor.y - m.necks[i0].y + this.headInfo.above[0]) * scale;
+    return (m.anchor.y - m.headTop[i0]) * scale;
+  }
 
   setScale(s: number) { this.base = s; this.bubbleScale = 1; }
   setBubbleScale(s: number) { this.bubbleScale = s; }
 
   place(x: number, y: number, depth: number) {
     this.at = { x, y };
-    this.body.setDepth(depth); this.badge.setDepth(depth + 0.0005);
+    this.body.setDepth(depth); this.badge.setDepth(depth + 0.0005); this.head?.setDepth(depth + 0.0006);
     this.shadow.setPosition(x, y).setDepth(-8400);
   }
 
@@ -288,11 +308,26 @@ export class Dweller {
       .setPosition(this.body.x, this.body.y).setScale(this.body.scaleX, this.body.scaleY);
     this.shadow.setScale(0.2 * (1 - lift / 40), 0.1 * (1 - lift / 40));
 
+    // The hybrid's toon head, on the neck of this frame: blinks now and then, grins on emotes.
+    let headTop: number | null = null;
+    if (this.head && m.necks) {
+      this.blinkT -= dt;
+      if (this.blinkT < -0.13) this.blinkT = 2 + Math.random() * 3;
+      const mood = this.emoteT > 0 ? 'grin' : this.blinkT < 0 ? 'blink' : 'smile';
+      const view = ({ S: 'S', SE: 'SE', E: 'E', NE: 'NE', N: 'N', SW: 'SE', W: 'E', NW: 'NE' } as const)[dir];
+      const v = HEAD_VIEWS.indexOf(view), neck = m.necks[+frame];
+      const hs = 1 + (sy - 1) * 0.5;
+      this.head.setFrame(v * MOODS.length + MOODS.indexOf(mood)).setFlipX(dir === 'SW' || dir === 'W' || dir === 'NW')
+        .setPosition(this.body.x + (neck.x - m.anchor.x) * this.body.scaleX, this.body.y + (neck.y - m.anchor.y - 1) * this.body.scaleY)
+        .setScale(this.base * (2 - hs), this.base * hs);
+      headTop = this.head.y - this.headInfo!.above[v] * this.head.scaleY;
+    }
+
     if (this.emoteT > 0) {
       this.emoteT -= dt;
       const age = 1.8 - this.emoteT;
       const pop = age < 0.12 ? age / 0.12 * 1.2 : age < 0.22 ? 1.2 - (age - 0.12) * 2 : 1;
-      const top = this.body.y - (m.anchor.y - m.headTop[+frame]) * this.body.scaleY;
+      const top = headTop ?? this.body.y - (m.anchor.y - m.headTop[+frame]) * this.body.scaleY;
       const p = this.snap(this.at.x + 6 * this.base * 3, top - 4);
       this.bubble.setPosition(p.x, p.y).setScale(this.bubbleScale * pop).setAlpha(this.emoteT < 0.25 ? this.emoteT / 0.25 : 1);
       if (this.emoteT <= 0) this.bubble.setVisible(false);
