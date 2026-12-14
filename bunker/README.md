@@ -109,6 +109,20 @@ player. Nothing is replaced: he just stands in the room by the reactor.
 
 He's lit by the room's lamps and goes through the room's pixel filter, like the furniture.
 
+### Toon experiment (A/B)
+
+A smooth, round-headed character in a cosy life-sim style, to fit the painted room
+without a pixel filter: a big round head, dot eyes with a shine, blush, a small smile, a
+teal jumpsuit with gold collar and trim, a belt, the bottle-cap badge and a dark
+pompadour. `src/toon.ts` renders him at load with a tiny ray tracer: a dozen ellipsoids
+with soft toon shading, seen from a little above like the room. The face, trim and badge
+are painted onto the surfaces, so they turn with him. There are 5 views (S, SE, E, NE, N;
+the rest mirrored; the side views cheat the face toward the camera), a 4-frame walk and a
+blink. He shares the dweller's bounce, fidgets and emotes, and the room's lamps light him.
+
+- `?compare=1` shows him second in each row, after our pixel player.
+- `?as=toon` lets you walk around as him.
+
 ### PVGames characters (for later)
 
 `tools/character.mjs` and `src/character.ts` pack and recolour a character from the

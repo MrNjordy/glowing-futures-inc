@@ -4,7 +4,8 @@ import { HH, HW, ROOM, grid, iso } from './iso';
 import { makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 import { PixelFX } from './pixelfx';
-import { type Dir, Dweller, EMOTES, type Variant, buildDweller, facing as dwFacing, preloadDweller } from './dweller';
+import { type Dir, Dweller, EMOTES, type Meta, type Variant, buildDweller, facing as dwFacing, preloadDweller } from './dweller';
+import { buildToon } from './toon';
 import { ART_HEIGHT, FACINGS, type Facing, buildPlayer, faceToward, hairdos, lookFromUrl, preloadPlayer, show } from './player';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
@@ -33,9 +34,10 @@ const PX: number | null = PX_PARAM ? Phaser.Math.Clamp(parseInt(PX_PARAM, 10) ||
 // puts the bigger-headed one in the room.
 const QUERY = new URLSearchParams(location.search);
 const COMPARE = QUERY.has('compare');
-const AS_DWELLER = QUERY.get('as') === 'dweller';
+const AS = QUERY.get('as');
+const AS_DWELLER = AS === 'dweller' || AS === 'toon'; // ?as=toon: play the round-headed toon
 const DWELLER_SPOT = { x: 6.35, y: 7.75 };
-const ROOM_VARIANT: Variant = QUERY.get('head') === '1.8' ? 'dweller-18' : 'dweller-13';
+const ROOM_VARIANT: Variant | 'toon' = AS === 'toon' ? 'toon' : QUERY.get('head') === '1.8' ? 'dweller-18' : 'dweller-13';
 
 export class BunkerScene extends Phaser.Scene {
   private solids: Rect[] = [];
@@ -325,8 +327,11 @@ export class BunkerScene extends Phaser.Scene {
 
   private buildDwellers(pixel: boolean) {
     const metas = { 'dweller-13': buildDweller(this, 'dweller-13'), 'dweller-18': buildDweller(this, 'dweller-18') };
-    if (!metas[ROOM_VARIANT]) return;
-    const add = (v: Variant = ROOM_VARIANT) => { const m = metas[v] ?? metas[ROOM_VARIANT]!, d = new Dweller(this, m); d.snap = (x, y) => this.snap(x, y); this.dwellers.push(d); this.unfiltered.push(d.bubble); this.props.push(...d.sprites); return d; };
+    // The toon is rendered at load, so only when it's asked for.
+    const toon = COMPARE || AS === 'toon' ? buildToon(this) as Meta : null;
+    const all: Record<string, Meta | null> = { ...metas, toon };
+    if (!all[ROOM_VARIANT]) return;
+    const add = (v: Variant | 'toon' = ROOM_VARIANT) => { const m = all[v] ?? all[ROOM_VARIANT]!, d = new Dweller(this, m); d.snap = (x, y) => this.snap(x, y); this.dwellers.push(d); this.unfiltered.push(d.bubble); this.props.push(...d.sprites); return d; };
     if (COMPARE && pixel) return this.buildCompare(add);
     const d = this.roomDweller = add();
     if (AS_DWELLER) {
@@ -340,25 +345,25 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   /** ?compare=1: our pixel player and the dweller side by side: front, walking SE, back. */
-  private buildCompare(add: (v?: Variant) => Dweller) {
+  private buildCompare(add: (v?: Variant | 'toon') => Dweller) {
     this.player.setVisible(false); this.shadow.setVisible(false); this.contact.setVisible(false); this.rim.setVisible(false);
     const pairs: [string, Facing, boolean][] = [['front', 'S', false], ['walking SE', 'SE', true], ['back', 'N', false]];
     pairs.forEach(([label, f, walking], i) => {
-      const t = i * 1.9, a = { x: 1.9 + t, y: 8.9 - t };
+      const t = i * 2.2, a = { x: 1.5 + t, y: 9.0 - t };
       const sa = iso(a.x, a.y);
       this.add.image(sa.x, sa.y, 'glow').setTint(0x000000).setAlpha(0.5).setScale(0.17, 0.09).setDepth(-8400);
       const spr = this.add.sprite(sa.x, sa.y, 'hero', 0).setOrigin(this.player.originX, this.player.originY).setTint(PIXEL_TINT).setDepth(a.x + a.y);
       show(spr, 'hero', f, walking);
       this.compareHeroes.push({ spr, at: sa });
       this.unfiltered.push(spr);
-      // Then the dweller with each head size: 1.3x, 1.8x.
-      (['dweller-13', 'dweller-18'] as const).forEach((v, k) => {
+      // Then the round-headed toon, and the kit dweller with each head size: 1.3x, 1.8x.
+      (['toon', 'dweller-13', 'dweller-18'] as const).forEach((v, k) => {
         const b = { x: a.x + 0.55 * (k + 1), y: a.y - 0.55 * (k + 1) }, sb = iso(b.x, b.y);
         const d = add(v);
         d.calm = true; d.facing = f as Dir; d.walking = walking;
         d.place(sb.x, sb.y, b.x + b.y);
       });
-      const mid = iso(a.x + 0.55 + 0.35, a.y - 0.55 + 0.35);
+      const mid = iso(a.x + 0.82 + 0.35, a.y - 0.82 + 0.35);
       this.unfiltered.push(this.add.text(mid.x, mid.y, label, { fontFamily: '"Pixelify Sans"', fontSize: '15px', color: '#efe6cf', stroke: '#12302c', strokeThickness: 4 })
         .setOrigin(0.5, 0).setDepth(9000));
     });

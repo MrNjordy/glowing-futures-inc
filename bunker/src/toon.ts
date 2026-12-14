@@ -1,0 +1,205 @@
+import Phaser from 'phaser';
+import { DIRS, type Dir } from './dweller';
+
+// Experiment: a smooth, round-headed character in a cosy life-sim style (big round head,
+// dot eyes with a shine, blush, a small smile), to sit in the painted room without a
+// pixel filter. Nothing is drawn by hand: at load, a tiny ray tracer renders a few
+// ellipsoids (head, pompadour, ears, body, arms, hands, legs, boots) with soft toon
+// shading, seen from a little above like the room. The face, the jumpsuit's gold trim
+// and the bottle-cap badge are painted onto the surfaces by their own coordinates, so
+// they turn with him in every view. 5 views (S, SE, E, NE, N; the rest are mirrored),
+// a 4-frame walk and an idle with a blink.
+
+type V = [number, number, number];
+type Shader = (q: V, n: V) => V | null; // q: point on the unit sphere of the shape; null = keep base
+type Shape = { c: V; r: V; base: V; shade?: Shader; spec?: number };
+
+const hex = (h: string): V => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const SKIN = hex('#f8d4b4'), SKIN_DARK = hex('#e7a98c'), HAIR = hex('#3a2418'), HAIR_LIGHT = hex('#7b5236');
+const TEAL = hex('#1e9c8b'), TEAL_DARK = hex('#147366'), GOLD = hex('#eab23c'), GOLD_DARK = hex('#b07a1c');
+const BOOT = hex('#5b3a24'), INK = hex('#2a1c16'), WHITE = hex('#ffffff'), BLUSH = hex('#f49a8c'), MOUTH = hex('#9a3b2e');
+const mix = (a: V, b: V, t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const sq = (x: number) => x * x;
+
+// ---- the figure, in model units (1 unit = 1 texture pixel), feet at the origin ----
+const HEAD_Y = 94, HEAD_R = 33;
+const lonlat = (q: V) => ({ lon: Math.atan2(q[0], q[2]), lat: Math.asin(Math.max(-1, Math.min(1, q[1]))) });
+
+/** The face and hair, painted on the head by longitude/latitude. */
+function headShader(blink: boolean): Shader {
+  return (q) => {
+    const { lon, lat } = lonlat(q), c = Math.cos(lon);
+    // Hair: high on the forehead, down to the ears at the sides, low at the nape.
+    const hairline = c > 0 ? -0.02 + 0.4 * c ** 1.6 : -0.02 + 0.42 * c;
+    if (lat > hairline) return mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(lon * 7 + lat * 3)) * 0.25 * Math.max(0, q[1]));
+    for (const s of [-1, 1]) {
+      const el = lon - s * 0.37, ea = lat + 0.1;
+      // Eyes: tall ovals with a shine (or closed arcs when blinking).
+      if (blink) {
+        if (Math.abs(el) < 0.11 && Math.abs(ea + 0.03 - 0.5 * sq(el)) < 0.025) return INK;
+      } else if (sq(el / 0.135) + sq(ea / 0.2) < 1) {
+        return sq((el + 0.045) / 0.05) + sq((ea - 0.075) / 0.06) < 1 ? WHITE : INK;
+      }
+      // Brows: short soft arches.
+      if (Math.abs(el) < 0.1 && Math.abs(lat - 0.15 - 0.03 * (1 - sq(el / 0.1))) < 0.022) return mix(HAIR, SKIN, 0.15);
+      // Blush.
+      const b = sq((lon - s * 0.6) / 0.13) + sq((lat + 0.31) / 0.065);
+      if (b < 1) return mix(SKIN, BLUSH, 0.55 * (1 - b * b));
+    }
+    // A small smile and a hint of a nose.
+    if (Math.abs(lon) < 0.11 && Math.abs(lat + 0.44 - 4.5 * sq(lon)) < 0.022) return MOUTH;
+    if (sq(lon / 0.045) + sq((lat + 0.29) / 0.035) < 1) return SKIN_DARK;
+    return null;
+  };
+}
+
+/** Jumpsuit: gold collar and centre trim, a belt, and the bottle-cap badge on his chest. */
+const bodyShader: Shader = (q) => {
+  const { lon, lat } = lonlat(q);
+  if (lat > 0.78) return GOLD;                                          // collar
+  if (lat > -0.52 && lat < -0.38) return Math.abs(lon) < 0.14 && Math.cos(lon) > 0 ? GOLD : TEAL_DARK; // belt and buckle
+  if (Math.abs(lon) < 0.045 && lat < 0.78 && lat > -0.38) return GOLD; // front trim
+  const bx = lon - 0.48, by = lat - 0.3, d = Math.hypot(bx, by * 1.1);
+  if (d < 0.16) {
+    if (d > 0.125) return Math.cos(Math.atan2(by, bx) * 21) > 0 ? GOLD_DARK : GOLD; // crimped edge
+    return d < 0.07 ? mix(GOLD, WHITE, 0.35) : GOLD;
+  }
+  return null;
+};
+
+function figure(pose: { legs: number; lift: number; arms: number; bob: number; blink: boolean }): Shape[] {
+  const { legs, lift, arms, bob, blink } = pose;
+  const y = (v: number) => v + bob;
+  return [
+    // Boots and legs: one forward, one back.
+    { c: [-8, 5 + Math.max(0, lift), 3 + legs], r: [8, 5.5, 10], base: BOOT, spec: 0.3 },
+    { c: [8, 5 + Math.max(0, -lift), 3 - legs], r: [8, 5.5, 10], base: BOOT, spec: 0.3 },
+    { c: [-8, 16 + Math.max(0, lift), legs * 0.6], r: [7.5, 11, 7.5], base: TEAL },
+    { c: [8, 16 + Math.max(0, -lift), -legs * 0.6], r: [7.5, 11, 7.5], base: TEAL },
+    // Body.
+    { c: [0, y(44), 0], r: [21, 22, 16], base: TEAL, shade: bodyShader },
+    // Arms and hands, swinging against the legs.
+    { c: [-25, y(48), -arms * 0.6], r: [6.5, 14, 6.5], base: TEAL },
+    { c: [25, y(48), arms * 0.6], r: [6.5, 14, 6.5], base: TEAL },
+    { c: [-26, y(34), -arms], r: [6, 6, 6], base: SKIN },
+    { c: [26, y(34), arms], r: [6, 6, 6], base: SKIN },
+    // Head, ears, pompadour.
+    { c: [0, y(HEAD_Y), 0], r: [HEAD_R, HEAD_R * 0.95, HEAD_R], base: SKIN, shade: headShader(blink) },
+    { c: [-HEAD_R + 1, y(HEAD_Y - 3), -2], r: [6, 9, 5], base: SKIN_DARK },
+    { c: [HEAD_R - 1, y(HEAD_Y - 3), -2], r: [6, 9, 5], base: SKIN_DARK },
+    { c: [0, y(HEAD_Y + HEAD_R * 0.68), HEAD_R * 0.55], r: [HEAD_R * 0.62, HEAD_R * 0.42, HEAD_R * 0.5], base: HAIR, spec: 0.5,
+      shade: (q) => mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(q[0] * 9 + q[2] * 3)) * 0.3 * Math.max(0, q[1])) },
+  ];
+}
+
+// ---- the ray tracer: orthographic, seen from a little above ----
+const PITCH = 0.32;           // how far the camera looks down
+const LIGHT: V = norm([-0.45, 0.7, 0.55]);
+function norm(v: V): V { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }
+
+function render(shapes: Shape[], yaw: number, fw: number, fh: number, feetY: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(fw * fh * 4);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(PITCH), sp = Math.sin(PITCH);
+  // camera -> model: undo the pitch (about x), then the yaw (about y)
+  const toModel = (v: V): V => {
+    const y1 = v[1] * cp + v[2] * sp, z1 = -v[1] * sp + v[2] * cp;
+    return [v[0] * cy - z1 * sy, y1, v[0] * sy + z1 * cy];
+  };
+  const toCam = (v: V): V => {
+    const x1 = v[0] * cy + v[2] * sy, z1 = -v[0] * sy + v[2] * cy;
+    return [x1, v[1] * cp - z1 * sp, v[1] * sp + z1 * cp];
+  };
+  const dir = toModel([0, 0, -1]);
+  // Screen-space bounds of each shape, to skip most rays.
+  const boxes = shapes.map((s) => { const c = toCam(s.c), R = Math.max(...s.r) + 1; return { x: c[0], y: c[1], R }; });
+  const SS = 3; // 3×3 samples a pixel: smooth edges
+  for (let py = 0; py < fh; py++) for (let px = 0; px < fw; px++) {
+    let r = 0, g = 0, b = 0, a = 0;
+    for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) {
+      const X = px + (i + 0.5) / SS - fw / 2, Y = feetY - (py + (j + 0.5) / SS);
+      const o = toModel([X, Y, 400]);
+      let best = Infinity, hit: { s: Shape; q: V } | null = null;
+      for (let k = 0; k < shapes.length; k++) {
+        const bx = boxes[k];
+        if (sq(X - bx.x) + sq(Y - bx.y) > sq(bx.R)) continue;
+        const s = shapes[k];
+        const oq: V = [(o[0] - s.c[0]) / s.r[0], (o[1] - s.c[1]) / s.r[1], (o[2] - s.c[2]) / s.r[2]];
+        const dq: V = [dir[0] / s.r[0], dir[1] / s.r[1], dir[2] / s.r[2]];
+        const A = dq[0] ** 2 + dq[1] ** 2 + dq[2] ** 2, B = 2 * (oq[0] * dq[0] + oq[1] * dq[1] + oq[2] * dq[2]), C = oq[0] ** 2 + oq[1] ** 2 + oq[2] ** 2 - 1;
+        const disc = B * B - 4 * A * C;
+        if (disc < 0) continue;
+        const t = (-B - Math.sqrt(disc)) / (2 * A);
+        if (t < best) { best = t; hit = { s, q: [oq[0] + t * dq[0], oq[1] + t * dq[1], oq[2] + t * dq[2]] }; }
+      }
+      if (!hit) continue;
+      const { s, q } = hit;
+      const n = toCam(norm([q[0] / s.r[0], q[1] / s.r[1], q[2] / s.r[2]]));
+      const col = s.shade?.(q, n) ?? s.base;
+      // Soft toon light: a smoothed two-tone lambert, a warm bounce from below, a faint rim.
+      const l = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+      const band = 0.74 + 0.26 * Math.min(1, Math.max(0, (l - 0.18) / 0.3));
+      const rim = Math.max(0, 1 - n[2]) ** 3 * 0.12;
+      const spec = (s.spec ?? 0) * Math.max(0, l - 0.85) * 4;
+      r += Math.min(255, col[0] * band + 255 * (rim + spec));
+      g += Math.min(255, col[1] * band + 245 * (rim + spec));
+      b += Math.min(255, col[2] * band + 230 * (rim + spec));
+      a++;
+    }
+    if (!a) continue;
+    const k = (py * fw + px) * 4;
+    out[k] = r / a; out[k + 1] = g / a; out[k + 2] = b / a; out[k + 3] = (255 * a) / (SS * SS);
+  }
+  return out;
+}
+
+// ---- the sheet ----
+// Side and ¾ views cheat the face a little toward the camera, or the profile would hide it.
+const VIEWS: Record<'S' | 'SE' | 'E' | 'NE' | 'N', number> = { S: 0, SE: 0.62, E: 1.2, NE: 2.3, N: Math.PI };
+const WALK = [
+  { legs: 7, lift: 0, arms: -7, bob: 0 },
+  { legs: 0, lift: 3, arms: 0, bob: 2 },
+  { legs: -7, lift: 0, arms: 7, bob: 0 },
+  { legs: 0, lift: -3, arms: 0, bob: 2 },
+];
+const FW = 96, FH = 150, FEET = 142;
+
+/** Renders the sheet and its animations; returns a description shaped like the dwellers'. */
+export function buildToon(scene: Phaser.Scene) {
+  const key = 'toon';
+  const views = Object.keys(VIEWS) as (keyof typeof VIEWS)[];
+  const perView = 6; // idle open, idle blink, walk ×4
+  const canvas = document.createElement('canvas');
+  canvas.width = FW * perView; canvas.height = FH * views.length;
+  const ctx = canvas.getContext('2d')!;
+  const headTop: number[] = [];
+  views.forEach((v, row) => {
+    const poses = [
+      { legs: 0, lift: 0, arms: 0, bob: 0, blink: false },
+      { legs: 0, lift: 0, arms: 0, bob: 0, blink: true },
+      ...WALK.map((w) => ({ ...w, blink: false })),
+    ];
+    poses.forEach((pose, col) => {
+      const px = render(figure(pose), VIEWS[v], FW, FH, FEET);
+      ctx.putImageData(new ImageData(px, FW, FH), col * FW, row * FH);
+      let top = 0;
+      for (let y = 0; y < FH && !top; y++) for (let x = 0; x < FW; x++) if (px[(y * FW + x) * 4 + 3] > 60) { top = y; break; }
+      headTop[row * perView + col] = top;
+    });
+  });
+  const tex = scene.textures.addCanvas(key, canvas)!;
+  for (let i = 0; i < perView * views.length; i++) tex.add(i, 0, (i % perView) * FW, Math.floor(i / perView) * FH, FW, FH);
+  // The 8 facings: W, SW, NW are E, SE, NE mirrored (the Dweller flips them).
+  const viewOf: Record<Dir, keyof typeof VIEWS> = { S: 'S', SE: 'SE', E: 'E', NE: 'NE', N: 'N', SW: 'SE', W: 'E', NW: 'NE' };
+  const anims = { walk: {} as Record<Dir, number[]>, idle: {} as Record<Dir, number[]> };
+  for (const d of DIRS) {
+    const base = views.indexOf(viewOf[d]) * perView;
+    anims.walk[d] = [2, 3, 4, 5].map((i) => base + i);
+    anims.idle[d] = [...Array(12).fill(base), base + 1]; // a blink every couple of seconds
+    scene.anims.create({ key: `${key}-walk-${d}`, frames: anims.walk[d].map((frame) => ({ key, frame })), frameRate: 8, repeat: -1 });
+    scene.anims.create({ key: `${key}-idle-${d}`, frames: anims.idle[d].map((frame) => ({ key, frame })), frameRate: 5, repeat: -1 });
+  }
+  return {
+    name: key, head: 1, frameWidth: FW, frameHeight: FH, columns: perView, frames: perView * views.length,
+    anchor: { x: FW / 2, y: FEET }, layers: [], overlays: [], anims, headTop, mirror: true,
+  };
+}

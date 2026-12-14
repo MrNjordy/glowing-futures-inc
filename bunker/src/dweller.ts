@@ -16,10 +16,11 @@ export type Emote = (typeof EMOTES)[number];
 export const VARIANTS = ['dweller-13', 'dweller-18'] as const;
 export type Variant = (typeof VARIANTS)[number];
 
-type Meta = {
-  name: Variant; head: number; frameWidth: number; frameHeight: number; columns: number; frames: number;
+export type Meta = {
+  name: string; head: number; frameWidth: number; frameHeight: number; columns: number; frames: number;
   anchor: { x: number; y: number }; layers: string[]; overlays: string[];
   anims: Record<'walk' | 'idle', Record<Dir, number[]>>; headTop: number[];
+  mirror?: boolean; // W, SW, NW are drawn as E, SE, NE flipped
 };
 
 export function preloadDweller(scene: Phaser.Scene) {
@@ -207,7 +208,8 @@ export class Dweller {
     const ox = meta.anchor.x / meta.frameWidth, oy = (meta.anchor.y + 1) / meta.frameHeight;
     this.shadow = scene.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(0.5).setScale(0.2, 0.1);
     this.body = scene.add.sprite(0, 0, meta.name, 0).setOrigin(ox, oy).setPipeline('Light2D');
-    this.badge = scene.add.sprite(0, 0, `${meta.name}-badge`, 0).setOrigin(ox, oy).setPipeline('Light2D');
+    const overlay = meta.overlays.length ? `${meta.name}-badge` : meta.name;
+    this.badge = scene.add.sprite(0, 0, overlay, 0).setOrigin(ox, oy).setPipeline('Light2D').setVisible(meta.overlays.length > 0);
     this.bubble = scene.add.image(0, 0, 'emote-bang').setOrigin(0.4, 1).setVisible(false).setDepth(9500);
     this.body.play(`${meta.name}-idle-S`);
   }
@@ -279,7 +281,9 @@ export class Dweller {
     const key = `${m.name}-${this.walking ? 'walk' : 'idle'}-${dir}`;
     if (this.body.anims.currentAnim?.key !== key) this.body.play({ key, startFrame: 0 });
     const frame = this.body.frame.name;
-    this.body.setPosition(this.at.x, this.at.y - lift).setScale(this.base * sx, this.base * sy);
+    const flip = !!m.mirror && (dir === 'W' || dir === 'SW' || dir === 'NW');
+    this.body.setPosition(this.at.x, this.at.y - lift).setScale(this.base * sx, this.base * sy).setFlipX(flip);
+    if (flip) this.body.setOrigin(1 - m.anchor.x / m.frameWidth, this.body.originY); else this.body.setOrigin(m.anchor.x / m.frameWidth, this.body.originY);
     this.badge.setFrame(frame)
       .setPosition(this.body.x, this.body.y).setScale(this.body.scaleX, this.body.scaleY);
     this.shadow.setScale(0.2 * (1 - lift / 40), 0.1 * (1 - lift / 40));

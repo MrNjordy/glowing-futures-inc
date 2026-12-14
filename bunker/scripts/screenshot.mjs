@@ -14,9 +14,11 @@
 //   shots/bunker-px*-close.png  close-ups of the same, between the table lamp and the reactor
 //   (the dweller shots are taken without the pixel filter, ?px=1: if the kit characters
 //   are chosen, the room stays smooth like them)
-//   shots/bunker-compare.png        ?compare=1: our pixel player, the dweller at 1.3× and
-//                                   1.8× head, front / walking SE / back
-//   shots/bunker-compare-emote.png  the front three, zoomed 3×, the dwellers emoting ♥
+//   shots/bunker-compare.png        ?compare=1: our pixel player, the round-headed toon, the
+//                                   dweller at 1.3× and 1.8× head; front / walking SE / back
+//   shots/bunker-compare-emote.png  the front four, zoomed 3×, the others emoting ♥
+//   shots/bunker-toon-sheet.png     the toon's sheet as rendered at load (S, SE, E, NE, N;
+//                                   idle, blink, walk ×4)
 //   shots/bunker-dweller-face.png   the dweller's front heads as packed (SW, S, SE; 1.3×
 //                                   then 1.8×), 5×, before the room's recolour and light
 //   shots/bunker-dweller-room.png   the dweller standing in the room, and walking as him
@@ -121,10 +123,12 @@ if (existsSync(PACK + 'dweller-13.json')) {
   });
   const xs = all.map((p) => p.x), ys = all.map((p) => p.y);
   await page.screenshot({ path: 'shots/bunker-compare.png', clip: { x: Math.min(...xs) - 60, y: Math.min(...ys) - 150, width: Math.max(...xs) - Math.min(...xs) + 120, height: Math.max(...ys) - Math.min(...ys) + 190 } });
-  // The front three (hero, 1.3×, 1.8×), the dwellers emoting, blown up 3× with hard pixels.
+  const sheet = await page.evaluate(() => window.__bunker.textures.get('toon').getSourceImage().toDataURL());
+  await sharp(Buffer.from(sheet.split(',')[1], 'base64')).flatten({ background: '#cfd8d0' }).toFile('shots/bunker-toon-sheet.png');
+  // The front four (hero, toon, 1.3×, 1.8×), the others emoting, blown up 3× with hard pixels.
   await page.keyboard.press('Digit3');
   await page.waitForTimeout(450);
-  const front = [all[0], all[3], all[4]];
+  const front = [all[0], all[3], all[4], all[5]];
   const fx = front.map((p) => p.x), fy = front.map((p) => p.y);
   const clip = { x: Math.round(Math.min(...fx) - 50), y: Math.round(Math.min(...fy) - 150), width: Math.round(Math.max(...fx) - Math.min(...fx) + 110), height: 170 };
   await sharp(await page.screenshot({ clip })).resize({ width: clip.width * 3, kernel: 'nearest' }).toFile('shots/bunker-compare-emote.png');
@@ -167,6 +171,6 @@ await page.goto(url + '?noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -dweller-face, -dweller-room, -noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -dweller-face, -dweller-room, -noart');
 await browser.close();
 await server.close();
