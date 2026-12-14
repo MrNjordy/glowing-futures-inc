@@ -1,6 +1,6 @@
 # Bunker
 
-A look test for the Glowing Futures Inc. bunker: one isometric shelter room (10×10 tiles)
+A look test for the Glowing Futures Inc. bunker: one bright, slightly grimy isometric shelter room (10×10 tiles)
 with bunks, ration shelves, a terminal, a generator and a leaking machine. It has warm
 flickering lamps, a green radiation glow, and a placeholder character you can walk around.
 Built with Phaser 3, TypeScript and Vite. There is no game logic, wallet or server.
@@ -27,3 +27,7 @@ in this repository and must never be committed or redistributed. To use it, unzi
 `bunker/assets/pvgames/Doomsday Tiles Bunker/*.png`.
 
 Without that folder the game still runs and draws simple placeholder shapes instead.
+
+The pack files are never edited. Walls, floor and furniture are recoloured on canvases at
+load time (`src/decor.ts`), and the posters, sign, incident board, clock, Glow-Cola machine
+and CRT terminal are drawn in code.

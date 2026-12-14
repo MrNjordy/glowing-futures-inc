@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, ROOM, grid, iso } from './iso';
+import { makeDecals, makePlayer, makeProps, recolour } from './decor';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
 type Lamp = {
@@ -20,6 +21,7 @@ const SPEED = 3.4;  // tiles per second
 export class BunkerScene extends Phaser.Scene {
   private solids: Rect[] = [];
   private lamps: Lamp[] = [];
+  private tubes: { tube: Phaser.GameObjects.Image; light: Phaser.GameObjects.Light; pool: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image; flicky: boolean; off: number }[] = [];
   private player!: Phaser.GameObjects.Image;
   private shadow!: Phaser.GameObjects.Image;
   private marker!: Phaser.GameObjects.Image;
@@ -38,12 +40,18 @@ export class BunkerScene extends Phaser.Scene {
     const realArt = ensurePlaceholders(this);
     if (!realArt) console.info('[bunker] PVGames art not found, using placeholder shapes.');
     this.makeFxTextures();
+    recolour(this);
+    makeDecals(this);
+    makeProps(this);
+    makePlayer(this);
 
-    this.lights.enable().setAmbientColor(0x221f2a);
+    // Bright, readable room: the lamps add warmth on top rather than carving it out of the dark.
+    this.lights.enable().setAmbientColor(0x7e7c78);
 
     this.buildFloor();
     this.buildWalls();
     this.buildProps();
+    this.buildDecor();
     this.buildPlayer();
     this.buildLights();
     this.setupInput();
@@ -107,13 +115,11 @@ export class BunkerScene extends Phaser.Scene {
     this.prop('bed2', 0, 3.6, 1.05, 2.1);
     this.prop('shelfFood', 0, 6.4, 1, 1);
     this.prop('shelfFood2', 0, 7.5, 1, 1);
-    this.prop('locker', 0, 8.7, 0.6, 0.6);
-    this.prop('locker', 0, 9.3, 0.6, 0.6);
+    this.prop('vending', 0, 8.75, 0.75, 1.05);
 
     // Back-right wall: terminal, door, generator.
     this.prop('terminal', 1.3, 0, 1.1, 1);
-    this.prop('locker', 2.6, 0, 0.6, 0.6);
-    this.prop('locker', 3.2, 0, 0.6, 0.6);
+    this.prop('crt', 2.6, 0, 1.1, 0.8);
     this.prop('generator', 7.9, 0, 2.1, 2.1);
 
     // Middle: mess table, radio, rations crates.
@@ -121,7 +127,7 @@ export class BunkerScene extends Phaser.Scene {
     this.prop('table', 4, 4, 1, 1);
     this.prop('chair', 3.3, 4.2, 0.55, 0.55);
     this.prop('chair', 4.3, 5.1, 0.55, 0.55);
-    this.prop('radio', 4.45, 4.4, 0.15, 0.15, { solid: false, dy: -40, depth: 9.1 });
+    this.prop('radio', 4.45, 4.4, 0.15, 0.15, { solid: false, dy: -40, depth: 9.1 }).setScale(2.4);
     for (const [x, y, k] of [[1.3, 6.6, 'foodBox'], [1.5, 6.9, 'foodBox2'], [1.25, 7.1, 'foodBox'], [1.6, 7.35, 'carton'],
                              [1.35, 7.6, 'can'], [1.15, 8.0, 'foodBox2'], [6.9, 1.2, 'foodBox'], [7.1, 1.5, 'carton']] as const)
       this.prop(k, x, y, 0.16, 0.16, { solid: false }).setScale(1.5);
@@ -131,6 +137,20 @@ export class BunkerScene extends Phaser.Scene {
     this.prop('radPanel', 7.3, 6.9, 1.2, 1.2, { flat: true }).setScale(1.6);
     this.prop('grate', 7.0, 5.0, 0.9, 0.9, { flat: true });
     this.prop('radMachine', 8.1, 6.2, 1, 1);
+  }
+
+  private buildDecor() {
+    const put = (key: string, wall: 'ne' | 'nw', at: number, height: number) => {
+      const p = wall === 'ne' ? iso(at, 0) : iso(0, at);
+      return this.add.image(p.x, p.y - height, key).setDepth(-4950).setPipeline('Light2D');
+    };
+    put('posterShareholder', 'nw', 2.0, 100);
+    put('posterShift', 'nw', 4.65, 100);
+    put('posterCap', 'nw', 6.0, 100);
+    put('incidentBoard', 'nw', 7.45, 112);
+    put('posterDug', 'ne', 0.75, 100);
+    put('clock', 'ne', 4.15, 118);
+    put('sign', 'ne', 6.0, 126);
   }
 
   // ---------- player ----------
@@ -213,24 +233,13 @@ export class BunkerScene extends Phaser.Scene {
     const dot = this.make.graphics({}, false);
     dot.fillStyle(0xffffff).fillCircle(2, 2, 2); dot.generateTexture('mote', 4, 4); dot.destroy();
 
-    // Placeholder character: a teal jumpsuit with gold trim.
-    const g = this.make.graphics({}, false);
-    g.fillStyle(0x0c1f1c).fillRoundedRect(12, 58, 7, 34, 3).fillRoundedRect(21, 58, 7, 34, 3);  // legs
-    g.fillStyle(0x3a2a1c).fillRoundedRect(11, 88, 9, 6, 2).fillRoundedRect(20, 88, 9, 6, 2);    // boots
-    g.fillStyle(0x7a4a22).fillRoundedRect(6, 26, 8, 26, 3);                                       // pack
-    g.fillStyle(0x1f5a50).fillRoundedRect(9, 24, 22, 38, 6);                                     // torso
-    g.fillStyle(0xf0a83a).fillRect(9, 50, 22, 4).fillRect(18, 24, 4, 26);                         // belt + zip
-    g.fillStyle(0x1f5a50).fillRoundedRect(4, 27, 6, 26, 3).fillRoundedRect(30, 27, 6, 26, 3);    // arms
-    g.fillStyle(0xefe6cf).fillCircle(20, 14, 10);                                                 // head
-    g.fillStyle(0x3a2616).fillRoundedRect(10, 3, 20, 8, 4);                                       // hair
-    g.generateTexture('player', 40, 96); g.destroy();
   }
 
   private addLamp(at: { x: number; y: number }, floor: { x: number; y: number }, color: number,
                   o: { radius?: number; intensity?: number; pool?: number; halo?: boolean; pulse?: boolean } = {}) {
     const light = this.lights.addLight(floor.x, floor.y - 30, o.radius ?? 420, color, o.intensity ?? 1.8);
     const pool = this.add.image(floor.x, floor.y, 'glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD)
-      .setScale((o.pool ?? 1.6), (o.pool ?? 1.6) * 0.71).setAlpha(0.32).setDepth(-8000);
+      .setScale((o.pool ?? 1.6), (o.pool ?? 1.6) * 0.71).setAlpha(0.26).setDepth(-8000);
     let halo: Phaser.GameObjects.Image | undefined;
     if (o.halo !== false) {
       halo = this.add.image(at.x, at.y, 'glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.45).setAlpha(0.9).setDepth(5000);
@@ -244,10 +253,21 @@ export class BunkerScene extends Phaser.Scene {
         frequency: 260, tint: color, blendMode: Phaser.BlendModes.ADD,
       }).setDepth(4500).setAlpha(0.5);
     }
-    this.lamps.push({ light, pool, halo, base: o.intensity ?? 1.8, poolAlpha: 0.32, seed: Math.random() * 100, dip: 0, pulse: o.pulse });
+    this.lamps.push({ light, pool, halo, base: o.intensity ?? 1.8, poolAlpha: 0.26, seed: Math.random() * 100, dip: 0, pulse: o.pulse });
   }
 
   private buildLights() {
+    // Fluorescent tubes high on both walls: a soft cool-white wash over the whole room.
+    for (const [key, wall, at, floorAt, flicky] of [['tubeNW', 'nw', 6.7, iso(2.2, 6.7), true], ['tubeNE', 'ne', 3.9, iso(3.9, 2.2), false]] as const) {
+      const p = wall === 'ne' ? iso(at, 0) : iso(0, at);
+      const tube = this.add.image(p.x, p.y - 146, key).setDepth(-4940);
+      const light = this.lights.addLight(floorAt.x, floorAt.y - 40, 700, 0xdcefff, 0.6);
+      const pool = this.add.image(floorAt.x, floorAt.y, 'glow').setTint(0xcfe8ff).setBlendMode(Phaser.BlendModes.ADD)
+        .setScale(3, 3 * 0.71).setAlpha(0.08).setDepth(-8000);
+      const halo = this.add.image(p.x, p.y - 140, 'glow').setTint(0xe8f6ff).setBlendMode(Phaser.BlendModes.ADD)
+        .setScale(1.1, 0.5).setAlpha(0.5).setDepth(-4930);
+      this.tubes.push({ tube, light, pool, halo, flicky, off: 0 });
+    }
     const warm = 0xffa850;
     // 1. Back-left wall, between the bunks.
     const a = iso(0, 3.15), af = iso(1.6, 3.2);
@@ -259,7 +279,9 @@ export class BunkerScene extends Phaser.Scene {
     this.addLamp({ x: b.x - 8, y: b.y - 124 }, bf, warm, { radius: 420, intensity: 2.0, pool: 1.6 });
     // 3. A bare bulb hanging over the mess table.
     const c = iso(4.5, 4.5);
-    this.addLamp({ x: c.x, y: c.y - 230 }, c, 0xffb870, { radius: 470, intensity: 1.9, pool: 1.9 });
+    this.add.graphics().setDepth(4700).lineStyle(1.5, 0x2a2620, 0.9).lineBetween(c.x, c.y - 236, c.x, c.y - 520);
+    this.add.image(c.x, c.y - 236, 'lampNE').setDepth(4710).setScale(0.8).setTint(0xffd9a0);
+    this.addLamp({ x: c.x, y: c.y - 230 }, c, 0xffb870, { radius: 460, intensity: 1.4, pool: 1.8 });
     // Radiation: sickly green from the leaking machine and its floor panel.
     const r = iso(this.radPos.x, this.radPos.y);
     this.addLamp(r, iso(8.0, 7.4), 0x8cff3a, { radius: 380, intensity: 1.7, pool: 1.5, halo: false, pulse: true });
@@ -267,6 +289,11 @@ export class BunkerScene extends Phaser.Scene {
       x: { min: -60, max: 60 }, lifespan: 2600, speedY: { min: -26, max: -10 }, alpha: { start: 0.8, end: 0 },
       scale: { min: 0.5, max: 1.1 }, frequency: 140, tint: 0xc8ff7a, blendMode: Phaser.BlendModes.ADD,
     }).setDepth(4500);
+    // The CRT screen and the Glow-Cola window.
+    const crt = iso(3.1, 0.9);
+    this.addLamp({ x: crt.x, y: crt.y - 70 }, iso(3.2, 1.6), 0xb8ff70, { radius: 200, intensity: 0.8, pool: 0.7, halo: false });
+    const vend = iso(0.9, 9.2);
+    this.addLamp({ x: vend.x, y: vend.y - 80 }, iso(1.3, 9.2), 0xc8ff7a, { radius: 220, intensity: 0.7, pool: 0.8, halo: false });
     // Generator battery cells give off a low amber glow.
     const gpos = iso(8.9, 1.9);
     this.addLamp(gpos, iso(8.4, 2.6), 0xf0a83a, { radius: 260, intensity: 0.9, pool: 0.9, halo: false });
@@ -318,6 +345,14 @@ export class BunkerScene extends Phaser.Scene {
       l.light.intensity = l.base * f;
       l.pool.setAlpha(l.poolAlpha * f);
       l.halo?.setAlpha(0.9 * f);
+    }
+
+    // Now and then a tube stutters, the way they do.
+    for (const t of this.tubes) {
+      if (t.flicky && t.off <= 0 && Math.random() < 0.004) t.off = 0.25 + Math.random() * 0.35;
+      t.off -= dt;
+      const on = t.off > 0 ? (Math.random() < 0.5 ? 0.15 : 1) : 1;
+      t.light.intensity = 0.6 * on; t.pool.setAlpha(0.08 * on); t.halo.setAlpha(0.5 * on); t.tube.setAlpha(on < 1 ? 0.6 : 1);
     }
 
     if (this.radEl) {

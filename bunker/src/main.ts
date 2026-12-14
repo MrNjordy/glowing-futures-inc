@@ -7,7 +7,7 @@ async function boot() {
   new Phaser.Game({
     type: Phaser.WEBGL,
     parent: 'game',
-    backgroundColor: '#060807',
+    backgroundColor: '#0b100e',
     scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
     audio: { noAudio: true },
     render: { antialias: true, roundPixels: false },

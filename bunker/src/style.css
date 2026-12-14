@@ -5,11 +5,11 @@
   --glow: #c8ff7a;
   --cream: #efe6cf;
 }
-html, body { margin: 0; height: 100%; background: #060807; overflow: hidden; }
+html, body { margin: 0; height: 100%; background: #0b100e; overflow: hidden; }
 #game { position: fixed; inset: 0; }
 #vignette {
   position: fixed; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(0,0,0,.55) 80%, rgba(0,0,0,.85) 100%);
+  background: radial-gradient(ellipse at 50% 48%, transparent 55%, rgba(0,0,0,.35) 82%, rgba(0,0,0,.7) 100%);
 }
 #hud { position: fixed; inset: 0; pointer-events: none; font-family: 'Pixelify Sans', monospace; color: var(--cream); }
 .panel {
@@ -33,3 +33,4 @@ html, body { margin: 0; height: 100%; background: #060807; overflow: hidden; }
 @media (max-width: 640px) {
   .brand { font-size: 16px; } .status { font-size: 12px; min-width: 0; top: auto; bottom: 56px; }
 }
+.gold { color: var(--gold); }
