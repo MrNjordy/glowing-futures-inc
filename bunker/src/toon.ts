@@ -23,6 +23,7 @@ const sq = (x: number) => x * x;
 
 // ---- the figure, in model units (1 unit = 1 texture pixel), feet at the origin ----
 const HEAD_Y = 94, HEAD_R = 33;
+const FRAME = hex('#121012'), LENS = hex('#1b2027'), LENS_LIGHT = hex('#3c4d5c');
 const lonlat = (q: V) => ({ lon: Math.atan2(q[0], q[2]), lat: Math.asin(Math.max(-1, Math.min(1, q[1]))) });
 
 /** The face and hair, painted on the head by longitude/latitude. */
@@ -31,9 +32,29 @@ function headShader(mood: Mood | boolean): Shader {
   const blink = mood === true || mood === 'blink', grin = mood === 'grin';
   return (q) => {
     const { lon, lat } = lonlat(q), c = Math.cos(lon);
-    // Hair: high on the forehead, down to the ears at the sides, low at the nape.
-    const hairline = c > 0 ? -0.02 + 0.5 * c ** 1.6 : -0.02 + 0.42 * c; // high on the forehead: hair swept up
-    if (lat > hairline) return mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(lon * 7 + lat * 3)) * 0.25 * Math.max(0, q[1]));
+    // Hair: an adult 1950s cut. A high hairline on the forehead, short sides well clear of
+    // the ears, a tidy short back; a side part on his left, combed back from it.
+    // (receding a little at the temples, so the front isn't a straight fringe)
+    const hairline = c > 0 ? 0.2 + 0.3 * c ** 1.4 + 0.15 * Math.exp(-sq((Math.abs(lon) - 0.55) / 0.2)) : 0.2 + 0.42 * c; // down to the nape at the back
+    if (lat > hairline) {
+      // The clipped sides and back fade into the skin over a short band.
+      const fade = Math.min(1, (lat - hairline) / 0.12), sides = 1 - Math.max(0, c) ** 2;
+      if (fade < 1 && sides > 0.35) return mix(SKIN_DARK, HAIR, 0.45 + 0.55 * fade);
+      if (Math.abs(lon - 0.42) < 0.035 && c > 0 && lat < 1.25) return mix(HAIR, SKIN, 0.6); // the parting
+      return mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(lon * 16 + lat * 2)) * 0.14 * Math.max(0, q[1]));
+    }
+    // Sunglasses: 1950s thick-rimmed frames, dark lenses with a glint, a bridge, and arms
+    // back to the ears.
+    for (const s of [-1, 1]) {
+      const gx = Math.abs(lon - s * 0.37), gy = lat + 0.08, hy = gy > 0 ? 0.17 : 0.22; // wider at the top
+      if ((gx / 0.24) ** 4 + (Math.abs(gy) / hy) ** 4 < 1) {
+        if ((gx / 0.2) ** 4 + (Math.abs(gy) / (hy - 0.045)) ** 4 >= 1) return FRAME;
+        const glint = Math.abs((lon - s * 0.37) + gy * 0.9 + 0.05) < 0.03;
+        return glint ? mix(LENS, WHITE, 0.45) : mix(LENS, LENS_LIGHT, Math.max(0, gy / hy) * 0.6);
+      }
+    }
+    if (Math.abs(lon) < 0.15 && Math.abs(lat - 0.03) < 0.03) return FRAME;                         // bridge
+    if (Math.abs(lon) > 0.6 && Math.abs(lon) < 1.42 && Math.abs(lat - 0.05) < 0.02) return FRAME; // arms
     for (const s of [-1, 1]) {
       const el = lon - s * 0.37, ea = lat + 0.1;
       // Eyes: tall ovals with a shine (or closed arcs when blinking).
@@ -87,9 +108,10 @@ function headShapes(R: number, cy: number, mood: Mood | boolean): Shape[] {
     { c: [0, cy, 0], r: [R, R * 0.95, R], base: SKIN, shade: headShader(mood) },
     { c: [-R + R * 0.03, cy - R * 0.09, -R * 0.06], r: [R * 0.18, R * 0.27, R * 0.15], base: SKIN_DARK },
     { c: [R - R * 0.03, cy - R * 0.09, -R * 0.06], r: [R * 0.18, R * 0.27, R * 0.15], base: SKIN_DARK },
-    // The pompadour: a swoop of hair low over the forehead, swept up and back.
-    { c: [0, cy + R * 0.56, R * 0.6], r: [R * 0.6, R * 0.3, R * 0.44], base: HAIR, spec: 0.5,
-      shade: (q) => mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(q[0] * 9 + q[2] * 3)) * 0.3 * Math.max(0, q[1])) },
+    // A small pompadour: a short wave lifted off the high forehead, on the larger side of
+    // the parting, combed up and back.
+    { c: [-R * 0.1, cy + R * 0.58, R * 0.7], r: [R * 0.44, R * 0.17, R * 0.26], base: HAIR, spec: 0.55,
+      shade: (q) => mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(q[0] * 10 + q[2] * 4)) * 0.28 * Math.max(0, q[1])) },
   ];
 }
 

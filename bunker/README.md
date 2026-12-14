@@ -140,8 +140,11 @@ away into a flat jumpsuit in the brand's deep teal (#12302c family), and colours
 trim mask the packer draws: a thick belt and a zip down the front, with a bottle-cap
 badge on the chest. The game renders a toon head (`buildToonHead` in `src/toon.ts`: 5
 views × smile, blink, grin) with a gold collar round its neck, so the big head can't hide
-the collar, sizes it to the body, and puts it on that neck every frame. Big eyes with two
-shines, bold brows, an open friendly grin; happy closed eyes and a bigger grin on emotes.
+the collar, sizes it to the body, and puts it on that neck every frame. An adult 1950s
+cut: a high hairline receding a little at the temples, a side part with a small wave
+lifted off the forehead, short sides clear of the ears fading into the skin, and a tidy
+short back. Dark thick-rimmed sunglasses with a glint (the eyes, two shines each, are
+under them), bold brows, an open friendly grin, and a bigger grin on emotes.
 
 He doesn't stand to attention: at rest his weight shifts slowly from foot to foot (a
 small sway, the head leaning with it); walking, he takes short quick steps with a bounce
