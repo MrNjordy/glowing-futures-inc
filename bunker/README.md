@@ -19,6 +19,26 @@ Then open http://localhost:5180. Walk with WASD or the arrow keys, or click a sp
 - `npm run shot` takes Playwright screenshots into `shots/`. Run `npx playwright install chromium` once first.
 - Add `?noart` to the URL to preview the placeholder look.
 
+## Posters
+
+The posters on the walls are our own published visuals: every `propaganda-*`,
+`glowcola-*` and `poster-*` image. Each visit picks a different set at random, never the
+same poster twice, and a Glow-Cola poster always hangs by the vending machine. The
+Company Notice Board shows the newest one. Stand in front of a poster and press E, or
+click it, to read it full size. Esc or a click closes it.
+
+To refresh them after posting new ones:
+
+```bash
+npm run posters                      # reads ~/Desktop/Glowing Futures Inc
+npm run posters -- /path/to/folder   # or any other folder
+```
+
+This writes a small wall copy and a larger viewing copy of each poster (WebP) to
+`public/posters/`, plus `manifest.json` (id, title, date, paths). Those copies are
+committed. The source folder is only read, never changed or committed. Without
+`public/posters/`, the room falls back to code-drawn posters.
+
 ## Art
 
 The real art is the PVGames Doomsday Tiles pack (itch.io), bought separately. It is not

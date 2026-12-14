@@ -24,6 +24,14 @@
       <div><span class="label">MORALE</span> <span class="gold">MANDATORY</span></div>
     </div>
     <div class="hint">WASD or click to walk</div>
+    <button id="prompt" hidden>E · Read notice</button>
+  </div>
+  <div id="notice" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="n-title">
+      <div class="hdr"><span id="n-cat" class="cat"></span><span id="n-title"></span><span class="x">ESC · CLOSE</span></div>
+      <img id="n-img" alt="" />
+      <div class="foot">POSTED <span id="n-date"></span> · MANAGEMENT THANKS YOU FOR READING</div>
+    </div>
   </div>
   <script type="module" src="/src/main.ts"></script>
 </body>

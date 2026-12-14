@@ -3,7 +3,7 @@ import { HW, HH } from './iso';
 
 // Art from the PVGames "Doomsday Tiles Bunker" pack, bought separately and kept out
 // of git. If a file is missing, a flat-shaded placeholder of the same size is drawn.
-const DIR = 'pvgames/Doomsday Tiles Bunker/';
+const DIR = 'assets/pvgames/Doomsday Tiles Bunker/';
 
 type Spec =
   | { kind: 'floor'; color: number }

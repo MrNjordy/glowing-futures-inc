@@ -7,13 +7,15 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "shot": "node scripts/screenshot.mjs"
+    "shot": "node scripts/screenshot.mjs",
+    "posters": "node tools/posters.mjs"
   },
   "dependencies": {
     "phaser": "3.80.1"
   },
   "devDependencies": {
     "playwright": "1.47.2",
+    "sharp": "^0.32.6",
     "typescript": "5.5.4",
     "vite": "5.4.8"
   }

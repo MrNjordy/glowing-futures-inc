@@ -1,0 +1,137 @@
+{
+  "generated": "2026-12-14T04:30:07.486Z",
+  "posters": [
+    {
+      "id": "glowcola-garden-v3",
+      "group": "glowcola",
+      "category": "Glow-Cola",
+      "title": "Garden",
+      "date": "2026-12-14T02:25:37.627Z",
+      "wall": "posters/wall/glowcola-garden-v3.webp",
+      "full": "posters/full/glowcola-garden-v3.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "poster-mine-stake-hoard",
+      "group": "poster",
+      "category": "Poster",
+      "title": "Mine Stake Hoard",
+      "date": "2026-12-12T03:07:16.778Z",
+      "wall": "posters/wall/poster-mine-stake-hoard.webp",
+      "full": "posters/full/poster-mine-stake-hoard.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "glowcola-rex-v1",
+      "group": "glowcola",
+      "category": "Glow-Cola",
+      "title": "Rex",
+      "date": "2026-12-11T03:51:29.921Z",
+      "wall": "posters/wall/glowcola-rex-v1.webp",
+      "full": "posters/full/glowcola-rex-v1.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "glowcola-dolly-v1",
+      "group": "glowcola",
+      "category": "Glow-Cola",
+      "title": "Dolly",
+      "date": "2026-12-11T03:48:58.993Z",
+      "wall": "posters/wall/glowcola-dolly-v1.webp",
+      "full": "posters/full/glowcola-dolly-v1.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "poster-pot",
+      "group": "poster",
+      "category": "Poster",
+      "title": "Pot",
+      "date": "2026-11-30T22:41:31.768Z",
+      "wall": "posters/wall/poster-pot.webp",
+      "full": "posters/full/poster-pot.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "poster-jackpot",
+      "group": "poster",
+      "category": "Poster",
+      "title": "Jackpot",
+      "date": "2026-11-30T04:04:43.462Z",
+      "wall": "posters/wall/poster-jackpot.webp",
+      "full": "posters/full/poster-jackpot.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "poster-retirement",
+      "group": "poster",
+      "category": "Poster",
+      "title": "Retirement",
+      "date": "2026-11-26T20:12:53.250Z",
+      "wall": "posters/wall/poster-retirement.webp",
+      "full": "posters/full/poster-retirement.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "propaganda-thanksgiving",
+      "group": "propaganda",
+      "category": "Propaganda",
+      "title": "Thanksgiving",
+      "date": "2026-11-25T21:44:48.695Z",
+      "wall": "posters/wall/propaganda-thanksgiving.webp",
+      "full": "posters/full/propaganda-thanksgiving.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "propaganda-duck-cover",
+      "group": "propaganda",
+      "category": "Propaganda",
+      "title": "Duck Cover",
+      "date": "2026-11-24T07:09:33.697Z",
+      "wall": "posters/wall/propaganda-duck-cover.webp",
+      "full": "posters/full/propaganda-duck-cover.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "propaganda-2-neighbour",
+      "group": "propaganda",
+      "category": "Propaganda",
+      "title": "Neighbour II",
+      "date": "2026-11-22T18:30:44.489Z",
+      "wall": "posters/wall/propaganda-2-neighbour.webp",
+      "full": "posters/full/propaganda-2-neighbour.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "propaganda-neighbour",
+      "group": "propaganda",
+      "category": "Propaganda",
+      "title": "Neighbour",
+      "date": "2026-11-21T06:12:16.623Z",
+      "wall": "posters/wall/propaganda-neighbour.webp",
+      "full": "posters/full/propaganda-neighbour.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "propaganda-patriotic",
+      "group": "propaganda",
+      "category": "Propaganda",
+      "title": "Patriotic",
+      "date": "2026-11-21T06:12:06.138Z",
+      "wall": "posters/wall/propaganda-patriotic.webp",
+      "full": "posters/full/propaganda-patriotic.webp",
+      "width": 1080,
+      "height": 1080
+    }
+  ]
+}

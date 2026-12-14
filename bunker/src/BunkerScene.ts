@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, ROOM, grid, iso } from './iso';
-import { makeDecals, makePlayer, makeProps, recolour } from './decor';
+import { makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
+import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
 type Lamp = {
@@ -31,10 +32,21 @@ export class BunkerScene extends Phaser.Scene {
   private walkT = 0;
   private radEl = document.getElementById('rad');
   private radPos = { x: 8.5, y: 6.5 };
+  private notices: { img: Phaser.GameObjects.Image; spot: { x: number; y: number }; poster: Poster }[] = [];
+  private nearNotice: Poster | null = null;
+  private promptEl = document.getElementById('prompt') as HTMLButtonElement;
+  private leds: Phaser.GameObjects.Image[] = [];
 
   constructor() { super('bunker'); }
 
-  preload() { preloadArt(this); }
+  preload() {
+    preloadArt(this);
+    // Our posters: the manifest, then each small wall copy. Missing manifest = code-drawn posters.
+    this.load.json('posterManifest', 'posters/manifest.json');
+    this.load.on('filecomplete-json-posterManifest', (_k: string, _t: string, data: Manifest) => {
+      for (const p of data?.posters ?? []) this.load.image(posterKey(p), p.wall);
+    });
+  }
 
   create() {
     const realArt = ensurePlaceholders(this);
@@ -111,15 +123,15 @@ export class BunkerScene extends Phaser.Scene {
 
   private buildProps() {
     // Back-left wall: bunks, then ration shelves.
-    this.prop('bed', 0, 0.9, 1.05, 2.1);
-    this.prop('bed2', 0, 3.6, 1.05, 2.1);
+    this.prop('bed', 0, 1.55, 1.05, 2.1);
+    this.prop('bed2', 0, 3.75, 1.05, 2.1);
     this.prop('shelfFood', 0, 6.4, 1, 1);
     this.prop('shelfFood2', 0, 7.5, 1, 1);
     this.prop('vending', 0, 8.75, 0.75, 1.05);
 
     // Back-right wall: terminal, door, generator.
-    this.prop('terminal', 1.3, 0, 1.1, 1);
-    this.prop('crt', 2.6, 0, 1.1, 0.8);
+    this.prop('terminal', 1.7, 0, 1.1, 1);
+    this.prop('crt', 2.95, 0, 1.1, 0.8);
     this.prop('generator', 7.9, 0, 2.1, 2.1);
 
     // Middle: mess table, radio, rations crates.
@@ -144,13 +156,46 @@ export class BunkerScene extends Phaser.Scene {
       const p = wall === 'ne' ? iso(at, 0) : iso(0, at);
       return this.add.image(p.x, p.y - height, key).setDepth(-4950).setPipeline('Light2D');
     };
-    put('posterShareholder', 'nw', 2.0, 100);
-    put('posterShift', 'nw', 4.65, 100);
-    put('posterCap', 'nw', 6.0, 100);
-    put('incidentBoard', 'nw', 7.45, 112);
-    put('posterDug', 'ne', 0.75, 100);
-    put('clock', 'ne', 4.15, 118);
+    const manifest = this.cache.json.get('posterManifest') as Manifest | undefined;
+    const all = (manifest?.posters ?? []).filter((p) => this.textures.exists(posterKey(p)))
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    // The notice board always carries the newest poster.
+    const newest = all[0] ?? null;
+    makeNoticeBoard(this, newest && posterKey(newest));
+    const board = put('noticeBoard', 'ne', 0.75, 102);
+    if (newest) this.addNotice(board, 'ne', 0.75, newest);
+
+    // Every other slot draws a different poster each visit, never one already on show.
+    const used = new Set(newest ? [newest.id] : []);
+    const pick = (want?: string) => {
+      const pool = shuffle(all.filter((p) => !used.has(p.id)));
+      const p = pool.find((q) => !want || q.group === want) ?? pool[0];
+      if (p) used.add(p.id);
+      return p;
+    };
+    const slots = [
+      { wall: 'nw', at: 2.0, h: 100, tiles: 0.95, fallback: 'posterShareholder' },
+      { wall: 'nw', at: 4.65, h: 100, tiles: 0.95, fallback: 'posterShift' },
+      { wall: 'nw', at: 6.0, h: 100, tiles: 0.9, fallback: 'posterCap' },
+      { wall: 'nw', at: 8.1, h: 106, tiles: 0.85, fallback: 'posterGlowCola', want: 'glowcola' }, // by the vending machine
+    ] as const;
+    for (const s of slots) {
+      const p = pick('want' in s ? s.want : undefined);
+      if (!p) { put(s.fallback, s.wall, s.at, s.h); continue; }
+      const key = 'wall:' + p.id;
+      makePosterDecal(this, key, posterKey(p), s.wall, s.tiles);
+      this.addNotice(put(key, s.wall, s.at, s.h), s.wall, s.at, p);
+    }
+
+    put('incidentBoard', 'nw', 7.0, 112);
+    put('clock', 'ne', 4.35, 118);
     put('sign', 'ne', 6.0, 126);
+  }
+
+  private addNotice(img: Phaser.GameObjects.Image, wall: 'ne' | 'nw', at: number, poster: Poster) {
+    img.setInteractive({ useHandCursor: true }).on('pointerdown', () => openNotice(poster));
+    this.notices.push({ img, poster, spot: wall === 'ne' ? { x: at, y: 0.8 } : { x: 0.8, y: at } });
   }
 
   // ---------- player ----------
@@ -178,6 +223,11 @@ export class BunkerScene extends Phaser.Scene {
     });
   }
 
+  private segmentFree(x0: number, y0: number, x1: number, y1: number) {
+    for (let t = 0; t <= 1; t += 0.125) if (this.collides(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false;
+    return true;
+  }
+
   private findPath(tx: number, ty: number) {
     const free = (i: number, j: number) => i >= 0 && j >= 0 && i < ROOM && j < ROOM && !this.collides(i + 0.5, j + 0.5);
     const si = Math.floor(this.pos.x), sj = Math.floor(this.pos.y), ti = Math.floor(tx), tj = Math.floor(ty);
@@ -190,7 +240,7 @@ export class BunkerScene extends Phaser.Scene {
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
         const ni = i + di, nj = j + dj;
         if (!free(ni, nj) || prev.has(id(ni, nj))) continue;
-        if (di && dj && (!free(i + di, j) || !free(i, j + dj))) continue; // no corner cutting
+        if (di && dj && !this.segmentFree(i + 0.5, j + 0.5, ni + 0.5, nj + 0.5)) continue; // diagonal must be clear
         prev.set(id(ni, nj), id(i, j)); q.push([ni, nj]);
       }
     }
@@ -204,7 +254,10 @@ export class BunkerScene extends Phaser.Scene {
   private setupInput() {
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<string, Phaser.Input.Keyboard.Key>;
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    kb.on('keydown-E', () => { if (this.nearNotice && !isNoticeOpen()) openNotice(this.nearNotice); });
+    this.promptEl.addEventListener('click', () => this.nearNotice && openNotice(this.nearNotice));
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (over.length || isNoticeOpen()) return; // clicked a poster, or closing the overlay
       const g = grid(p.worldX, p.worldY);
       if (g.gx < 0 || g.gy < 0 || g.gx > ROOM || g.gy > ROOM) return;
       this.path = this.findPath(g.gx, g.gy);
@@ -270,7 +323,7 @@ export class BunkerScene extends Phaser.Scene {
     }
     const warm = 0xffa850;
     // 1. Back-left wall, between the bunks.
-    const a = iso(0, 3.15), af = iso(1.6, 3.2);
+    const a = iso(0, 3.7), af = iso(1.6, 3.7);
     this.add.image(a.x + 6, a.y - 128, 'lampNW').setDepth(-4900).setPipeline('Light2D');
     this.addLamp({ x: a.x + 8, y: a.y - 124 }, af, warm, { radius: 430, intensity: 2.1, pool: 1.7 });
     // 2. Back-right wall, over the terminal.
@@ -279,9 +332,12 @@ export class BunkerScene extends Phaser.Scene {
     this.addLamp({ x: b.x - 8, y: b.y - 124 }, bf, warm, { radius: 420, intensity: 2.0, pool: 1.6 });
     // 3. A bare bulb hanging over the mess table.
     const c = iso(4.5, 4.5);
-    this.add.graphics().setDepth(4700).lineStyle(1.5, 0x2a2620, 0.9).lineBetween(c.x, c.y - 236, c.x, c.y - 520);
-    this.add.image(c.x, c.y - 236, 'lampNE').setDepth(4710).setScale(0.8).setTint(0xffd9a0);
-    this.addLamp({ x: c.x, y: c.y - 230 }, c, 0xffb870, { radius: 460, intensity: 1.4, pool: 1.8 });
+    // Hangs from the ceiling, which sits level with the top of the walls.
+    const ceil = 156, bulb = 116;
+    this.add.graphics().setDepth(4700).lineStyle(1.5, 0x2a2620, 0.9).lineBetween(c.x, c.y - bulb - 4, c.x, c.y - ceil)
+      .fillStyle(0x3a352c).fillEllipse(c.x, c.y - ceil, 14, 6);
+    this.add.image(c.x, c.y - bulb, 'lampNE').setDepth(4710).setScale(0.8).setTint(0xffd9a0);
+    this.addLamp({ x: c.x, y: c.y - bulb + 6 }, c, 0xffb870, { radius: 460, intensity: 1.4, pool: 1.8 });
     // Radiation: sickly green from the leaking machine and its floor panel.
     const r = iso(this.radPos.x, this.radPos.y);
     this.addLamp(r, iso(8.0, 7.4), 0x8cff3a, { radius: 380, intensity: 1.7, pool: 1.5, halo: false, pulse: true });
@@ -290,16 +346,40 @@ export class BunkerScene extends Phaser.Scene {
       scale: { min: 0.5, max: 1.1 }, frequency: 140, tint: 0xc8ff7a, blendMode: Phaser.BlendModes.ADD,
     }).setDepth(4500);
     // The CRT screen and the Glow-Cola window.
-    const crt = iso(3.1, 0.9);
-    this.addLamp({ x: crt.x, y: crt.y - 70 }, iso(3.2, 1.6), 0xb8ff70, { radius: 200, intensity: 0.8, pool: 0.7, halo: false });
+    const crt = iso(3.45, 0.9);
+    this.addLamp({ x: crt.x, y: crt.y - 70 }, iso(3.55, 1.6), 0xb8ff70, { radius: 200, intensity: 0.8, pool: 0.7, halo: false });
     const vend = iso(0.9, 9.2);
     this.addLamp({ x: vend.x, y: vend.y - 80 }, iso(1.3, 9.2), 0xc8ff7a, { radius: 220, intensity: 0.7, pool: 0.8, halo: false });
     // Generator battery cells give off a low amber glow.
     const gpos = iso(8.9, 1.9);
     this.addLamp(gpos, iso(8.4, 2.6), 0xf0a83a, { radius: 260, intensity: 0.9, pool: 0.9, halo: false });
+    // A few lit indicator panels on the blast door and the generator.
+    const led = (gx: number, gy: number, h: number, color: number, depth: number) => {
+      const p = iso(gx, gy);
+      this.add.image(p.x, p.y - h, 'glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.1).setAlpha(0.7).setDepth(depth);
+      this.leds.push(this.add.image(p.x, p.y - h, 'mote').setTint(color).setScale(1.3, 1).setDepth(depth + 0.01));
+    };
+    led(4.45, 0.05, 58, 0xc8ff7a, -4980); led(4.45, 0.05, 66, 0xe07a26, -4980); led(4.45, 0.05, 74, 0xf0a83a, -4980);
+    led(8.6, 2.1, 62, 0xc8ff7a, 10.2); led(9.0, 2.1, 62, 0xf0a83a, 10.2); led(9.4, 2.1, 62, 0xe07a26, 10.2);
   }
 
   // ---------- camera / loop ----------
+
+  /** "E · Read notice" when the player stands in front of a poster. */
+  private updatePrompt() {
+    let best: (typeof this.notices)[number] | null = null, bd = 1.3;
+    for (const n of this.notices) {
+      const d = Math.hypot(this.pos.x - n.spot.x, this.pos.y - n.spot.y);
+      if (d < bd) { bd = d; best = n; }
+    }
+    this.nearNotice = best && !isNoticeOpen() ? best.poster : null;
+    this.promptEl.hidden = !this.nearNotice;
+    if (best && this.nearNotice) {
+      const cam = this.cameras.main, wv = cam.worldView;
+      this.promptEl.style.left = `${(best.img.x - wv.x) * cam.zoom}px`;
+      this.promptEl.style.top = `${(best.img.y - best.img.height / 2 - wv.y) * cam.zoom - 6}px`;
+    }
+  }
 
   private fitCamera() {
     const cam = this.cameras.main;
@@ -312,11 +392,13 @@ export class BunkerScene extends Phaser.Scene {
     const dt = Math.min(dtMs, 50) / 1000;
     const k = this.keys;
     let mx = 0, my = 0;
-    if (k.W.isDown || k.UP.isDown) { mx -= 1; my -= 1; }
+    if (isNoticeOpen()) this.path = [];
+    else if (k.W.isDown || k.UP.isDown) { mx -= 1; my -= 1; }
     if (k.S.isDown || k.DOWN.isDown) { mx += 1; my += 1; }
     if (k.A.isDown || k.LEFT.isDown) { mx -= 1; my += 1; }
     if (k.D.isDown || k.RIGHT.isDown) { mx += 1; my -= 1; }
-    if (mx || my) this.path = [];
+    if (isNoticeOpen()) { /* reading: stand still */ }
+    else if (mx || my) this.path = [];
     else if (this.path.length) {
       const t = this.path[0], dx = t.x - this.pos.x, dy = t.y - this.pos.y, d = Math.hypot(dx, dy);
       if (d < 0.06) this.path.shift(); else { mx = dx / d; my = dy / d; }
@@ -354,6 +436,9 @@ export class BunkerScene extends Phaser.Scene {
       const on = t.off > 0 ? (Math.random() < 0.5 ? 0.15 : 1) : 1;
       t.light.intensity = 0.6 * on; t.pool.setAlpha(0.08 * on); t.halo.setAlpha(0.5 * on); t.tube.setAlpha(on < 1 ? 0.6 : 1);
     }
+
+    for (const [n, l] of this.leds.entries()) l.setAlpha(Math.sin(time / (300 + n * 170) + n) > -0.6 ? 1 : 0.25);
+    this.updatePrompt();
 
     if (this.radEl) {
       const d2 = (this.pos.x - this.radPos.x) ** 2 + (this.pos.y - this.radPos.y) ** 2;

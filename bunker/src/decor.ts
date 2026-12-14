@@ -75,11 +75,22 @@ export function recolour(scene: Phaser.Scene) {
   wall('wallNW', (x, w, h) => h - (x / w) * 157);
   // Corner pillar: same teal as the wainscot.
   remap(scene, 'corner', (d, i, _x, _y, _w, _h, mean) => paint(d, i, hex('#356e62'), mean, 0.9));
-  // Door: keep it industrial, just lift it out of the black.
-  remap(scene, 'door', (d, i) => { for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, d[i + j] * 1.5 + 18); });
+  // Blast door and generator: repainted teal with gold highlights, but their own
+  // indicator lights (red/green on the door, yellow cells in the generator) are kept.
+  const ramp = [hex('#1d4a42'), hex('#3f7d70'), hex('#6aa594'), hex(C.gold)];
+  const repaint = (keep: (r: number, g: number, b: number) => boolean) =>
+    (d: Uint8ClampedArray, i: number) => {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      if (keep(r, g, b)) { for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, d[i + j] * 1.4 + 20); return; }
+      const t = Phaser.Math.Clamp(lum(d, i) / 75, 0, 1) * (ramp.length - 1.001);
+      const a = ramp[Math.floor(t)], c = ramp[Math.floor(t) + 1], f = t - Math.floor(t);
+      for (let j = 0; j < 3; j++) d[i + j] = a[j] + (c[j] - a[j]) * f;
+    };
+  remap(scene, 'door', repaint((r, g, b) => (r > 110 && r > g * 1.8 && r > b * 1.8) || (g > 110 && g > r * 1.6)));
+  remap(scene, 'generator', repaint((r, g, b) => r > 140 && g > 110 && b < r * 0.6));
 
   // Furniture: a bit brighter and more saturated.
-  for (const key of ['bed', 'bed2', 'terminal', 'shelfFood', 'shelfFood2', 'locker', 'generator', 'radMachine',
+  for (const key of ['bed', 'bed2', 'terminal', 'shelfFood', 'shelfFood2', 'locker', 'radMachine',
                      'table', 'chair', 'radio', 'foodBox', 'foodBox2', 'carton', 'can', 'lampNE', 'lampNW', 'rug', 'grate'])
     remap(scene, key, (d, i) => {
       const l = lum(d, i);
@@ -90,7 +101,7 @@ export function recolour(scene: Phaser.Scene) {
 // ---------- wall decals (drawn flat, then sheared onto the iso wall) ----------
 
 type Wall = 'ne' | 'nw';
-function decal(scene: Phaser.Scene, key: string, wall: Wall, tiles: number, h: number,
+export function decal(scene: Phaser.Scene, key: string, wall: Wall, tiles: number, h: number,
                draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
   const fw = Math.round(tiles * 70);
   const flat = canvas(fw, h);
@@ -102,18 +113,18 @@ function decal(scene: Phaser.Scene, key: string, wall: Wall, tiles: number, h: n
   replaceTexture(scene, key, out.c);
 }
 
-function frame(ctx: CanvasRenderingContext2D, w: number, h: number, bg: string) {
+export function frame(ctx: CanvasRenderingContext2D, w: number, h: number, bg: string) {
   ctx.fillStyle = '#3a2a1a'; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = C.gold; ctx.fillRect(2, 2, w - 4, h - 4);
   ctx.fillStyle = bg; ctx.fillRect(5, 5, w - 10, h - 10);
 }
 
-function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, col: string, align: CanvasTextAlign = 'center') {
+export function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, col: string, align: CanvasTextAlign = 'center') {
   ctx.font = `700 ${size}px ${FONT}`; ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'middle';
   ctx.fillText(s, x, y);
 }
 
-function grime(ctx: CanvasRenderingContext2D, w: number, h: number, amount = 40) {
+export function grime(ctx: CanvasRenderingContext2D, w: number, h: number, amount = 40) {
   for (let n = 0; n < amount; n++) {
     ctx.fillStyle = `rgba(60,40,20,${Math.random() * 0.18})`;
     ctx.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 3);
@@ -180,6 +191,13 @@ export function makeDecals(scene: Phaser.Scene) {
     cap(ctx, w / 2, 30, 17);
     text(ctx, 'THE SURFACE', w / 2, 58, 8, C.cream);
     text(ctx, 'SENDS ITS REGARDS', w / 2, 69, 6, C.glow);
+    grime(ctx, w, h);
+  });
+  decal(scene, 'posterGlowCola', 'nw', 0.85, 66, (ctx, w, h) => {
+    frame(ctx, w, h, C.orange);
+    ctx.fillStyle = C.glow; ctx.fillRect(w / 2 - 6, 14, 12, 26); ctx.fillRect(w / 2 - 3, 8, 6, 6);
+    text(ctx, 'GLOW-COLA', w / 2, 48, 8, C.cream);
+    text(ctx, 'DRINK THE GLOW', w / 2, 57, 5.5, C.teal);
     grime(ctx, w, h);
   });
   decal(scene, 'sign', 'ne', 2.9, 26, (ctx, w, h) => {
@@ -337,4 +355,41 @@ export function makePlayer(scene: Phaser.Scene) {
   ctx.fillStyle = '#2a1a10'; ctx.fillRect(16, 14, 2, 2); ctx.fillRect(23, 14, 2, 2);          // eyes
   ctx.fillStyle = '#a0502a'; ctx.fillRect(17, 19, 7, 1.5);              // a company smile
   replaceTexture(scene, 'player', c);
+}
+
+type Img = CanvasImageSource & { width: number; height: number };
+const source = (scene: Phaser.Scene, key: string) => scene.textures.get(key).getSourceImage() as Img;
+
+/** One of our real posters in a gold frame, sheared onto the wall. */
+export function makePosterDecal(scene: Phaser.Scene, key: string, srcKey: string, wall: Wall, tiles: number) {
+  const fw = Math.round(tiles * 70);
+  decal(scene, key, wall, tiles, fw + 6, (ctx, w, h) => {
+    frame(ctx, w, h, '#1b1410');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source(scene, srcKey), 5, 5, w - 10, h - 10);
+    grime(ctx, w, h, 25);
+  });
+}
+
+/** Company Notice Board: cork board with the newest poster pinned to it. */
+export function makeNoticeBoard(scene: Phaser.Scene, srcKey: string | null) {
+  decal(scene, 'noticeBoard', 'ne', 1.2, 92, (ctx, w, h) => {
+    ctx.fillStyle = '#3a2a1a'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#b48a58'; ctx.fillRect(3, 3, w - 6, h - 6);
+    for (let n = 0; n < 160; n++) { ctx.fillStyle = `rgba(80,50,20,${Math.random() * 0.35})`; ctx.fillRect(3 + Math.random() * (w - 8), 3 + Math.random() * (h - 8), 1.5, 1.5); }
+    ctx.fillStyle = C.teal; ctx.fillRect(3, 3, w - 6, 15);
+    text(ctx, 'COMPANY NOTICES', w / 2, 11, 7.5, C.gold);
+    const s = h - 30, x = (w - s) / 2, y = 22;
+    if (srcKey) {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x + 2, y + 2, s, s);
+      ctx.drawImage(source(scene, srcKey), x, y, s, s);
+      ctx.fillStyle = C.orange; ctx.fillRect(w - 24, y - 3, 20, 9);
+      text(ctx, 'NEW', w - 14, y + 1.5, 6.5, C.cream);
+    } else {
+      ctx.fillStyle = C.cream; ctx.fillRect(x, y, s, s);
+      text(ctx, 'NO NOTICES', w / 2, y + s / 2 - 5, 7, C.teal);
+      text(ctx, 'TODAY', w / 2, y + s / 2 + 5, 7, C.teal);
+    }
+    ctx.fillStyle = C.red; for (const [px, py] of [[x + 3, y + 2], [x + s - 3, y + 2]]) { ctx.beginPath(); ctx.arc(px, py, 2, 0, Math.PI * 2); ctx.fill(); }
+  });
 }
