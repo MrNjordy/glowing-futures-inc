@@ -24,7 +24,11 @@ import sharp from 'sharp';
 const KIT = new URL('../assets/pvgames/chars/', import.meta.url).pathname;
 const OUT = join(KIT, 'packed');
 const ROOT = join(KIT, 'Doomsday Character Creator Kit Pt 2', 'Male');
-const SRC = { base: 'Base/Apocalypse_2', bottoms: 'Bottoms/Apocalypse_2', tops: 'Tops/Apocalypse_1', hair: 'Hair/Apocalypse_2' }; // swept-back volume: a pompadour once it's dark
+const SRC = {
+  base: 'Base/Apocalypse_2', bottoms: 'Bottoms/Apocalypse_2', tops: 'Tops/Apocalypse_1',
+  hair: 'Hair/Apocalypse_2', // swept-back volume: a pompadour once it's dark
+  suit: 'Tops/Apocalypse_6', // the hybrid's: a one-piece coverall, sleeves and legs (its hood is cut off)
+};
 const ANIMS = { walk: { start: 0, per: 8 }, idle: { start: 128, per: 5 } };
 const DIRS = ['S', 'W', 'E', 'N', 'SW', 'NW', 'SE', 'NE'];
 const FRONT = new Set(['S', 'SE', 'SW']);
@@ -219,24 +223,51 @@ function reshape(img) {
   return out;
 }
 
+/**
+ * Where the jumpsuit's gold trim goes, as a mask (the game colours it, with the suit's own
+ * shading): a collar round the neck, a belt at the waist, and a zip down the front in the
+ * views facing us. Collar and belt only span the torso, not the arms beside it.
+ */
+function trimOf(suit, neck, dir) {
+  const m = blank(), put = (x, y) => { if (A(suit, x, y) > 60) m.set([255, 255, 255, 255], (y * FW + x) * 4); };
+  const zipX = neck.x + (dir === 'SE' ? 2 : dir === 'SW' ? -2 : 0);
+  const waist = neck.y + Math.round((ground.y - neck.y) * 0.42);
+  const band = (y0, rows) => {
+    for (let y = y0; y < y0 + rows; y++) {
+      const r = runAt(suit, zipX, y);
+      if (r) for (let x = r.a; x <= r.b; x++) put(x, y);
+    }
+  };
+  let top = neck.y;
+  while (top < waist && !runAt(suit, zipX, top)) top++;
+  band(top, 2);
+  band(waist, 2);
+  if (FRONT.has(dir)) for (let y = top + 2; y < waist; y++) { put(Math.round(zipX), y); }
+  return m;
+}
+
 const VARIANTS = [...HEADS.map((h) => ({ name: `dweller-${Math.round(h * 10)}`, head: h })), { name: 'hybrid', head: 0 }];
 for (const V of VARIANTS) {
   const NAME = V.name, hybrid = !V.head;
   HEAD = V.head || 1;
-  const out = { body: [], bottoms: [], tops: [], head: [], hair: [], badge: [] };
+  const out = { body: [], bottoms: [], tops: [], head: [], hair: [], badge: [], trim: [] };
   const neckLog = [];
   for (const [i, { f, dir, base }] of loaded.entries()) {
     const bottoms = grab('bottoms', f), tops = grab('tops', f), hair0 = grab('hair', f);
     const m = measured[i], o = fixed[groupOf(i)];
     let neck = { x: m.hx + o.dx, y: m.top + o.dy, top: m.top, hx: m.hx };
     const mask = headMask(base, neck);
-    let head, hair, body = base, bot = bottoms, top = tops;
+    let head, hair, body = base, bot = bottoms, top = tops, trim = blank();
     if (hybrid) {
-      // No head (the game adds the toon's); the rest shorter and chunkier.
+      // No head (the game adds the toon's); the coverall for a jumpsuit, without its hood;
+      // all of it shorter and chunkier.
       head = blank(); hair = blank();
-      body = reshape(masked(base, mask, false)); bot = reshape(bottoms); top = reshape(tops);
+      const suit = grab('suit', f);
+      for (let y = 0; y < neck.y; y++) suit.fill(0, y * FW * 4, (y + 1) * FW * 4);
+      body = reshape(masked(base, mask, false)); bot = reshape(bottoms); top = reshape(suit);
       const n2 = reshapeXY(neck.x, neck.y);
       neck = { ...neck, x: n2.x, y: Math.round(n2.y) };
+      trim = trimOf(top, neck, dir);
     } else {
       head = scaleHead(masked(base, mask, true), neck); hair = scaleHead(hair0, neck);
     }
@@ -253,7 +284,7 @@ for (const V of VARIANTS) {
     }
     neckLog.push({ dir, f, neck });
     out.body.push(body); out.bottoms.push(bot); out.tops.push(top);
-    out.head.push(head); out.hair.push(hair); out.badge.push(badge);
+    out.head.push(head); out.hair.push(hair); out.badge.push(badge); out.trim.push(trim);
   }
 
   // One crop box for every frame and layer.
@@ -273,7 +304,7 @@ for (const V of VARIANTS) {
 
   mkdirSync(OUT, { recursive: true });
   for (const [k, frames] of Object.entries(out)) {
-    if (hybrid && (k === 'head' || k === 'hair')) continue;
+    if (hybrid ? k === 'head' || k === 'hair' : k === 'trim') continue;
     const sheet = Buffer.alloc(cols * fw * outRows * fh * 4);
     frames.forEach((img, i) => {
       const ox = (i % cols) * fw, oy = Math.floor(i / cols) * fh;
@@ -300,6 +331,7 @@ for (const V of VARIANTS) {
   writeFileSync(join(OUT, `${NAME}.json`), JSON.stringify({
     name: NAME, head: HEAD, frameWidth: fw, frameHeight: fh, columns: cols, frames: list.length, anchor,
     layers: hybrid ? ['body', 'bottoms', 'tops'] : ['body', 'bottoms', 'tops', 'head', 'hair'], overlays: ['badge'], anims, headTop, necks,
+    ...(hybrid ? { masks: { tops: 'trim' } } : {}),
     toonHead: hybrid,
   }) + '\n');
   console.log(`${list.length} frames of ${fw}×${fh} -> assets/pvgames/chars/packed/${NAME}-* (anchor ${anchor.x},${anchor.y}, ${hybrid ? 'toon head' : `head ×${HEAD}`})`);

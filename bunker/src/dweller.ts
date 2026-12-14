@@ -23,6 +23,7 @@ export type Meta = {
   anims: Record<'walk' | 'idle', Record<Dir, number[]>>; headTop: number[];
   mirror?: boolean; // W, SW, NW are drawn as E, SE, NE flipped
   necks?: { x: number; y: number }[];
+  masks?: Record<string, string>; // per layer, a mask layer: the hybrid's gold trim on its suit
   toonHead?: boolean; // the hybrid: a headless kit body, the toon's head goes on its neck
 };
 
@@ -31,7 +32,7 @@ export function preloadDweller(scene: Phaser.Scene) {
   for (const v of VARIANTS) {
     scene.load.json(`${v}-meta`, DIR + `${v}.json`);
     scene.load.on(`filecomplete-json-${v}-meta`, (_k: string, _t: string, meta: Meta) => {
-      for (const l of [...meta.layers, ...meta.overlays]) scene.load.image(`${v}-src-${l}`, DIR + `${v}-${l}.png`);
+      for (const l of [...meta.layers, ...meta.overlays, ...Object.values(meta.masks ?? {})]) scene.load.image(`${v}-src-${l}`, DIR + `${v}-${l}.png`);
     });
   }
   scene.load.on('loaderror', () => {}); // a missing pack just means no dweller
@@ -69,13 +70,21 @@ function smoothLum(d: Uint8ClampedArray, w: number, h: number, r: number) {
   return out;
 }
 
-function recolourLayer(layer: string, src: HTMLImageElement, meta: Meta): HTMLCanvasElement {
+function recolourLayer(layer: string, src: HTMLImageElement, meta: Meta, mask?: HTMLImageElement): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(src, 0, 0);
   if (!['tops', 'bottoms', 'hair'].includes(layer)) return c;
   const img = ctx.getImageData(0, 0, c.width, c.height), d = img.data;
-  const lum = smoothLum(d, c.width, c.height, layer === 'hair' ? 0 : 1);
+  let trim: Uint8ClampedArray | null = null;
+  if (mask) {
+    const mc = document.createElement('canvas'); mc.width = mask.width; mc.height = mask.height;
+    const mx = mc.getContext('2d', { willReadFrequently: true })!; mx.drawImage(mask, 0, 0);
+    trim = mx.getImageData(0, 0, mc.width, mc.height).data;
+  }
+  // The hybrid's coverall is camouflage: smooth it hard, so only the folds' shading is left.
+  const suit = !!meta.toonHead && layer === 'tops';
+  const lum = smoothLum(d, c.width, c.height, layer === 'hair' ? 0 : suit ? 2 : 1);
   // The kit's hair can be any shade (this one is white): stretch its own range to the ramp.
   const seen = Array.from(lum).filter((_, p) => d[p * 4 + 3] > 128).sort((a, b) => a - b);
   const lo = seen[Math.floor(seen.length * 0.05)] ?? 0, hi = seen[Math.floor(seen.length * 0.97)] ?? 255;
@@ -84,9 +93,15 @@ function recolourLayer(layer: string, src: HTMLImageElement, meta: Meta): HTMLCa
     const r = d[i], g = d[i + 1], b = d[i + 2], L = lum[p];
     const max = Math.max(r, g, b), min = Math.min(r, g, b), sat = max ? (max - min) / max : 0;
     let col: RGB;
-    if (layer === 'hair') col = ramp(HAIR, Phaser.Math.Clamp((L - lo) / Math.max(1, hi - lo), 0, 1) ** 1.4 * 0.85); // glossy near-black, light catching the top
+    const row = Math.floor(p / c.width) % meta.frameHeight;
+    if (suit) {
+      const t = Phaser.Math.Clamp((L - lo) / Math.max(1, hi - lo), 0, 1);
+      if (trim && trim[i + 3] > 128) col = ramp(GOLD, 0.3 + t * 0.55);                 // collar, zip, belt
+      else if (row > meta.anchor.y - 8) col = ramp(BOOT, 0.25 + t * 0.6);              // its own boots
+      else col = ramp(TEAL, 0.26 + t * 0.42);                                          // flat, clean teal
+    } else if (layer === 'hair') col = ramp(HAIR, Phaser.Math.Clamp((L - lo) / Math.max(1, hi - lo), 0, 1) ** 1.4 * 0.85); // glossy near-black, light catching the top
     else if (layer === 'tops' && sat > 0.38 && r > g && g > b) col = ramp(GOLD, 0.15 + L / 190); // vest straps -> gold trim
-    else if (layer === 'bottoms' && Math.floor(p / c.width) % meta.frameHeight > meta.anchor.y - (meta.toonHead ? 10 : 13)) col = ramp(BOOT, L / 90);
+    else if (layer === 'bottoms' && row > meta.anchor.y - (meta.toonHead ? 10 : 13)) col = ramp(BOOT, L / 90);
     else col = ramp(TEAL, 0.2 + Math.min(1, L / 120) * 0.5);              // the jumpsuit: bright, even teal
     d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2];
   }
@@ -98,13 +113,17 @@ function recolourLayer(layer: string, src: HTMLImageElement, meta: Meta): HTMLCa
 export function buildDweller(scene: Phaser.Scene, v: Variant): Meta | null {
   const meta = scene.cache.json.get(`${v}-meta`) as Meta | undefined;
   const src = (l: string) => `${v}-src-${l}`;
-  if (!meta || ![...meta.layers, ...meta.overlays].every((l) => scene.textures.exists(src(l)))) return null;
+  if (!meta || ![...meta.layers, ...meta.overlays, ...Object.values(meta.masks ?? {})].every((l) => scene.textures.exists(src(l)))) return null;
   if (scene.textures.exists(v)) return meta;
   const first = scene.textures.get(src(meta.layers[0])).getSourceImage() as HTMLImageElement;
   const out = document.createElement('canvas');
   out.width = first.width; out.height = first.height;
   const octx = out.getContext('2d')!;
-  for (const layer of meta.layers) octx.drawImage(recolourLayer(layer, scene.textures.get(src(layer)).getSourceImage() as HTMLImageElement, meta), 0, 0);
+  const img = (l: string) => scene.textures.get(src(l)).getSourceImage() as HTMLImageElement;
+  for (const layer of meta.layers) {
+    const m = meta.masks?.[layer];
+    octx.drawImage(recolourLayer(layer, img(layer), meta, m ? img(m) : undefined), 0, 0);
+  }
 
   const sheet = (key: string, canvas: HTMLCanvasElement | HTMLImageElement) => {
     const tex = canvas instanceof HTMLCanvasElement ? scene.textures.addCanvas(key, canvas)! : scene.textures.addImage(key, canvas)!;

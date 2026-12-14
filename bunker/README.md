@@ -128,7 +128,9 @@ blink. He shares the dweller's bounce, fidgets and emotes, and the room's lamps 
 The kit's painted body (attached arms, real folds) with the toon's head and face. The
 packer's `hybrid` variant takes the kit body without its head and makes it shorter and
 chunkier (squashed toward the feet, a little wider), and records the neck point of every
-frame. The game renders a toon head (`buildToonHead` in `src/toon.ts`: 5 views × smile,
+frame. He wears the kit's one-piece coverall (its hood cut off). The game smooths its
+camouflage away into a flat teal jumpsuit, and colours gold a trim mask the packer draws: a
+collar, a belt and a zip down the front. The game renders a toon head (`buildToonHead` in `src/toon.ts`: 5 views × smile,
 blink, grin), sizes it to the body, and puts it on that neck every frame. So it follows
 the kit's walk, blinks now and then, and grins with happy closed eyes on emotes.
 
