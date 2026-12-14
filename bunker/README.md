@@ -57,15 +57,17 @@ repo: `public/sprites/` (body sheet, hair sheet, `player.json`). It is drawn by
 npm run sprites
 ```
 
-from `tools/player-ref.mjs`, our reference figure written out pixel for pixel. The
-script splits it into a body and a hair layer per hairdo and animates front-¾ and back-¾ views:
-idle with a blink, and a 4-frame walk. The game flips them for the other two
-diagonals, and swaps skin and hair colours at load time. He is drawn at a whole
-number of screen pixels per art pixel (3× at a usual window size) so he stays crisp.
+from `tools/player-ref.mjs`, our reference figure (front, side and back) written out
+pixel for pixel. Five views are drawn, head, hair and body turning together: front (S),
+front-¾ (SE), side (E), back-¾ (NE) and back (N); the game flips them for SW, W and NW
+and picks the view from the way he moves on screen. Each view has an idle with a blink
+and a 4-frame walk. The figure is split into a body and a hair layer per hairdo, and
+skin and hair colours are swapped at load time. He is drawn at a whole number of screen
+pixels per art pixel (3× at a usual window size) so he stays crisp.
 
 Hairdos (mop, buzz, quiff, bob, bun, spiky) are drawn in `tools/player-hairdos.mjs`.
 Preview one with `?hair=quiff`, colours with `?hairColour=7a4a2a` and `?skin=c68a5e`,
-or every hairdo side by side with `?lineup`.
+every hairdo side by side with `?lineup`, or all 8 facings with `?facings`.
 
 ### PVGames characters (for later)
 

@@ -1,7 +1,8 @@
 // Hairdos for the player, in the same style as the reference mop (tools/player-ref.mjs).
 // Each is the head drawn whole: rows that differ from the mop, by row number. Rows -2
 // and -1 are above the head, for cuts that stand up (quiff, bun, spikes).
-// 'side' is front-¾ facing left, 'back' is from behind. Same letters as PALETTE:
+// 'front' faces us, 'side' is the profile facing left, 'back' is from behind. The ¾
+// views are turned from these by the sprite script. Same letters as PALETTE:
 // a outline · b c x d hair, light to dark · f g h skin, light to dark · i j eye.
 import { REF } from './player-ref.mjs';
 
@@ -40,13 +41,41 @@ const buzzBack = {
   14: '..afffffgggggghhha..',
 };
 
-export const HAIRDOS = {
-  mop: { side: mop('side'), back: mop('back') },
+// Front view: short back and sides, forehead and ears showing.
+const buzzFront = {
+  1: '......aacccxaa......',
+  2: '.....accccccxxaa....',
+  3: '....acccccccxxxxa...',
+  4: '...acccccccxxxxxxa..',
+  5: '..acccccccccxxxxxa..',
+  6: '.acccffffffffgxxxxa.',
+  7: '.accffffffffgggxxxa.',
+  8: 'acffffffffffggggxxxa',
+  9: 'affffdddfffggdddghha',
+  10: 'ahffffffffggggggggha',
+  11: '.ahfffijffgggijhgha.',
+  12: '.ahfffjjffgggjjhgha.',
+};
 
-  buzz: { side: { ...mop('side'), ...buzzSide }, back: { ...mop('back'), ...buzzBack } },
+export const HAIRDOS = {
+  mop: { front: mop('front'), side: mop('side'), back: mop('back') },
+
+  buzz: { front: { ...mop('front'), ...buzzFront }, side: { ...mop('side'), ...buzzSide }, back: { ...mop('back'), ...buzzBack } },
 
   // Swept up and forward over the brow.
   quiff: {
+    front: {
+      ...mop('front'), ...buzzFront,
+      [-2]: '......aaaa..........',
+      [-1]: '.....abbbbaa........',
+      0: '....abbbbbbbaaa.....',
+      1: '....abbbbbbbcccaa...',
+      2: '...abbbbbbcccccxa...',
+      3: '...abbbbbccccccxxa..',
+      4: '..abbbbbccccccxxxa..',
+      5: '..accccccccccxxxxa..',
+      6: '.accffffffffggxxxxa.',
+    },
     side: {
       ...mop('side'), ...buzzSide,
       [-2]: '..aaaa..............',
@@ -75,6 +104,16 @@ export const HAIRDOS = {
 
   // Straight to the jaw, blunt fringe.
   bob: {
+    front: {
+      ...mop('front'),
+      7: '.abbbccccccccxxxxxa.',
+      8: 'abbccccccccxxxxxxxxa',
+      10: 'abccffffffgggggggdda',
+      13: '.axcfffffhgggghhxda.',
+      14: '.axchffffggggghhxda.',
+      15: '.axaffffmggmgghhaxa.',
+      16: '..aaafffgmmgghhaaa..',
+    },
     side: {
       ...mop('side'),
       7: '.abbbcccccccxxxxxxa.',
@@ -99,6 +138,18 @@ export const HAIRDOS = {
 
   // Pulled back into a bun.
   bun: {
+    front: {
+      ...mop('front'), ...buzzFront,
+      [-2]: '........aaaa........',
+      [-1]: '.......abbbca.......',
+      0: '......aabbccaa......',
+      1: '.....aabbbbccaa.....',
+      2: '.....abbbbbbccaa....',
+      3: '....abbbbbbccccca...',
+      4: '...abbbbbbccccccca..',
+      5: '..abbbbbbbbcccccxa..',
+      6: '.abbffffffffggcxxxa.',
+    },
     side: {
       ...mop('side'), ...buzzSide,
       [-2]: '..........aaaa......',
@@ -127,6 +178,17 @@ export const HAIRDOS = {
 
   // Gelled up into points.
   spiky: {
+    front: {
+      ...mop('front'),
+      [-2]: '.....a....a....a....',
+      [-1]: '....aba..aba..aca...',
+      0: '...abbbaabbbaaccxa..',
+      1: '...abbbbbbbbcccxxa..',
+      2: '..abbbbbbbbccccxxxa.',
+      3: '..abbbbbbbcccccxxxa.',
+      4: '.abbbbbbbcccccxxxxa.',
+      5: '.abbbbbbccccccxxxxa.',
+    },
     side: {
       ...mop('side'),
       [-2]: '......a...a...a.....',

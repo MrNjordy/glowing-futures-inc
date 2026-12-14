@@ -6,8 +6,11 @@
   "y": 30
  },
  "views": [
+  "S",
   "SE",
-  "NE"
+  "E",
+  "NE",
+  "N"
  ],
  "perView": 6,
  "idle": [
@@ -20,6 +23,13 @@
   4,
   5
  ],
+ "blinks": {
+  "S": true,
+  "SE": true,
+  "E": true,
+  "NE": false,
+  "N": false
+ },
  "hairdos": [
   "mop",
   "buzz",

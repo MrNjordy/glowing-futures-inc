@@ -1,16 +1,17 @@
 import Phaser from 'phaser';
 
 // Our pixel-art player (the "round-head family" style), drawn by tools/player-sprites.mjs
-// into public/sprites/. Two views are drawn, front-¾ (SE) and back-¾ (NE); SW and NW
-// are the same frames flipped. Hair is its own layer, and skin and hair colours are
-// swapped at load time, so customising the player later is just new options.
+// into public/sprites/. Five views are drawn (S, SE, E, NE, N); SW, W and NW are SE, E
+// and NE flipped. Hair is its own layer, and skin and hair colours are swapped at load
+// time, so customising the player later is just new options.
 
 export type Look = { hairdo?: string; hairColour?: string; skinColour?: string };
-export type Facing = { front: boolean; right: boolean };
+export const FACINGS = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'] as const;
+export type Facing = (typeof FACINGS)[number];
 
 type Meta = {
   frameWidth: number; frameHeight: number; anchor: { x: number; y: number };
-  views: ['SE', 'NE']; perView: number; idle: number[]; walk: number[];
+  views: string[]; perView: number; idle: number[]; walk: number[]; blinks: Record<string, boolean>;
   hairdos: string[]; defaultHair: string;
   skin: string[]; hair: string[]; skinMid: string; hairMid: string;
 };
@@ -60,7 +61,7 @@ function shift(tones: string[], mid: string, target: string): Map<number, [numbe
 
 /**
  * Bakes one look into a texture `key` (body + chosen hair, recoloured) and makes its
- * animations `${key}-idle-SE`, `${key}-walk-SE`, `${key}-idle-NE`, `${key}-walk-NE`.
+ * animations `${key}-idle-${view}` and `${key}-walk-${view}` for each drawn view.
  * Returns null if the sprites didn't load.
  */
 export function buildPlayer(scene: Phaser.Scene, key: string, look: Look = {}): Meta | null {
@@ -98,36 +99,31 @@ export function buildPlayer(scene: Phaser.Scene, key: string, look: Look = {}): 
   meta.views.forEach((view, v) => {
     const at = (i: number) => v * meta.perView + i;
     const [open, shut] = meta.idle.map(at);
-    // Idle: eyes open, then a quick blink. The back view has nothing to blink.
+    // Idle: eyes open, then a quick blink. The back views have nothing to blink.
     scene.anims.create({
       key: `${key}-idle-${view}`, repeat: -1, frameRate: 10,
-      frames: view === 'SE' ? [{ key, frame: open, duration: 2500 }, { key, frame: shut, duration: 40 }] : [{ key, frame: open }],
+      frames: meta.blinks[view] ? [{ key, frame: open, duration: 2500 }, { key, frame: shut, duration: 40 }] : [{ key, frame: open }],
     });
     scene.anims.create({ key: `${key}-walk-${view}`, repeat: -1, frameRate: 8, frames: meta.walk.map((i) => ({ key, frame: at(i) })) });
   });
   return meta;
 }
 
-/**
- * Which drawn view a screen-space movement shows. Diagonals map straight on; the
- * straight directions keep whichever half of the last facing they share.
- */
-export function faceToward(dx: number, dy: number, last: Facing): Facing {
-  const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)); // 0 east, 2 south
-  switch ((a + 8) % 8) {
-    case 0: return { front: last.front, right: true };   // E
-    case 1: return { front: true, right: true };         // SE
-    case 2: return { front: true, right: last.right };   // S
-    case 3: return { front: true, right: false };        // SW
-    case 4: return { front: last.front, right: false };  // W
-    case 5: return { front: false, right: false };       // NW
-    case 6: return { front: false, right: last.right };  // N
-    default: return { front: false, right: true };       // NE
-  }
+/** Which of the 8 facings a screen-space movement points to. */
+export function faceToward(dx: number, dy: number): Facing {
+  const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)); // 0 east, 2 south (screen y grows down)
+  return FACINGS[(a + 8) % 8];
 }
 
-/** Plays the right animation; SW and NW are the SE and NE frames flipped. */
+// The drawn view for each facing, and whether it's flipped.
+const VIEW: Record<Facing, [string, boolean]> = {
+  S: ['S', false], SE: ['SE', false], E: ['E', false], NE: ['NE', false], N: ['N', false],
+  SW: ['SE', true], W: ['E', true], NW: ['NE', true],
+};
+
+/** Plays the right animation for a facing. */
 export function show(sprite: Phaser.GameObjects.Sprite, key: string, f: Facing, walking: boolean) {
-  sprite.setFlipX(!f.right);
-  sprite.play(`${key}-${walking ? 'walk' : 'idle'}-${f.front ? 'SE' : 'NE'}`, true);
+  const [view, flip] = VIEW[f];
+  sprite.setFlipX(flip);
+  sprite.play(`${key}-${walking ? 'walk' : 'idle'}-${view}`, true);
 }

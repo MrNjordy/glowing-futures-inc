@@ -9,6 +9,7 @@
 //   shots/bunker-notice.png  the newest poster open in the overlay
 //   shots/bunker-reading.png close-up of him facing the board
 //   shots/bunker-hairdos.png every hairdo in a row (?lineup), front and back
+//   shots/bunker-facings.png the 8 facings standing, and the front-¾ walk frames (?facings)
 //   shots/bunker-noart.png   placeholder look without the PVGames tiles
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -74,14 +75,24 @@ const row = await page.evaluate(() => {
   return { x: Math.min(...xs) - 70, y: Math.min(...ys) - 130, width: Math.max(...xs) - Math.min(...xs) + 140, height: 170 };
 });
 await page.screenshot({ path: 'shots/bunker-hairdos.png', clip: row });
-await page.evaluate(() => window.__bunker.lineup.forEach((l) => l.play(l.texture.key + '-idle-NE')));
+await page.evaluate(() => window.__bunker.lineup.forEach((l) => l.play(l.texture.key + '-idle-N')));
 await page.waitForTimeout(200);
 await page.screenshot({ path: 'shots/bunker-hairdos-back.png', clip: row });
+
+// The 8 facings, and the front-¾ walk frames below them.
+await page.goto(url + '?facings');
+await page.waitForTimeout(2500);
+const box = await page.evaluate(() => {
+  const s = window.__bunker, c = s.cameras.main, all = [...s.lineup, ...s.walkStrip];
+  const xs = all.map((l) => (l.x - c.worldView.x) * c.zoom), ys = all.map((l) => (l.y - c.worldView.y) * c.zoom);
+  return { x: Math.min(...xs) - 60, y: Math.min(...ys) - 120, width: Math.max(...xs) - Math.min(...xs) + 120, height: Math.max(...ys) - Math.min(...ys) + 155 };
+});
+await page.screenshot({ path: 'shots/bunker-facings.png', clip: box });
 
 await page.goto(url + '?noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos(-back), -noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos(-back), -facings, -noart');
 await browser.close();
 await server.close();

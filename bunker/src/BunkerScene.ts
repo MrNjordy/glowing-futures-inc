@@ -3,7 +3,7 @@ import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, ROOM, grid, iso } from './iso';
 import { makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
-import { ART_HEIGHT, type Facing, buildPlayer, faceToward, hairdos, lookFromUrl, preloadPlayer, show } from './player';
+import { ART_HEIGHT, FACINGS, type Facing, buildPlayer, faceToward, hairdos, lookFromUrl, preloadPlayer, show } from './player';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
 type Notice = { img: Phaser.GameObjects.Image; spot: { x: number; y: number }; poster: Poster; face: Facing };
@@ -28,8 +28,9 @@ export class BunkerScene extends Phaser.Scene {
   private tubes: { tube: Phaser.GameObjects.Image; light: Phaser.GameObjects.Light; pool: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image; flicky: boolean; off: number }[] = [];
   private player!: Phaser.GameObjects.Sprite;
   private pixel = false;                 // our pixel-art player (else the code-drawn placeholder)
-  private face: Facing = { front: true, right: true };
+  private face: Facing = 'S';
   private lineup: Phaser.GameObjects.Sprite[] = [];
+  private walkStrip: Phaser.GameObjects.Sprite[] = [];
   private shadow!: Phaser.GameObjects.Image;
   private marker!: Phaser.GameObjects.Image;
   private pos = { x: 5.5, y: 7.5 };
@@ -201,7 +202,7 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   private addNotice(img: Phaser.GameObjects.Image, wall: 'ne' | 'nw', at: number, poster: Poster) {
-    const n: Notice = { img, poster, spot: wall === 'ne' ? { x: at, y: 0.8 } : { x: 0.8, y: at }, face: { front: false, right: wall === 'ne' } };
+    const n: Notice = { img, poster, spot: wall === 'ne' ? { x: at, y: 0.8 } : { x: 0.8, y: at }, face: wall === 'ne' ? 'NE' : 'NW' };
     img.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.read(n));
     this.notices.push(n);
   }
@@ -226,7 +227,9 @@ export class BunkerScene extends Phaser.Scene {
     // The lamps would blow out his flat pixel colours, so he's drawn unlit with a warm room tint.
     if (meta) this.player.setTint(PIXEL_TINT); else this.player.setPipeline('Light2D');
     if (meta) this.shadow.setScale(0.17, 0.09).setAlpha(0.5);
-    if (meta && new URLSearchParams(location.search).has('lineup')) this.buildLineup();
+    const q = new URLSearchParams(location.search);
+    if (meta && q.has('lineup')) this.buildLineup();
+    if (meta && q.has('facings')) this.buildFacings();
     this.marker = this.add.image(0, 0, 'ring').setTint(0xc8ff7a).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setDepth(-8300);
     this.placePlayer();
   }
@@ -248,7 +251,7 @@ export class BunkerScene extends Phaser.Scene {
       this.add.image(s.x, s.y, 'glow').setTint(0x000000).setAlpha(0.5).setScale(0.17, 0.09).setDepth(-8400);
       const spr = this.add.sprite(s.x, s.y, key, 0).setOrigin(meta.anchor.x / meta.frameWidth, (meta.anchor.y + 1) / meta.frameHeight)
         .setTint(PIXEL_TINT).setDepth(at.x + at.y);
-      show(spr, key, { front: true, right: true }, false);
+      show(spr, key, 'S', false);
       spr.anims.setProgress(i / 6); // don't all blink at once
       this.lineup.push(spr);
       this.add.text(s.x, s.y + 6, name, { fontFamily: '"Pixelify Sans"', fontSize: '15px', color: '#efe6cf', stroke: '#12302c', strokeThickness: 4 })
@@ -256,11 +259,37 @@ export class BunkerScene extends Phaser.Scene {
     });
   }
 
+  /** ?facings: the 8 facings standing in a row, and below them the front-¾ walk frames held still. */
+  private buildFacings() {
+    this.player.setVisible(false); this.shadow.setVisible(false);
+    const meta = buildPlayer(this, 'facing', lookFromUrl())!;
+    const origin = [meta.anchor.x / meta.frameWidth, (meta.anchor.y + 1) / meta.frameHeight] as const;
+    const stand = (at: { x: number; y: number }, label: string) => {
+      const s = iso(at.x, at.y);
+      this.add.image(s.x, s.y, 'glow').setTint(0x000000).setAlpha(0.5).setScale(0.17, 0.09).setDepth(-8400);
+      this.add.text(s.x, s.y + 6, label, { fontFamily: '"Pixelify Sans"', fontSize: '15px', color: '#efe6cf', stroke: '#12302c', strokeThickness: 4 })
+        .setOrigin(0.5, 0).setDepth(9000);
+      return this.add.sprite(s.x, s.y, 'facing', 0).setOrigin(...origin).setTint(PIXEL_TINT).setDepth(at.x + at.y);
+    };
+    FACINGS.forEach((f, i) => {
+      const spr = stand({ x: 2.2 + i * 0.7, y: 7.4 - i * 0.7 }, f);
+      show(spr, 'facing', f, false);
+      spr.anims.pause(); // eyes open
+      this.lineup.push(spr);
+    });
+    const walk = this.anims.get('facing-walk-SE').frames;
+    walk.forEach((fr, i) => {
+      const spr = stand({ x: 4.6 + i * 0.7, y: 8.6 - i * 0.7 }, `walk ${i + 1}`);
+      spr.setFrame(fr.frame.name);
+      this.walkStrip.push(spr);
+    });
+  }
+
   /** Whole screen pixels per art pixel, so he stays crisp: about 3x at the usual window size. */
   private pixelScale() {
     if (!this.pixel) return;
     const zoom = this.cameras.main.zoom, n = Math.max(2, Math.round((88 / ART_HEIGHT) * zoom));
-    for (const s of [this.player, ...this.lineup]) s.setScale(n / zoom);
+    for (const s of [this.player, ...this.lineup, ...this.walkStrip]) s.setScale(n / zoom);
   }
 
   private collides(x: number, y: number) {
@@ -455,12 +484,17 @@ export class BunkerScene extends Phaser.Scene {
     const len = Math.hypot(mx, my);
     if (len) {
       const step = (SPEED * dt) / len;
+      const px = this.pos.x, py = this.pos.y;
       const nx = this.pos.x + mx * step, ny = this.pos.y + my * step;
       if (!this.collides(nx, this.pos.y)) this.pos.x = nx;
       if (!this.collides(this.pos.x, ny)) this.pos.y = ny;
       this.walkT += dt;
-      const sx = (mx - my) * HW, sy = (mx + my) * HH; // movement as seen on screen
-      if (this.pixel) this.face = faceToward(sx, sy, this.face);
+      // Face the way he actually moved on screen (sliding along a wall included);
+      // if he's stuck, the way he's trying to go.
+      let ux = this.pos.x - px, uy = this.pos.y - py;
+      if (Math.hypot(ux, uy) < 1e-6) { ux = mx; uy = my; }
+      const sx = (ux - uy) * HW, sy = (ux + uy) * HH;
+      if (this.pixel) this.face = faceToward(sx, sy);
       else if (Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
     } else this.walkT = 0;
     if (this.pixel) show(this.player, 'hero', this.face, !!len);
