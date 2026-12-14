@@ -39,24 +39,30 @@ function headShader(mood: Mood | boolean): Shader {
       // Eyes: tall ovals with a shine (or closed arcs when blinking).
       if (grin) {
         // Happy closed eyes: little upturned arches.
-        if (Math.abs(el) < 0.12 && Math.abs(ea - 0.02 + 6 * sq(el)) < 0.03) return INK;
+        if (Math.abs(el) < 0.14 && Math.abs(ea - 0.02 + 5 * sq(el)) < 0.036) return INK;
       } else if (blink) {
-        if (Math.abs(el) < 0.11 && Math.abs(ea + 0.03 - 0.5 * sq(el)) < 0.025) return INK;
-      } else if (sq(el / 0.135) + sq(ea / 0.2) < 1) {
-        return sq((el + 0.045) / 0.05) + sq((ea - 0.075) / 0.06) < 1 ? WHITE : INK;
+        if (Math.abs(el) < 0.13 && Math.abs(ea + 0.03 - 0.5 * sq(el)) < 0.03) return INK;
+      } else if (sq(el / 0.16) + sq(ea / 0.235) < 1) {
+        // Big tall eyes, a large shine up top and a small one below, so they sparkle at a distance.
+        if (sq((el + 0.05) / 0.065) + sq((ea - 0.085) / 0.075) < 1) return WHITE;
+        if (sq((el - 0.06) / 0.03) + sq((ea + 0.1) / 0.03) < 1) return mix(INK, WHITE, 0.7);
+        return INK;
       }
-      // Brows: short soft arches.
-      if (Math.abs(el) < 0.1 && Math.abs(lat - 0.15 - 0.03 * (1 - sq(el / 0.1))) < 0.022) return mix(HAIR, SKIN, 0.15);
+      // Brows: bold, dark, lifted arches (friendly, not cross).
+      if (Math.abs(el) < 0.13 && Math.abs(lat - 0.205 - 0.045 * (1 - sq(el / 0.13))) < 0.036) return HAIR;
       // Blush.
       const b = sq((lon - s * 0.6) / 0.13) + sq((lat + 0.31) / 0.065);
       if (b < 1) return mix(SKIN, BLUSH, 0.55 * (1 - b * b));
     }
-    // A small smile (or a big open grin) and a hint of a nose.
-    if (grin) {
-      const top = -0.38, bottom = -0.38 - 0.16 * (1 - sq(lon / 0.17));
-      if (Math.abs(lon) < 0.17 && lat < top && lat > bottom) return lat > top - 0.035 ? WHITE : MOUTH;
-    } else if (Math.abs(lon) < 0.11 && Math.abs(lat + 0.44 - 4.5 * sq(lon)) < 0.022) return MOUTH;
-    if (sq(lon / 0.045) + sq((lat + 0.29) / 0.035) < 1) return SKIN_DARK;
+    // A friendly open grin (wider and deeper on emotes), teeth along the top, and a hint of a nose.
+    {
+      const w = grin ? 0.28 : 0.25, top = -0.33 + 1.0 * sq(lon), bottom = -0.33 - (grin ? 0.27 : 0.21) * (1 - sq(lon / w));
+      if (Math.abs(lon) < w && lat < top && lat > bottom) {
+        if (lat > top - (grin ? 0.045 : 0.035)) return WHITE;
+        return lat < bottom + 0.05 && Math.abs(lon) < w * 0.5 ? mix(MOUTH, BLUSH, 0.55) : MOUTH; // a bit of tongue
+      }
+    }
+    if (sq(lon / 0.045) + sq((lat + 0.24) / 0.035) < 1) return SKIN_DARK;
     return null;
   };
 }
@@ -242,7 +248,9 @@ export function buildToonHead(scene: Phaser.Scene, key: string, R: number) {
   HEAD_VIEWS.forEach((v, row) => MOODS.forEach((mood, col) => {
     // The kit is seen from higher up than the toon: tilt a little more, not so much the
     // face hides.
-    const px = render(headShapes(R, R * 0.72, mood), HEAD_YAW[v], fw, fh, neckY, 0.42);
+    // With a gold collar round the neck, on the head so the big head can't hide it.
+    const collar: Shape = { c: [0, -R * 0.1, 0], r: [R * 0.74, R * 0.14, R * 0.6], base: GOLD, spec: 0.5 };
+    const px = render([...headShapes(R, R * 0.72, mood), collar], HEAD_YAW[v], fw, fh, neckY, 0.42);
     ctx.putImageData(new ImageData(px, fw, fh), col * fw, row * fh);
     if (col === 0) {
       let top = 0;

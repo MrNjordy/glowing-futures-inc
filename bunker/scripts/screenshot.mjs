@@ -1,6 +1,6 @@
 // Starts the dev server, opens the game in headless Chromium and saves screenshots.
 // Usage: npm run shot
-//   shots/bunker.png         the room, player standing
+//   shots/bunker.png         the room at the default zoom, the employee (the player) standing
 //   shots/bunker-stand.png   close-up of him standing
 //   shots/bunker-walk-se.png close-ups mid-walk, heading SE / NE / SW
 //   shots/bunker-walk-ne.png
@@ -8,9 +8,13 @@
 //   shots/bunker-prompt.png  standing at the notice board ("E · Read notice")
 //   shots/bunker-notice.png  the newest poster open in the overlay
 //   shots/bunker-reading.png close-up of him facing the board
+//   shots/bunker-employee.png       the employee in the room at the normal zoom, blown up 2×:
+//                                   front, side, back standing, then two frames walking SE
+//   shots/bunker-employee-face.png  his head from the front, at the normal zoom and at 4×
+//   (the pixel player's shots below use ?player=pixel)
 //   shots/bunker-hairdos.png every hairdo in a row (?lineup), front and back
 //   shots/bunker-facings.png the 8 facings standing, and the front-¾ walk frames (?facings)
-//   shots/bunker-px1/2/3.png the same spot with the room pixel filter off (?px=1), at 2 and at 3
+//   shots/bunker-px1/2/3.png the pixel player with the room pixel filter off (?px=1), at 2 and at 3
 //   shots/bunker-px*-close.png  close-ups of the same, between the table lamp and the reactor
 //   (the dweller shots are taken without the pixel filter, ?px=1: if the kit characters
 //   are chosen, the room stays smooth like them)
@@ -82,7 +86,7 @@ await page.waitForTimeout(500);
 await closeUp('shots/bunker-reading.png', 380, 300, 70);
 
 // Every hairdo side by side, standing in the room: from the front, then turned away.
-await page.goto(url + '?lineup');
+await page.goto(url + '?player=pixel&lineup');
 await page.waitForTimeout(2500);
 const row = await page.evaluate(() => {
   const s = window.__bunker, c = s.cameras.main;
@@ -95,7 +99,7 @@ await page.waitForTimeout(200);
 await page.screenshot({ path: 'shots/bunker-hairdos-back.png', clip: row });
 
 // The 8 facings, and the front-¾ walk frames below them.
-await page.goto(url + '?facings');
+await page.goto(url + '?player=pixel&facings');
 await page.waitForTimeout(2500);
 const box = await page.evaluate(() => {
   const s = window.__bunker, c = s.cameras.main, all = [...s.lineup, ...s.walkStrip];
@@ -106,7 +110,7 @@ await page.screenshot({ path: 'shots/bunker-facings.png', clip: box });
 
 // The room pixel filter at each size, him standing in the same spot.
 for (const px of [1, 2, 3]) {
-  await page.goto(`${url}?px=${px}`);
+  await page.goto(`${url}?player=pixel&px=${px}`);
   await page.waitForTimeout(2000);
   await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 6.7, y: 6.0 }; s.face = 'SE'; });
   await page.waitForTimeout(600);
@@ -114,8 +118,46 @@ for (const px of [1, 2, 3]) {
   await closeUp(`shots/bunker-px${px}-close.png`, 300, 240, 40);
 }
 
-// The dweller experiment: side by side with our player, then up close.
 const PACK = 'assets/pvgames/chars/packed/';
+
+// The employee, as you play him: front, side, back, and walking SE, at the normal zoom.
+if (existsSync(PACK + 'hybrid.json')) {
+  await page.goto(url);
+  await page.waitForTimeout(2500);
+  const at = () => page.evaluate(() => {
+    const s = window.__bunker, c = s.cameras.main, b = s.roomDweller.body;
+    return { x: (b.x - c.worldView.x) * c.zoom, y: (b.y - c.worldView.y) * c.zoom };
+  });
+  const W = 130, H = 170;
+  const grab = async () => { const p = await at(); return page.screenshot({ clip: { x: Math.round(p.x - W / 2), y: Math.round(p.y - H + 18), width: W, height: H } }); };
+  const shots = [];
+  await page.keyboard.down('KeyS'); await page.keyboard.down('KeyD');
+  await page.waitForTimeout(420); shots[3] = await grab();
+  await page.waitForTimeout(110); shots[4] = await grab();
+  await page.keyboard.up('KeyS'); await page.keyboard.up('KeyD');
+  await page.waitForTimeout(300);
+  for (const [i, d] of ['S', 'E', 'N'].entries()) {
+    await page.evaluate((d) => { const s = window.__bunker; s.face = d; }, d);
+    await page.waitForTimeout(250);
+    shots[i] = await grab();
+  }
+  await page.evaluate(() => { window.__bunker.face = 'S'; });
+  await page.waitForTimeout(250);
+  const p = await at(), head = await page.evaluate(() => {
+    const s = window.__bunker, c = s.cameras.main, h = s.roomDweller.head;
+    return { y: (h.y - c.worldView.y) * c.zoom, h: h.displayHeight * c.zoom };
+  });
+  const faceClip = { x: Math.round(p.x - 40), y: Math.round(head.y - head.h * 0.95), width: 80, height: Math.round(head.h * 1.15) };
+  const face = await page.screenshot({ clip: faceClip });
+  const tiles = await Promise.all(shots.map((img) => sharp(img).resize({ width: W * 2, kernel: 'nearest' }).toBuffer()));
+  await sharp({ create: { width: 5 * (W * 2 + 4), height: H * 2, channels: 4, background: '#111' } })
+    .composite(tiles.map((input, i) => ({ input, left: i * (W * 2 + 4), top: 0 }))).png().toFile('shots/bunker-employee.png');
+  const big = await sharp(face).resize({ width: faceClip.width * 4, kernel: 'lanczos3' }).toBuffer();
+  await sharp({ create: { width: faceClip.width * 5 + 12, height: faceClip.height * 4, channels: 4, background: '#111' } })
+    .composite([{ input: face, left: 0, top: 0 }, { input: big, left: faceClip.width + 12, top: 0 }]).png().toFile('shots/bunker-employee-face.png');
+}
+
+// The dweller experiment: side by side with our player, then up close.
 if (existsSync(PACK + 'dweller-13.json')) {
   await page.goto(url + '?compare=1&px=1');
   await page.waitForTimeout(2500);
@@ -170,7 +212,7 @@ if (existsSync(PACK + 'dweller-13.json')) {
   await sharp({ create: { width: 8 * 202, height: 524, channels: 4, background: '#222' } }).composite(tiles8).png().toFile('shots/bunker-hybrid-dirs.png');
 
   // In the room: he stands by the reactor; walk up to him and he says hello. Then play as him.
-  await page.goto(url + '?px=1');
+  await page.goto(url + '?player=pixel&px=1');
   await page.waitForTimeout(2500);
   await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 5.4, y: 7.2 }; s.face = 'SE'; });
   await page.waitForTimeout(700);
@@ -190,6 +232,6 @@ await page.goto(url + '?noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart');
 await browser.close();
 await server.close();

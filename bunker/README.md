@@ -14,6 +14,8 @@ npm run dev
 ```
 
 Then open http://localhost:5180. Walk with WASD or the arrow keys, or click a spot on the floor.
+You play the bobblehead employee (see "The employee" below); the camera is about 25% closer
+than the whole room and follows him. `?player=pixel` brings back our pixel player.
 
 - `npm run build` writes a static build to `dist/`.
 - `npm run shot` takes Playwright screenshots into `shots/`. Run `npx playwright install chromium` once first.
@@ -76,10 +78,10 @@ distance. A small dark contact shadow sits under his feet.
 
 ### Pixel filter
 
-The room is drawn through a pixel filter whose blocks are the size of his pixels (his
+Off by default now (the employee is smooth art like the room); `?px=2`…`?px=6` turns it on
+at a block size and `?px=auto` sizes it to the pixel player, for testing. When it's on, the room is drawn through a pixel filter whose blocks are the size of his pixels (his
 integer scale: 3 at 1440×900, 4 on bigger screens, down to 1 on a phone, where the filter then does nothing), so the smooth room
-art and the pixel player share one grid. It follows the window as it resizes. `?px=1`
-turns it off for debugging; `?px=2`…`?px=6` forces a size. He is drawn by a second,
+art and the pixel player share one grid. It follows the window as it resizes. He is drawn by a second,
 unfiltered camera on top, snapped to the same grid; furniture in front of him is
 redrawn over him through the same filter. The HUD and the poster overlay are HTML, so
 they stay sharp.
@@ -123,20 +125,30 @@ blink. He shares the dweller's bounce, fidgets and emotes, and the room's lamps 
 - `?compare=1` shows him second in each row, after our pixel player.
 - `?as=toon` lets you walk around as him.
 
-### Hybrid experiment: kit body, toon head
+### The employee: kit body, toon head
 
-The kit's painted body (attached arms, real folds) with the toon's head and face. The
-packer's `hybrid` variant takes the kit body without its head and makes it shorter and
-chunkier (squashed toward the feet, a little wider), and records the neck point of every
-frame. He wears the kit's one-piece coverall (its hood cut off). The game smooths its
-camouflage away into a flat teal jumpsuit, and colours gold a trim mask the packer draws: a
-collar, a belt and a zip down the front. The game renders a toon head (`buildToonHead` in `src/toon.ts`: 5 views × smile,
-blink, grin), sizes it to the body, and puts it on that neck every frame. So it follows
-the kit's walk, blinks now and then, and grins with happy closed eyes on emotes.
+The player. The kit's painted body (attached arms, real folds) with the toon's head and
+face (the packer's `hybrid` variant). The packer takes the kit body without its head and
+softens the kit's heroic build into a compact, friendly one: squashed toward the feet
+(0.7), shoulders and arms brought in toward the body's centre (0.87), the legs a little
+slimmer and, in the side and diagonal views, pulled in more for a shorter stride. Every
+factor is taken from fixed anchors (the feet row and centre, the hip row), so the feet
+stay planted and the neck point it records for every frame doesn't jitter.
 
-He's the one standing in the room now (`?head=1.3` / `?head=1.8` bring back the kit
-dweller). `?as=hybrid` lets you walk around as him, and `?compare=1` shows him third in
-each row.
+He wears the kit's one-piece coverall (its hood cut off). The game smooths its camouflage
+away into a flat jumpsuit in the brand's deep teal (#12302c family), and colours gold a
+trim mask the packer draws: a thick belt and a zip down the front, with a bottle-cap
+badge on the chest. The game renders a toon head (`buildToonHead` in `src/toon.ts`: 5
+views × smile, blink, grin) with a gold collar round its neck, so the big head can't hide
+the collar, sizes it to the body, and puts it on that neck every frame. Big eyes with two
+shines, bold brows, an open friendly grin; happy closed eyes and a bigger grin on emotes.
+
+He doesn't stand to attention: at rest his weight shifts slowly from foot to foot (a
+small sway, the head leaning with it); walking, he takes short quick steps with a bounce
+and a waddle. Emotes on 1 / 2 / 3.
+
+`?player=pixel` puts him back by the reactor as a bystander, with our pixel player to
+walk around; `?compare=1` shows him third in each row.
 
 ### PVGames characters (for later)
 

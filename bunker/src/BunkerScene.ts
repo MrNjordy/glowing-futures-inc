@@ -25,17 +25,19 @@ type Lamp = {
 const R = 0.28;     // player radius, in tiles
 const SPEED = 3.4;  // tiles per second
 const PIXEL_TINT = 0xf3ead8;
-// The room is drawn through a pixel filter whose blocks match the player's pixels (his
-// integer scale, 3 at a usual window size). ?px=1 turns it off; ?px=2..6 forces a size.
+// The pixel filter (the room drawn in blocks matching the pixel player's pixels) is off
+// unless asked for, for testing: ?px=2..6 forces a block size, ?px=auto follows his scale.
 const PX_PARAM = new URLSearchParams(location.search).get('px');
-const PX: number | null = PX_PARAM ? Phaser.Math.Clamp(parseInt(PX_PARAM, 10) || 1, 1, 6) : null; // null = follow him
-// Experiment: the bobblehead PVGames dweller. ?compare=1 lines him up with our pixel
-// player (both head sizes); ?as=dweller lets you walk around as him instead; ?head=1.8
-// puts the bigger-headed one in the room.
+const PX: number | null = !PX_PARAM ? 1 : PX_PARAM === 'auto' ? null : Phaser.Math.Clamp(parseInt(PX_PARAM, 10) || 1, 1, 6); // null = follow him
+// The camera, this much closer than the whole room (it follows the player, within the room).
+const CAM_ZOOM = 1.25;
+// You play the bobblehead employee: a PVGames kit body with our round head (the `hybrid`
+// pack). ?player=pixel brings back our pixel player (then the employee stands in the room);
+// ?as=toon / ?as=dweller play the other experiments. ?compare=1 lines them all up.
 const QUERY = new URLSearchParams(location.search);
 const COMPARE = QUERY.has('compare');
-const AS = QUERY.get('as');
-const AS_DWELLER = AS === 'dweller' || AS === 'toon' || AS === 'hybrid'; // ?as=toon / ?as=hybrid: play those instead
+const AS = QUERY.get('as') ?? (QUERY.get('player') === 'pixel' ? null : 'hybrid');
+const AS_DWELLER = AS === 'dweller' || AS === 'toon' || AS === 'hybrid';
 const DWELLER_SPOT = { x: 6.35, y: 7.75 };
 // The one in the room: the hybrid (kit body, toon head) unless ?head=1.3 / 1.8 asks for a kit dweller.
 const HEAD_Q = QUERY.get('head');
@@ -64,6 +66,7 @@ export class BunkerScene extends Phaser.Scene {
   private occluding = new Set<Phaser.GameObjects.Image | Phaser.GameObjects.Sprite>();
   private marker!: Phaser.GameObjects.Image;
   private pos = { x: 5.5, y: 7.5 };
+  private camAt = { x: 0, y: 0 };
   private path: { x: number; y: number }[] = [];
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private walkT = 0;
@@ -279,7 +282,7 @@ export class BunkerScene extends Phaser.Scene {
     this.player.setPosition(x, y).setDepth(this.pos.x + this.pos.y);
     this.shadow.setPosition(s.x, s.y);
     this.contact.setPosition(s.x, s.y + 1);
-    if (this.pixel) this.lightPlayer();
+    if (this.pixel && this.player.visible) this.lightPlayer(); // (hidden when you play someone else)
   }
 
   /**
@@ -449,7 +452,7 @@ export class BunkerScene extends Phaser.Scene {
     if (PX === null) PixelFX.size = n; // the room's pixels follow his
     // The dweller stands a head taller than our player (the bobblehead), bubbles in art pixels.
     for (const d of this.dwellers) {
-      d.setScale((ART_HEIGHT * n / zoom) * 1.12 / d.heightAt(1));
+      d.setScale(88 * 1.12 / d.heightAt(1)); // a head taller than the pixel player (about 88 world units)
       d.setBubbleScale(n / zoom);
     }
     if (!this.pixel) return;
@@ -666,10 +669,27 @@ export class BunkerScene extends Phaser.Scene {
   private fitCamera() {
     const cam = this.cameras.main;
     const w = this.scale.width, h = this.scale.height;
-    cam.setZoom(Math.min(w / 1240, h / 1060));
-    cam.centerOn(0, iso(ROOM / 2, ROOM / 2).y - 70);
-    if (this.topCam) this.topCam.setSize(w, h).setZoom(cam.zoom).setScroll(cam.scrollX, cam.scrollY);
+    cam.setZoom(Math.min(w / 1240, h / 1060) * (COMPARE ? 1 : CAM_ZOOM)); // ?compare=1 needs the whole room
+    if (this.topCam) this.topCam.setSize(w, h).setZoom(cam.zoom);
+    this.followCamera(0);
     this.pixelScale();
+  }
+
+  /**
+   * Keeps the player in view, easing after him, without showing more than the old
+   * whole-room frame (1240×1060 round the room's middle). Where the screen is wider (or
+   * taller) than that frame, it stays centred that way.
+   */
+  private followCamera(dt: number) {
+    const cam = this.cameras.main, z = cam.zoom;
+    const vw = this.scale.width / z, vh = this.scale.height / z;
+    const mid = { x: 0, y: iso(ROOM / 2, ROOM / 2).y - 70 }, p = iso(this.pos.x, this.pos.y);
+    const keep = (v: number, c: number, frame: number, view: number) => view >= frame ? c : Phaser.Math.Clamp(v, c - (frame - view) / 2, c + (frame - view) / 2);
+    const tx = keep(p.x, mid.x, 1240, vw), ty = keep(p.y - 60, mid.y, 1060, vh);
+    const k = dt ? 1 - Math.exp(-dt * 4) : 1;
+    this.camAt.x += (tx - this.camAt.x) * k; this.camAt.y += (ty - this.camAt.y) * k;
+    cam.centerOn(this.camAt.x, this.camAt.y);
+    this.topCam?.setScroll(cam.scrollX, cam.scrollY);
   }
 
   update(time: number, dtMs: number) {
@@ -700,12 +720,13 @@ export class BunkerScene extends Phaser.Scene {
       let ux = this.pos.x - px, uy = this.pos.y - py;
       if (Math.hypot(ux, uy) < 1e-6) { ux = mx; uy = my; }
       const sx = (ux - uy) * HW, sy = (ux + uy) * HH;
-      if (this.pixel) this.face = faceToward(sx, sy);
-      else if (Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
+      this.face = faceToward(sx, sy);
+      if (!this.pixel && Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
     } else this.walkT = 0;
     if (this.pixel) show(this.player, 'hero', this.face, !!len);
     this.placePlayer();
     this.updateDwellers(dt, !!len);
+    this.followCamera(dt);
     this.updateOccluders();
 
     // Lamps flicker: slow wobble, rare brownout dips. Radiation pulses.

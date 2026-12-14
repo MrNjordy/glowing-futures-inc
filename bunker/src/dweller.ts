@@ -41,6 +41,8 @@ export function preloadDweller(scene: Phaser.Scene) {
 type RGB = [number, number, number];
 const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const TEAL: RGB[] = [hex('#0b3634'), hex('#137266'), hex('#1fa392'), hex('#56d2bd'), hex('#b4f4e6')];
+// The employee's jumpsuit: the brand's deep teal (#12302c), lit enough for its folds to show.
+const SUIT: RGB[] = [hex('#07181a'), hex('#0e2725'), hex('#12302c'), hex('#1c4a43'), hex('#2e6c62'), hex('#4f9488')];
 const GOLD: RGB[] = [hex('#6a4210'), hex('#c07f1e'), hex(C.gold), hex('#ffe6a8')];
 const HAIR: RGB[] = [hex('#0d0907'), hex('#22150e'), hex('#3d2618'), hex('#6e4a33'), hex('#b08866')];
 const BOOT: RGB[] = [hex('#1a120c'), hex('#3a2618'), hex('#6a4a30')];
@@ -96,9 +98,9 @@ function recolourLayer(layer: string, src: HTMLImageElement, meta: Meta, mask?: 
     const row = Math.floor(p / c.width) % meta.frameHeight;
     if (suit) {
       const t = Phaser.Math.Clamp((L - lo) / Math.max(1, hi - lo), 0, 1);
-      if (trim && trim[i + 3] > 128) col = ramp(GOLD, 0.3 + t * 0.55);                 // collar, zip, belt
-      else if (row > meta.anchor.y - 8) col = ramp(BOOT, 0.25 + t * 0.6);              // its own boots
-      else col = ramp(TEAL, 0.26 + t * 0.42);                                          // flat, clean teal
+      if (trim && trim[i + 3] > 128) col = ramp(GOLD, 0.5 + t * 0.45);                 // collar, zip, belt: bright
+      else if (row > meta.anchor.y - 7) col = ramp(BOOT, 0.25 + t * 0.6);              // its own boots
+      else col = ramp(SUIT, 0.3 + t * 0.42);                                           // flat, clean brand teal
     } else if (layer === 'hair') col = ramp(HAIR, Phaser.Math.Clamp((L - lo) / Math.max(1, hi - lo), 0, 1) ** 1.4 * 0.85); // glossy near-black, light catching the top
     else if (layer === 'tops' && sat > 0.38 && r > g && g > b) col = ramp(GOLD, 0.15 + L / 190); // vest straps -> gold trim
     else if (layer === 'bottoms' && row > meta.anchor.y - (meta.toonHead ? 10 : 13)) col = ramp(BOOT, L / 90);
@@ -137,7 +139,8 @@ export function buildDweller(scene: Phaser.Scene, v: Variant): Meta | null {
     sheet(`${v}-${o}`, c);
   }
   for (const d of DIRS) {
-    scene.anims.create({ key: `${v}-walk-${d}`, frames: meta.anims.walk[d].map((frame) => ({ key: v, frame })), frameRate: 13, repeat: -1 });
+    // The hybrid takes short, quick steps (its stride is shortened in the pack).
+    scene.anims.create({ key: `${v}-walk-${d}`, frames: meta.anims.walk[d].map((frame) => ({ key: v, frame })), frameRate: meta.toonHead ? 15 : 13, repeat: -1 });
     scene.anims.create({ key: `${v}-idle-${d}`, frames: meta.anims.idle[d].map((frame) => ({ key: v, frame })), frameRate: 5, repeat: -1 });
   }
   makeBubbles(scene);
@@ -242,7 +245,7 @@ export class Dweller {
     if (meta.toonHead && meta.necks) {
       // The toon head, sized to the body like the toon: about 0.42 of the body's height as radius.
       const key = `${meta.name}-toonhead`, i0 = meta.anims.idle.S[0];
-      const R = (meta.anchor.y - meta.necks[i0].y) * 0.42;
+      const R = (meta.anchor.y - meta.necks[i0].y) * 0.47;
       const info = (headCache[key] ??= buildToonHead(scene, key, R));
       this.headInfo = info;
       this.head = scene.add.sprite(0, 0, key, 0).setOrigin(0.5, info.neckY / info.fh).setPipeline('Light2D');
@@ -287,7 +290,7 @@ export class Dweller {
         this.nextFidget = this.idleT + 3 + Math.random() * 3;
       }
     } else this.fidget = null;
-    let sx = 1, sy = 1, lift = 0;
+    let sx = 1, sy = 1, lift = 0, tilt = 0, shift = 0;
     if (this.fidget) {
       const f = this.fidget; f.t += dt;
       if (f.kind === 'look') {
@@ -307,23 +310,27 @@ export class Dweller {
       else if (t < 1.35) { const k = Math.sin(((t - 1) / 0.35) * Math.PI) * 0.06; sy -= k; sx += k * 0.8; }
       else this.hopT = -1;
     }
-    // Bouncy walk: up on every step, a little squash as each foot lands.
+    // Bouncy walk: up on every step, a little squash as each foot lands, a waddle from
+    // foot to foot.
     if (this.walking) {
-      const ph = this.walkT * Math.PI * 3.25, b = Math.abs(Math.sin(ph));
-      lift += b * 4;
-      const sq = (1 - b) ** 3 * 0.06;
+      const ph = this.walkT * Math.PI * 3.6, b = Math.abs(Math.sin(ph));
+      lift += b * 5;
+      const sq = (1 - b) ** 3 * 0.07;
       sy -= sq; sx += sq * 0.8;
+      if (m.toonHead) tilt = Math.sin(ph) * 0.05;
     } else {
       sy += Math.sin(this.idleT * 2.4) * 0.008; // breathing
+      // Relaxed, not standing to attention: the weight shifts slowly from foot to foot.
+      if (m.toonHead && !this.calm) { const w = Math.sin(this.idleT * 1.15); tilt = w * 0.028; shift = w * 1.2; }
     }
 
     const key = `${m.name}-${this.walking ? 'walk' : 'idle'}-${dir}`;
     if (this.body.anims.currentAnim?.key !== key) this.body.play({ key, startFrame: 0 });
     const frame = this.body.frame.name;
     const flip = !!m.mirror && (dir === 'W' || dir === 'SW' || dir === 'NW');
-    this.body.setPosition(this.at.x, this.at.y - lift).setScale(this.base * sx, this.base * sy).setFlipX(flip);
+    this.body.setPosition(this.at.x + shift * this.base, this.at.y - lift).setScale(this.base * sx, this.base * sy).setFlipX(flip).setRotation(tilt);
     if (flip) this.body.setOrigin(1 - m.anchor.x / m.frameWidth, this.body.originY); else this.body.setOrigin(m.anchor.x / m.frameWidth, this.body.originY);
-    this.badge.setFrame(frame)
+    this.badge.setFrame(frame).setFlipX(flip).setOrigin(this.body.originX, this.body.originY).setRotation(tilt)
       .setPosition(this.body.x, this.body.y).setScale(this.body.scaleX, this.body.scaleY);
     this.shadow.setScale(0.2 * (1 - lift / 40), 0.1 * (1 - lift / 40));
 
@@ -336,9 +343,12 @@ export class Dweller {
       const view = ({ S: 'S', SE: 'SE', E: 'E', NE: 'NE', N: 'N', SW: 'SE', W: 'E', NW: 'NE' } as const)[dir];
       const v = HEAD_VIEWS.indexOf(view), neck = m.necks[+frame];
       const hs = 1 + (sy - 1) * 0.5;
+      // The neck's offset from the feet, turned with the body's sway; the head leans a bit more.
+      const ox = (neck.x - m.anchor.x) * this.body.scaleX, oy = (neck.y - m.anchor.y - 1) * this.body.scaleY;
+      const cs = Math.cos(tilt), sn = Math.sin(tilt);
       this.head.setFrame(v * MOODS.length + MOODS.indexOf(mood)).setFlipX(dir === 'SW' || dir === 'W' || dir === 'NW')
-        .setPosition(this.body.x + (neck.x - m.anchor.x) * this.body.scaleX, this.body.y + (neck.y - m.anchor.y - 1) * this.body.scaleY)
-        .setScale(this.base * (2 - hs), this.base * hs);
+        .setPosition(this.body.x + ox * cs - oy * sn, this.body.y + ox * sn + oy * cs)
+        .setScale(this.base * (2 - hs), this.base * hs).setRotation(tilt * 1.4);
       headTop = this.head.y - this.headInfo!.above[v] * this.head.scaleY;
     }
 

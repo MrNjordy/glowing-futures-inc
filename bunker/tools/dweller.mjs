@@ -189,6 +189,8 @@ function stamp(img, x, y, rows, pal, flip = false) {
 }
 const CAP_ART = ['.rgr.', 'rgygr', 'gyyyg', 'rgygr', '.rgr.'];
 const CAPPAL = { r: [CAP.rim], g: [CAP.gold], y: [CAP.light] };
+// The hybrid's, a size up so it reads at the normal zoom: a crimped edge round a bright face.
+const CAP_BIG = ['.r.r.r.', 'rgggggr', '.gyyyg.', 'rgyyygr', '.gyyyg.', 'rgggggr', '.r.r.r.'];
 
 // ---- build every frame ----
 // The neck sits at a fixed place on the head, so per direction (and animation) it is
@@ -204,20 +206,33 @@ const fixed = Object.fromEntries(Object.entries(offs).map(([g, ns]) => [g, {
   dy: mode(ns.map((n) => n.y - n.top)), dx: mode(ns.map((n) => Math.round((n.x - n.hx) * 2) / 2)),
 }]));
 
-// The hybrid's proportions: squashed toward the feet, and a little wider.
-const SQUASH = 0.74, WIDEN = 1.14;
+// The hybrid's proportions: a compact, friendly body rather than the kit's heroic one.
+// Squashed toward the feet; shoulders and arms brought in toward the body's centre; the
+// legs a little slimmer, and in the side and diagonal views (where a step shows as a
+// sideways spread) pulled in more, for a shorter stride. Every factor is taken from fixed
+// anchors (the feet row and centre of the first idle frame, the hip row), never per frame,
+// so nothing jitters.
+const SQUASH = 0.7, UPPER = 0.87, LEGS = 0.95, STRIDE = 0.8;
 const ground = (() => {
-  const b = loaded.find((l) => l.f === ANIMS.idle.start).base;
+  const i0 = loaded.findIndex((l) => l.f === ANIMS.idle.start), b = loaded[i0].base;
   let feet = 0; for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) if (A(b, x, y) > 40) feet = Math.max(feet, y);
   let sx = 0, n = 0; for (let y = feet - 6; y <= feet; y++) for (let x = 0; x < FW; x++) if (A(b, x, y) > 40) { sx += x; n++; }
-  return { y: feet + 1, x: sx / n };
+  const neckY = measured[i0].top + fixed[groupOf(i0)].dy;
+  return { y: feet + 1, x: sx / n, hip: neckY + (feet + 1 - neckY) * 0.45 };
 })();
-const reshapeXY = (x, y) => ({ x: ground.x + (x - ground.x) * WIDEN, y: ground.y - (ground.y - y) * SQUASH });
-function reshape(img) {
+/** Width factor for a source row: the upper body's below the shoulders, easing into the legs' at the hip. */
+function widthAt(y, dir) {
+  const legs = dir === 'S' || dir === 'N' ? LEGS : LEGS * STRIDE;
+  const t = Math.max(0, Math.min(1, (y - (ground.hip - 3)) / 8));
+  return UPPER + (legs - UPPER) * t * t * (3 - 2 * t);
+}
+const reshapeXY = (x, y, dir) => ({ x: ground.x + (x - ground.x) * widthAt(y, dir), y: ground.y - (ground.y - y) * SQUASH });
+function reshape(img, dir) {
   const out = blank();
   for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
-    const sx = ground.x + (x + 0.5 - ground.x) / WIDEN - 0.5, sy = ground.y - (ground.y - (y + 0.5)) / SQUASH - 0.5;
+    const sy = ground.y - (ground.y - (y + 0.5)) / SQUASH - 0.5;
     if (sy < -2) continue;
+    const sx = ground.x + (x + 0.5 - ground.x) / widthAt(sy, dir) - 0.5;
     out.set(sample(img, sx, sy, FH), (y * FW + x) * 4);
   }
   return out;
@@ -225,13 +240,13 @@ function reshape(img) {
 
 /**
  * Where the jumpsuit's gold trim goes, as a mask (the game colours it, with the suit's own
- * shading): a collar round the neck, a belt at the waist, and a zip down the front in the
- * views facing us. Collar and belt only span the torso, not the arms beside it.
+ * shading): a belt at the waist and a zip down the front in the views facing us. The belt
+ * only spans the torso, not the arms beside it. (The collar is drawn with the head.)
  */
 function trimOf(suit, neck, dir) {
   const m = blank(), put = (x, y) => { if (A(suit, x, y) > 60) m.set([255, 255, 255, 255], (y * FW + x) * 4); };
   const zipX = neck.x + (dir === 'SE' ? 2 : dir === 'SW' ? -2 : 0);
-  const waist = neck.y + Math.round((ground.y - neck.y) * 0.42);
+  const waist = neck.y + Math.round((ground.y - neck.y) * 0.4);
   const band = (y0, rows) => {
     for (let y = y0; y < y0 + rows; y++) {
       const r = runAt(suit, zipX, y);
@@ -240,9 +255,8 @@ function trimOf(suit, neck, dir) {
   };
   let top = neck.y;
   while (top < waist && !runAt(suit, zipX, top)) top++;
-  band(top, 2);
-  band(waist, 2);
-  if (FRONT.has(dir)) for (let y = top + 2; y < waist; y++) { put(Math.round(zipX), y); }
+  band(waist, 3); // a belt thick enough to read at the normal zoom (the collar is on the game's head)
+  if (FRONT.has(dir)) for (let y = top + 5; y < waist; y++) { put(Math.round(zipX), y); }
   return m;
 }
 
@@ -264,8 +278,8 @@ for (const V of VARIANTS) {
       head = blank(); hair = blank();
       const suit = grab('suit', f);
       for (let y = 0; y < neck.y; y++) suit.fill(0, y * FW * 4, (y + 1) * FW * 4);
-      body = reshape(masked(base, mask, false)); bot = reshape(bottoms); top = reshape(suit);
-      const n2 = reshapeXY(neck.x, neck.y);
+      body = reshape(masked(base, mask, false), dir); bot = reshape(bottoms, dir); top = reshape(suit, dir);
+      const n2 = reshapeXY(neck.x, neck.y, dir);
       neck = { ...neck, x: n2.x, y: Math.round(n2.y) };
       trim = trimOf(top, neck, dir);
     } else {
@@ -277,10 +291,11 @@ for (const V of VARIANTS) {
       if (!hybrid) faceOf(head, hair, neck, dir);
       // Chest: on his left (our right when he faces us), a few rows under the collar.
       let x0 = FW, x1 = 0;
-      const down = hybrid ? 7 : 9;
+      const down = hybrid ? 8 : 9;
       for (let x = 0; x < FW; x++) if (A(tops2, x, neck.y + down) > 60) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
       const chest = { x: neck.x + (x1 - x0) * (dir === 'S' ? 0.24 : dir === 'SE' ? 0.3 : 0.12), y: neck.y + down };
-      stamp(badge, chest.x - 2, chest.y - 2, CAP_ART, CAPPAL);
+      if (hybrid) stamp(badge, chest.x - 3, chest.y - 3, CAP_BIG, CAPPAL);
+      else stamp(badge, chest.x - 2, chest.y - 2, CAP_ART, CAPPAL);
     }
     neckLog.push({ dir, f, neck });
     out.body.push(body); out.bottoms.push(bot); out.tops.push(top);
