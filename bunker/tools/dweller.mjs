@@ -9,12 +9,12 @@
 //     direction so it never jitters) and scales the head and hair up from that point, so
 //     the bigger head stays on the neck in every frame and direction; the original head
 //     stays underneath on the body layer, so there is no seam at the cut;
-//   - for the directions facing us (S, SE, SW), smooths the kit's small eyes and mouth
-//     off the face and draws our own face as two overlay layers: `face` (small smile)
-//     and `grin` (big grin, for emotes), with a bottle-cap badge on the chest.
+//   - for the directions facing us (S, SE, SW), trims the kit's fringe back off the
+//     forehead (a pompadour) and draws a bottle-cap badge on the chest, as an overlay
+//     layer so the load-time recolour leaves it alone. The face is the kit's own.
 // Two head sizes are packed, for comparing: dweller-13 (1.3×) and dweller-18 (1.8×).
 // HEADS=1.3,2 npm run dweller packs others. Each gets its layers (body, bottoms, tops,
-// head, hair, face, grin) and a JSON description.
+// head, hair, badge) and a JSON description.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -142,7 +142,7 @@ function scaleHead(img, neck) {
   return sharp;
 }
 
-// ---- our face ----
+// ---- the face: trim the fringe ----
 const lum = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
 /**
  * The face, from the shape of the scaled head (not from the skin that shows, which the
@@ -167,31 +167,7 @@ function faceOf(head, hair, neck, dir) {
   }
   return { top: Math.round(hairline), chin, x0: Math.round(cx - half), x1: Math.round(cx + half), cx, w, H, headTop: top, turn };
 }
-/** Smooth the kit's own eyes and mouth away: dark spots on the face take the skin around them. */
-function clearFace(head, hair, face) {
-  const skin = [];
-  for (let y = face.top; y <= face.chin; y++) for (let x = face.x0; x <= face.x1; x++) {
-    const i = (y * FW + x) * 4;
-    if (head[i + 3] > 200 && A(hair, x, y) < 60) skin.push(lum(head[i], head[i + 1], head[i + 2]));
-  }
-  skin.sort((a, b) => a - b);
-  const mid = skin[Math.floor(skin.length * 0.6)];
-  for (let pass = 0; pass < 3; pass++)
-    for (let y = face.top + 1; y < face.chin; y++) for (let x = face.x0 + 1; x < face.x1; x++) {
-      const i = (y * FW + x) * 4;
-      if (head[i + 3] < 200 || A(hair, x, y) > 60 || lum(head[i], head[i + 1], head[i + 2]) > mid * 0.86) continue;
-      const nb = [];
-      for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, 2], [-2, 2], [2, -2]]) {
-        const j = ((y + dy) * FW + x + dx) * 4;
-        if (head[j + 3] > 200 && lum(head[j], head[j + 1], head[j + 2]) > mid * 0.86) nb.push(j);
-      }
-      if (!nb.length) continue;
-      for (let c = 0; c < 3; c++) head[i + c] = nb.reduce((s, j) => s + head[j + c], 0) / nb.length;
-    }
-}
-
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const INK = hex('#1d1512'), BROW = hex('#3a2414'), LIP = hex('#8a3224'), TEETH = hex('#fff6e8'), SHINE = hex('#ffffff'), BLUSH = hex('#f08c78');
 const CAP = { rim: hex('#7a4a14'), gold: hex('#e89f36'), light: hex('#ffd06a') };
 function px(img, x, y, rgb, a = 255) {
   x = Math.round(x); y = Math.round(y);
@@ -205,45 +181,8 @@ function stamp(img, x, y, rows, pal, flip = false) {
     px(img, x + (flip ? r.length - 1 - i : i), y + j, c[0], c[1] ?? 255);
   }));
 }
-// Two sizes of features: small for a 1.3× head, big once the face is 20 pixels or wider.
-const FEATURES = {
-  small: {
-    eye: ['ok', 'kk', 'kk'],                          // 2×3, shine top-left
-    browL: ['.bb', 'b..'], browR: ['bb.', '..b'],     // arched, outer ends low: friendly
-    smile: ['l...l', '.lll.'],
-    grin: ['lllllll', 'ltttttl', '.ltttl.', '..lll..'],
-  },
-  big: {
-    eye: ['.kk.', 'kokk', 'kkkk', 'kkkk', '.kk.'],     // 4×5, round, with a shine
-    browL: ['..bbb', 'bb...'], browR: ['bbb..', '...bb'],
-    smile: ['l.....l', '.l...l.', '..lll..'],
-    grin: ['lllllllll', 'ltttttttl', 'ltttttttl', '.lttttll.', '..lllll..'],
-  },
-};
 const CAP_ART = ['.rgr.', 'rgygr', 'gyyyg', 'rgygr', '.rgr.'];
-const FACEPAL = { k: [INK], o: [SHINE], b: [BROW], l: [LIP], t: [TEETH], h: [BLUSH, 150] };
 const CAPPAL = { r: [CAP.rim], g: [CAP.gold], y: [CAP.light] };
-
-/** Our face and the cap badge, drawn into `img` for one front-facing frame. */
-function drawFace(img, face, dir, grin, chest) {
-  const { cx, w, H, headTop, turn } = face;
-  const F = w >= 24 ? FEATURES.big : FEATURES.small, ew = F.eye[0].length, eh = F.eye.length;
-  const gap = w * (turn ? 0.16 : 0.19);
-  const ey = headTop + H * 0.56 - eh / 2;
-  for (const side of [-1, 1]) {
-    // In a ¾ view the far eye sits a little closer to the middle.
-    const ex = cx + side * gap * (turn && side !== turn ? 0.8 : 1) - ew / 2;
-    stamp(img, ex, ey, F.eye, FACEPAL);
-    const bw = F.browL[0].length;
-    stamp(img, ex + (ew - bw) / 2 + side * 0.5, ey - 3 - (grin ? 1 : 0), side < 0 ? F.browL : F.browR, FACEPAL);
-    px(img, ex + (side < 0 ? -1 : ew), ey + eh + 1, BLUSH, 140);
-    if (ew > 2) px(img, ex + (side < 0 ? -2 : ew + 1), ey + eh + 1, BLUSH, 110);
-  }
-  const my = headTop + H * 0.8;
-  const m = grin ? F.grin : F.smile;
-  stamp(img, cx - m[0].length / 2, my - (grin ? 2 : 0), m, FACEPAL);
-  stamp(img, chest.x - 2, chest.y - 2, CAP_ART, CAPPAL);
-}
 
 // ---- build every frame ----
 // The neck sits at a fixed place on the head, so per direction (and animation) it is
@@ -261,7 +200,7 @@ const fixed = Object.fromEntries(Object.entries(offs).map(([g, ns]) => [g, {
 
 for (HEAD of HEADS) {
   const NAME = `dweller-${Math.round(HEAD * 10)}`;
-  const out = { body: [], bottoms: [], tops: [], head: [], hair: [], face: [], grin: [] };
+  const out = { body: [], bottoms: [], tops: [], head: [], hair: [], badge: [] };
   const neckLog = [];
   for (const [i, { f, dir, base }] of loaded.entries()) {
     const bottoms = grab('bottoms', f), tops = grab('tops', f), hair0 = grab('hair', f);
@@ -269,20 +208,18 @@ for (HEAD of HEADS) {
     const neck = { x: m.hx + o.dx, y: m.top + o.dy, top: m.top, hx: m.hx };
     const mask = headMask(base, neck);
     const head = scaleHead(masked(base, mask, true), neck), hair = scaleHead(hair0, neck);
-    const faceL = blank(), grinL = blank();
+    const badge = blank();
     if (FRONT.has(dir)) {
       const face = faceOf(head, hair, neck, dir);
-      clearFace(head, hair, face);
       // Chest: on his left (our right when he faces us), a few rows under the collar.
       let x0 = FW, x1 = 0;
       for (let x = 0; x < FW; x++) if (A(tops, x, neck.y + 9) > 60) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
       const chest = { x: neck.x + (x1 - x0) * (dir === 'S' ? 0.24 : dir === 'SE' ? 0.3 : 0.12), y: neck.y + 9 };
-      drawFace(faceL, face, dir, false, chest);
-      drawFace(grinL, face, dir, true, chest);
+      stamp(badge, chest.x - 2, chest.y - 2, CAP_ART, CAPPAL);
     }
     neckLog.push({ dir, f, neck });
     out.body.push(base); out.bottoms.push(bottoms); out.tops.push(tops);
-    out.head.push(head); out.hair.push(hair); out.face.push(faceL); out.grin.push(grinL);
+    out.head.push(head); out.hair.push(hair); out.badge.push(badge);
   }
 
   // One crop box for every frame and layer.
@@ -326,7 +263,7 @@ for (HEAD of HEADS) {
   const necks = neckLog.map(({ neck }) => ({ x: +(neck.x - x0).toFixed(1), y: neck.y - y0 }));
   writeFileSync(join(OUT, `${NAME}.json`), JSON.stringify({
     name: NAME, head: HEAD, frameWidth: fw, frameHeight: fh, columns: cols, frames: list.length, anchor,
-    layers: ['body', 'bottoms', 'tops', 'head', 'hair'], overlays: ['face', 'grin'], anims, headTop, necks,
+    layers: ['body', 'bottoms', 'tops', 'head', 'hair'], overlays: ['badge'], anims, headTop, necks,
   }) + '\n');
   console.log(`${list.length} frames of ${fw}×${fh} -> assets/pvgames/chars/packed/${NAME}-* (anchor ${anchor.x},${anchor.y}, head ×${HEAD})`);
 }

@@ -92,17 +92,16 @@ player. Nothing is replaced: he just stands in the room by the reactor.
 - `npm run dweller` packs him (`tools/dweller.mjs`, kit needed, output gitignored) with
   two head sizes: 1.3× and 1.8×. Per frame the head and hair are scaled up from the neck,
   found at a fixed place on the head per direction, so the head never jitters on the neck.
-  In the views facing us (S, SE, SW) the kit's fringe is trimmed back into a pompadour and
-  our own face is drawn over the kit's: eyes with a shine, brows, a small smile, and a
-  big grin for emotes. There's also a bottle-cap badge on the chest. The back views are
-  the kit's.
+  In the views facing us (S, SE, SW) the kit's fringe is trimmed back into a pompadour,
+  and there's a bottle-cap badge on the chest. The face is the kit's own, scaled with
+  the head: the kit is drawn from so high up that its faces barely show (a hand-drawn
+  pixel face on top was tried and dropped: with no face under it, it looked like a creature).
 - At load the suit becomes a clean teal jumpsuit with gold trim and the hair turns
   glossy dark brown.
 - He has a bouncy walk (up on every step, a squash as each foot lands), breathes, and now
   and then hops, looks around or stretches. When you come close he turns to watch you
   and says hello with a bubble.
-- Keys `1` `2` `3` make every dweller emote: radiation, surprise, love (pixel-art bubbles,
-  with the grin).
+- Keys `1` `2` `3` make every dweller emote (a hop and a bubble): radiation, surprise, love.
 - `?compare=1`: our player, the 1.3× dweller and the 1.8× dweller side by side: front,
   walking SE, back.
 - `?head=1.8` puts the bigger-headed one in the room. `?as=dweller` lets you walk around

@@ -4,7 +4,7 @@ import { C } from './decor';
 // Experiment (A/B with our pixel player): a bobblehead "dweller" made from the PVGames
 // Doomsday Character Creator Kit. tools/dweller.mjs packs it into
 // assets/pvgames/chars/packed/ (gitignored) with the head and hair scaled 1.3× from the
-// neck and our own face drawn as two overlay layers (smile, grin). Two head sizes are
+// neck, the kit's own face kept, and a bottle-cap badge as an overlay. Two head sizes are
 // packed: dweller-13 (1.3×) and dweller-18 (1.8×). Here the layers are
 // recoloured (teal jumpsuit, gold trim, dark 1950s hair), stacked into one sheet, and
 // given some personality: a bouncy walk, idle fidgets and emote bubbles.
@@ -182,10 +182,10 @@ export function facing(dx: number, dy: number): Dir {
 
 type Fidget = { kind: 'hop' | 'look' | 'stretch'; t: number };
 
-/** One dweller: body sheet, face overlay, shadow and an emote bubble. */
+/** One dweller: body sheet, badge overlay, shadow and an emote bubble. */
 export class Dweller {
   readonly body: Phaser.GameObjects.Sprite;
-  readonly face: Phaser.GameObjects.Sprite;
+  readonly badge: Phaser.GameObjects.Sprite;
   readonly shadow: Phaser.GameObjects.Image;
   readonly bubble: Phaser.GameObjects.Image;
   facing: Dir = 'S';
@@ -207,12 +207,12 @@ export class Dweller {
     const ox = meta.anchor.x / meta.frameWidth, oy = (meta.anchor.y + 1) / meta.frameHeight;
     this.shadow = scene.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(0.5).setScale(0.2, 0.1);
     this.body = scene.add.sprite(0, 0, meta.name, 0).setOrigin(ox, oy).setPipeline('Light2D');
-    this.face = scene.add.sprite(0, 0, `${meta.name}-face`, 0).setOrigin(ox, oy).setPipeline('Light2D');
+    this.badge = scene.add.sprite(0, 0, `${meta.name}-badge`, 0).setOrigin(ox, oy).setPipeline('Light2D');
     this.bubble = scene.add.image(0, 0, 'emote-bang').setOrigin(0.4, 1).setVisible(false).setDepth(9500);
     this.body.play(`${meta.name}-idle-S`);
   }
 
-  get sprites() { return [this.body, this.face]; }
+  get sprites() { return [this.body, this.badge]; }
 
   /** Height in world units of the figure from feet to the top of the hair (idle, front). */
   heightAt(scale: number) { return (this.meta.anchor.y - this.meta.headTop[this.meta.anims.idle.S[0]]) * scale; }
@@ -222,7 +222,7 @@ export class Dweller {
 
   place(x: number, y: number, depth: number) {
     this.at = { x, y };
-    this.body.setDepth(depth); this.face.setDepth(depth + 0.0005);
+    this.body.setDepth(depth); this.badge.setDepth(depth + 0.0005);
     this.shadow.setPosition(x, y).setDepth(-8400);
   }
 
@@ -280,7 +280,7 @@ export class Dweller {
     if (this.body.anims.currentAnim?.key !== key) this.body.play({ key, startFrame: 0 });
     const frame = this.body.frame.name;
     this.body.setPosition(this.at.x, this.at.y - lift).setScale(this.base * sx, this.base * sy);
-    this.face.setTexture(`${m.name}-${this.emoteT > 0 ? 'grin' : 'face'}`, frame)
+    this.badge.setFrame(frame)
       .setPosition(this.body.x, this.body.y).setScale(this.body.scaleX, this.body.scaleY);
     this.shadow.setScale(0.2 * (1 - lift / 40), 0.1 * (1 - lift / 40));
 
