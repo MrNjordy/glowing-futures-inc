@@ -3,12 +3,14 @@ import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, ROOM, grid, iso } from './iso';
 import { makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
+import { PixelFX } from './pixelfx';
 import { ART_HEIGHT, FACINGS, type Facing, buildPlayer, faceToward, hairdos, lookFromUrl, preloadPlayer, show } from './player';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
 type Notice = { img: Phaser.GameObjects.Image; spot: { x: number; y: number }; poster: Poster; face: Facing };
 type Lamp = {
   light: Phaser.GameObjects.Light;
+  color: number;
   pool: Phaser.GameObjects.Image;
   halo?: Phaser.GameObjects.Image;
   base: number;
@@ -21,6 +23,8 @@ type Lamp = {
 const R = 0.28;     // player radius, in tiles
 const SPEED = 3.4;  // tiles per second
 const PIXEL_TINT = 0xf3ead8;
+// ?px=2 or 3: render the room through a pixel filter with blocks that size (1 = off).
+const PX = Phaser.Math.Clamp(parseInt(new URLSearchParams(location.search).get('px') ?? '1', 10) || 1, 1, 4);
 
 export class BunkerScene extends Phaser.Scene {
   private solids: Rect[] = [];
@@ -32,6 +36,12 @@ export class BunkerScene extends Phaser.Scene {
   private lineup: Phaser.GameObjects.Sprite[] = [];
   private walkStrip: Phaser.GameObjects.Sprite[] = [];
   private shadow!: Phaser.GameObjects.Image;
+  private contact!: Phaser.GameObjects.Image;  // tight dark shadow right under his feet
+  private rim!: Phaser.GameObjects.Sprite;      // his silhouette in lamp colour, a pixel toward the light
+  private artPx = 3;                            // screen pixels per art pixel
+  private props: Phaser.GameObjects.Image[] = [];
+  private topCam?: Phaser.Cameras.Scene2D.Camera; // draws the player unfiltered when the room is pixelated
+  private occluding = new Set<Phaser.GameObjects.Image>();
   private marker!: Phaser.GameObjects.Image;
   private pos = { x: 5.5, y: 7.5 };
   private path: { x: number; y: number }[] = [];
@@ -75,6 +85,7 @@ export class BunkerScene extends Phaser.Scene {
     this.buildPlayer();
     this.buildLights();
     this.setupInput();
+    this.setupPixelFilter();
     this.fitCamera();
     this.scale.on('resize', () => this.fitCamera());
     (window as unknown as { __bunker: unknown }).__bunker = this; // handy in the devtools console
@@ -125,6 +136,7 @@ export class BunkerScene extends Phaser.Scene {
     const f = iso(gx + fw, gy + fh);
     const img = this.add.image(c.x + (o.dx ?? 0), f.y + (o.dy ?? 0), key).setOrigin(0.5, 1).setPipeline('Light2D');
     img.setDepth(o.flat ? -9000 : o.depth ?? gx + fw / 2 + gy + fh / 2);
+    if (!o.flat) this.props.push(img);
     if (o.solid ?? !o.flat) this.solids.push({ x0: gx, y0: gy, x1: gx + fw, y1: gy + fh });
     return img;
   }
@@ -227,6 +239,8 @@ export class BunkerScene extends Phaser.Scene {
     // The lamps would blow out his flat pixel colours, so he's drawn unlit with a warm room tint.
     if (meta) this.player.setTint(PIXEL_TINT); else this.player.setPipeline('Light2D');
     if (meta) this.shadow.setScale(0.17, 0.09).setAlpha(0.5);
+    this.contact = this.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(meta ? 0.45 : 0).setScale(0.075, 0.032).setDepth(-8390);
+    this.rim = this.add.sprite(0, 0, meta ? 'hero' : 'player', 0).setOrigin(this.player.originX, this.player.originY).setVisible(!!meta);
     const q = new URLSearchParams(location.search);
     if (meta && q.has('lineup')) this.buildLineup();
     if (meta && q.has('facings')) this.buildFacings();
@@ -238,8 +252,60 @@ export class BunkerScene extends Phaser.Scene {
     const s = iso(this.pos.x, this.pos.y);
     const moving = this.walkT > 0;
     const bob = moving && !this.pixel ? Math.abs(Math.sin(this.walkT * 11)) * 3 : 0;
-    this.player.setPosition(s.x, s.y - bob).setDepth(this.pos.x + this.pos.y);
+    let x = s.x, y = s.y - bob;
+    if (this.pixel) {
+      // Snap to the screen's art-pixel grid, the same grid the pixel filter uses.
+      const cam = this.cameras.main, n = this.artPx, z = cam.zoom;
+      x = cam.worldView.x + (Math.round((x - cam.worldView.x) * z / n) * n) / z;
+      y = cam.worldView.y + (Math.round((y - cam.worldView.y) * z / n) * n) / z;
+    }
+    this.player.setPosition(x, y).setDepth(this.pos.x + this.pos.y);
     this.shadow.setPosition(s.x, s.y);
+    this.contact.setPosition(s.x, s.y + 1);
+    if (this.pixel) this.lightPlayer();
+  }
+
+  /**
+   * Lights him without touching his palette: the lamps near him tint him a little (the
+   * side toward the light warmer and brighter, the far side dimmer), and a one-pixel
+   * rim of the strongest lamp's colour shows on his lit edge. All of it fades with distance.
+   */
+  private lightPlayer() {
+    const p = this.player, cx = p.x, cy = p.y - 40;
+    let total = 0, best: { w: number; lamp: Lamp } | null = null, side = 0;
+    const mix = [0, 0, 0];
+    for (const lamp of this.lamps) {
+      const L = lamp.light, d = Math.hypot(L.x - cx, (L.y - cy) * 1.4);
+      const w = Math.max(0, 1 - d / (L.radius * 1.1)) ** 2 * (L.intensity / Math.max(0.01, lamp.base)) * (lamp.pulse ? 1.3 : 1);
+      if (w <= 0) continue;
+      total += w; side += Math.sign(L.x - cx) * w;
+      const c = Phaser.Display.Color.IntegerToRGB(lamp.color);
+      mix[0] += c.r * w; mix[1] += c.g * w; mix[2] += c.b * w;
+      if (!best || w > best.w) best = { w, lamp };
+    }
+    const base = Phaser.Display.Color.IntegerToRGB(PIXEL_TINT);
+    const light = Math.min(1, total);
+    const tone = (k: number) => {
+      // From a dim room tint toward the lamps' colour; k is how much this side faces them.
+      const lift = 0.86 + 0.14 * light * k;
+      const rgb = [base.r, base.g, base.b].map((v, i) => {
+        const lc = total ? mix[i] / total : 255;
+        return Phaser.Math.Clamp((v * (1 - 0.18 * light * k) + lc * 0.18 * light * k) * lift, 0, 255);
+      });
+      return Phaser.Display.Color.GetColor(rgb[0], rgb[1], rgb[2]);
+    };
+    const toRight = total ? Phaser.Math.Clamp(side / total, -1, 1) : 0;
+    const lit = tone(1), dim = tone(0.15);
+    const [l, r] = toRight >= 0 ? [dim, lit] : [lit, dim];
+    p.setTint(l, r, l, r);
+
+    const rim = this.rim;
+    if (!best || best.w < 0.04) { rim.setVisible(false); return; }
+    const L = best.lamp.light, step = this.artPx / this.cameras.main.zoom;
+    rim.setVisible(true).setTexture(p.texture.key, p.frame.name).setFlipX(p.flipX).setScale(p.scaleX, p.scaleY)
+      .setTintFill(best.lamp.color).setAlpha(Math.min(0.55, best.w * 0.8))
+      .setPosition(p.x + Math.sign(L.x - p.x) * step, p.y + (L.y < p.y - 60 ? -step : 0))
+      .setDepth(p.depth - 0.001);
   }
 
   /** ?lineup: every hairdo standing in a row, to pick one. */
@@ -289,6 +355,7 @@ export class BunkerScene extends Phaser.Scene {
   private pixelScale() {
     if (!this.pixel) return;
     const zoom = this.cameras.main.zoom, n = Math.max(2, Math.round((88 / ART_HEIGHT) * zoom));
+    this.artPx = n;
     for (const s of [this.player, ...this.lineup, ...this.walkStrip]) s.setScale(n / zoom);
   }
 
@@ -383,7 +450,7 @@ export class BunkerScene extends Phaser.Scene {
         frequency: 260, tint: color, blendMode: Phaser.BlendModes.ADD,
       }).setDepth(4500).setAlpha(0.5);
     }
-    this.lamps.push({ light, pool, halo, base: o.intensity ?? 1.8, poolAlpha: 0.26, seed: Math.random() * 100, dip: 0, pulse: o.pulse });
+    this.lamps.push({ light, color, pool, halo, base: o.intensity ?? 1.8, poolAlpha: 0.26, seed: Math.random() * 100, dip: 0, pulse: o.pulse });
   }
 
   private buildLights() {
@@ -458,11 +525,50 @@ export class BunkerScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * ?px=2/3: the main camera draws the room through the pixel filter. The player (and his
+   * rim) are drawn by a second, unfiltered camera on top, so his own pixels stay exact;
+   * any prop standing in front of him is drawn again by that camera, filtered the same
+   * way, so he still walks behind things.
+   */
+  private setupPixelFilter() {
+    if (PX < 2 || !(this.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
+    PixelFX.size = PX;
+    this.renderer.pipelines.addPostPipeline('PixelFX', PixelFX);
+    const main = this.cameras.main;
+    main.setPostPipeline(PixelFX);
+    const top = this.topCam = this.cameras.add(0, 0, this.scale.width, this.scale.height);
+    const mine = new Set<Phaser.GameObjects.GameObject>([this.player, this.rim]);
+    for (const o of this.children.list) if (!mine.has(o)) top.ignore(o);
+    main.ignore([this.player, this.rim]);
+  }
+
+  /** With the pixel filter on: hand the props in front of him to the top camera, filtered. */
+  private updateOccluders() {
+    const top = this.topCam;
+    if (!top) return;
+    const pb = this.player.getBounds();
+    for (const img of this.props) {
+      const over = img.depth > this.player.depth && Phaser.Geom.Intersects.RectangleToRectangle(pb, img.getBounds());
+      if (over === this.occluding.has(img)) continue;
+      if (over) {
+        this.occluding.add(img);
+        img.cameraFilter &= ~top.id;
+        img.setPostPipeline(PixelFX);
+      } else {
+        this.occluding.delete(img);
+        img.cameraFilter |= top.id;
+        img.removePostPipeline('PixelFX');
+      }
+    }
+  }
+
   private fitCamera() {
     const cam = this.cameras.main;
     const w = this.scale.width, h = this.scale.height;
     cam.setZoom(Math.min(w / 1240, h / 1060));
     cam.centerOn(0, iso(ROOM / 2, ROOM / 2).y - 70);
+    if (this.topCam) this.topCam.setSize(w, h).setZoom(cam.zoom).setScroll(cam.scrollX, cam.scrollY);
     this.pixelScale();
   }
 
@@ -499,6 +605,7 @@ export class BunkerScene extends Phaser.Scene {
     } else this.walkT = 0;
     if (this.pixel) show(this.player, 'hero', this.face, !!len);
     this.placePlayer();
+    this.updateOccluders();
 
     // Lamps flicker: slow wobble, rare brownout dips. Radiation pulses.
     for (const l of this.lamps) {

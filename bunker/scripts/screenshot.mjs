@@ -10,6 +10,8 @@
 //   shots/bunker-reading.png close-up of him facing the board
 //   shots/bunker-hairdos.png every hairdo in a row (?lineup), front and back
 //   shots/bunker-facings.png the 8 facings standing, and the front-¾ walk frames (?facings)
+//   shots/bunker-px1/2/3.png the same spot with the room pixel filter off, at 2 and at 3
+//   shots/bunker-px*-close.png  close-ups of the same, between the table lamp and the reactor
 //   shots/bunker-noart.png   placeholder look without the PVGames tiles
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -89,10 +91,20 @@ const box = await page.evaluate(() => {
 });
 await page.screenshot({ path: 'shots/bunker-facings.png', clip: box });
 
+// The room pixel filter at each size, him standing in the same spot.
+for (const px of [1, 2, 3]) {
+  await page.goto(`${url}?px=${px}`);
+  await page.waitForTimeout(2000);
+  await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 6.7, y: 6.0 }; s.face = 'SE'; });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `shots/bunker-px${px}.png` });
+  await closeUp(`shots/bunker-px${px}-close.png`, 300, 240, 40);
+}
+
 await page.goto(url + '?noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos(-back), -facings, -noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos(-back), -facings, -px1/2/3, -noart');
 await browser.close();
 await server.close();

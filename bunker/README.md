@@ -69,6 +69,19 @@ Hairdos (mop, buzz, quiff, bob, bun, spiky) are drawn in `tools/player-hairdos.m
 Preview one with `?hair=quiff`, colours with `?hairColour=7a4a2a` and `?skin=c68a5e`,
 every hairdo side by side with `?lineup`, or all 8 facings with `?facings`.
 
+He isn't lit by the room's lights (they would blow out his flat colours). Instead the
+lamps and the reactor near him tint him slightly, warmer and brighter on the side
+facing them, and put a one-pixel rim of their colour on his lit edge; both fade with
+distance. A small dark contact shadow sits under his feet.
+
+### Pixel filter (try-out)
+
+`?px=2` or `?px=3` draws the room through a pixel filter with blocks that size, so the
+smooth room art gets a pixel grid like his (`?px=3` matches him at the usual window
+size). `?px=1` or nothing turns it off. He is drawn by a second, unfiltered camera on
+top, snapped to the same grid; furniture in front of him is redrawn over him through
+the same filter. The HUD and the poster overlay are HTML, so they stay sharp.
+
 ### PVGames characters (for later)
 
 `tools/character.mjs` and `src/character.ts` pack and recolour a character from the
