@@ -9,7 +9,7 @@
 //   E  the side view             NE back-¾:  the back turned a pixel the other way
 //   N  the back view
 // The game flips SE, E and NE for SW, W and NW. Each view gets an idle (with a blink
-// where there are eyes) and a 4-frame walk (bob, stride, arm swing in profile).
+// where there are eyes) and a 4-frame walk (bob, stride, arm swing).
 // The figure is split into a bald body and one hair layer per hairdo, and written as:
 //   player-body.png   30 frames: 6 per view (idle ×2, walk ×4), views S SE E NE N
 //   player-hair.png   the same 30 frames, one row per hairdo
@@ -113,6 +113,27 @@ function swingHand(g, dx) {
   put(g, 22, 8, 'rrrr'); put(g, 23, 8, 'oorr');
   put(g, 22, 9 + dx, 'fg'); put(g, 23, 9 + dx, 'gg');
 }
+/**
+ * Facing us or away, the hands (the skin at each end of row 22) swing a pixel: the
+ * arm going back lifts its hand, the arm coming forward drops it. `left` is +1 when the
+ * left hand drops, -1 when it lifts.
+ */
+function swingArms(g, base, left) {
+  const row = base[22], runs = [];
+  for (let x = 0; x < W; x++) if (SKIN.includes(row[x]) && !(x > 0 && SKIN.includes(row[x - 1]))) runs.push([x]);
+  for (const r of runs) { let x = r[0]; while (x + 1 < W && SKIN.includes(row[x + 1])) x++; r.push(x); }
+  if (runs.length < 2) return;
+  const set = (y, x, p) => { g[y + 1][x] = p; };
+  [[runs[0], left], [runs[runs.length - 1], -left]].forEach(([[x0, x1], dir]) => {
+    for (let x = x0; x <= x1; x++) {
+      if (dir < 0) { // back: hand up a row, outline under it, nothing below that
+        set(21, x, row[x]); set(22, x, 'a'); set(23, x, '.');
+      } else {       // forward: hand down a row, sleeve where it was, outline under it
+        set(23, x, row[x]); set(22, x, base[21][x]); set(24, x, 'a');
+      }
+    }
+  });
+}
 /** Eyes close to their lower row: any eye pixel sitting on another eye pixel becomes skin. */
 function blink(g, base) {
   for (let y = 8; y <= 14; y++) for (let x = 0; x < W; x++) {
@@ -137,6 +158,7 @@ function frames(base, kind) {
     if (kind === 'side') swingHand(g, hand);
     if (up) rise(g, base);
     LEGS[kind][legs].forEach((row, i) => put(g, 24 + i, 4, row));
+    if (kind === 'front' && !up) swingArms(g, base, legs === 'a' ? -1 : 1); // left foot up: left arm back
     return g;
   })];
 }
