@@ -355,7 +355,9 @@ export class BunkerScene extends Phaser.Scene {
 
   /** Whole screen pixels per art pixel, so he stays crisp: about 3x at the usual window size. */
   private pixelScale() {
-    const zoom = this.cameras.main.zoom, n = Math.max(2, Math.round((88 / ART_HEIGHT) * zoom));
+    // At least 1: on a phone the room is so small that 1 art pixel per screen pixel fits it
+    // (the pixel filter then does nothing, its blocks being single pixels).
+    const zoom = this.cameras.main.zoom, n = Math.max(1, Math.round((88 / ART_HEIGHT) * zoom));
     this.artPx = n;
     if (PX === null) PixelFX.size = n; // the room's pixels follow his
     if (!this.pixel) return;

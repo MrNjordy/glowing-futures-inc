@@ -77,7 +77,7 @@ distance. A small dark contact shadow sits under his feet.
 ### Pixel filter
 
 The room is drawn through a pixel filter whose blocks are the size of his pixels (his
-integer scale: 3 at 1440×900, 4 on bigger screens, 2 on small ones), so the smooth room
+integer scale: 3 at 1440×900, 4 on bigger screens, down to 1 on a phone, where the filter then does nothing), so the smooth room
 art and the pixel player share one grid. It follows the window as it resizes. `?px=1`
 turns it off for debugging; `?px=2`…`?px=6` forces a size. He is drawn by a second,
 unfiltered camera on top, snapped to the same grid; furniture in front of him is
