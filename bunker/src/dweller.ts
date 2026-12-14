@@ -1,0 +1,297 @@
+import Phaser from 'phaser';
+import { C } from './decor';
+
+// Experiment (A/B with our pixel player): a bobblehead "dweller" made from the PVGames
+// Doomsday Character Creator Kit. tools/dweller.mjs packs it into
+// assets/pvgames/chars/packed/ (gitignored) with the head and hair scaled 1.3× from the
+// neck and our own face drawn as two overlay layers (smile, grin). Two head sizes are
+// packed: dweller-13 (1.3×) and dweller-18 (1.8×). Here the layers are
+// recoloured (teal jumpsuit, gold trim, dark 1950s hair), stacked into one sheet, and
+// given some personality: a bouncy walk, idle fidgets and emote bubbles.
+const DIR = 'assets/pvgames/chars/packed/';
+export const DIRS = ['S', 'W', 'E', 'N', 'SW', 'NW', 'SE', 'NE'] as const;
+export type Dir = (typeof DIRS)[number];
+export const EMOTES = ['rad', 'bang', 'heart'] as const;
+export type Emote = (typeof EMOTES)[number];
+export const VARIANTS = ['dweller-13', 'dweller-18'] as const;
+export type Variant = (typeof VARIANTS)[number];
+
+type Meta = {
+  name: Variant; head: number; frameWidth: number; frameHeight: number; columns: number; frames: number;
+  anchor: { x: number; y: number }; layers: string[]; overlays: string[];
+  anims: Record<'walk' | 'idle', Record<Dir, number[]>>; headTop: number[];
+};
+
+export function preloadDweller(scene: Phaser.Scene) {
+  if (new URLSearchParams(location.search).has('noart')) return;
+  for (const v of VARIANTS) {
+    scene.load.json(`${v}-meta`, DIR + `${v}.json`);
+    scene.load.on(`filecomplete-json-${v}-meta`, (_k: string, _t: string, meta: Meta) => {
+      for (const l of [...meta.layers, ...meta.overlays]) scene.load.image(`${v}-src-${l}`, DIR + `${v}-${l}.png`);
+    });
+  }
+  scene.load.on('loaderror', () => {}); // a missing pack just means no dweller
+}
+
+type RGB = [number, number, number];
+const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const TEAL: RGB[] = [hex('#0b3634'), hex('#137266'), hex('#1fa392'), hex('#56d2bd'), hex('#b4f4e6')];
+const GOLD: RGB[] = [hex('#6a4210'), hex('#c07f1e'), hex(C.gold), hex('#ffe6a8')];
+const HAIR: RGB[] = [hex('#0d0907'), hex('#22150e'), hex('#3d2618'), hex('#6e4a33'), hex('#b08866')];
+const BOOT: RGB[] = [hex('#1a120c'), hex('#3a2618'), hex('#6a4a30')];
+function ramp(stops: RGB[], t: number): RGB {
+  const x = Phaser.Math.Clamp(t, 0, 1) * (stops.length - 1.001), i = Math.floor(x), f = x - i;
+  return [0, 1, 2].map((j) => stops[i][j] + (stops[i + 1][j] - stops[i][j]) * f) as RGB;
+}
+
+/**
+ * Brightness of every pixel of a layer, blurred a little within the figure: the kit's
+ * grime and creases soften into clean shading (the suit is new, not scavenged).
+ */
+function smoothLum(d: Uint8ClampedArray, w: number, h: number, r: number) {
+  const lum = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let p = 0; p < w * h; p++) lum[p] = 0.3 * d[p * 4] + 0.59 * d[p * 4 + 1] + 0.11 * d[p * 4 + 2];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x;
+    if (!d[p * 4 + 3]) continue;
+    let s = 0, n = 0;
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+      const q = (y + j) * w + x + i;
+      if (x + i < 0 || x + i >= w || y + j < 0 || y + j >= h || d[q * 4 + 3] < 128) continue;
+      s += lum[q]; n++;
+    }
+    out[p] = n ? lum[p] * 0.35 + (s / n) * 0.65 : lum[p];
+  }
+  return out;
+}
+
+function recolourLayer(layer: string, src: HTMLImageElement, meta: Meta): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0);
+  if (!['tops', 'bottoms', 'hair'].includes(layer)) return c;
+  const img = ctx.getImageData(0, 0, c.width, c.height), d = img.data;
+  const lum = smoothLum(d, c.width, c.height, layer === 'hair' ? 0 : 1);
+  // The kit's hair can be any shade (this one is white): stretch its own range to the ramp.
+  const seen = Array.from(lum).filter((_, p) => d[p * 4 + 3] > 128).sort((a, b) => a - b);
+  const lo = seen[Math.floor(seen.length * 0.05)] ?? 0, hi = seen[Math.floor(seen.length * 0.97)] ?? 255;
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    if (!d[i + 3]) continue;
+    const r = d[i], g = d[i + 1], b = d[i + 2], L = lum[p];
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), sat = max ? (max - min) / max : 0;
+    let col: RGB;
+    if (layer === 'hair') col = ramp(HAIR, Phaser.Math.Clamp((L - lo) / Math.max(1, hi - lo), 0, 1) ** 1.4 * 0.85); // glossy near-black, light catching the top
+    else if (layer === 'tops' && sat > 0.38 && r > g && g > b) col = ramp(GOLD, 0.15 + L / 190); // vest straps -> gold trim
+    else if (layer === 'bottoms' && Math.floor(p / c.width) % meta.frameHeight > meta.anchor.y - 13) col = ramp(BOOT, L / 90);
+    else col = ramp(TEAL, 0.2 + Math.min(1, L / 120) * 0.5);              // the jumpsuit: bright, even teal
+    d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2];
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+/** Recolour and stack the layers, register the sheets and animations. Null if the pack is missing. */
+export function buildDweller(scene: Phaser.Scene, v: Variant): Meta | null {
+  const meta = scene.cache.json.get(`${v}-meta`) as Meta | undefined;
+  const src = (l: string) => `${v}-src-${l}`;
+  if (!meta || ![...meta.layers, ...meta.overlays].every((l) => scene.textures.exists(src(l)))) return null;
+  if (scene.textures.exists(v)) return meta;
+  const first = scene.textures.get(src(meta.layers[0])).getSourceImage() as HTMLImageElement;
+  const out = document.createElement('canvas');
+  out.width = first.width; out.height = first.height;
+  const octx = out.getContext('2d')!;
+  for (const layer of meta.layers) octx.drawImage(recolourLayer(layer, scene.textures.get(src(layer)).getSourceImage() as HTMLImageElement, meta), 0, 0);
+
+  const sheet = (key: string, canvas: HTMLCanvasElement | HTMLImageElement) => {
+    const tex = canvas instanceof HTMLCanvasElement ? scene.textures.addCanvas(key, canvas)! : scene.textures.addImage(key, canvas)!;
+    for (let i = 0; i < meta.frames; i++)
+      tex.add(i, 0, (i % meta.columns) * meta.frameWidth, Math.floor(i / meta.columns) * meta.frameHeight, meta.frameWidth, meta.frameHeight);
+  };
+  sheet(v, out);
+  for (const o of meta.overlays) {
+    const c = document.createElement('canvas'), img = scene.textures.get(src(o)).getSourceImage() as HTMLImageElement;
+    c.width = img.width; c.height = img.height; c.getContext('2d')!.drawImage(img, 0, 0);
+    sheet(`${v}-${o}`, c);
+  }
+  for (const d of DIRS) {
+    scene.anims.create({ key: `${v}-walk-${d}`, frames: meta.anims.walk[d].map((frame) => ({ key: v, frame })), frameRate: 13, repeat: -1 });
+    scene.anims.create({ key: `${v}-idle-${d}`, frames: meta.anims.idle[d].map((frame) => ({ key: v, frame })), frameRate: 5, repeat: -1 });
+  }
+  makeBubbles(scene);
+  return meta;
+}
+
+// ---- emote bubbles: little pixel-art speech bubbles ----
+const BUBBLE = [
+  '..aaaaaaaaaaa..',
+  '.awwwwwwwwwwwa.',
+  'awwwwwwwwwwwwwa',
+  'awwwwwwwwwwwwwa',
+  'awwwwwwwwwwwwwa',
+  'awwwwwwwwwwwwwa',
+  'awwwwwwwwwwwwwa',
+  'awwwwwwwwwwwwwa',
+  'awwwwwwwwwwwwwa',
+  'awwwwwwwwwwwwwa',
+  'awwwwwwwwwwwwwa',
+  '.awwwwwwwwwwwa.',
+  '..aaaawwaaaaa..',
+  '.....awa.......',
+  '......a........',
+];
+const ICONS: Record<Emote, string[]> = {
+  rad: [ // a radiation trefoil: three blades round a hub, on yellow
+    '..aaaaaaa..',
+    '.ayyyyyyya.',
+    'aykkyyykkya',
+    'aykkkykkkya',
+    'ayykkkkkyya',
+    'ayyyykyyyya',
+    'ayyykkkyyya',
+    '.ayykkkyya.',
+    '..aaaaaaa..',
+  ],
+  bang: ['..rr..', '..rr..', '..rr..', '..rr..', '..rr..', '......', '..rr..', '..rr..'],
+  heart: ['.rr.rr.', 'rpprrrr', 'rprrrrr', 'rrrrrrr', '.rrrrr.', '..rrr..', '...r...'],
+};
+const BUBBLE_PAL: Record<string, string> = { a: '#2e1c13', w: '#fbf3e1', k: '#1d1511', y: '#f2c23a', r: '#d8402c', p: '#ff9a8a' };
+
+function makeBubbles(scene: Phaser.Scene) {
+  for (const e of EMOTES) {
+    const key = 'emote-' + e;
+    if (scene.textures.exists(key)) continue;
+    const W = BUBBLE[0].length, H = BUBBLE.length;
+    const tex = scene.textures.createCanvas(key, W, H)!, ctx = tex.getContext();
+    const put = (rows: string[], ox: number, oy: number) => rows.forEach((r, y) => [...r].forEach((ch, x) => {
+      if (!BUBBLE_PAL[ch]) return;
+      ctx.fillStyle = BUBBLE_PAL[ch]; ctx.fillRect(ox + x, oy + y, 1, 1);
+    }));
+    put(BUBBLE, 0, 0);
+    const icon = ICONS[e];
+    put(icon, Math.floor((W - icon[0].length) / 2), Math.floor((12 - icon.length) / 2) + 1);
+    tex.refresh();
+    tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+}
+
+/** Which of the 8 facings a screen-space vector points to. */
+export function facing(dx: number, dy: number): Dir {
+  const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+  return (['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'] as const)[(a + 8) % 8];
+}
+
+type Fidget = { kind: 'hop' | 'look' | 'stretch'; t: number };
+
+/** One dweller: body sheet, face overlay, shadow and an emote bubble. */
+export class Dweller {
+  readonly body: Phaser.GameObjects.Sprite;
+  readonly face: Phaser.GameObjects.Sprite;
+  readonly shadow: Phaser.GameObjects.Image;
+  readonly bubble: Phaser.GameObjects.Image;
+  facing: Dir = 'S';
+  walking = false;
+  calm = false;                 // no idle fidgets (for side-by-side comparisons)
+  private base = 1;             // world scale
+  private at = { x: 0, y: 0 };
+  private walkT = 0;
+  private idleT = 0;
+  private nextFidget = 2 + Math.random() * 2;
+  private fidget: Fidget | null = null;
+  private emoteT = 0;
+  private hopT = -1;
+  private bubbleScale = 1;
+  /** Bubbles are drawn sharp, on the player's pixel grid: the scene passes its snapping. */
+  snap: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
+
+  constructor(private scene: Phaser.Scene, private meta: Meta) {
+    const ox = meta.anchor.x / meta.frameWidth, oy = (meta.anchor.y + 1) / meta.frameHeight;
+    this.shadow = scene.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(0.5).setScale(0.2, 0.1);
+    this.body = scene.add.sprite(0, 0, meta.name, 0).setOrigin(ox, oy).setPipeline('Light2D');
+    this.face = scene.add.sprite(0, 0, `${meta.name}-face`, 0).setOrigin(ox, oy).setPipeline('Light2D');
+    this.bubble = scene.add.image(0, 0, 'emote-bang').setOrigin(0.4, 1).setVisible(false).setDepth(9500);
+    this.body.play(`${meta.name}-idle-S`);
+  }
+
+  get sprites() { return [this.body, this.face]; }
+
+  /** Height in world units of the figure from feet to the top of the hair (idle, front). */
+  heightAt(scale: number) { return (this.meta.anchor.y - this.meta.headTop[this.meta.anims.idle.S[0]]) * scale; }
+
+  setScale(s: number) { this.base = s; this.bubbleScale = 1; }
+  setBubbleScale(s: number) { this.bubbleScale = s; }
+
+  place(x: number, y: number, depth: number) {
+    this.at = { x, y };
+    this.body.setDepth(depth); this.face.setDepth(depth + 0.0005);
+    this.shadow.setPosition(x, y).setDepth(-8400);
+  }
+
+  emote(e: Emote) {
+    this.bubble.setTexture('emote-' + e).setVisible(true);
+    this.emoteT = 1.8;
+    this.hopT = 0;
+    this.fidget = null;
+  }
+
+  update(dt: number) {
+    const m = this.meta;
+    this.idleT = this.walking ? 0 : this.idleT + dt;
+    this.walkT = this.walking ? this.walkT + dt : 0;
+
+    // Idle fidgets now and then: a little hop, a look around, a stretch.
+    let dir = this.facing;
+    if (!this.walking && this.emoteT <= 0) {
+      if (!this.fidget && !this.calm && this.idleT > this.nextFidget) {
+        this.fidget = { kind: (['hop', 'look', 'stretch'] as const)[Math.floor(Math.random() * 3)], t: 0 };
+        this.nextFidget = this.idleT + 3 + Math.random() * 3;
+      }
+    } else this.fidget = null;
+    let sx = 1, sy = 1, lift = 0;
+    if (this.fidget) {
+      const f = this.fidget; f.t += dt;
+      if (f.kind === 'look') {
+        if (this.facing === 'S' || this.facing === 'SE' || this.facing === 'SW') dir = f.t < 0.7 ? 'SE' : f.t < 1.4 ? 'SW' : this.facing;
+        if (f.t > 1.6) this.fidget = null;
+      } else if (f.kind === 'stretch') {
+        const k = Math.sin(Math.min(1, f.t / 0.8) * Math.PI);
+        sy += 0.05 * k; sx -= 0.03 * k;
+        if (f.t > 0.8) this.fidget = null;
+      } else if (f.kind === 'hop' && this.hopT < 0) { this.hopT = 0; this.fidget = null; }
+    }
+    // Hops (fidget or emote): up and down with a squash on take-off and landing.
+    if (this.hopT >= 0) {
+      this.hopT += dt;
+      const T = 0.34, t = this.hopT / T;
+      if (t < 1) { lift = Math.sin(t * Math.PI) * 9; const s = t < 0.15 || t > 0.85 ? 0.08 : -0.04; sy -= s; sx += s * 0.7; }
+      else if (t < 1.35) { const k = Math.sin(((t - 1) / 0.35) * Math.PI) * 0.06; sy -= k; sx += k * 0.8; }
+      else this.hopT = -1;
+    }
+    // Bouncy walk: up on every step, a little squash as each foot lands.
+    if (this.walking) {
+      const ph = this.walkT * Math.PI * 3.25, b = Math.abs(Math.sin(ph));
+      lift += b * 4;
+      const sq = (1 - b) ** 3 * 0.06;
+      sy -= sq; sx += sq * 0.8;
+    } else {
+      sy += Math.sin(this.idleT * 2.4) * 0.008; // breathing
+    }
+
+    const key = `${m.name}-${this.walking ? 'walk' : 'idle'}-${dir}`;
+    if (this.body.anims.currentAnim?.key !== key) this.body.play({ key, startFrame: 0 });
+    const frame = this.body.frame.name;
+    this.body.setPosition(this.at.x, this.at.y - lift).setScale(this.base * sx, this.base * sy);
+    this.face.setTexture(`${m.name}-${this.emoteT > 0 ? 'grin' : 'face'}`, frame)
+      .setPosition(this.body.x, this.body.y).setScale(this.body.scaleX, this.body.scaleY);
+    this.shadow.setScale(0.2 * (1 - lift / 40), 0.1 * (1 - lift / 40));
+
+    if (this.emoteT > 0) {
+      this.emoteT -= dt;
+      const age = 1.8 - this.emoteT;
+      const pop = age < 0.12 ? age / 0.12 * 1.2 : age < 0.22 ? 1.2 - (age - 0.12) * 2 : 1;
+      const top = this.body.y - (m.anchor.y - m.headTop[+frame]) * this.body.scaleY;
+      const p = this.snap(this.at.x + 6 * this.base * 3, top - 4);
+      this.bubble.setPosition(p.x, p.y).setScale(this.bubbleScale * pop).setAlpha(this.emoteT < 0.25 ? this.emoteT / 0.25 : 1);
+      if (this.emoteT <= 0) this.bubble.setVisible(false);
+    }
+  }
+}

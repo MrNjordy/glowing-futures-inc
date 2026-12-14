@@ -12,10 +12,17 @@
 //   shots/bunker-facings.png the 8 facings standing, and the front-¾ walk frames (?facings)
 //   shots/bunker-px1/2/3.png the same spot with the room pixel filter off (?px=1), at 2 and at 3
 //   shots/bunker-px*-close.png  close-ups of the same, between the table lamp and the reactor
+//   shots/bunker-compare.png        ?compare=1: our pixel player, the dweller at 1.3× and
+//                                   1.8× head, front / walking SE / back
+//   shots/bunker-compare-grin.png   the front three, zoomed, the dwellers grinning under a ♥
+//   shots/bunker-dweller-face.png   the dweller's front faces as packed (SW, S, SE; smile
+//                                   and grin; 1.3× then 1.8×), 5× — the art before the room
+//   shots/bunker-dweller-room.png   the dweller standing in the room, and walking as him
 //   shots/bunker-noart.png   placeholder look without the PVGames tiles
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
+import sharp from 'sharp';
 
 const server = await createServer({ server: { port: 5181 }, logLevel: 'error' });
 await server.listen();
@@ -101,10 +108,63 @@ for (const px of [1, 2, 3]) {
   await closeUp(`shots/bunker-px${px}-close.png`, 300, 240, 40);
 }
 
+// The dweller experiment: side by side with our player, then up close.
+const PACK = 'assets/pvgames/chars/packed/';
+if (existsSync(PACK + 'dweller-13.json')) {
+  await page.goto(url + '?compare=1');
+  await page.waitForTimeout(2500);
+  const all = await page.evaluate(() => {
+    const s = window.__bunker, c = s.cameras.main, at = (o) => ({ x: (o.x - c.worldView.x) * c.zoom, y: (o.y - c.worldView.y) * c.zoom });
+    return [...s.compareHeroes.map((h) => at(h.spr)), ...s.dwellers.map((d) => at(d.body))];
+  });
+  const xs = all.map((p) => p.x), ys = all.map((p) => p.y);
+  await page.screenshot({ path: 'shots/bunker-compare.png', clip: { x: Math.min(...xs) - 60, y: Math.min(...ys) - 150, width: Math.max(...xs) - Math.min(...xs) + 120, height: Math.max(...ys) - Math.min(...ys) + 190 } });
+  // The front three (hero, 1.3×, 1.8×), the dwellers grinning, blown up 3× with hard pixels.
+  await page.keyboard.press('Digit3');
+  await page.waitForTimeout(450);
+  const front = [all[0], all[3], all[4]];
+  const fx = front.map((p) => p.x), fy = front.map((p) => p.y);
+  const clip = { x: Math.round(Math.min(...fx) - 50), y: Math.round(Math.min(...fy) - 150), width: Math.round(Math.max(...fx) - Math.min(...fx) + 110), height: 170 };
+  await sharp(await page.screenshot({ clip })).resize({ width: clip.width * 3, kernel: 'nearest' }).toFile('shots/bunker-compare-grin.png');
+
+  // The faces as packed, before the room's light and pixel filter.
+  const tiles = [];
+  let x = 0;
+  for (const name of ['dweller-13', 'dweller-18']) {
+    const m = JSON.parse(await (await import('node:fs/promises')).readFile(PACK + name + '.json', 'utf8'));
+    for (const ov of ['face', 'grin']) {
+      const sheet = await sharp({ create: { width: m.columns * m.frameWidth, height: Math.ceil(m.frames / m.columns) * m.frameHeight, channels: 4, background: '#cfd8d0' } })
+        .composite([...m.layers, ov].map((l) => ({ input: `${PACK}${name}-${l}.png` }))).png().toBuffer();
+      for (const d of ['SW', 'S', 'SE']) {
+        const i = m.anims.idle[d][0];
+        tiles.push({ input: await sharp(sheet).extract({ left: (i % m.columns) * m.frameWidth + 14, top: Math.floor(i / m.columns) * m.frameHeight, width: 50, height: 50 }).resize({ width: 250, kernel: 'nearest' }).toBuffer(), left: x, top: 0 });
+        x += 252;
+      }
+    }
+  }
+  await sharp({ create: { width: x, height: 250, channels: 4, background: '#444' } }).composite(tiles).png().toFile('shots/bunker-dweller-face.png');
+
+  // In the room: he stands by the reactor; walk up to him and he says hello. Then play as him.
+  await page.goto(url);
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 5.4, y: 7.2 }; s.face = 'SE'; });
+  await page.waitForTimeout(700);
+  const room = await page.screenshot({ clip: { x: 560, y: 360, width: 340, height: 260 } });
+  await page.goto(url + '?as=dweller');
+  await page.waitForTimeout(2500);
+  await page.keyboard.down('KeyS'); await page.keyboard.down('KeyD');
+  await page.waitForTimeout(500);
+  const p = await page.evaluate(() => { const s = window.__bunker, c = s.cameras.main, b = s.roomDweller.body; return { x: (b.x - c.worldView.x) * c.zoom, y: (b.y - c.worldView.y) * c.zoom }; });
+  const walking = await page.screenshot({ clip: { x: Math.round(p.x - 170), y: Math.round(p.y - 190), width: 340, height: 260 } });
+  await page.keyboard.up('KeyS'); await page.keyboard.up('KeyD');
+  const [a, b] = await Promise.all([room, walking].map((img) => sharp(img).resize({ width: 680, kernel: 'nearest' }).toBuffer()));
+  await sharp({ create: { width: 1370, height: 520, channels: 4, background: '#111' } }).composite([{ input: a, left: 0, top: 0 }, { input: b, left: 690, top: 0 }]).png().toFile('shots/bunker-dweller-room.png');
+}
+
 await page.goto(url + '?noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos(-back), -facings, -px1/2/3, -noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos(-back), -facings, -px1/2/3, -compare(-grin), -dweller-face, -dweller-room, -noart');
 await browser.close();
 await server.close();

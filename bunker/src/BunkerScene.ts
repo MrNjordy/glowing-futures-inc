@@ -4,6 +4,7 @@ import { HH, HW, ROOM, grid, iso } from './iso';
 import { makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 import { PixelFX } from './pixelfx';
+import { type Dir, Dweller, EMOTES, type Variant, buildDweller, facing as dwFacing, preloadDweller } from './dweller';
 import { ART_HEIGHT, FACINGS, type Facing, buildPlayer, faceToward, hairdos, lookFromUrl, preloadPlayer, show } from './player';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
@@ -27,6 +28,14 @@ const PIXEL_TINT = 0xf3ead8;
 // integer scale, 3 at a usual window size). ?px=1 turns it off; ?px=2..6 forces a size.
 const PX_PARAM = new URLSearchParams(location.search).get('px');
 const PX: number | null = PX_PARAM ? Phaser.Math.Clamp(parseInt(PX_PARAM, 10) || 1, 1, 6) : null; // null = follow him
+// Experiment: the bobblehead PVGames dweller. ?compare=1 lines him up with our pixel
+// player (both head sizes); ?as=dweller lets you walk around as him instead; ?head=1.8
+// puts the bigger-headed one in the room.
+const QUERY = new URLSearchParams(location.search);
+const COMPARE = QUERY.has('compare');
+const AS_DWELLER = QUERY.get('as') === 'dweller';
+const DWELLER_SPOT = { x: 6.35, y: 7.75 };
+const ROOM_VARIANT: Variant = QUERY.get('head') === '1.8' ? 'dweller-18' : 'dweller-13';
 
 export class BunkerScene extends Phaser.Scene {
   private solids: Rect[] = [];
@@ -41,9 +50,14 @@ export class BunkerScene extends Phaser.Scene {
   private contact!: Phaser.GameObjects.Image;  // tight dark shadow right under his feet
   private rim!: Phaser.GameObjects.Sprite;      // his silhouette in lamp colour, a pixel toward the light
   private artPx = 3;                            // screen pixels per art pixel
-  private props: Phaser.GameObjects.Image[] = [];
+  private props: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[] = [];
+  private unfiltered: Phaser.GameObjects.GameObject[] = []; // drawn sharp by the top camera
+  private dwellers: Dweller[] = [];
+  private roomDweller?: Dweller;   // the one standing in the room (or the one you play)
+  private greeted = false;
+  private compareHeroes: { spr: Phaser.GameObjects.Sprite; at: { x: number; y: number } }[] = [];
   private topCam?: Phaser.Cameras.Scene2D.Camera; // draws the player unfiltered when the room is pixelated
-  private occluding = new Set<Phaser.GameObjects.Image>();
+  private occluding = new Set<Phaser.GameObjects.Image | Phaser.GameObjects.Sprite>();
   private marker!: Phaser.GameObjects.Image;
   private pos = { x: 5.5, y: 7.5 };
   private path: { x: number; y: number }[] = [];
@@ -61,6 +75,7 @@ export class BunkerScene extends Phaser.Scene {
   preload() {
     preloadArt(this);
     preloadPlayer(this);
+    preloadDweller(this);
     // Our posters: the manifest, then each small wall copy. Missing manifest = code-drawn posters.
     this.load.json('posterManifest', 'posters/manifest.json');
     this.load.on('filecomplete-json-posterManifest', (_k: string, _t: string, data: Manifest) => {
@@ -246,6 +261,7 @@ export class BunkerScene extends Phaser.Scene {
     const q = new URLSearchParams(location.search);
     if (meta && q.has('lineup')) this.buildLineup();
     if (meta && q.has('facings')) this.buildFacings();
+    this.buildDwellers(!!meta);
     this.marker = this.add.image(0, 0, 'ring').setTint(0xc8ff7a).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setDepth(-8300);
     this.placePlayer();
   }
@@ -255,12 +271,7 @@ export class BunkerScene extends Phaser.Scene {
     const moving = this.walkT > 0;
     const bob = moving && !this.pixel ? Math.abs(Math.sin(this.walkT * 11)) * 3 : 0;
     let x = s.x, y = s.y - bob;
-    if (this.pixel) {
-      // Snap to the screen's art-pixel grid, the same grid the pixel filter uses.
-      const cam = this.cameras.main, n = this.artPx, z = cam.zoom;
-      x = cam.worldView.x + (Math.round((x - cam.worldView.x) * z / n) * n) / z;
-      y = cam.worldView.y + (Math.round((y - cam.worldView.y) * z / n) * n) / z;
-    }
+    if (this.pixel) ({ x, y } = this.snap(x, y)); // the same grid the pixel filter uses
     this.player.setPosition(x, y).setDepth(this.pos.x + this.pos.y);
     this.shadow.setPosition(s.x, s.y);
     this.contact.setPosition(s.x, s.y + 1);
@@ -308,6 +319,75 @@ export class BunkerScene extends Phaser.Scene {
       .setTintFill(best.lamp.color).setAlpha(Math.min(0.55, best.w * 0.8))
       .setPosition(p.x + Math.sign(L.x - p.x) * step, p.y + (L.y < p.y - 60 ? -step : 0))
       .setDepth(p.depth - 0.001);
+  }
+
+  // ---------- the dweller experiment ----------
+
+  private buildDwellers(pixel: boolean) {
+    const metas = { 'dweller-13': buildDweller(this, 'dweller-13'), 'dweller-18': buildDweller(this, 'dweller-18') };
+    if (!metas[ROOM_VARIANT]) return;
+    const add = (v: Variant = ROOM_VARIANT) => { const m = metas[v] ?? metas[ROOM_VARIANT]!, d = new Dweller(this, m); d.snap = (x, y) => this.snap(x, y); this.dwellers.push(d); this.unfiltered.push(d.bubble); this.props.push(...d.sprites); return d; };
+    if (COMPARE && pixel) return this.buildCompare(add);
+    const d = this.roomDweller = add();
+    if (AS_DWELLER) {
+      // You play him: our pixel player steps aside.
+      for (const o of [this.player, this.rim, this.contact, this.shadow]) o.setVisible(false);
+      return;
+    }
+    const s = iso(DWELLER_SPOT.x, DWELLER_SPOT.y);
+    d.place(s.x, s.y, DWELLER_SPOT.x + DWELLER_SPOT.y);
+    this.solids.push({ x0: DWELLER_SPOT.x - 0.12, y0: DWELLER_SPOT.y - 0.12, x1: DWELLER_SPOT.x + 0.12, y1: DWELLER_SPOT.y + 0.12 });
+  }
+
+  /** ?compare=1: our pixel player and the dweller side by side: front, walking SE, back. */
+  private buildCompare(add: (v?: Variant) => Dweller) {
+    this.player.setVisible(false); this.shadow.setVisible(false); this.contact.setVisible(false); this.rim.setVisible(false);
+    const pairs: [string, Facing, boolean][] = [['front', 'S', false], ['walking SE', 'SE', true], ['back', 'N', false]];
+    pairs.forEach(([label, f, walking], i) => {
+      const t = i * 1.9, a = { x: 1.9 + t, y: 8.9 - t };
+      const sa = iso(a.x, a.y);
+      this.add.image(sa.x, sa.y, 'glow').setTint(0x000000).setAlpha(0.5).setScale(0.17, 0.09).setDepth(-8400);
+      const spr = this.add.sprite(sa.x, sa.y, 'hero', 0).setOrigin(this.player.originX, this.player.originY).setTint(PIXEL_TINT).setDepth(a.x + a.y);
+      show(spr, 'hero', f, walking);
+      this.compareHeroes.push({ spr, at: sa });
+      this.unfiltered.push(spr);
+      // Then the dweller with each head size: 1.3x, 1.8x.
+      (['dweller-13', 'dweller-18'] as const).forEach((v, k) => {
+        const b = { x: a.x + 0.55 * (k + 1), y: a.y - 0.55 * (k + 1) }, sb = iso(b.x, b.y);
+        const d = add(v);
+        d.calm = true; d.facing = f as Dir; d.walking = walking;
+        d.place(sb.x, sb.y, b.x + b.y);
+      });
+      const mid = iso(a.x + 0.55 + 0.35, a.y - 0.55 + 0.35);
+      this.unfiltered.push(this.add.text(mid.x, mid.y, label, { fontFamily: '"Pixelify Sans"', fontSize: '15px', color: '#efe6cf', stroke: '#12302c', strokeThickness: 4 })
+        .setOrigin(0.5, 0).setDepth(9000));
+    });
+  }
+
+  /** A world point moved onto the screen's art-pixel grid (the grid the pixel filter uses). */
+  private snap(x: number, y: number) {
+    const cam = this.cameras.main, n = this.artPx, z = cam.zoom;
+    return {
+      x: cam.worldView.x + (Math.round((x - cam.worldView.x) * z / n) * n) / z,
+      y: cam.worldView.y + (Math.round((y - cam.worldView.y) * z / n) * n) / z,
+    };
+  }
+
+  private updateDwellers(dt: number, moving: boolean) {
+    const d = this.roomDweller;
+    if (d && AS_DWELLER) {
+      const s = iso(this.pos.x, this.pos.y);
+      d.walking = moving; d.facing = this.face as Dir;
+      d.place(s.x, s.y, this.pos.x + this.pos.y);
+    } else if (d) {
+      // He turns to watch you when you come close, and says hello once per visit.
+      const dist = Math.hypot(this.pos.x - DWELLER_SPOT.x, this.pos.y - DWELLER_SPOT.y);
+      const me = iso(DWELLER_SPOT.x, DWELLER_SPOT.y), you = iso(this.pos.x, this.pos.y);
+      d.facing = dist < 2.6 ? dwFacing(you.x - me.x, you.y - me.y) : 'S';
+      if (dist < 1.3 && !this.greeted) { this.greeted = true; d.emote(Math.random() < 0.5 ? 'heart' : 'bang'); }
+      if (dist > 2) this.greeted = false;
+    }
+    for (const dw of this.dwellers) dw.update(dt);
   }
 
   /** ?lineup: every hairdo standing in a row, to pick one. */
@@ -360,8 +440,14 @@ export class BunkerScene extends Phaser.Scene {
     const zoom = this.cameras.main.zoom, n = Math.max(1, Math.round((88 / ART_HEIGHT) * zoom));
     this.artPx = n;
     if (PX === null) PixelFX.size = n; // the room's pixels follow his
+    // The dweller stands a head taller than our player (the bobblehead), bubbles in art pixels.
+    for (const d of this.dwellers) {
+      d.setScale((ART_HEIGHT * n / zoom) * 1.12 / d.heightAt(1));
+      d.setBubbleScale(n / zoom);
+    }
     if (!this.pixel) return;
     for (const s of [this.player, ...this.lineup, ...this.walkStrip]) s.setScale(n / zoom);
+    for (const { spr, at } of this.compareHeroes) { const p = this.snap(at.x, at.y); spr.setScale(n / zoom).setPosition(p.x, p.y); }
   }
 
   private collides(x: number, y: number) {
@@ -404,6 +490,8 @@ export class BunkerScene extends Phaser.Scene {
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<string, Phaser.Input.Keyboard.Key>;
     kb.on('keydown-E', () => { if (this.nearNotice && !isNoticeOpen()) this.read(this.nearNotice); });
+    // Dweller emotes, for testing: 1 radiation, 2 surprise, 3 love.
+    EMOTES.forEach((e, i) => kb.on(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => this.dwellers.forEach((d) => d.emote(e))));
     this.promptEl.addEventListener('click', () => this.nearNotice && this.read(this.nearNotice));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length || isNoticeOpen()) return; // clicked a poster, or closing the overlay
@@ -543,15 +631,15 @@ export class BunkerScene extends Phaser.Scene {
     const main = this.cameras.main;
     main.setPostPipeline(PixelFX);
     const top = this.topCam = this.cameras.add(0, 0, this.scale.width, this.scale.height);
-    const mine = new Set<Phaser.GameObjects.GameObject>([this.player, this.rim]);
+    const mine = new Set<Phaser.GameObjects.GameObject>([this.player, this.rim, ...this.unfiltered]);
     for (const o of this.children.list) if (!mine.has(o)) top.ignore(o);
-    main.ignore([this.player, this.rim]);
+    main.ignore([...mine]);
   }
 
   /** With the pixel filter on: hand the props in front of him to the top camera, filtered. */
   private updateOccluders() {
     const top = this.topCam;
-    if (!top) return;
+    if (!top || !this.player.visible) return;
     const pb = this.player.getBounds();
     for (const img of this.props) {
       const over = img.depth > this.player.depth && Phaser.Geom.Intersects.RectangleToRectangle(pb, img.getBounds());
@@ -610,6 +698,7 @@ export class BunkerScene extends Phaser.Scene {
     } else this.walkT = 0;
     if (this.pixel) show(this.player, 'hero', this.face, !!len);
     this.placePlayer();
+    this.updateDwellers(dt, !!len);
     this.updateOccluders();
 
     // Lamps flicker: slow wobble, rare brownout dips. Radiation pulses.

@@ -84,6 +84,32 @@ unfiltered camera on top, snapped to the same grid; furniture in front of him is
 redrawn over him through the same filter. The HUD and the poster overlay are HTML, so
 they stay sharp.
 
+### Dweller experiment (A/B)
+
+A bobblehead "dweller" built from the PVGames Doomsday kit, to compare with our pixel
+player. Nothing is replaced: he just stands in the room by the reactor.
+
+- `npm run dweller` packs him (`tools/dweller.mjs`, kit needed, output gitignored) with
+  two head sizes: 1.3× and 1.8×. Per frame the head and hair are scaled up from the neck,
+  found at a fixed place on the head per direction, so the head never jitters on the neck.
+  In the views facing us (S, SE, SW) the kit's fringe is trimmed back into a pompadour and
+  our own face is drawn over the kit's: eyes with a shine, brows, a small smile, and a
+  big grin for emotes. There's also a bottle-cap badge on the chest. The back views are
+  the kit's.
+- At load the suit becomes a clean teal jumpsuit with gold trim and the hair turns
+  glossy dark brown.
+- He has a bouncy walk (up on every step, a squash as each foot lands), breathes, and now
+  and then hops, looks around or stretches. When you come close he turns to watch you
+  and says hello with a bubble.
+- Keys `1` `2` `3` make every dweller emote: radiation, surprise, love (pixel-art bubbles,
+  with the grin).
+- `?compare=1`: our player, the 1.3× dweller and the 1.8× dweller side by side: front,
+  walking SE, back.
+- `?head=1.8` puts the bigger-headed one in the room. `?as=dweller` lets you walk around
+  as him.
+
+He's lit by the room's lamps and goes through the room's pixel filter, like the furniture.
+
 ### PVGames characters (for later)
 
 `tools/character.mjs` and `src/character.ts` pack and recolour a character from the

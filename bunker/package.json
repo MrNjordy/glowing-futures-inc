@@ -10,7 +10,8 @@
     "shot": "node scripts/screenshot.mjs",
     "posters": "node tools/posters.mjs",
     "character": "node tools/character.mjs",
-    "sprites": "node tools/player-sprites.mjs"
+    "sprites": "node tools/player-sprites.mjs",
+    "dweller": "node tools/dweller.mjs"
   },
   "dependencies": {
     "phaser": "3.80.1"
