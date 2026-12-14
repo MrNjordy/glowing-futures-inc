@@ -3,10 +3,11 @@
 //   npm run sprites
 //
 // Source: tools/player-ref.mjs, our reference figure read pixel for pixel. The
-// script splits it into a body and a hair layer, animates the body (idle with a
-// blink, 4-frame walk with bob, stride and arm swing) and writes:
+// script takes the hairdos in tools/player-hairdos.mjs, splits the figure into a
+// bald body and one hair layer per hairdo, animates the body (idle with a blink,
+// 4-frame walk with bob, stride and arm swing) and writes:
 //   player-body.png   12 frames: SE idle ×2, SE walk ×4, NE idle ×2, NE walk ×4
-//   player-hair.png   the same 12 frames, one row per hairdo (one for now)
+//   player-hair.png   the same 12 frames, one row per hairdo
 //   player.json       frame size, anchor, hairdos, palette groups
 // SW and NW are the same frames flipped in the game.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -14,21 +15,46 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { HAIR, HAIR_MID, PALETTE, REF, SKIN, SKIN_MID } from './player-ref.mjs';
+import { HAIRDOS as CUTS } from './player-hairdos.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'sprites');
-const HAIRDOS = ['mop'];
+const HAIRDOS = Object.keys(CUTS);
 const W = 20, H = 28;             // the figure
-const FW = 24, FH = 30, OX = 2, OY = 1; // the frame, with room for the bob and the stride
+const FW = 24, FH = 32, OX = 2, OY = 3; // the frame: room for tall hair, the bob and the stride
+const TOP = 2; // rows of hair allowed above the head
 
 const grid = (rows) => rows.map((r) => r.split(''));
 const clone = (g) => g.map((r) => r.slice());
 
-// ---- split the reference into a body (bald) + a hair layer ----
+// ---- split the figure into a bald body + one hair layer per hairdo ----
 function split(view) {
-  const fig = grid(REF[view]);
-  const base = fig.map((r) => r.map((p) => (HAIR.includes(p) ? 'g' : p)));
-  const hair = fig.map((r) => r.map((p) => (HAIR.includes(p) ? p : '.')));
-  return { base, hair: [hair] };
+  const blank = () => Array(W).fill('.');
+  // Each hairdo as a whole figure: its head rows over the reference body, plus rows above.
+  const figs = HAIRDOS.map((name) => {
+    const cut = CUTS[name][view];
+    const rows = [-2, -1, ...Array.from({ length: H }, (_, y) => y)].map((y) => {
+      const r = cut[y] ?? (y >= 0 ? REF[view][y] : null);
+      if (r && r.length !== W) throw new Error(`${name} ${view} row ${y} is ${r.length} wide`);
+      return r ? r.split('') : blank();
+    });
+    return rows; // index 0 is row -2
+  });
+  // The bald body: only what every hairdo covers, in its most common non-hair colour.
+  const base = Array.from({ length: H }, () => blank());
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const px = figs.map((f) => f[y + TOP][x]);
+    if (px.includes('.')) continue;
+    const counts = {};
+    for (const p of px) if (!HAIR.includes(p)) counts[p] = (counts[p] || 0) + 1;
+    const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    base[y][x] = best ? best[0] : 'g'; // under the hair, plain skin
+  }
+  // Each hair layer is whatever its figure has that the bald body doesn't.
+  const hair = figs.map((f) => f.map((r, i) => r.map((p, x) => {
+    const b = i >= TOP ? base[i - TOP][x] : '.';
+    return p !== '.' && p !== b ? p : '.';
+  })));
+  return { base, hair };
 }
 const side = split('side');
 const back = split('back');
@@ -85,12 +111,13 @@ const RISES = [false, false, ...WALK.map((w) => w[2])];
 // ---- paint ----
 const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 function sheet(cols, rows) { return { cols, rows, data: Buffer.alloc(cols * FW * rows * FH * 4) }; }
-function blit(sh, col, row, g, mirror) {
+/** Paint grid `g` into a frame; grid index 0 is figure row `top`. */
+function blit(sh, col, row, g, mirror, top) {
   const stride = sh.cols * FW;
   g.forEach((r, y) => r.forEach((p, x) => {
     if (p === '.') return;
     const fx = mirror ? FW - 1 - (OX + x) : OX + x;
-    const fy = OY - 1 + y; // grids carry one row of top padding
+    const fy = OY + top + y;
     const i = ((row * FH + fy) * stride + col * FW + fx) * 4;
     const [R, G, B] = rgb(PALETTE[p]);
     sh.data[i] = R; sh.data[i + 1] = G; sh.data[i + 2] = B; sh.data[i + 3] = 255;
@@ -102,13 +129,9 @@ mkdirSync(OUT, { recursive: true });
 const body = sheet(12, 1), hair = sheet(12, HAIRDOS.length);
 const views = [{ base: side.base, hair: side.hair, blink: true }, { base: backBase, hair: back.hair, blink: false }];
 views.forEach((v, vi) => {
-  frames(v.base, v.blink).forEach((g, i) => blit(body, vi * 6 + i, 0, g, true));
+  frames(v.base, v.blink).forEach((g, i) => blit(body, vi * 6 + i, 0, g, true, -1)); // padded: starts at row -1
   // Hair rides on the head, rising with it on the passing steps.
-  v.hair.forEach((hg, hi) => RISES.forEach((up, i) => {
-    const g = pad(hg);
-    if (up) { g.shift(); g.push(Array(W).fill('.')); }
-    blit(hair, vi * 6 + i, hi, g, true);
-  }));
+  v.hair.forEach((hg, hi) => RISES.forEach((up, i) => blit(hair, vi * 6 + i, hi, hg, true, up ? -TOP - 1 : -TOP)));
 });
 await save(body, 'player-body.png');
 await save(hair, 'player-hair.png');
@@ -118,7 +141,7 @@ writeFileSync(join(OUT, 'player.json'), JSON.stringify({
   frameWidth: FW, frameHeight: FH,
   anchor: { x: FW / 2, y: OY + H - 1 }, // the bottom of the shoes
   views: ['SE', 'NE'], perView: 6, idle: [0, 1], walk: [2, 3, 4, 5],
-  hairdos: HAIRDOS, defaultHair: HAIRDOS[0],
+  hairdos: HAIRDOS, defaultHair: 'mop',
   skin: hexes(SKIN), hair: hexes(HAIR), skinMid: PALETTE[SKIN_MID], hairMid: PALETTE[HAIR_MID],
 }, null, 1) + '\n');
 console.log(`player sprites: 12 frames of ${FW}×${FH}, ${HAIRDOS.length} hairdos -> public/sprites/`);

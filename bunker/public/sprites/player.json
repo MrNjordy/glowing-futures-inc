@@ -1,9 +1,9 @@
 {
  "frameWidth": 24,
- "frameHeight": 30,
+ "frameHeight": 32,
  "anchor": {
   "x": 12,
-  "y": 28
+  "y": 30
  },
  "views": [
   "SE",
@@ -21,7 +21,12 @@
   5
  ],
  "hairdos": [
-  "mop"
+  "mop",
+  "buzz",
+  "quiff",
+  "bob",
+  "bun",
+  "spiky"
  ],
  "defaultHair": "mop",
  "skin": [
