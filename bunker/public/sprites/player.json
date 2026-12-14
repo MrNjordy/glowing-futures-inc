@@ -1,0 +1,53 @@
+{
+ "frameWidth": 24,
+ "frameHeight": 30,
+ "anchor": {
+  "x": 12,
+  "y": 28
+ },
+ "views": [
+  "SE",
+  "NE"
+ ],
+ "perView": 6,
+ "idle": [
+  0,
+  1
+ ],
+ "walk": [
+  2,
+  3,
+  4,
+  5
+ ],
+ "hairdos": [
+  "ivy",
+  "crop",
+  "quiff",
+  "buzz",
+  "slick",
+  "messy"
+ ],
+ "defaultHair": "ivy",
+ "skin": [
+  "#fde0c4",
+  "#f2c09a",
+  "#d99a70",
+  "#e5ad85",
+  "#f6dabc",
+  "#f0a08a",
+  "#a8604a"
+ ],
+ "hair": [
+  "#6a62a0",
+  "#463f66",
+  "#1e1a2a",
+  "#2e2a44",
+  "#5e5880",
+  "#4a4466",
+  "#3a3550",
+  "#2a2638"
+ ],
+ "skinMid": "#f2c09a",
+ "hairMid": "#463f66"
+}

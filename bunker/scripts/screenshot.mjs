@@ -1,11 +1,15 @@
 // Starts the dev server, opens the game in headless Chromium and saves screenshots.
 // Usage: npm run shot
-//   shots/bunker.png         the room, character standing
-//   shots/bunker-walk.png    mid-walk (heading south-west)
+//   shots/bunker.png         the room, player standing
+//   shots/bunker-stand.png   close-up of him standing
+//   shots/bunker-walk-se.png close-ups mid-walk, heading SE / NE / SW
+//   shots/bunker-walk-ne.png
+//   shots/bunker-walk-sw.png
 //   shots/bunker-prompt.png  standing at the notice board ("E · Read notice")
 //   shots/bunker-notice.png  the newest poster open in the overlay
 //   shots/bunker-reading.png close-up of him facing the board
-//   shots/bunker-noart.png   placeholder look without the PVGames pack
+//   shots/bunker-hairdos.png all six hairdos in a row (?lineup), to pick one
+//   shots/bunker-noart.png   placeholder look without the PVGames tiles
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -19,12 +23,30 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.on('pageerror', (e) => console.log('[error]', e.message));
 
+/** A close-up around the player, `w`×`h` screen pixels. */
+async function closeUp(path, w = 260, h = 220, lift = 40) {
+  const p = await page.evaluate(() => {
+    const s = window.__bunker, c = s.cameras.main;
+    return { x: (s.player.x - c.worldView.x) * c.zoom, y: (s.player.y - c.worldView.y) * c.zoom };
+  });
+  await page.screenshot({ path, clip: { x: Math.max(0, p.x - w / 2), y: Math.max(0, p.y - h / 2 - lift), width: w, height: h } });
+}
+/** Walk with these keys held and shoot mid-stride. */
+async function walk(keys, path, ms = 420) {
+  for (const k of keys) await page.keyboard.down(k);
+  await page.waitForTimeout(ms);
+  await closeUp(path);
+  for (const k of keys) await page.keyboard.up(k);
+  await page.waitForTimeout(150);
+}
+
 await page.goto(url);
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker.png' });
-await page.keyboard.down('KeyA'); await page.waitForTimeout(450);
-await page.screenshot({ path: 'shots/bunker-walk.png' });
-await page.keyboard.up('KeyA');
+await closeUp('shots/bunker-stand.png');
+await walk(['KeyS', 'KeyD'], 'shots/bunker-walk-se.png');
+await walk(['KeyW', 'KeyD'], 'shots/bunker-walk-ne.png', 560);
+await walk(['KeyS', 'KeyA'], 'shots/bunker-walk-sw.png');
 
 // Walk to the notice board (click the floor in front of it) and read it.
 const target = await page.evaluate(() => {
@@ -41,12 +63,22 @@ await page.screenshot({ path: 'shots/bunker-notice.png' });
 // Close it: he stays turned to the board he was reading.
 await page.keyboard.press('Escape');
 await page.waitForTimeout(500);
-await page.screenshot({ path: 'shots/bunker-reading.png', clip: { x: 560, y: 20, width: 380, height: 300 } });
+await closeUp('shots/bunker-reading.png', 380, 300, 70);
+
+// Every hairdo side by side, standing in the room.
+await page.goto(url + '?lineup');
+await page.waitForTimeout(2500);
+const row = await page.evaluate(() => {
+  const s = window.__bunker, c = s.cameras.main;
+  const xs = s.lineup.map((l) => (l.x - c.worldView.x) * c.zoom), ys = s.lineup.map((l) => (l.y - c.worldView.y) * c.zoom);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+});
+await page.screenshot({ path: 'shots/bunker-hairdos.png', clip: { x: row.x0 - 70, y: row.y0 - 120, width: row.x1 - row.x0 + 140, height: row.y1 - row.y0 + 160 } });
 
 await page.goto(url + '?noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, bunker-walk.png, bunker-prompt.png, bunker-notice.png, bunker-reading.png, bunker-noart.png');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos, -noart');
 await browser.close();
 await server.close();

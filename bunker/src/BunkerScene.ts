@@ -3,10 +3,10 @@ import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, ROOM, grid, iso } from './iso';
 import { makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
-import { type Dir, buildCharacter, facing, preloadCharacter } from './character';
+import { ART_HEIGHT, type Facing, buildPlayer, faceToward, hairdos, lookFromUrl, preloadPlayer, show } from './player';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
-type Notice = { img: Phaser.GameObjects.Image; spot: { x: number; y: number }; poster: Poster; face: Dir };
+type Notice = { img: Phaser.GameObjects.Image; spot: { x: number; y: number }; poster: Poster; face: Facing };
 type Lamp = {
   light: Phaser.GameObjects.Light;
   pool: Phaser.GameObjects.Image;
@@ -20,14 +20,16 @@ type Lamp = {
 
 const R = 0.28;     // player radius, in tiles
 const SPEED = 3.4;  // tiles per second
+const PIXEL_TINT = 0xf3ead8;
 
 export class BunkerScene extends Phaser.Scene {
   private solids: Rect[] = [];
   private lamps: Lamp[] = [];
   private tubes: { tube: Phaser.GameObjects.Image; light: Phaser.GameObjects.Light; pool: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image; flicky: boolean; off: number }[] = [];
   private player!: Phaser.GameObjects.Sprite;
-  private realChar = false;
-  private dir: Dir = 'S';
+  private pixel = false;                 // our pixel-art player (else the code-drawn placeholder)
+  private face: Facing = { front: true, right: true };
+  private lineup: Phaser.GameObjects.Sprite[] = [];
   private shadow!: Phaser.GameObjects.Image;
   private marker!: Phaser.GameObjects.Image;
   private pos = { x: 5.5, y: 7.5 };
@@ -45,7 +47,7 @@ export class BunkerScene extends Phaser.Scene {
 
   preload() {
     preloadArt(this);
-    preloadCharacter(this);
+    preloadPlayer(this);
     // Our posters: the manifest, then each small wall copy. Missing manifest = code-drawn posters.
     this.load.json('posterManifest', 'posters/manifest.json');
     this.load.on('filecomplete-json-posterManifest', (_k: string, _t: string, data: Manifest) => {
@@ -199,7 +201,7 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   private addNotice(img: Phaser.GameObjects.Image, wall: 'ne' | 'nw', at: number, poster: Poster) {
-    const n: Notice = { img, poster, spot: wall === 'ne' ? { x: at, y: 0.8 } : { x: 0.8, y: at }, face: wall === 'ne' ? 'NE' : 'NW' };
+    const n: Notice = { img, poster, spot: wall === 'ne' ? { x: at, y: 0.8 } : { x: 0.8, y: at }, face: { front: false, right: wall === 'ne' } };
     img.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.read(n));
     this.notices.push(n);
   }
@@ -207,7 +209,7 @@ export class BunkerScene extends Phaser.Scene {
   /** Turn to the poster, stop, and open it. */
   private read(n: Notice) {
     this.path = [];
-    this.dir = n.face;
+    this.face = n.face;
     openNotice(n.poster);
   }
 
@@ -215,14 +217,16 @@ export class BunkerScene extends Phaser.Scene {
 
   private buildPlayer() {
     this.shadow = this.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(0.55).setScale(0.22, 0.13).setDepth(-8400);
-    // The PVGames employee if the character kit is packed, else the code-drawn placeholder.
-    const meta = buildCharacter(this);
-    this.realChar = !!meta;
+    // Our pixel player; the code-drawn placeholder if the sprites didn't load.
+    const meta = buildPlayer(this, 'hero', lookFromUrl());
+    this.pixel = !!meta;
     this.player = meta
-      ? this.add.sprite(0, 0, 'employee', meta.anims.idle.S[0]).setOrigin(meta.anchor.x / meta.frameWidth, meta.anchor.y / meta.frameHeight)
+      ? this.add.sprite(0, 0, 'hero', 0).setOrigin(meta.anchor.x / meta.frameWidth, (meta.anchor.y + 1) / meta.frameHeight)
       : this.add.sprite(0, 0, 'player').setOrigin(0.5, 0.96);
-    this.player.setPipeline('Light2D');
-    if (meta) this.shadow.setScale(0.26, 0.14).setAlpha(0.5);
+    // The lamps would blow out his flat pixel colours, so he's drawn unlit with a warm room tint.
+    if (meta) this.player.setTint(PIXEL_TINT); else this.player.setPipeline('Light2D');
+    if (meta) this.shadow.setScale(0.17, 0.09).setAlpha(0.5);
+    if (meta && new URLSearchParams(location.search).has('lineup')) this.buildLineup();
     this.marker = this.add.image(0, 0, 'ring').setTint(0xc8ff7a).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setDepth(-8300);
     this.placePlayer();
   }
@@ -230,9 +234,33 @@ export class BunkerScene extends Phaser.Scene {
   private placePlayer() {
     const s = iso(this.pos.x, this.pos.y);
     const moving = this.walkT > 0;
-    const bob = moving && !this.realChar ? Math.abs(Math.sin(this.walkT * 11)) * 3 : 0;
+    const bob = moving && !this.pixel ? Math.abs(Math.sin(this.walkT * 11)) * 3 : 0;
     this.player.setPosition(s.x, s.y - bob).setDepth(this.pos.x + this.pos.y);
     this.shadow.setPosition(s.x, s.y);
+  }
+
+  /** ?lineup: every hairdo standing in a row, to pick one. */
+  private buildLineup() {
+    this.player.setVisible(false); this.shadow.setVisible(false);
+    hairdos(this).forEach((name, i) => {
+      const key = `look-${name}`, meta = buildPlayer(this, key, { hairdo: name })!;
+      const at = { x: 3.2 + i * 0.75, y: 8.4 - i * 0.75 }, s = iso(at.x, at.y);
+      this.add.image(s.x, s.y, 'glow').setTint(0x000000).setAlpha(0.5).setScale(0.17, 0.09).setDepth(-8400);
+      const spr = this.add.sprite(s.x, s.y, key, 0).setOrigin(meta.anchor.x / meta.frameWidth, (meta.anchor.y + 1) / meta.frameHeight)
+        .setTint(PIXEL_TINT).setDepth(at.x + at.y);
+      show(spr, key, { front: true, right: true }, false);
+      spr.anims.setProgress(i / 6); // don't all blink at once
+      this.lineup.push(spr);
+      this.add.text(s.x, s.y + 6, name, { fontFamily: '"Pixelify Sans"', fontSize: '15px', color: '#efe6cf', stroke: '#12302c', strokeThickness: 4 })
+        .setOrigin(0.5, 0).setDepth(9000);
+    });
+  }
+
+  /** Whole screen pixels per art pixel, so he stays crisp: about 3x at the usual window size. */
+  private pixelScale() {
+    if (!this.pixel) return;
+    const zoom = this.cameras.main.zoom, n = Math.max(2, Math.round((88 / ART_HEIGHT) * zoom));
+    for (const s of [this.player, ...this.lineup]) s.setScale(n / zoom);
   }
 
   private collides(x: number, y: number) {
@@ -406,6 +434,7 @@ export class BunkerScene extends Phaser.Scene {
     const w = this.scale.width, h = this.scale.height;
     cam.setZoom(Math.min(w / 1240, h / 1060));
     cam.centerOn(0, iso(ROOM / 2, ROOM / 2).y - 70);
+    this.pixelScale();
   }
 
   update(time: number, dtMs: number) {
@@ -431,10 +460,10 @@ export class BunkerScene extends Phaser.Scene {
       if (!this.collides(this.pos.x, ny)) this.pos.y = ny;
       this.walkT += dt;
       const sx = (mx - my) * HW, sy = (mx + my) * HH; // movement as seen on screen
-      if (this.realChar) this.dir = facing(sx, sy);
+      if (this.pixel) this.face = faceToward(sx, sy, this.face);
       else if (Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
     } else this.walkT = 0;
-    if (this.realChar) this.player.play(`${len ? 'walk' : 'idle'}-${this.dir}`, true);
+    if (this.pixel) show(this.player, 'hero', this.face, !!len);
     this.placePlayer();
 
     // Lamps flicker: slow wobble, rare brownout dips. Radiation pulses.

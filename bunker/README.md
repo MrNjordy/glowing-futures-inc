@@ -48,22 +48,29 @@ in this repository and must never be committed or redistributed. To use it, unzi
 
 Without that folder the game still runs and draws simple placeholder shapes instead.
 
-### Character
+### Player
 
-The player is built from the PVGames Doomsday Character Creator Kit 1, also bought
-separately. Unzip both parts (`Pt1`, `Pt2`) into `bunker/assets/pvgames/chars/`, then run:
+The player is our own pixel art in the "round-head family" style, so it lives in the
+repo: `public/sprites/` (body sheet, hair sheet, `player.json`). It is drawn by
 
 ```bash
-npm run character
+npm run sprites
 ```
 
-`tools/character.mjs` picks the outfit layers (body, trousers, long-sleeve top, hair),
-keeps only the frames the game uses (walk and idle, 8 directions), crops them, and writes
-small per-layer sheets plus `employee.json` into `assets/pvgames/chars/packed/`. That
-folder is ignored by git like the rest of the pack. At load time the game recolours the
-layers (teal jumpsuit, gold trim, chestnut hair) and stacks them. Without the packed
-files, the code-drawn placeholder walks instead. `?noart` previews that too.
+from `tools/player-ref.mjs`, our reference figure written out pixel for pixel. The
+script splits it into a bald body and six hair layers (ivy, crop, quiff, buzz, slick,
+messy) and animates front-¾ and back-¾ views: idle with a blink, and a 4-frame walk.
+The game flips them for the other two diagonals, and swaps skin and hair colours at
+load time. He is drawn at a whole number of screen pixels per art pixel (3× at a
+usual window size) so he stays crisp.
 
-The pack files are never edited. Walls, floor and furniture are recoloured on canvases at
-load time (`src/decor.ts`), and the posters, sign, incident board, clock, Glow-Cola machine
-and CRT terminal are drawn in code.
+Preview a look with `?hair=quiff`, `?hairColour=7a4a2a`, `?skin=c68a5e`, or see every
+hairdo side by side with `?lineup`.
+
+### PVGames characters (for later)
+
+`tools/character.mjs` and `src/character.ts` pack and recolour a character from the
+PVGames Doomsday Character Creator Kit 1, bought separately and never committed. They
+are kept for the crawler enemies and are not used by the game yet. Unzip both parts
+into `bunker/assets/pvgames/chars/` and run `npm run character`; the packed sheets go
+to `assets/pvgames/chars/packed/`, which git ignores.
