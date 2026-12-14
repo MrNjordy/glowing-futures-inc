@@ -3,8 +3,10 @@ import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, ROOM, grid, iso } from './iso';
 import { makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
+import { type Dir, buildCharacter, facing, preloadCharacter } from './character';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
+type Notice = { img: Phaser.GameObjects.Image; spot: { x: number; y: number }; poster: Poster; face: Dir };
 type Lamp = {
   light: Phaser.GameObjects.Light;
   pool: Phaser.GameObjects.Image;
@@ -23,7 +25,9 @@ export class BunkerScene extends Phaser.Scene {
   private solids: Rect[] = [];
   private lamps: Lamp[] = [];
   private tubes: { tube: Phaser.GameObjects.Image; light: Phaser.GameObjects.Light; pool: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image; flicky: boolean; off: number }[] = [];
-  private player!: Phaser.GameObjects.Image;
+  private player!: Phaser.GameObjects.Sprite;
+  private realChar = false;
+  private dir: Dir = 'S';
   private shadow!: Phaser.GameObjects.Image;
   private marker!: Phaser.GameObjects.Image;
   private pos = { x: 5.5, y: 7.5 };
@@ -32,8 +36,8 @@ export class BunkerScene extends Phaser.Scene {
   private walkT = 0;
   private radEl = document.getElementById('rad');
   private radPos = { x: 8.5, y: 6.5 };
-  private notices: { img: Phaser.GameObjects.Image; spot: { x: number; y: number }; poster: Poster }[] = [];
-  private nearNotice: Poster | null = null;
+  private notices: Notice[] = [];
+  private nearNotice: Notice | null = null;
   private promptEl = document.getElementById('prompt') as HTMLButtonElement;
   private leds: Phaser.GameObjects.Image[] = [];
 
@@ -41,6 +45,7 @@ export class BunkerScene extends Phaser.Scene {
 
   preload() {
     preloadArt(this);
+    preloadCharacter(this);
     // Our posters: the manifest, then each small wall copy. Missing manifest = code-drawn posters.
     this.load.json('posterManifest', 'posters/manifest.json');
     this.load.on('filecomplete-json-posterManifest', (_k: string, _t: string, data: Manifest) => {
@@ -194,15 +199,30 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   private addNotice(img: Phaser.GameObjects.Image, wall: 'ne' | 'nw', at: number, poster: Poster) {
-    img.setInteractive({ useHandCursor: true }).on('pointerdown', () => openNotice(poster));
-    this.notices.push({ img, poster, spot: wall === 'ne' ? { x: at, y: 0.8 } : { x: 0.8, y: at } });
+    const n: Notice = { img, poster, spot: wall === 'ne' ? { x: at, y: 0.8 } : { x: 0.8, y: at }, face: wall === 'ne' ? 'NE' : 'NW' };
+    img.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.read(n));
+    this.notices.push(n);
+  }
+
+  /** Turn to the poster, stop, and open it. */
+  private read(n: Notice) {
+    this.path = [];
+    this.dir = n.face;
+    openNotice(n.poster);
   }
 
   // ---------- player ----------
 
   private buildPlayer() {
     this.shadow = this.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(0.55).setScale(0.22, 0.13).setDepth(-8400);
-    this.player = this.add.image(0, 0, 'player').setOrigin(0.5, 0.96).setPipeline('Light2D');
+    // The PVGames employee if the character kit is packed, else the code-drawn placeholder.
+    const meta = buildCharacter(this);
+    this.realChar = !!meta;
+    this.player = meta
+      ? this.add.sprite(0, 0, 'employee', meta.anims.idle.S[0]).setOrigin(meta.anchor.x / meta.frameWidth, meta.anchor.y / meta.frameHeight)
+      : this.add.sprite(0, 0, 'player').setOrigin(0.5, 0.96);
+    this.player.setPipeline('Light2D');
+    if (meta) this.shadow.setScale(0.26, 0.14).setAlpha(0.5);
     this.marker = this.add.image(0, 0, 'ring').setTint(0xc8ff7a).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setDepth(-8300);
     this.placePlayer();
   }
@@ -210,7 +230,7 @@ export class BunkerScene extends Phaser.Scene {
   private placePlayer() {
     const s = iso(this.pos.x, this.pos.y);
     const moving = this.walkT > 0;
-    const bob = moving ? Math.abs(Math.sin(this.walkT * 11)) * 3 : 0;
+    const bob = moving && !this.realChar ? Math.abs(Math.sin(this.walkT * 11)) * 3 : 0;
     this.player.setPosition(s.x, s.y - bob).setDepth(this.pos.x + this.pos.y);
     this.shadow.setPosition(s.x, s.y);
   }
@@ -254,8 +274,8 @@ export class BunkerScene extends Phaser.Scene {
   private setupInput() {
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<string, Phaser.Input.Keyboard.Key>;
-    kb.on('keydown-E', () => { if (this.nearNotice && !isNoticeOpen()) openNotice(this.nearNotice); });
-    this.promptEl.addEventListener('click', () => this.nearNotice && openNotice(this.nearNotice));
+    kb.on('keydown-E', () => { if (this.nearNotice && !isNoticeOpen()) this.read(this.nearNotice); });
+    this.promptEl.addEventListener('click', () => this.nearNotice && this.read(this.nearNotice));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length || isNoticeOpen()) return; // clicked a poster, or closing the overlay
       const g = grid(p.worldX, p.worldY);
@@ -367,12 +387,12 @@ export class BunkerScene extends Phaser.Scene {
 
   /** "E · Read notice" when the player stands in front of a poster. */
   private updatePrompt() {
-    let best: (typeof this.notices)[number] | null = null, bd = 1.3;
+    let best: Notice | null = null, bd = 1.3;
     for (const n of this.notices) {
       const d = Math.hypot(this.pos.x - n.spot.x, this.pos.y - n.spot.y);
       if (d < bd) { bd = d; best = n; }
     }
-    this.nearNotice = best && !isNoticeOpen() ? best.poster : null;
+    this.nearNotice = best && !isNoticeOpen() ? best : null;
     this.promptEl.hidden = !this.nearNotice;
     if (best && this.nearNotice) {
       const cam = this.cameras.main, wv = cam.worldView;
@@ -410,8 +430,11 @@ export class BunkerScene extends Phaser.Scene {
       if (!this.collides(nx, this.pos.y)) this.pos.x = nx;
       if (!this.collides(this.pos.x, ny)) this.pos.y = ny;
       this.walkT += dt;
-      const sx = mx - my; if (Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
+      const sx = (mx - my) * HW, sy = (mx + my) * HH; // movement as seen on screen
+      if (this.realChar) this.dir = facing(sx, sy);
+      else if (Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
     } else this.walkT = 0;
+    if (this.realChar) this.player.play(`${len ? 'walk' : 'idle'}-${this.dir}`, true);
     this.placePlayer();
 
     // Lamps flicker: slow wobble, rare brownout dips. Radiation pulses.

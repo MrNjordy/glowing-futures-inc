@@ -1,8 +1,10 @@
 // Starts the dev server, opens the game in headless Chromium and saves screenshots.
 // Usage: npm run shot
-//   shots/bunker.png         the room
+//   shots/bunker.png         the room, character standing
+//   shots/bunker-walk.png    mid-walk (heading south-west)
 //   shots/bunker-prompt.png  standing at the notice board ("E · Read notice")
 //   shots/bunker-notice.png  the newest poster open in the overlay
+//   shots/bunker-reading.png close-up of him facing the board
 //   shots/bunker-noart.png   placeholder look without the PVGames pack
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -19,9 +21,10 @@ page.on('pageerror', (e) => console.log('[error]', e.message));
 
 await page.goto(url);
 await page.waitForTimeout(2500);
-await page.keyboard.down('KeyW'); await page.waitForTimeout(500); await page.keyboard.up('KeyW');
-await page.waitForTimeout(400);
 await page.screenshot({ path: 'shots/bunker.png' });
+await page.keyboard.down('KeyA'); await page.waitForTimeout(450);
+await page.screenshot({ path: 'shots/bunker-walk.png' });
+await page.keyboard.up('KeyA');
 
 // Walk to the notice board (click the floor in front of it) and read it.
 const target = await page.evaluate(() => {
@@ -35,11 +38,15 @@ await page.screenshot({ path: 'shots/bunker-prompt.png' });
 await page.keyboard.press('KeyE');
 await page.waitForTimeout(1200);
 await page.screenshot({ path: 'shots/bunker-notice.png' });
+// Close it: he stays turned to the board he was reading.
+await page.keyboard.press('Escape');
+await page.waitForTimeout(500);
+await page.screenshot({ path: 'shots/bunker-reading.png', clip: { x: 560, y: 20, width: 380, height: 300 } });
 
 await page.goto(url + '?noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, bunker-prompt.png, bunker-notice.png, bunker-noart.png');
+console.log('saved shots/bunker.png, bunker-walk.png, bunker-prompt.png, bunker-notice.png, bunker-reading.png, bunker-noart.png');
 await browser.close();
 await server.close();
