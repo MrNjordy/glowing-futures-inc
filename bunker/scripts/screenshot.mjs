@@ -8,7 +8,6 @@
 //   shots/bunker-prompt.png  standing at the notice board ("E · Read notice")
 //   shots/bunker-notice.png  the newest poster open in the overlay
 //   shots/bunker-reading.png close-up of him facing the board
-//   shots/bunker-hairdos.png all six hairdos in a row (?lineup), to pick one
 //   shots/bunker-noart.png   placeholder look without the PVGames tiles
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -65,20 +64,10 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(500);
 await closeUp('shots/bunker-reading.png', 380, 300, 70);
 
-// Every hairdo side by side, standing in the room.
-await page.goto(url + '?lineup');
-await page.waitForTimeout(2500);
-const row = await page.evaluate(() => {
-  const s = window.__bunker, c = s.cameras.main;
-  const xs = s.lineup.map((l) => (l.x - c.worldView.x) * c.zoom), ys = s.lineup.map((l) => (l.y - c.worldView.y) * c.zoom);
-  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-});
-await page.screenshot({ path: 'shots/bunker-hairdos.png', clip: { x: row.x0 - 70, y: row.y0 - 120, width: row.x1 - row.x0 + 140, height: row.y1 - row.y0 + 160 } });
-
 await page.goto(url + '?noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -hairdos, -noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -noart');
 await browser.close();
 await server.close();

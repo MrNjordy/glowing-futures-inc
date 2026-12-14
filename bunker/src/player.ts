@@ -23,11 +23,7 @@ export function preloadPlayer(scene: Phaser.Scene) {
   scene.load.image('playerHair', 'sprites/player-hair.png');
 }
 
-export function hairdos(scene: Phaser.Scene): string[] {
-  return (scene.cache.json.get('playerMeta') as Meta | undefined)?.hairdos ?? [];
-}
-
-/** The look asked for in the URL: ?hair=quiff&hairColour=7a4a2a&skin=c68a5e */
+/** The look asked for in the URL: ?hairColour=7a4a2a&skin=c68a5e (and ?hair=<name> once there are more hairdos) */
 export function lookFromUrl(): Look {
   const q = new URLSearchParams(location.search);
   const hex = (v: string | null) => (v && /^#?[0-9a-f]{6}$/i.test(v) ? '#' + v.replace('#', '') : undefined);

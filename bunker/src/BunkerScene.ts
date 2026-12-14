@@ -3,7 +3,7 @@ import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, ROOM, grid, iso } from './iso';
 import { makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
-import { ART_HEIGHT, type Facing, buildPlayer, faceToward, hairdos, lookFromUrl, preloadPlayer, show } from './player';
+import { ART_HEIGHT, type Facing, buildPlayer, faceToward, lookFromUrl, preloadPlayer, show } from './player';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
 type Notice = { img: Phaser.GameObjects.Image; spot: { x: number; y: number }; poster: Poster; face: Facing };
@@ -29,7 +29,6 @@ export class BunkerScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Sprite;
   private pixel = false;                 // our pixel-art player (else the code-drawn placeholder)
   private face: Facing = { front: true, right: true };
-  private lineup: Phaser.GameObjects.Sprite[] = [];
   private shadow!: Phaser.GameObjects.Image;
   private marker!: Phaser.GameObjects.Image;
   private pos = { x: 5.5, y: 7.5 };
@@ -226,7 +225,6 @@ export class BunkerScene extends Phaser.Scene {
     // The lamps would blow out his flat pixel colours, so he's drawn unlit with a warm room tint.
     if (meta) this.player.setTint(PIXEL_TINT); else this.player.setPipeline('Light2D');
     if (meta) this.shadow.setScale(0.17, 0.09).setAlpha(0.5);
-    if (meta && new URLSearchParams(location.search).has('lineup')) this.buildLineup();
     this.marker = this.add.image(0, 0, 'ring').setTint(0xc8ff7a).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setDepth(-8300);
     this.placePlayer();
   }
@@ -239,28 +237,11 @@ export class BunkerScene extends Phaser.Scene {
     this.shadow.setPosition(s.x, s.y);
   }
 
-  /** ?lineup: every hairdo standing in a row, to pick one. */
-  private buildLineup() {
-    this.player.setVisible(false); this.shadow.setVisible(false);
-    hairdos(this).forEach((name, i) => {
-      const key = `look-${name}`, meta = buildPlayer(this, key, { hairdo: name })!;
-      const at = { x: 3.2 + i * 0.75, y: 8.4 - i * 0.75 }, s = iso(at.x, at.y);
-      this.add.image(s.x, s.y, 'glow').setTint(0x000000).setAlpha(0.5).setScale(0.17, 0.09).setDepth(-8400);
-      const spr = this.add.sprite(s.x, s.y, key, 0).setOrigin(meta.anchor.x / meta.frameWidth, (meta.anchor.y + 1) / meta.frameHeight)
-        .setTint(PIXEL_TINT).setDepth(at.x + at.y);
-      show(spr, key, { front: true, right: true }, false);
-      spr.anims.setProgress(i / 6); // don't all blink at once
-      this.lineup.push(spr);
-      this.add.text(s.x, s.y + 6, name, { fontFamily: '"Pixelify Sans"', fontSize: '15px', color: '#efe6cf', stroke: '#12302c', strokeThickness: 4 })
-        .setOrigin(0.5, 0).setDepth(9000);
-    });
-  }
-
   /** Whole screen pixels per art pixel, so he stays crisp: about 3x at the usual window size. */
   private pixelScale() {
     if (!this.pixel) return;
     const zoom = this.cameras.main.zoom, n = Math.max(2, Math.round((88 / ART_HEIGHT) * zoom));
-    for (const s of [this.player, ...this.lineup]) s.setScale(n / zoom);
+    this.player.setScale(n / zoom);
   }
 
   private collides(x: number, y: number) {

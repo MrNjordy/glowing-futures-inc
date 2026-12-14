@@ -58,14 +58,13 @@ npm run sprites
 ```
 
 from `tools/player-ref.mjs`, our reference figure written out pixel for pixel. The
-script splits it into a bald body and six hair layers (ivy, crop, quiff, buzz, slick,
-messy) and animates front-¾ and back-¾ views: idle with a blink, and a 4-frame walk.
-The game flips them for the other two diagonals, and swaps skin and hair colours at
-load time. He is drawn at a whole number of screen pixels per art pixel (3× at a
-usual window size) so he stays crisp.
+script splits it into a body and a hair layer and animates front-¾ and back-¾ views:
+idle with a blink, and a 4-frame walk. The game flips them for the other two
+diagonals, and swaps skin and hair colours at load time. He is drawn at a whole
+number of screen pixels per art pixel (3× at a usual window size) so he stays crisp.
 
-Preview a look with `?hair=quiff`, `?hairColour=7a4a2a`, `?skin=c68a5e`, or see every
-hairdo side by side with `?lineup`.
+Preview other colours with `?hairColour=7a4a2a` and `?skin=c68a5e`. More hairdos can
+be added as extra rows of the hair sheet, picked with `?hair=<name>`.
 
 ### PVGames characters (for later)
 

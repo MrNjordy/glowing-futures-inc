@@ -3,53 +3,39 @@
 //   npm run sprites
 //
 // Source: tools/player-ref.mjs, our reference figure read pixel for pixel. The
-// script splits it into a bald body and six hair layers, animates the body
-// (idle with a blink, 4-frame walk with bob, stride and arm swing) and writes:
+// script splits it into a body and a hair layer, animates the body (idle with a
+// blink, 4-frame walk with bob, stride and arm swing) and writes:
 //   player-body.png   12 frames: SE idle ×2, SE walk ×4, NE idle ×2, NE walk ×4
-//   player-hair.png   the same 12 frames, one row per hairdo
+//   player-hair.png   the same 12 frames, one row per hairdo (one for now)
 //   player.json       frame size, anchor, hairdos, palette groups
 // SW and NW are the same frames flipped in the game.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { HAIR, PALETTE, REF, SKIN } from './player-ref.mjs';
+import { HAIR, HAIR_MID, PALETTE, REF, SKIN, SKIN_MID } from './player-ref.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'sprites');
-const HAIRDOS = ['ivy', 'crop', 'quiff', 'buzz', 'slick', 'messy'];
+const HAIRDOS = ['mop'];
 const W = 20, H = 28;             // the figure
 const FW = 24, FH = 30, OX = 2, OY = 1; // the frame, with room for the bob and the stride
 
 const grid = (rows) => rows.map((r) => r.split(''));
 const clone = (g) => g.map((r) => r.slice());
 
-// ---- split the reference into a bald body + hair layers ----
+// ---- split the reference into a body (bald) + a hair layer ----
 function split(view) {
-  const figs = HAIRDOS.map((n) => grid(REF[`${n}-${view}`]));
-  const base = Array.from({ length: H }, () => Array(W).fill('.'));
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const px = figs.map((f) => f[y][x]);
-    if (px.includes('.')) continue; // keep only what every hairdo covers
-    const counts = {};
-    for (const p of px) if (!HAIR.includes(p)) counts[p] = (counts[p] || 0) + 1;
-    const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-    base[y][x] = best ? best[0] : 'g'; // under the hair, plain skin
-  }
-  // Each hair layer is whatever its figure has that the bald body doesn't.
-  const hair = figs.map((f) => f.map((r, y) => r.map((p, x) => (p !== '.' && p !== base[y][x] ? p : '.'))));
-  return { base, hair };
+  const fig = grid(REF[view]);
+  const base = fig.map((r) => r.map((p) => (HAIR.includes(p) ? 'g' : p)));
+  const hair = fig.map((r) => r.map((p) => (HAIR.includes(p) ? p : '.')));
+  return { base, hair: [hair] };
 }
 const side = split('side');
 const back = split('back');
 
 // The back-¾ view: the head from behind on the turned (side) body, gold collar at the back.
 const backBase = [...clone(back.base).slice(0, 18), ...clone(side.base).slice(18)];
-backBase[18] = '.......annnna.......'.split('');
-// ...and the edge of the cheek on the side he's turned to, so it reads as ¾ and not straight on.
-for (const [y, x, p] of [[10, 1, 'h'], [10, 2, 'g'], [11, 1, 'a'], [11, 2, 'h'], [11, 3, 'g'], [12, 2, 'a'], [12, 3, 'h'], [12, 4, 'g']]) {
-  backBase[y][x] = p;
-  for (const h of back.hair) h[y][x] = '.';
-}
+backBase[18] = '......annnnnna.......'.split('').slice(0, W);
 
 // A small gold badge on the chest of the front-¾ view.
 side.base[19][9] = 'q';
@@ -73,7 +59,7 @@ function setHand(g, dx) {
   put(g, 22, 8, 'rrrr'); put(g, 23, 8, 'oorr');
   put(g, 22, 9 + dx, 'fg'); put(g, 23, 9 + dx, 'gg');
 }
-const blink = (g) => { put(g, 11, 4, 'ff'); put(g, 12, 4, 'jj'); put(g, 13, 4, 'ff'); };
+const blink = (g) => put(g, 11, 4, 'ff'); // the eye closes to its lower row
 /** Passing step: rows 0-23 rise a pixel; the hips stretch down to meet the legs. */
 function rise(g) {
   for (let y = 0; y <= 23; y++) g[y] = g[y + 1];
@@ -132,7 +118,7 @@ writeFileSync(join(OUT, 'player.json'), JSON.stringify({
   frameWidth: FW, frameHeight: FH,
   anchor: { x: FW / 2, y: OY + H - 1 }, // the bottom of the shoes
   views: ['SE', 'NE'], perView: 6, idle: [0, 1], walk: [2, 3, 4, 5],
-  hairdos: HAIRDOS, defaultHair: 'ivy',
-  skin: hexes(SKIN + 'km'), hair: hexes(HAIR), skinMid: PALETTE.g, hairMid: PALETTE.c,
+  hairdos: HAIRDOS, defaultHair: HAIRDOS[0],
+  skin: hexes(SKIN), hair: hexes(HAIR), skinMid: PALETTE[SKIN_MID], hairMid: PALETTE[HAIR_MID],
 }, null, 1) + '\n');
 console.log(`player sprites: 12 frames of ${FW}×${FH}, ${HAIRDOS.length} hairdos -> public/sprites/`);
