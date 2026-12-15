@@ -1268,7 +1268,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
               </div>
               <div class="p-amount" id="f-z-caps-box" hidden>
                 <div class="p-amount-top"><span>AND CAPS</span><button type="button" id="f-z-caps-avail">WALLET: --</button></div>
-                <div class="p-amount-row"><input id="f-z-caps" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="CAPS"><span class="p-unit">CAPS</span><button type="button" id="f-z-caps-match">MATCH</button></div>
+                <div class="p-amount-row"><input id="f-z-caps" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="CAPS"><span class="p-unit">CAPS</span><button type="button" id="f-z-caps-match">MAX</button></div>
               </div>
               <div class="fd-box" id="f-z-detail" hidden>
                 <div id="f-z-lines"></div>
@@ -3408,8 +3408,14 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   const tok = (v, dec) => { const n = num(v, dec); return !n ? "0" : fmt(n, n >= 1000 ? 0 : n >= 1 ? 4 : 6); };
   const lpText = v => tok(v, 18);
   const pct = p => p == null || !isFinite(p) ? "--" : p >= 10000 ? ">9,999%" : fmt(p, p >= 100 ? 0 : 1) + "%";
+  // "1,000,000" and "1 000 000" are thousands; "0,05" or "1,5" (one comma, not three digits after it) is a decimal comma
+  function clean(text) {
+    let t = String(text || "").trim().replace(/[\s_']/g, "");
+    if (!t.includes(".") && /^\d*,\d*$/.test(t) && (t.split(",")[1].length !== 3 || /^0?,/.test(t))) return t.replace(",", ".");
+    return t.replace(/,/g, "");
+  }
   function toUnits(text, dec) {
-    const m = /^\s*(\d*)(?:\.(\d*))?\s*$/.exec(text || "");
+    const m = /^(\d*)(?:\.(\d*))?$/.exec(clean(text));
     if (!m || (!m[1] && !m[2])) return null;
     const frac = (m[2] || "").slice(0, dec).padEnd(dec, "0");
     const v = BigInt(m[1] || "0") * 10n ** BigInt(dec) + BigInt(frac || "0");
@@ -3585,15 +3591,37 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     if (seq !== planSeq) return;
     plan = p; plan.at = Date.now(); refresh();
   }
-  $("f-z-input").addEventListener("input", planSoon);
-  $("f-z-caps").addEventListener("input", planSoon);
-  const fillPay = () => { const b = payBal(); if (b == null) return; $("f-z-input").value = fromUnits(b, payDec()); planSoon(); };
+  // ETH + CAPS: typing in one box fills the other at the pool's price, a hair over so the side typed is used in full
+  // (the pool takes what matches and the rest comes straight back)
+  let lead = "eth";
+  function pairFill() {
+    if (pay !== "pair" || !st) return;
+    if (lead === "eth") {
+      const e = toUnits($("f-z-input").value, 18);
+      $("f-z-caps").value = e ? fromUnits(floorBig(Number(e) * st.y / st.x * 1.002), 18) : "";
+    } else {
+      const c = toUnits($("f-z-caps").value, 18);
+      $("f-z-input").value = c ? fromUnits(floorBig(Number(c) * st.x / st.y * 1.002), 18) : "";
+    }
+  }
+  $("f-z-input").addEventListener("input", () => { lead = "eth"; pairFill(); planSoon(); });
+  $("f-z-caps").addEventListener("input", () => { lead = "caps"; pairFill(); planSoon(); });
+  const fillPay = () => {
+    let b = payBal(); if (b == null) return;
+    if (pay === "pair" && st) {   // as much ETH as the wallet's CAPS can be paired with
+      const byCaps = floorBig(Number(me.caps) * st.x / st.y / 1.002);
+      if (byCaps < b) b = byCaps;
+    }
+    $("f-z-input").value = fromUnits(b, payDec()); lead = "eth"; pairFill(); planSoon();
+  };
   $("f-z-max").addEventListener("click", fillPay); $("f-z-avail").addEventListener("click", fillPay);
-  $("f-z-caps-avail").addEventListener("click", () => { if (!me) return; $("f-z-caps").value = fromUnits(me.caps, 18); planSoon(); });
-  $("f-z-caps-match").addEventListener("click", () => {   // the CAPS that match the ETH typed at the pool's price
-    const e = toUnits($("f-z-input").value, 18); if (!e || !st) return;
-    $("f-z-caps").value = fromUnits(floorBig(Number(e) * st.y / st.x * 1.001), 18); planSoon();
-  });
+  const fillCaps = () => {   // as much CAPS as the wallet's ETH (less gas) can be paired with
+    if (!me || !st) return;
+    let c = me.caps; const byEth = floorBig(Number(payBal()) * st.y / st.x / 1.002);
+    if (byEth < c) c = byEth;
+    $("f-z-caps").value = fromUnits(c, 18); lead = "caps"; pairFill(); planSoon();
+  };
+  $("f-z-caps-avail").addEventListener("click", fillCaps); $("f-z-caps-match").addEventListener("click", fillCaps);
 
   function lines(el, rows) {
     el.textContent = "";
@@ -3613,6 +3641,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     $("f-z-caps-avail").textContent = "WALLET: " + (me ? caps(me.caps) : "--") + " CAPS";
     const amount = toUnits($("f-z-input").value, payDec()), capsIn = pay === "pair" ? toUnits($("f-z-caps").value, 18) : null;
     const short = me && amount && (amount > (pay === "usdg" ? me.usdg : me.eth)) ? unit : me && capsIn && capsIn > me.caps ? "CAPS" : null;
+    const typedBad = ($("f-z-input").value.trim() && !amount) || (pay === "pair" && $("f-z-caps").value.trim() && !capsIn);
     const ready = plan && !plan.error && plan.pay === pay;
     $("f-z-detail").hidden = !ready; $("f-z-get").hidden = !ready;
     if (ready) {
@@ -3623,9 +3652,11 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     }
     const hint = $("f-z-hint"); hint.classList.remove("warn"); hint.textContent = "";
     let label = "Zap in", ok = !!(me && ready && !short && !busy);
-    if (short) { label = "Not enough " + short; ok = false; }
+    if (short) { label = "Not enough " + short; ok = false; if (pay === "pair") hint.textContent = "Press MAX for the most your wallet can pair."; }
     else if (plan && plan.error) { hint.textContent = "No quote from the pool right now. Try again in a moment."; hint.classList.add("warn"); ok = false; }
-    else if (amount && !plan) { label = "Quoting…"; ok = false; }
+    else if (typedBad) { hint.textContent = "That amount doesn't read as a number. Use digits, like 0.05 or 1000000."; hint.classList.add("warn"); ok = false; }
+    else if (pay === "pair" && (amount || capsIn) && !(amount && capsIn)) { hint.textContent = "Enter ETH or CAPS: the other fills in at the pool's price."; ok = false; }
+    else if ((amount || capsIn) && !plan) { label = "Quoting\u2026"; ok = false; }
     else if (ready && pay === "usdg" && me && amount > me.aUsdg) label = "Approve USDG + zap in";
     else if (ready && pay === "pair" && me && capsIn > me.aCaps) label = "Approve CAPS + zap in";
     if (ready && !short) hint.textContent = "Swap, add and stake in one transaction. If prices move more than " + slipBps / 100 + "% before it lands, it fails and nothing is spent but gas.";

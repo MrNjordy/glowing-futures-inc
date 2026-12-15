@@ -5,7 +5,7 @@ const anvil = (method, params = []) => fetch('http://127.0.0.1:8545', { method: 
 const settled = () => page.waitForFunction(() => { const t = document.getElementById('f-status').textContent; return t && !t.includes('confirm in your wallet'); }, null, { timeout: 120000 });
 const flat = async sel => (await text(page, sel)).replace(/\n/g, ' | ');
 const quoted = () => page.waitForFunction(() => !document.getElementById('f-z-get').hidden && !document.getElementById('f-z-go').disabled, null, { timeout: 60000 });
-const gauges = async () => console.log('  gauges:', await flat('#lpfarm .r-gauges'), '\n  me:', await flat('.f-stats'));
+const gauges = async () => console.log('  gauges:', await flat('#lpfarm .f-gauges'), '\n  me:', await flat('.f-stats'));
 await page.waitForFunction(() => document.getElementById('f-total').textContent !== '--', null, { timeout: 90000 });
 console.log('hero:', await text(page, '#b-title')); await gauges();
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-0.png', fullPage: false, clip: { x: 0, y: 0, width: Number(process.env.WIDTH || 1280), height: 1800 } });
@@ -19,7 +19,7 @@ await page.click('#f-pay-usdg'); await page.fill('#f-z-input', '20'); await quot
 console.log('usdg quote:', await flat('#f-zap'));
 await page.click('#f-z-go'); await settled(); console.log('usdg zap:', await text(page, '#f-status')); await gauges();
 
-await page.click('#f-pay-pair'); await page.fill('#f-z-input', '0.02'); await page.click('#f-z-caps-match'); await quoted();
+await page.click('#f-pay-pair'); await page.fill('#f-z-input', ''); await page.type('#f-z-input', '0.02'); await quoted();
 console.log('pair quote:', await flat('#f-zap'));
 await page.click('#f-z-go'); await settled(); console.log('pair zap:', await text(page, '#f-status')); await gauges();
 
