@@ -1,9 +1,8 @@
 import Phaser from 'phaser';
 import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, grid, iso } from './iso';
-import { type RoomSpec, roomFromUrl } from './rooms';
-import { Lobby } from './lobby';
-import { makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
+import { type RoomContent, type RoomSpec, roomFromUrl } from './rooms';
+import { fallbackPoster, makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 import { PixelFX } from './pixelfx';
 import { type Dir, Dweller, EMOTES, type Meta, type Variant, buildDweller, facing as dwFacing, preloadDweller } from './dweller';
@@ -41,10 +40,8 @@ const QUERY = new URLSearchParams(location.search);
 const COMPARE = QUERY.has('compare');
 const AS = QUERY.get('as') ?? (QUERY.get('player') === 'pixel' ? null : 'hybrid');
 const AS_DWELLER = AS === 'dweller' || AS === 'toon' || AS === 'hybrid';
-const DWELLER_SPOT = { x: 6.35, y: 7.75 };
-// ?room=lobby opens the Lobby (src/rooms.ts); the Dormitory is the default.
+// The Lobby is the default room; ?room=dormitory opens the old test room (src/rooms.ts).
 const ROOM_SPEC: RoomSpec = roomFromUrl();
-const DORM = ROOM_SPEC.id === 'dormitory';
 // ?whole: the camera shows the whole room instead of following you closely.
 const WHOLE = QUERY.has('whole');
 // The one in the room: the hybrid (kit body, toon head) unless ?head=1.3 / 1.8 asks for a kit dweller.
@@ -54,7 +51,6 @@ const ROOM_VARIANT: Variant | 'toon' = AS === 'toon' ? 'toon' : AS === 'dweller'
 export class BunkerScene extends Phaser.Scene {
   readonly solids: Rect[] = [];
   private lamps: Lamp[] = [];
-  private tubes: { tube: Phaser.GameObjects.Image; light: Phaser.GameObjects.Light; pool: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image; flicky: boolean; off: number }[] = [];
   private player!: Phaser.GameObjects.Sprite;
   private pixel = false;                 // our pixel-art player (else the code-drawn placeholder)
   private face: Facing = 'S';
@@ -76,24 +72,24 @@ export class BunkerScene extends Phaser.Scene {
   readonly room = ROOM_SPEC;
   private W = ROOM_SPEC.w;             // tiles along gx
   private H = ROOM_SPEC.h;             // tiles along gy
-  private lobby?: Lobby;
+  private content!: RoomContent;
   private pos = { ...ROOM_SPEC.spawn };
   private camAt = { x: 0, y: 0 };
   private path: { x: number; y: number }[] = [];
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private walkT = 0;
   private radEl = document.getElementById('rad');
-  private radPos = { x: 8.5, y: 6.5 };
   private notices: Notice[] = [];
   private nearNotice: Notice | null = null;
   private promptEl = document.getElementById('prompt') as HTMLButtonElement;
-  private leds: Phaser.GameObjects.Image[] = [];
+  private postersUsed = new Set<string>();
+  private groupsShown = new Set<string>();
 
   constructor() { super('bunker'); }
 
   preload() {
     preloadArt(this);
-    if (!DORM) Lobby.preload(this);
+    this.room.preload?.(this);
     preloadPlayer(this);
     preloadDweller(this);
     // Our posters: the manifest, then each small wall copy. Missing manifest = code-drawn posters.
@@ -113,18 +109,15 @@ export class BunkerScene extends Phaser.Scene {
     makePlayer(this);
 
     // Bright, readable room: the lamps add warmth on top rather than carving it out of the dark.
-    this.lights.enable().setAmbientColor(this.room.ambient);
+    this.lights.enable().setAmbientColor(this.room.look.ambient);
+    const vignette = document.getElementById('vignette');
+    if (vignette) vignette.style.opacity = String(this.room.look.vignette);
     const roomName = document.querySelector('#hud .room');
     if (roomName) roomName.textContent = this.room.name;
 
     this.buildFloor();
-    if (DORM) {
-      this.buildWalls();
-      this.buildProps();
-      this.buildDecor();
-    } else this.lobby = new Lobby(this);
+    this.content = this.room.build(this);
     this.buildPlayer();
-    if (DORM) this.buildLights();
     this.setupInput();
     this.setupPixelFilter();
     this.fitCamera();
@@ -140,7 +133,7 @@ export class BunkerScene extends Phaser.Scene {
     const c = [iso(0, 0), iso(W, 0), iso(W, H), iso(0, H)];
     shape.fillStyle(0xffffff).fillPoints(c.map((q) => new Phaser.Math.Vector2(q.x, q.y)), true);
     const mask = shape.createGeometryMask();
-    for (let sx = 0; sx < Math.ceil(W / 4); sx++)
+    if (this.room.look.floor === 'checker') for (let sx = 0; sx < Math.ceil(W / 4); sx++)
       for (let sy = 0; sy < Math.ceil(H / 4); sy++) {
         const t = iso(sx * 4, sy * 4);
         this.add.image(t.x, t.y, 'floor').setOrigin(0.5, 0).setDepth(-10000).setMask(mask).setPipeline('Light2D');
@@ -151,25 +144,6 @@ export class BunkerScene extends Phaser.Scene {
     lip.fillStyle(0x15130f).fillPoints([v(L.x, L.y), v(B.x, B.y), v(B.x, B.y + d), v(L.x, L.y + d)], true);
     lip.fillStyle(0x0d0c0a).fillPoints([v(B.x, B.y), v(Rt.x, Rt.y), v(Rt.x, Rt.y + d), v(B.x, B.y + d)], true);
     lip.lineStyle(2, 0xe07a26, 0.35).lineBetween(L.x, L.y, B.x, B.y).lineBetween(B.x, B.y, Rt.x, Rt.y);
-  }
-
-  private buildWalls() {
-    // Back-right wall runs along gy = 0, back-left wall along gx = 0. Each PVGames wall
-    // section spans 4 tiles; the last one is cropped to fit the room.
-    const ROOM = this.W; // the Dormitory is square
-    for (let k = 0; k * 4 < ROOM; k++) {
-      const span = Math.min(4, ROOM - k * 4);
-      const a = iso(k * 4, 0);
-      const ne = this.add.image(a.x, a.y, 'wallNE').setDisplayOrigin(0, 153).setDepth(-5000).setPipeline('Light2D');
-      if (span < 4) ne.setCrop(0, 0, span * HW + 1, ne.height);
-      const b = iso(0, k * 4);
-      const nw = this.add.image(b.x, b.y, 'wallNW').setDisplayOrigin(236, 152).setDepth(-5000).setPipeline('Light2D');
-      if (span < 4) nw.setCrop(236 - span * HW - 1, 0, span * HW + 1, nw.height);
-    }
-    const door = iso(4.6, 0);
-    this.add.image(door.x, door.y, 'door').setDisplayOrigin(0, 225 - 195 * (HH / HW)).setDepth(-4990).setPipeline('Light2D');
-    const top = iso(0, 0);
-    this.add.image(top.x, top.y + 4, 'corner').setOrigin(0.5, 1).setDepth(-4980).setPipeline('Light2D');
   }
 
   prop(key: string, gx: number, gy: number, fw: number, fh: number,
@@ -183,76 +157,45 @@ export class BunkerScene extends Phaser.Scene {
     return img;
   }
 
-  private buildProps() {
-    // Back-left wall: bunks, then ration shelves.
-    this.prop('bed', 0, 1.55, 1.05, 2.1);
-    this.prop('bed2', 0, 3.75, 1.05, 2.1);
-    this.prop('shelfFood', 0, 6.4, 1, 1);
-    this.prop('shelfFood2', 0, 7.5, 1, 1);
-    this.prop('vending', 0, 8.75, 0.75, 1.05);
+  // ---------- shared wall decor: posters, the notice board, anything hung on a wall ----------
 
-    // Back-right wall: terminal, door, generator.
-    this.prop('terminal', 1.7, 0, 1.1, 1);
-    this.prop('crt', 2.95, 0, 1.1, 0.8);
-    this.prop('generator', 7.9, 0, 2.1, 2.1);
-
-    // Middle: mess table, radio, rations crates.
-    this.prop('rug', 3.4, 3.4, 2.2, 2.2, { flat: true });
-    this.prop('table', 4, 4, 1, 1);
-    this.prop('chair', 3.3, 4.2, 0.55, 0.55);
-    this.prop('chair', 4.3, 5.1, 0.55, 0.55);
-    this.prop('radio', 4.45, 4.4, 0.15, 0.15, { solid: false, dy: -40, depth: 9.1 }).setScale(2.4);
-    for (const [x, y, k] of [[1.3, 6.6, 'foodBox'], [1.5, 6.9, 'foodBox2'], [1.25, 7.1, 'foodBox'], [1.6, 7.35, 'carton'],
-                             [1.35, 7.6, 'can'], [1.15, 8.0, 'foodBox2'], [6.9, 1.2, 'foodBox'], [7.1, 1.5, 'carton']] as const)
-      this.prop(k, x, y, 0.16, 0.16, { solid: false }).setScale(1.5);
-    this.solids.push({ x0: 1.1, y0: 6.5, x1: 1.75, y1: 8.15 });
-
-    // The leaking machine, with a green floor panel and a grate.
-    this.prop('radPanel', 7.3, 6.9, 1.2, 1.2, { flat: true }).setScale(1.6);
-    this.prop('grate', 7.0, 5.0, 0.9, 0.9, { flat: true });
-    this.prop('radMachine', 8.1, 6.2, 1, 1);
+  /** Hang a wall texture: centred `at` tiles along the wall, `up` px above the floor. */
+  onWall(key: string, wall: 'ne' | 'nw', at: number, up: number) {
+    const p = wall === 'ne' ? iso(at, 0) : iso(0, at);
+    return this.add.image(p.x, p.y - up, key).setDepth(-4950).setPipeline('Light2D');
   }
 
-  private buildDecor() {
-    const put = (key: string, wall: 'ne' | 'nw', at: number, height: number) => {
-      const p = wall === 'ne' ? iso(at, 0) : iso(0, at);
-      return this.add.image(p.x, p.y - height, key).setDepth(-4950).setPipeline('Light2D');
-    };
+  /** Our posters (posters/manifest.json) that loaded, newest first. */
+  private allPosters(): Poster[] {
     const manifest = this.cache.json.get('posterManifest') as Manifest | undefined;
-    const all = (manifest?.posters ?? []).filter((p) => this.textures.exists(posterKey(p)))
-      .sort((a, b) => b.date.localeCompare(a.date));
+    return (manifest?.posters ?? []).filter((p) => this.textures.exists(posterKey(p))).sort((a, b) => b.date.localeCompare(a.date));
+  }
 
-    // The notice board always carries the newest poster.
-    const newest = all[0] ?? null;
-    makeNoticeBoard(this, newest && posterKey(newest));
-    const board = put('noticeBoard', 'ne', 0.75, 102);
-    if (newest) this.addNotice(board, 'ne', 0.75, newest);
+  /** The Company Notice Board, carrying the newest poster (readable with E). */
+  hangNoticeBoard(wall: 'ne' | 'nw', at: number, up: number) {
+    const newest = this.allPosters()[0] ?? null;
+    const key = wall === 'ne' ? 'noticeBoard' : 'noticeBoardNW';
+    makeNoticeBoard(this, newest && posterKey(newest), wall, key);
+    const img = this.onWall(key, wall, at, up);
+    if (newest) { this.postersUsed.add(newest.id); this.groupsShown.add(newest.group); this.addNotice(img, wall, at, newest); }
+    return img;
+  }
 
-    // Every other slot draws a different poster each visit, never one already on show.
-    const used = new Set(newest ? [newest.id] : []);
-    const pick = (want?: string) => {
-      const pool = shuffle(all.filter((p) => !used.has(p.id)));
-      const p = pool.find((q) => !want || q.group === want) ?? pool[0];
-      if (p) used.add(p.id);
-      return p;
-    };
-    const slots = [
-      { wall: 'nw', at: 2.0, h: 100, tiles: 0.95, fallback: 'posterShareholder' },
-      { wall: 'nw', at: 4.65, h: 100, tiles: 0.95, fallback: 'posterShift' },
-      { wall: 'nw', at: 6.0, h: 100, tiles: 0.9, fallback: 'posterCap' },
-      { wall: 'nw', at: 8.1, h: 106, tiles: 0.85, fallback: 'posterGlowCola', want: 'glowcola' }, // by the vending machine
-    ] as const;
-    for (const s of slots) {
-      const p = pick('want' in s ? s.want : undefined);
-      if (!p) { put(s.fallback, s.wall, s.at, s.h); continue; }
-      const key = 'wall:' + p.id;
-      makePosterDecal(this, key, posterKey(p), s.wall, s.tiles);
-      this.addNotice(put(key, s.wall, s.at, s.h), s.wall, s.at, p);
-    }
-
-    put('incidentBoard', 'nw', 7.0, 112);
-    put('clock', 'ne', 4.35, 118);
-    put('sign', 'ne', 6.0, 126);
+  /**
+   * A framed poster: a different one each visit, never one already on show in the room:
+   * one from `want`'s group if asked, else from a group not on show yet if it can.
+   * Without the manifest, a code-drawn one.
+   */
+  hangPoster(wall: 'ne' | 'nw', at: number, up: number, tiles: number, o: { fallback: string; want?: string }) {
+    const pool = shuffle(this.allPosters().filter((p) => !this.postersUsed.has(p.id)));
+    const p = (o.want && pool.find((q) => q.group === o.want)) || pool.find((q) => !this.groupsShown.has(q.group)) || pool[0];
+    if (!p) return this.onWall(fallbackPoster(o.fallback, wall), wall, at, up);
+    this.postersUsed.add(p.id); this.groupsShown.add(p.group);
+    const key = 'wall:' + p.id;
+    makePosterDecal(this, key, posterKey(p), wall, tiles);
+    const img = this.onWall(key, wall, at, up);
+    this.addNotice(img, wall, at, p);
+    return img;
   }
 
   private addNotice(img: Phaser.GameObjects.Image, wall: 'ne' | 'nw', at: number, poster: Poster) {
@@ -349,24 +292,26 @@ export class BunkerScene extends Phaser.Scene {
   // ---------- the dweller experiment ----------
 
   private buildDwellers(pixel: boolean) {
-    // The Lobby has nobody else in it yet: only you.
-    if (!DORM && !AS_DWELLER) return;
+    // Only rooms with a dweller spot have anyone else in them (the Lobby has nobody yet).
+    const spot = this.room.dwellerSpot;
+    if (!spot && !AS_DWELLER) return;
     const metas = { 'dweller-13': buildDweller(this, 'dweller-13'), 'dweller-18': buildDweller(this, 'dweller-18'), hybrid: buildDweller(this, 'hybrid') };
     // The toon is rendered at load, so only when it's asked for.
     const toon = COMPARE || AS === 'toon' ? buildToon(this) as Meta : null;
     const all: Record<string, Meta | null> = { ...metas, toon };
     if (!all[ROOM_VARIANT]) return;
     const add = (v: Variant | 'toon' = ROOM_VARIANT) => { const m = all[v] ?? all[ROOM_VARIANT]!, d = new Dweller(this, m); d.snap = (x, y) => this.snap(x, y); this.dwellers.push(d); this.unfiltered.push(d.bubble); this.props.push(...d.sprites); return d; };
-    if (COMPARE && pixel && DORM) return this.buildCompare(add);
+    if (COMPARE && pixel && spot) return this.buildCompare(add);
     const d = this.roomDweller = add();
     if (AS_DWELLER) {
       // You play him: our pixel player steps aside.
       for (const o of [this.player, this.rim, this.contact, this.shadow]) o.setVisible(false);
       return;
     }
-    const s = iso(DWELLER_SPOT.x, DWELLER_SPOT.y);
-    d.place(s.x, s.y, DWELLER_SPOT.x + DWELLER_SPOT.y);
-    this.solids.push({ x0: DWELLER_SPOT.x - 0.12, y0: DWELLER_SPOT.y - 0.12, x1: DWELLER_SPOT.x + 0.12, y1: DWELLER_SPOT.y + 0.12 });
+    if (!spot) return;
+    const s = iso(spot.x, spot.y);
+    d.place(s.x, s.y, spot.x + spot.y);
+    this.solids.push({ x0: spot.x - 0.12, y0: spot.y - 0.12, x1: spot.x + 0.12, y1: spot.y + 0.12 });
   }
 
   /** ?compare=1: our pixel player and the dweller side by side: front, walking SE, back. */
@@ -409,10 +354,11 @@ export class BunkerScene extends Phaser.Scene {
       const s = iso(this.pos.x, this.pos.y);
       d.walking = moving; d.facing = this.face as Dir;
       d.place(s.x, s.y, this.pos.x + this.pos.y);
-    } else if (d) {
+    } else if (d && this.room.dwellerSpot) {
+      const spot = this.room.dwellerSpot;
       // He turns to watch you when you come close, and says hello once per visit.
-      const dist = Math.hypot(this.pos.x - DWELLER_SPOT.x, this.pos.y - DWELLER_SPOT.y);
-      const me = iso(DWELLER_SPOT.x, DWELLER_SPOT.y), you = iso(this.pos.x, this.pos.y);
+      const dist = Math.hypot(this.pos.x - spot.x, this.pos.y - spot.y);
+      const me = iso(spot.x, spot.y), you = iso(this.pos.x, this.pos.y);
       d.facing = dist < 2.6 ? dwFacing(you.x - me.x, you.y - me.y) : 'S';
       if (dist < 1.3 && !this.greeted) { this.greeted = true; d.emote(Math.random() < 0.5 ? 'heart' : 'bang'); }
       if (dist > 2) this.greeted = false;
@@ -523,13 +469,13 @@ export class BunkerScene extends Phaser.Scene {
     kb.on('keydown-E', () => {
       if (isNoticeOpen()) return;
       if (this.nearNotice) this.read(this.nearNotice);
-      else if (this.lobby?.near(this.pos)) this.lobby.door.toggle();
+      else this.content.action?.(this.pos)?.use();
     });
     // Dweller emotes, for testing: 1 radiation, 2 surprise, 3 love.
     EMOTES.forEach((e, i) => kb.on(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => this.dwellers.forEach((d) => d.emote(e))));
     this.promptEl.addEventListener('click', () => {
       if (this.nearNotice) this.read(this.nearNotice);
-      else if (this.lobby?.near(this.pos)) this.lobby.door.toggle();
+      else this.content.action?.(this.pos)?.use();
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length || isNoticeOpen()) return; // clicked a poster, or closing the overlay
@@ -587,60 +533,6 @@ export class BunkerScene extends Phaser.Scene {
     return lamp;
   }
 
-  private buildLights() {
-    // Fluorescent tubes high on both walls: a soft cool-white wash over the whole room.
-    for (const [key, wall, at, floorAt, flicky] of [['tubeNW', 'nw', 6.7, iso(2.2, 6.7), true], ['tubeNE', 'ne', 3.9, iso(3.9, 2.2), false]] as const) {
-      const p = wall === 'ne' ? iso(at, 0) : iso(0, at);
-      const tube = this.add.image(p.x, p.y - 146, key).setDepth(-4940);
-      const light = this.lights.addLight(floorAt.x, floorAt.y - 40, 700, 0xdcefff, 0.6);
-      const pool = this.add.image(floorAt.x, floorAt.y, 'glow').setTint(0xcfe8ff).setBlendMode(Phaser.BlendModes.ADD)
-        .setScale(3, 3 * 0.71).setAlpha(0.08).setDepth(-8000);
-      const halo = this.add.image(p.x, p.y - 140, 'glow').setTint(0xe8f6ff).setBlendMode(Phaser.BlendModes.ADD)
-        .setScale(1.1, 0.5).setAlpha(0.5).setDepth(-4930);
-      this.tubes.push({ tube, light, pool, halo, flicky, off: 0 });
-    }
-    const warm = 0xffa850;
-    // 1. Back-left wall, between the bunks.
-    const a = iso(0, 3.7), af = iso(1.6, 3.7);
-    this.add.image(a.x + 6, a.y - 128, 'lampNW').setDepth(-4900).setPipeline('Light2D');
-    this.addLamp({ x: a.x + 8, y: a.y - 124 }, af, warm, { radius: 430, intensity: 2.1, pool: 1.7 });
-    // 2. Back-right wall, over the terminal.
-    const b = iso(2.65, 0), bf = iso(2.6, 1.8);
-    this.add.image(b.x - 6, b.y - 128, 'lampNE').setDepth(-4900).setPipeline('Light2D');
-    this.addLamp({ x: b.x - 8, y: b.y - 124 }, bf, warm, { radius: 420, intensity: 2.0, pool: 1.6 });
-    // 3. A bare bulb hanging over the mess table.
-    const c = iso(4.5, 4.5);
-    // Hangs from the ceiling, which sits level with the top of the walls.
-    const ceil = 156, bulb = 116;
-    this.add.graphics().setDepth(4700).lineStyle(1.5, 0x2a2620, 0.9).lineBetween(c.x, c.y - bulb - 4, c.x, c.y - ceil)
-      .fillStyle(0x3a352c).fillEllipse(c.x, c.y - ceil, 14, 6);
-    this.add.image(c.x, c.y - bulb, 'lampNE').setDepth(4710).setScale(0.8).setTint(0xffd9a0);
-    this.addLamp({ x: c.x, y: c.y - bulb + 6 }, c, 0xffb870, { radius: 460, intensity: 1.4, pool: 1.8 });
-    // Radiation: sickly green from the leaking machine and its floor panel.
-    const r = iso(this.radPos.x, this.radPos.y);
-    this.addLamp(r, iso(8.0, 7.4), 0x8cff3a, { radius: 380, intensity: 1.7, pool: 1.5, halo: false, pulse: true });
-    this.add.particles(r.x, r.y - 30, 'mote', {
-      x: { min: -60, max: 60 }, lifespan: 2600, speedY: { min: -26, max: -10 }, alpha: { start: 0.8, end: 0 },
-      scale: { min: 0.5, max: 1.1 }, frequency: 140, tint: 0xc8ff7a, blendMode: Phaser.BlendModes.ADD,
-    }).setDepth(4500);
-    // The CRT screen and the Glow-Cola window.
-    const crt = iso(3.45, 0.9);
-    this.addLamp({ x: crt.x, y: crt.y - 70 }, iso(3.55, 1.6), 0xb8ff70, { radius: 200, intensity: 0.8, pool: 0.7, halo: false });
-    const vend = iso(0.9, 9.2);
-    this.addLamp({ x: vend.x, y: vend.y - 80 }, iso(1.3, 9.2), 0xc8ff7a, { radius: 220, intensity: 0.7, pool: 0.8, halo: false });
-    // Generator battery cells give off a low amber glow.
-    const gpos = iso(8.9, 1.9);
-    this.addLamp(gpos, iso(8.4, 2.6), 0xf0a83a, { radius: 260, intensity: 0.9, pool: 0.9, halo: false });
-    // A few lit indicator panels on the blast door and the generator.
-    const led = (gx: number, gy: number, h: number, color: number, depth: number) => {
-      const p = iso(gx, gy);
-      this.add.image(p.x, p.y - h, 'glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.1).setAlpha(0.7).setDepth(depth);
-      this.leds.push(this.add.image(p.x, p.y - h, 'mote').setTint(color).setScale(1.3, 1).setDepth(depth + 0.01));
-    };
-    led(4.45, 0.05, 58, 0xc8ff7a, -4980); led(4.45, 0.05, 66, 0xe07a26, -4980); led(4.45, 0.05, 74, 0xf0a83a, -4980);
-    led(8.6, 2.1, 62, 0xc8ff7a, 10.2); led(9.0, 2.1, 62, 0xf0a83a, 10.2); led(9.4, 2.1, 62, 0xe07a26, 10.2);
-  }
-
   // ---------- camera / loop ----------
 
   /** "E · Read notice" when the player stands in front of a poster. */
@@ -651,10 +543,11 @@ export class BunkerScene extends Phaser.Scene {
       if (d < bd) { bd = d; best = n; }
     }
     this.nearNotice = best && !isNoticeOpen() ? best : null;
-    // In the Lobby: the door, when you're in front of it.
-    if (!this.nearNotice && this.lobby?.near(this.pos) && !isNoticeOpen()) {
-      const cam = this.cameras.main, wv = cam.worldView, at = this.lobby.promptAt();
-      this.promptEl.textContent = this.lobby.door.opening ? 'E · Close door' : 'E · Open door';
+    // Otherwise whatever the room offers from here (the Lobby's door).
+    const act = this.nearNotice || isNoticeOpen() ? null : this.content.action?.(this.pos);
+    if (act) {
+      const cam = this.cameras.main, wv = cam.worldView, at = act.at;
+      this.promptEl.textContent = act.label;
       this.promptEl.hidden = false;
       this.promptEl.style.left = `${(at.x - wv.x) * cam.zoom}px`;
       this.promptEl.style.top = `${(at.y - wv.y) * cam.zoom}px`;
@@ -770,7 +663,7 @@ export class BunkerScene extends Phaser.Scene {
     if (this.pixel) show(this.player, 'hero', this.face, !!len);
     this.placePlayer();
     this.updateDwellers(dt, !!len);
-    this.lobby?.update(dt, time);
+    this.content.update?.(dt, time, this.pos);
     this.followCamera(dt);
     this.updateOccluders();
 
@@ -789,20 +682,10 @@ export class BunkerScene extends Phaser.Scene {
       l.halo?.setAlpha(0.9 * f);
     }
 
-    // Now and then a tube stutters, the way they do.
-    for (const t of this.tubes) {
-      if (t.flicky && t.off <= 0 && Math.random() < 0.004) t.off = 0.25 + Math.random() * 0.35;
-      t.off -= dt;
-      const on = t.off > 0 ? (Math.random() < 0.5 ? 0.15 : 1) : 1;
-      t.light.intensity = 0.6 * on; t.pool.setAlpha(0.08 * on); t.halo.setAlpha(0.5 * on); t.tube.setAlpha(on < 1 ? 0.6 : 1);
-    }
-
-    for (const [n, l] of this.leds.entries()) l.setAlpha(Math.sin(time / (300 + n * 170) + n) > -0.6 ? 1 : 0.25);
     this.updatePrompt();
 
     if (this.radEl) {
-      const d2 = (this.pos.x - this.radPos.x) ** 2 + (this.pos.y - this.radPos.y) ** 2;
-      const rad = this.lobby ? this.lobby.rad(this.pos) : 0.18 + 6 / (d2 + 2) + Math.random() * 0.04;
+      const rad = this.content.rad?.(this.pos) ?? 0.12 + Math.random() * 0.03;
       this.radEl.textContent = rad.toFixed(2);
     }
   }

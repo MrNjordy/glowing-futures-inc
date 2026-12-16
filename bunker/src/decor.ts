@@ -100,6 +100,13 @@ export function recolour(scene: Phaser.Scene) {
 
 // ---------- wall decals (drawn flat, then sheared onto the iso wall) ----------
 
+/** A code-drawn poster, made for both walls: hang it with fallbackPoster(name, wall). */
+function poster(scene: Phaser.Scene, name: string, tiles: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
+  for (const wall of ['ne', 'nw'] as const) decal(scene, fallbackPoster(name, wall), wall, tiles, h, draw);
+}
+/** The key of a code-drawn poster for one wall (used when our real posters aren't there). */
+export const fallbackPoster = (name: string, wall: Wall) => `${name}@${wall}`;
+
 type Wall = 'ne' | 'nw';
 export function decal(scene: Phaser.Scene, key: string, wall: Wall, tiles: number, h: number,
                draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
@@ -158,7 +165,7 @@ export function makeDecals(scene: Phaser.Scene) {
       ctx.fillStyle = '#3a3630'; for (let x = 10; x < w - 4; x += 12) ctx.fillRect(x, 2, 1, h - 2);
     });
 
-  decal(scene, 'posterShareholder', 'nw', 0.95, 82, (ctx, w, h) => {
+  poster(scene, 'posterShareholder', 0.95, 82, (ctx, w, h) => {
     frame(ctx, w, h, C.teal);
     const g = ctx.createRadialGradient(w / 2, 36, 2, w / 2, 36, 30);
     g.addColorStop(0, C.gold); g.addColorStop(1, 'rgba(240,168,58,0)');
@@ -168,7 +175,7 @@ export function makeDecals(scene: Phaser.Scene) {
     text(ctx, 'FOR EVERY SHAREHOLDER', w / 2, 70, 6, C.cream);
     grime(ctx, w, h);
   });
-  decal(scene, 'posterShift', 'nw', 0.95, 82, (ctx, w, h) => {
+  poster(scene, 'posterShift', 0.95, 82, (ctx, w, h) => {
     frame(ctx, w, h, C.orange);
     ctx.fillStyle = C.cream; ctx.beginPath(); ctx.arc(w / 2, 32, 18, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = C.teal; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(w / 2, 32); ctx.lineTo(w / 2, 19); ctx.moveTo(w / 2, 32); ctx.lineTo(w / 2 + 10, 36); ctx.stroke();
@@ -176,7 +183,7 @@ export function makeDecals(scene: Phaser.Scene) {
     text(ctx, 'YOUR SHIFT.', w / 2, 71, 9, C.cream);
     grime(ctx, w, h);
   });
-  decal(scene, 'posterDug', 'ne', 0.9, 82, (ctx, w, h) => {
+  poster(scene, 'posterDug', 0.9, 82, (ctx, w, h) => {
     frame(ctx, w, h, C.cream);
     ctx.fillStyle = C.teal; ctx.fillRect(5, 44, w - 10, 33);
     // A cheerful little shovel and a sun over the dirt.
@@ -186,14 +193,14 @@ export function makeDecals(scene: Phaser.Scene) {
     text(ctx, 'GLOWING FUTURES INC.', w / 2, 70, 5, C.cream);
     grime(ctx, w, h);
   });
-  decal(scene, 'posterCap', 'nw', 0.9, 82, (ctx, w, h) => {
+  poster(scene, 'posterCap', 0.9, 82, (ctx, w, h) => {
     frame(ctx, w, h, C.teal);
     cap(ctx, w / 2, 30, 17);
     text(ctx, 'THE SURFACE', w / 2, 58, 8, C.cream);
     text(ctx, 'SENDS ITS REGARDS', w / 2, 69, 6, C.glow);
     grime(ctx, w, h);
   });
-  decal(scene, 'posterGlowCola', 'nw', 0.85, 66, (ctx, w, h) => {
+  poster(scene, 'posterGlowCola', 0.85, 66, (ctx, w, h) => {
     frame(ctx, w, h, C.orange);
     ctx.fillStyle = C.glow; ctx.fillRect(w / 2 - 6, 14, 12, 26); ctx.fillRect(w / 2 - 3, 8, 6, 6);
     text(ctx, 'GLOW-COLA', w / 2, 48, 8, C.cream);
@@ -271,37 +278,10 @@ function faceTex(ctx: CanvasRenderingContext2D, origin: readonly [number, number
 }
 
 export function makeProps(scene: Phaser.Scene) {
-  // Glow-Cola vending machine, back against the left wall, front facing +u.
-  replaceTexture(scene, 'vending', isoBox(0.75, 1.05, 150, {
-    top: '#f08a3c', uCol: C.orange, vCol: '#b85a1c',
-    u: (ctx, w, h) => {
-      ctx.fillStyle = C.orange; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = C.cream; ctx.fillRect(4, 4, w - 8, 22);
-      text(ctx, 'GLOW-COLA', w / 2, 15, 11, C.red);
-      // Bottle window
-      ctx.fillStyle = '#1b2a26'; ctx.fillRect(6, 30, w * 0.62, 84);
-      for (let r = 0; r < 4; r++) for (let b = 0; b < 4; b++) {
-        const bx = 10 + b * (w * 0.62 - 8) / 4, by = 36 + r * 20;
-        ctx.fillStyle = C.glow; ctx.fillRect(bx + 2, by, 5, 14); ctx.fillRect(bx + 3, by - 3, 3, 3);
-      }
-      ctx.fillStyle = 'rgba(200,255,122,0.18)'; ctx.fillRect(6, 30, w * 0.62, 84);
-      // Coin panel and slogan
-      const px = 10 + w * 0.62;
-      ctx.fillStyle = C.cream; ctx.fillRect(px, 34, w - px - 4, 46);
-      ctx.fillStyle = C.teal; for (let i = 0; i < 3; i++) ctx.fillRect(px + 4, 40 + i * 10, w - px - 12, 6);
-      ctx.fillStyle = '#222'; ctx.fillRect(px + 6, 86, 6, 12);
-      ctx.fillStyle = C.gold; ctx.fillRect(0, 118, w, 6);
-      text(ctx, 'DRINK THE GLOW', w / 2, 134, 8, C.cream);
-      ctx.fillStyle = '#1b1410'; ctx.fillRect(10, h - 10, w - 20, 6);
-      grime(ctx, w, h, 70);
-    },
-    v: (ctx, w, h) => {
-      ctx.fillStyle = '#b85a1c'; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = C.gold; ctx.fillRect(0, 118, w, 6);
-      ctx.save(); ctx.translate(w / 2, h / 2 - 8); ctx.rotate(-Math.PI / 2); text(ctx, 'GLOW-COLA', 0, 0, 14, C.cream); ctx.restore();
-      grime(ctx, w, h, 60);
-    },
-  })!);
+  // Glow-Cola vending machine: back to the left wall (front facing +u), and the same
+  // machine for the right wall (front facing +v).
+  makeGlowCola(scene, 'vending', 'u');
+  makeGlowCola(scene, 'vendingNE', 'v');
 
   // Green CRT terminal on a little cream desk, back against the right wall, screen facing +v.
   const crtW = (1.1 + 0.8) * HW, crtH = (1.1 + 0.8) * HH + 112;
@@ -330,6 +310,63 @@ export function makeProps(scene: Phaser.Scene) {
 
   // Bottle-cap badge for the character's chest.
   const b = canvas(12, 12); cap(b.ctx, 6, 6, 5.5); replaceTexture(scene, 'capBadge', b.c);
+}
+
+/** The Glow-Cola machine (shared by every room): `front` is the face its window is on. */
+export function makeGlowCola(scene: Phaser.Scene, key: string, front: 'u' | 'v') {
+  type Face = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+  const face: Face = (ctx, w, h) => {
+    ctx.fillStyle = C.orange; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = C.cream; ctx.fillRect(4, 4, w - 8, 22);
+    text(ctx, 'GLOW-COLA', w / 2, 15, 11, C.red);
+    // Bottle window
+    ctx.fillStyle = '#1b2a26'; ctx.fillRect(6, 30, w * 0.62, 84);
+    for (let r = 0; r < 4; r++) for (let b = 0; b < 4; b++) {
+      const bx = 10 + b * (w * 0.62 - 8) / 4, by = 36 + r * 20;
+      ctx.fillStyle = C.glow; ctx.fillRect(bx + 2, by, 5, 14); ctx.fillRect(bx + 3, by - 3, 3, 3);
+    }
+    ctx.fillStyle = 'rgba(200,255,122,0.18)'; ctx.fillRect(6, 30, w * 0.62, 84);
+    // Coin panel and slogan
+    const px = 10 + w * 0.62;
+    ctx.fillStyle = C.cream; ctx.fillRect(px, 34, w - px - 4, 46);
+    ctx.fillStyle = C.teal; for (let i = 0; i < 3; i++) ctx.fillRect(px + 4, 40 + i * 10, w - px - 12, 6);
+    ctx.fillStyle = '#222'; ctx.fillRect(px + 6, 86, 6, 12);
+    ctx.fillStyle = C.gold; ctx.fillRect(0, 118, w, 6);
+    text(ctx, 'DRINK THE GLOW', w / 2, 134, 8, C.cream);
+    ctx.fillStyle = '#1b1410'; ctx.fillRect(10, h - 10, w - 20, 6);
+    grime(ctx, w, h, 70);
+  };
+  const side: Face = (ctx, w, h) => {
+    ctx.fillStyle = '#b85a1c'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = C.gold; ctx.fillRect(0, 118, w, 6);
+    ctx.save(); ctx.translate(w / 2, h / 2 - 8); ctx.rotate(-Math.PI / 2); text(ctx, 'GLOW-COLA', 0, 0, 14, C.cream); ctx.restore();
+    grime(ctx, w, h, 60);
+  };
+  replaceTexture(scene, key, front === 'u'
+    ? isoBox(0.75, 1.05, 150, { top: '#f08a3c', uCol: C.orange, vCol: '#b85a1c', u: face, v: side })!
+    : isoBox(1.05, 0.75, 150, { top: '#f08a3c', vCol: C.orange, uCol: '#b85a1c', v: face, u: side })!);
+}
+
+/**
+ * A copy of a pack sprite under a new key, repainted along a colour ramp by its
+ * brightness (dark to light), keeping its shading, dents and grime. Soft shadow pixels
+ * (faint and grey) are left as they are.
+ */
+export function recolourCopy(scene: Phaser.Scene, src: string, dst: string, ramp: string[]) {
+  if (!scene.textures.exists(src)) return;
+  const img = source(scene, src), { c, ctx } = canvas(img.width, img.height);
+  ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(0, 0, c.width, c.height), d = data.data, cols = ramp.map(hex);
+  let lo = 255, hi = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { const l = lum(d, i); lo = Math.min(lo, l); hi = Math.max(hi, l); }
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] <= 200) continue;
+    const t = Phaser.Math.Clamp((lum(d, i) - lo) / Math.max(1, hi - lo), 0, 1) * (cols.length - 1.001);
+    const a = cols[Math.floor(t)], b = cols[Math.floor(t) + 1], f = t - Math.floor(t);
+    for (let k = 0; k < 3; k++) d[i + k] = a[k] + (b[k] - a[k]) * f;
+  }
+  ctx.putImageData(data, 0, 0);
+  replaceTexture(scene, dst, c);
 }
 
 /** Placeholder character: teal jumpsuit, gold trim, bottle-cap badge. */
@@ -372,8 +409,8 @@ export function makePosterDecal(scene: Phaser.Scene, key: string, srcKey: string
 }
 
 /** Company Notice Board: cork board with the newest poster pinned to it. */
-export function makeNoticeBoard(scene: Phaser.Scene, srcKey: string | null) {
-  decal(scene, 'noticeBoard', 'ne', 1.2, 92, (ctx, w, h) => {
+export function makeNoticeBoard(scene: Phaser.Scene, srcKey: string | null, wall: Wall = 'ne', key = 'noticeBoard') {
+  decal(scene, key, wall, 1.2, 92, (ctx, w, h) => {
     ctx.fillStyle = '#3a2a1a'; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#b48a58'; ctx.fillRect(3, 3, w - 6, h - 6);
     for (let n = 0; n < 160; n++) { ctx.fillStyle = `rgba(80,50,20,${Math.random() * 0.35})`; ctx.fillRect(3 + Math.random() * (w - 8), 3 + Math.random() * (h - 8), 1.5, 1.5); }

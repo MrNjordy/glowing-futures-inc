@@ -1,8 +1,7 @@
 # Bunker
 
-A look test for the Glowing Futures Inc. bunker: one bright, slightly grimy isometric shelter room (10×10 tiles)
-with bunks, ration shelves, a terminal, a generator and a leaking machine. It has warm
-flickering lamps, a green radiation glow, and a placeholder character you can walk around.
+A look test for the Glowing Futures Inc. bunker: isometric shelter rooms you can walk
+around, starting in the Main Lobby with its giant bottle-cap door to the surface.
 Built with Phaser 3, TypeScript and Vite. There is no game logic, wallet or server.
 
 ## Run it
@@ -13,7 +12,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5180. Walk with WASD or the arrow keys, or click a spot on the floor.
+Then open http://localhost:5180: the game opens in the Lobby. Walk with WASD or the arrow keys, or click a spot on the floor.
 You play the bobblehead employee (see "The employee" below); the camera is about 25% closer
 than the whole room and follows him. `?player=pixel` brings back our pixel player.
 
@@ -24,32 +23,56 @@ than the whole room and follows him. `?player=pixel` brings back our pixel playe
 ## Rooms
 
 Each room is a setting in `src/rooms.ts`: its size in tiles, wall height, where you
-start, its name on the HUD, its light and the most of it the camera shows. The scene
-builds the floor, the player, walking and the camera the same way for every room;
-the contents come from the room's own builder. `?whole` zooms out to show the whole room.
+start, its name on the HUD, how the camera frames it, and its own look: its floor, its
+wall colours, its light (ambient colour and how dark the screen's edges go) and its one
+landmark. The gold stripe, the signs and the wear are common to every room. The scene
+builds the player, walking, the camera, lamps, posters and the notice board the same way
+everywhere; what fills a room comes from its own builder. `?whole` zooms out to show the
+whole room.
 
-- **Dormitory** (default): 10×10, as before.
-- **Lobby** (`?room=lobby`, `src/lobby.ts`): the main hall, 14×12, empty for now. Its
-  walls are about three times his height, drawn in code in the brand palette (teal
-  wainscot, gold stripe, cream above) and aged up close: rust at the bases and round the
-  bolts, scuffs and paint chips, patched pipes along the left wall. The floor is the
-  Dormitory's checker with mismatched replacement tiles, a concrete patch, cracks, rust
-  along the walls and a path worn in from the door. Warm, even light from wall lamps
-  and two enamel pendants; a marquee "WELCOME HOME" sign that stutters now and then.
+Shared by every room: the Glow-Cola machine (`makeGlowCola` in `src/decor.ts`, with its
+front on either wall), posters and the Company Notice Board (`hangPoster`,
+`hangNoticeBoard` and `onWall` in the scene), lamps (`addLamp`) and furniture placement
+(`prop`).
 
-  The door to the surface is a giant crimped bottle cap (21 crimps, worn silver, the
-  company badge from `website/assets/logo.webp` in the middle) in a heavy teal and rust
-  frame, about twice his height. Press E in front of it, or click it, and it rolls aside
-  along its track, turning as it goes, with the warning beacons spinning and dust
-  falling. Behind it is a short dark tunnel with a faint green glow from the surface; the
-  green stays by the door. Press again to close it. You can't go through yet.
+- **Lobby** (the default, `src/lobby.ts`): the main hall, a wide 20×12 rectangle.
+  - *Landmark:* the door to the surface in the middle of the long back wall, a giant
+    crimped bottle cap (21 crimps, worn silver, a cream radiation trefoil on teal in the
+    middle) in a heavy teal and rust frame, about twice
+    his height. Press E in front of it, or click it, and it rolls aside along its track,
+    turning as it goes, with the warning beacons spinning and dust falling. Behind it is
+    a short dark tunnel with a faint green glow from the surface; the green stays by the
+    door. Press again to close it. You can't go through yet.
+  - *Floor:* big grey-teal steel plates riveted at the corners, three vents, light
+    scuffs, two replaced plates. In the middle, in line with the door, a round rug about
+    5 tiles across: dark teal, the company logo (`website/assets/logo.webp`) woven in the
+    middle, a frayed gold edge.
+  - *Walls:* steel-teal panels riveted along their seams, a narrow cream band under the
+    cornice, the teal wainscot and gold stripe; rust at the bases, patched pipes and the
+    flickering "WELCOME HOME" sign on the left wall.
+  - *Light:* the brightest room: even white light from six hanging ceiling fixtures, no
+    pools on the floor, a lighter vignette. One tube stutters now and then.
+  - *Exits:* a doorway in the middle of each short side for the corridors to come: in the
+    left wall, onto a dim corridor ("Dormitories · Medical"); on the open right-hand side,
+    where no wall is drawn, marked on the floor ("Mess Hall · Stores"). Neither leads
+    anywhere yet.
+  - *Along the walls:* left of the door, a plant in the corner, three lockers (the pack's,
+    recoloured, one from another batch), the Glow-Cola machine, a bin (the pack's,
+    recoloured) and a poster; right of the door, past where it rolls to, Employee of the
+    Week, a poster, the notice board, and a plant in the other corner. A standing bunker
+    map right of the rug and two wooden benches at the front facing the door. The middle
+    stays open. Long free-standing things are sorted in half-tile slices so he can walk
+    behind one end and in front of the other.
+- **Dormitory** (`?room=dormitory`, `src/dormitory.ts`): the first test room, 10×10, kept
+  as it was only until it's deleted. Everything that is only its own is in that file;
+  deleting it and its entry in `src/rooms.ts` leaves the rest of the game working.
 
 ## Posters
 
 The posters on the walls are our own published visuals: every `propaganda-*`,
 `glowcola-*` and `poster-*` image. Each visit picks a different set at random, never the
-same poster twice, and a Glow-Cola poster always hangs by the vending machine. The
-Company Notice Board shows the newest one. Stand in front of a poster and press E, or
+same poster twice, a Glow-Cola poster by the vending machine, and where it can, each from
+a different group. The Company Notice Board shows the newest one. Stand in front of a poster and press E, or
 click it, to read it full size. Esc or a click closes it.
 
 To refresh them after posting new ones:

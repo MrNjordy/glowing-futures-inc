@@ -1,6 +1,16 @@
 // Starts the dev server, opens the game in headless Chromium and saves screenshots.
 // Usage: npm run shot
-//   shots/bunker.png         the room at the default zoom, the employee (the player) standing
+// The Lobby is the room the game opens in:
+//   shots/lobby-closed.png   the whole Lobby (?whole), door shut
+//   shots/lobby-open.png     the same with the door rolled aside
+//   shots/lobby-rug.png      a normal gameplay view, him standing by the rug
+//   shots/lobby-door.png     the door up close at the normal zoom, him standing beside it
+//   shots/lobby-rolling.png  the door halfway, beacons turning and dust falling
+//   shots/lobby-noart.png    the whole Lobby without the PVGames pack
+// The rest are of the old test room, the Dormitory (?room=dormitory), and the character
+// experiments in it:
+//   shots/dormitory.png      the Dormitory, for comparison (the same as bunker.png)
+//   shots/bunker.png         the Dormitory at the default zoom, the employee (the player) standing
 //   shots/bunker-stand.png   close-up of him standing
 //   shots/bunker-walk-se.png close-ups mid-walk, heading SE / NE / SW
 //   shots/bunker-walk-ne.png
@@ -29,13 +39,9 @@
 //   shots/bunker-hybrid-dirs.png    the hybrid in all 8 facings, standing (top) and walking
 //   shots/bunker-dweller-room.png   the hybrid standing in the room, and walking as him
 //   shots/bunker-noart.png   placeholder look without the PVGames tiles
-//   shots/lobby-closed.png   the Lobby (?room=lobby), the whole room (?whole), door shut
-//   shots/lobby-open.png     the same with the door rolled aside
-//   shots/lobby-door.png     the door up close at the normal zoom, him standing beside it
-//   shots/lobby-rolling.png  the door halfway, beacons turning and dust falling
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
-import { existsSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 
 const server = await createServer({ server: { port: 5181 }, logLevel: 'error' });
@@ -64,9 +70,10 @@ async function walk(keys, path, ms = 420) {
   await page.waitForTimeout(150);
 }
 
-await page.goto(url);
+await page.goto(url + '?room=dormitory');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker.png' });
+copyFileSync('shots/bunker.png', 'shots/dormitory.png');
 await closeUp('shots/bunker-stand.png');
 await walk(['KeyS', 'KeyD'], 'shots/bunker-walk-se.png');
 await walk(['KeyW', 'KeyD'], 'shots/bunker-walk-ne.png', 560);
@@ -90,7 +97,7 @@ await page.waitForTimeout(500);
 await closeUp('shots/bunker-reading.png', 380, 300, 70);
 
 // Every hairdo side by side, standing in the room: from the front, then turned away.
-await page.goto(url + '?player=pixel&lineup');
+await page.goto(url + '?room=dormitory&player=pixel&lineup');
 await page.waitForTimeout(2500);
 const row = await page.evaluate(() => {
   const s = window.__bunker, c = s.cameras.main;
@@ -103,7 +110,7 @@ await page.waitForTimeout(200);
 await page.screenshot({ path: 'shots/bunker-hairdos-back.png', clip: row });
 
 // The 8 facings, and the front-¾ walk frames below them.
-await page.goto(url + '?player=pixel&facings');
+await page.goto(url + '?room=dormitory&player=pixel&facings');
 await page.waitForTimeout(2500);
 const box = await page.evaluate(() => {
   const s = window.__bunker, c = s.cameras.main, all = [...s.lineup, ...s.walkStrip];
@@ -114,7 +121,7 @@ await page.screenshot({ path: 'shots/bunker-facings.png', clip: box });
 
 // The room pixel filter at each size, him standing in the same spot.
 for (const px of [1, 2, 3]) {
-  await page.goto(`${url}?player=pixel&px=${px}`);
+  await page.goto(`${url}?room=dormitory&player=pixel&px=${px}`);
   await page.waitForTimeout(2000);
   await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 6.7, y: 6.0 }; s.face = 'SE'; });
   await page.waitForTimeout(600);
@@ -126,7 +133,7 @@ const PACK = 'assets/pvgames/chars/packed/';
 
 // The employee, as you play him: front, side, back, and walking SE, at the normal zoom.
 if (existsSync(PACK + 'hybrid.json')) {
-  await page.goto(url);
+  await page.goto(url + '?room=dormitory');
   await page.waitForTimeout(2500);
   const at = () => page.evaluate(() => {
     const s = window.__bunker, c = s.cameras.main, b = s.roomDweller.body;
@@ -163,7 +170,7 @@ if (existsSync(PACK + 'hybrid.json')) {
 
 // The dweller experiment: side by side with our player, then up close.
 if (existsSync(PACK + 'dweller-13.json')) {
-  await page.goto(url + '?compare=1&px=1');
+  await page.goto(url + '?room=dormitory&compare=1&px=1');
   await page.waitForTimeout(2500);
   const all = await page.evaluate(() => {
     const s = window.__bunker, c = s.cameras.main, at = (o) => ({ x: (o.x - c.worldView.x) * c.zoom, y: (o.y - c.worldView.y) * c.zoom });
@@ -199,7 +206,7 @@ if (existsSync(PACK + 'dweller-13.json')) {
   await sharp({ create: { width: x, height: 250, channels: 4, background: '#444' } }).composite(tiles).png().toFile('shots/bunker-dweller-face.png');
 
   // The hybrid in every facing, standing and mid-stride.
-  await page.goto(url + '?as=hybrid&px=1');
+  await page.goto(url + '?room=dormitory&as=hybrid&px=1');
   await page.waitForTimeout(2500);
   const tiles8 = [];
   for (const [i, d] of ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'].entries()) for (const [j, walking] of [false, true].entries()) {
@@ -216,12 +223,12 @@ if (existsSync(PACK + 'dweller-13.json')) {
   await sharp({ create: { width: 8 * 202, height: 524, channels: 4, background: '#222' } }).composite(tiles8).png().toFile('shots/bunker-hybrid-dirs.png');
 
   // In the room: he stands by the reactor; walk up to him and he says hello. Then play as him.
-  await page.goto(url + '?player=pixel&px=1');
+  await page.goto(url + '?room=dormitory&player=pixel&px=1');
   await page.waitForTimeout(2500);
   await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 5.4, y: 7.2 }; s.face = 'SE'; });
   await page.waitForTimeout(700);
   const room = await page.screenshot({ clip: { x: 560, y: 360, width: 340, height: 260 } });
-  await page.goto(url + '?as=hybrid&px=1');
+  await page.goto(url + '?room=dormitory&as=hybrid&px=1');
   await page.waitForTimeout(2500);
   await page.keyboard.down('KeyS'); await page.keyboard.down('KeyD');
   await page.waitForTimeout(500);
@@ -232,31 +239,38 @@ if (existsSync(PACK + 'dweller-13.json')) {
   await sharp({ create: { width: 1370, height: 520, channels: 4, background: '#111' } }).composite([{ input: a, left: 0, top: 0 }, { input: b, left: 690, top: 0 }]).png().toFile('shots/bunker-dweller-room.png');
 }
 
-// The Lobby: the whole room shut and open, then the door up close with him beside it.
-await page.goto(url + '?room=lobby&whole');
+// The Lobby: the whole room shut and open, a normal view by the rug, then the door up
+// close with him beside it, and mid-roll.
+await page.goto(url + '?whole');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/lobby-closed.png' });
-await page.evaluate(() => window.__bunker.lobby.door.toggle());
+await page.evaluate(() => window.__bunker.content.door.toggle());
 await page.waitForTimeout(3300);
 await page.screenshot({ path: 'shots/lobby-open.png' });
-await page.goto(url + '?room=lobby');
+await page.goto(url);
 await page.waitForTimeout(2000);
-await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 2.75, y: 1.05 }; s.face = 'SE'; });
-await page.waitForTimeout(1500);
+await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 8.4, y: 9.0 }; s.face = 'SE'; });
+await page.waitForTimeout(1800);
+await page.screenshot({ path: 'shots/lobby-rug.png' });
+await page.evaluate(() => { const s = window.__bunker; s.pos = { x: s.content.door.gx - 2.25, y: 1.05 }; s.face = 'SE'; });
+await page.waitForTimeout(1800);
 const doorClip = await page.evaluate(() => {
-  const s = window.__bunker, c = s.cameras.main, i = s.lobby.door.img;
+  const s = window.__bunker, c = s.cameras.main, i = s.content.door.img;
   const x = (i.x - c.worldView.x) * c.zoom, y = (i.y - c.worldView.y) * c.zoom;
   return { x: Math.max(0, Math.round(x - 330)), y: Math.max(0, Math.round(y - 250)), width: 640, height: 430 };
 });
 await page.screenshot({ path: 'shots/lobby-door.png', clip: doorClip });
-await page.evaluate(() => window.__bunker.lobby.door.toggle());
+await page.evaluate(() => window.__bunker.content.door.toggle());
 await page.waitForTimeout(1100);
 await page.screenshot({ path: 'shots/lobby-rolling.png', clip: { ...doorClip, width: 760 } });
+await page.goto(url + '?whole&noart');
+await page.waitForTimeout(2500);
+await page.screenshot({ path: 'shots/lobby-noart.png' });
 
-await page.goto(url + '?noart');
+await page.goto(url + '?room=dormitory&noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, lobby-closed/-open/-door/-rolling');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-noart');
 await browser.close();
 await server.close();

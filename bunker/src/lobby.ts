@@ -1,23 +1,31 @@
 import Phaser from 'phaser';
 import logoUrl from '../../website/assets/logo.webp';
-import { C, decal, text } from './decor';
+import { C, decal, recolourCopy, text } from './decor';
 import { HH, HW, iso } from './iso';
 import type { BunkerScene } from './BunkerScene';
+import type { RoomContent, RoomLook } from './rooms';
 
-// The Lobby (?room=lobby): the main hall, empty for now but for its big door to the
-// surface. Everything here is drawn in code at load: the walls (taller than the
-// Dormitory's), the wear on them and on the floor, the door, its frame and the tunnel
-// behind it. Only the floor slabs are the pack's (or their placeholder), recoloured like
-// the Dormitory's. The door's badge is the company logo from the website.
+// The Lobby, the main hall and the room the game opens in: a wide 20×12 rectangle round
+// the giant cap door to the surface in the middle of the long back wall. Its own look:
+// big grey-teal steel floor plates, a round rug with the company logo in line with
+// the door, steel-teal walls and the brightest, whitest light in the bunker. Furniture
+// stands along the walls and leaves the middle open. Each short side has a doorway for
+// the corridors to come: a real one in the left wall, and on the open right-hand side
+// (no wall drawn there) an exit marked on the floor.
+//
+// Everything is drawn in code at load, apart from the lockers and the bin, which are the
+// pack's, recoloured (plain shapes without the pack). The Glow-Cola machine, the posters
+// and the notice board are the shared ones. The rug carries the company logo; the door's
+// badge is a radiation trefoil.
 
 const FT = 70;                 // flat px per tile, as for the wall decals
 const K = HH / HW;             // iso slope
 const SX = HW / FT;            // flat px -> screen px along a wall
 const WALL_H = 300;
 
-/** The door: a giant crimped bottle cap in the back-right wall (gy = 0). */
+/** The door: a giant crimped bottle cap in the middle of the back-right wall (gy = 0). */
 const DOOR = {
-  x: 5,          // centre, in tiles along the wall
+  x: 10,         // centre, in tiles along the wall
   r: 100,        // radius to the tips of the teeth, flat px (about twice his height across)
   teeth: 21,
   travel: 3.35,  // how far it rolls aside, in tiles
@@ -27,6 +35,15 @@ const DOOR = {
 const DOOR_CY = DOOR.r + 3;        // its centre's height above the floor (it stands on its track)
 const HOLE = DOOR.r * 0.88;        // the opening it covers
 const TUNNEL = 1.6;                // tiles from the opening to the surface hatch
+
+/** The doorway in the middle of the left wall (gx = 0), to the corridor for the dormitories. */
+const SIDE = { gy: 6, half: 0.85, h: 150 };
+/** The rug: round, in line with the door. */
+const RUG = { x: DOOR.x, y: 6, r: 2.5 };
+/** Ceiling fixtures, in two rows, placed so none hangs in front of the door. */
+const FIXTURES: [number, number][] = [[3.5, 4.8], [10, 4.8], [16.5, 4.8], [4.5, 9.6], [10, 9.6], [16.5, 9.6]];
+const FLICKY = 3;                  // the one whose tube stutters
+const FIXTURE_Z = 212;             // its height above the floor (hung on rods from the ceiling)
 
 // A fixed seed: the wear lands in the same places every visit.
 function rng(seed: number) { let s = seed; return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
@@ -46,34 +63,56 @@ const neWall = (gx: number, up: number) => { const p = iso(gx, 0); return { x: p
 /** A point on the back-left wall. */
 const nwWall = (gy: number, up: number) => { const p = iso(0, gy); return { x: p.x, y: p.y - up }; };
 
+type Walls = NonNullable<RoomLook['walls']>;
+
 // ---------- walls ----------
 
-const TEAL_LOWER = '#3f7d70', TRIM = '#2a4d45', RUST = '#8a4a1e', RUST_DARK = '#5a2e12';
+const RUST = '#8a4a1e';
 
-/** Teal wainscot, gold stripe, cream upper wall, then the age: rust, scuffs, chips, dirt. */
-function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number) {
-  const floor = h, wains = 124;
-  ctx.fillStyle = C.wallCream; ctx.fillRect(0, 0, w, h);
-  // Paint grain and a little soot under the ceiling.
-  for (let n = 0; n < w * 3; n++) {
-    ctx.fillStyle = rand() < 0.5 ? 'rgba(90,70,40,0.05)' : 'rgba(255,255,240,0.05)';
+/**
+ * The Lobby's walls: steel-teal panels riveted along their seams, a narrow cream band
+ * under the cornice, the teal wainscot and the gold stripe every room has, then the age:
+ * rust, scuffs, chips, dirt.
+ */
+function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number, pal: Walls) {
+  const floor = h, wains = 124, band = 18, top = 12 + band + 3, bottom = floor - wains - 20;
+  const seam = Math.round((top + bottom) / 2 + 8);
+  ctx.fillStyle = pal.upper; ctx.fillRect(0, 0, w, h);
+  // Each sheet a touch different: some newer, some duller.
+  for (let x = 0; x < w; x += FT * 2) for (const [y0, y1] of [[top, seam], [seam, bottom]]) {
+    const k = (rand() - 0.5) * 0.1;
+    ctx.fillStyle = k > 0 ? `rgba(235,250,245,${k})` : `rgba(10,30,26,${-k})`; ctx.fillRect(x, y0, FT * 2, y1 - y0);
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0, 'rgba(255,255,255,0.09)'); g.addColorStop(1, 'rgba(0,15,12,0.08)');
+    ctx.fillStyle = g; ctx.fillRect(x, y0, FT * 2, y1 - y0);
+  }
+  for (let n = 0; n < w * 3; n++) { // grain
+    ctx.fillStyle = rand() < 0.5 ? 'rgba(10,30,25,0.05)' : 'rgba(230,250,245,0.05)';
     ctx.fillRect(rand() * w, rand() * h, 1 + rand() * 2, 1 + rand() * 2);
   }
-  const soot = ctx.createLinearGradient(0, 0, 0, 70);
-  soot.addColorStop(0, 'rgba(60,45,25,0.22)'); soot.addColorStop(1, 'rgba(60,45,25,0)');
-  ctx.fillStyle = soot; ctx.fillRect(0, 0, w, 70);
-  // Upper wall: big painted panels.
-  ctx.fillStyle = 'rgba(80,65,40,0.14)';
-  for (let x = FT * 2; x < w; x += FT * 2) ctx.fillRect(x, 16, 1.5, floor - wains - 30);
-  // Cornice.
-  ctx.fillStyle = TRIM; ctx.fillRect(0, 0, w, 12);
-  ctx.fillStyle = C.gold; ctx.fillRect(0, 12, w, 3);
+  // Seams, with rivets along them.
+  ctx.fillStyle = 'rgba(12,30,26,0.55)'; ctx.fillRect(0, seam - 1, w, 2);
+  ctx.fillStyle = 'rgba(200,232,222,0.22)'; ctx.fillRect(0, seam + 1, w, 1);
+  for (let x = FT * 2; x < w; x += FT * 2) {
+    ctx.fillStyle = 'rgba(12,30,26,0.55)'; ctx.fillRect(x - 1, top, 2, bottom - top);
+    ctx.fillStyle = 'rgba(200,232,222,0.22)'; ctx.fillRect(x + 1, top, 1, bottom - top);
+    for (let y = top + 9; y < bottom - 4; y += 17) { rivet(ctx, x - 6, y, rand); rivet(ctx, x + 6, y, rand); }
+  }
+  for (let x = 9; x < w; x += 17) rivet(ctx, x, seam - 6, rand);
+  const soot = ctx.createLinearGradient(0, 0, 0, 80);
+  soot.addColorStop(0, 'rgba(20,35,30,0.3)'); soot.addColorStop(1, 'rgba(20,35,30,0)');
+  ctx.fillStyle = soot; ctx.fillRect(0, 0, w, 80);
+  // Cornice, the cream band, a gold line.
+  ctx.fillStyle = pal.trim; ctx.fillRect(0, 0, w, 12);
+  ctx.fillStyle = pal.band; ctx.fillRect(0, 12, w, band);
+  ctx.fillStyle = 'rgba(90,75,45,0.16)'; for (let x = 0; x < w; x += 3) if (rand() < 0.3) ctx.fillRect(x, 12 + rand() * band, 2, 2);
+  ctx.fillStyle = C.gold; ctx.fillRect(0, 12 + band, w, 3);
   // Wainscot, stripe, trims.
-  ctx.fillStyle = TEAL_LOWER; ctx.fillRect(0, floor - wains, w, wains);
-  ctx.fillStyle = TRIM; ctx.fillRect(0, floor - wains - 20, w, 6);
+  ctx.fillStyle = pal.lower; ctx.fillRect(0, floor - wains, w, wains);
+  ctx.fillStyle = pal.trim; ctx.fillRect(0, floor - wains - 20, w, 6);
   ctx.fillStyle = C.gold; ctx.fillRect(0, floor - wains - 14, w, 14);
   ctx.fillStyle = 'rgba(255,240,200,0.35)'; ctx.fillRect(0, floor - wains - 14, w, 2);
-  ctx.fillStyle = TRIM; ctx.fillRect(0, floor - 10, w, 10);
+  ctx.fillStyle = pal.trim; ctx.fillRect(0, floor - 10, w, 10);
   // Wainscot panels: seams and bolts, each bolt with a little rust round it.
   for (let x = FT; x < w; x += FT) {
     ctx.fillStyle = 'rgba(10,30,25,0.45)'; ctx.fillRect(x - 1, floor - wains, 2, wains - 10);
@@ -87,7 +126,7 @@ function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: ()
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y + (rand() - 0.5) * 4); ctx.stroke();
   }
   for (let n = 0; n < w / 45; n++) chip(ctx, rand() * w, floor - 14 - rand() * (wains - 20), 2 + rand() * 5, rand);
-  for (let n = 0; n < w / 90; n++) chip(ctx, rand() * w, 30 + rand() * (floor - wains - 60), 1.5 + rand() * 3, rand, true);
+  for (let n = 0; n < w / 90; n++) chip(ctx, rand() * w, top + 10 + rand() * (bottom - top - 20), 1.5 + rand() * 3, rand, true);
   // Rust creeping up from the floor, with a few runs.
   for (let x = 0; x < w; x += 2) {
     const hgt = 6 + Math.abs(Math.sin(x * 0.031) * 14 + Math.sin(x * 0.11) * 6) + rand() * 4;
@@ -96,6 +135,19 @@ function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: ()
     ctx.fillStyle = g; ctx.fillRect(x, floor - hgt, 2, hgt);
   }
   for (let n = 0; n < w / 60; n++) streak(ctx, rand() * w, floor - 10, -(10 + rand() * 30), rand);
+  // Rust weeping from a few of the upper rivets.
+  for (let n = 0; n < w / 120; n++) streak(ctx, FT * 2 * Math.ceil(rand() * (w / FT / 2 - 1)) + (rand() < 0.5 ? -6 : 6), top + 12 + rand() * (bottom - top - 40), 12 + rand() * 26, rand);
+}
+
+/** A small panel rivet; now and then a rusty one. */
+function rivet(ctx: CanvasRenderingContext2D, x: number, y: number, rand: () => number) {
+  if (rand() < 0.12) {
+    const g = ctx.createRadialGradient(x, y + 1, 0, x, y + 1, 6);
+    g.addColorStop(0, 'rgba(125,58,20,0.55)'); g.addColorStop(1, 'rgba(125,58,20,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y + 1, 6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#3a4f4a'; ctx.beginPath(); ctx.arc(x, y, 1.9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(205,225,218,0.75)'; ctx.beginPath(); ctx.arc(x - 0.5, y - 0.5, 0.8, 0, Math.PI * 2); ctx.fill();
 }
 
 function bolt(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rand: () => number) {
@@ -135,11 +187,12 @@ function vpipe(ctx: CanvasRenderingContext2D, x: number, y0: number, y1: number,
   ctx.fillStyle = g; ctx.fillRect(x - d / 2, y0, d, y1 - y0);
 }
 
-/** Pipes along the back-left wall, patched where they've given trouble over the years. */
+
+/** Pipes along the back-left wall, over the doorway, patched where they've given trouble over the years. */
 function paintPipes(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number) {
   const steel: [string, string, string] = ['#7d8f88', '#b9c6c0', '#4c5a55'];
   const copper: [string, string, string] = ['#8a5a32', '#d89a62', '#5a3418'];
-  const ys = [h - 176, h - 156];
+  const ys = [h - 214, h - 194];
   pipe(ctx, 0, w, ys[0], 14, steel);
   pipe(ctx, 0, w, ys[1], 10, copper);
   // Brackets.
@@ -157,28 +210,20 @@ function paintPipes(ctx: CanvasRenderingContext2D, w: number, h: number, rand: (
     streak(ctx, x + len * 0.7, y + d / 2 + 2, 10 + rand() * 12, rand);
   };
   patch(w * 0.18, ys[0], 14, 34, '#a8a08a');
-  patch(w * 0.63, ys[0], 14, 26, '#8f9a7a');
+  patch(w * 0.66, ys[0], 14, 26, '#8f9a7a');
   // A taped repair on the copper line: cream tape, wound round and round.
-  const tx = w * 0.42;
+  const tx = w * 0.3;
   ctx.fillStyle = '#e6dcb8'; ctx.fillRect(tx, ys[1] - 7, 30, 14);
   ctx.strokeStyle = 'rgba(120,100,60,0.5)'; ctx.lineWidth = 1;
   for (let x = tx + 3; x < tx + 30; x += 4) { ctx.beginPath(); ctx.moveTo(x, ys[1] - 7); ctx.lineTo(x - 3, ys[1] + 7); ctx.stroke(); }
   streak(ctx, tx + 14, ys[1] + 7, 22, rand);
-  // A valve wheel and a down pipe into the floor near the front.
+  // A valve wheel and a down pipe into the floor near the back corner.
   const vx = w * 0.86;
   vpipe(ctx, vx, ys[0], h - 6, 12, steel);
   ctx.strokeStyle = C.red; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(vx, h - 70, 11, 0, Math.PI * 2); ctx.stroke();
   for (let a = 0; a < 4; a++) { ctx.beginPath(); ctx.moveTo(vx, h - 70); ctx.lineTo(vx + Math.cos(a * Math.PI / 2 + 0.4) * 11, h - 70 + Math.sin(a * Math.PI / 2 + 0.4) * 11); ctx.stroke(); }
   ctx.fillStyle = '#3a2a1a'; ctx.beginPath(); ctx.arc(vx, h - 70, 3, 0, Math.PI * 2); ctx.fill();
-}
-
-/** A warm wall light: a brass back plate and a frosted shade, drawn on the wall. */
-function sconce(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  ctx.fillStyle = '#6a4a22'; ctx.beginPath(); ctx.ellipse(x, y + 6, 9, 13, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = C.gold; ctx.beginPath(); ctx.ellipse(x, y + 5, 7, 11, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.moveTo(x - 14, y + 2); ctx.lineTo(x + 14, y + 2); ctx.lineTo(x + 9, y - 14); ctx.lineTo(x - 9, y - 14); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(240,168,58,0.5)'; ctx.fillRect(x - 14, y, 28, 2);
 }
 
 /** The door's frame: a heavy teal ring with rust, rivets and hazard-striped feet. */
@@ -226,104 +271,394 @@ function paintFrame(ctx: CanvasRenderingContext2D, cx: number, cy: number, rand:
   for (const s of [-1, 1]) bolt(ctx, cx + s * 84, py + 15, 2, rand);
 }
 
-// ---------- floor wear ----------
 
+/** The left doorway's frame: teal jambs with hazard-striped feet and a lintel naming where it goes. */
+function paintDoorway(ctx: CanvasRenderingContext2D, cx: number, floor: number, rand: () => number) {
+  const half = SIDE.half * FT, top = floor - SIDE.h;
+  for (const s of [-1, 1]) {
+    const x = cx + s * (half + 9);
+    ctx.fillStyle = '#244a43'; ctx.fillRect(x - 9, top - 18, 18, floor - top + 18);
+    ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(x - 9, top - 18, 2, floor - top + 18);
+    for (let y = floor - 36; y > floor - 60; y -= 8) { ctx.fillStyle = (floor - y) % 16 ? C.gold : '#1d1a14'; ctx.fillRect(x - 9, y, 18, 8); }
+    for (const y of [top + 14, top + 70, floor - 72]) bolt(ctx, x, y, 2.4, rand);
+    const g = ctx.createRadialGradient(x, floor - 8, 0, x, floor - 8, 18);
+    g.addColorStop(0, 'rgba(130,58,20,0.7)'); g.addColorStop(1, 'rgba(130,58,20,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - 18, floor - 26, 36, 26);
+  }
+  ctx.fillStyle = '#1d3a34'; ctx.fillRect(cx - half - 18, top - 26, 2 * half + 36, 26);
+  ctx.fillStyle = '#244a43'; ctx.fillRect(cx - half - 16, top - 24, 2 * half + 32, 22);
+  ctx.strokeStyle = C.gold; ctx.lineWidth = 1.2; ctx.strokeRect(cx - half - 12, top - 21, 2 * half + 24, 16);
+  text(ctx, 'DORMITORIES · MEDICAL', cx + 4, top - 12.5, 7, C.gold);
+  ctx.fillStyle = C.gold; ctx.beginPath(); ctx.moveTo(cx - half - 7, top - 13); ctx.lineTo(cx - half - 1, top - 17); ctx.lineTo(cx - half - 1, top - 9); ctx.fill();
+  for (const s of [-1, 1]) bolt(ctx, cx + s * (half + 10), top - 13, 1.8, rand);
+}
+
+// ---------- floor ----------
+
+const U = 100; // drawing units per tile on the floor canvases
+
+/** Draw in floor coordinates (tiles × U) on a canvas whose (0, 0) tile point sits at (ox, oy). */
+const onFloor = (ctx: CanvasRenderingContext2D, ox: number, oy: number) => ctx.setTransform(HW / U, HH / U, -HW / U, HH / U, ox, oy);
+
+/** Diagonal hazard stripes over a floor rectangle (tiles). */
+function hazard(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, alongX: boolean) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x0 * U, y0 * U, (x1 - x0) * U, (y1 - y0) * U); ctx.clip();
+  ctx.fillStyle = '#1d1a14'; ctx.fillRect(x0 * U, y0 * U, (x1 - x0) * U, (y1 - y0) * U);
+  ctx.fillStyle = C.gold;
+  const a = alongX ? x0 : y0, b = alongX ? x1 : y1;
+  for (let t = a - 1; t < b + 1; t += 0.24) {
+    ctx.beginPath();
+    if (alongX) { ctx.moveTo(t * U, y0 * U); ctx.lineTo((t + 0.12) * U, y0 * U); ctx.lineTo((t + 0.12 + (y1 - y0)) * U, y1 * U); ctx.lineTo((t + (y1 - y0)) * U, y1 * U); }
+    else { ctx.moveTo(x0 * U, t * U); ctx.lineTo(x0 * U, (t + 0.12) * U); ctx.lineTo(x1 * U, (t + 0.12 + (x1 - x0)) * U); ctx.lineTo(x1 * U, (t + (x1 - x0)) * U); }
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(30,25,15,0.25)'; for (let n = 0; n < 40; n++) ctx.fillRect((x0 + Math.random() * (x1 - x0)) * U, (y0 + Math.random() * (y1 - y0)) * U, 3, 2);
+  ctx.restore();
+}
+
+/**
+ * Big grey-teal steel plates (2×2 tiles), riveted at the corners: calm, so whatever
+ * stands on them stands out. A few vents, light scuffs, two replaced plates, rust along
+ * the walls, the door's track and the two exits.
+ */
 function paintFloor(scene: Phaser.Scene, W: number, H: number) {
   const rand = rng(99);
   const { c, ctx } = canvas((W + H) * HW, (W + H) * HH);
-  const P = (gx: number, gy: number) => { const p = iso(gx, gy); return [p.x + H * HW, p.y] as const; };
-  const tile = (i: number, j: number) => { ctx.beginPath(); for (const [u, v] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]) ctx.lineTo(...P(u, v)); ctx.closePath(); };
-  const cream = (i: number, j: number) => (i + j) % 2 === 0;
-
-  // Mismatched tiles: replacements from another batch over the years, and one concrete patch.
-  const creams = ['#e8d49a', '#e3c9a6', '#d9cfa0'], teals = ['#5d8a6c', '#3f7a74', '#4a8a86'];
-  const swaps = [[2, 9], [9, 3], [11, 8], [4, 6], [7, 10], [12, 4], [1, 4], [10, 11], [13, 6]];
-  for (const [n, [i, j]] of swaps.entries()) {
-    const col = cream(i, j) ? creams[n % 3] : teals[n % 3];
-    tile(i, j); ctx.fillStyle = col; ctx.globalAlpha = 0.8; ctx.fill(); ctx.globalAlpha = 1;
-    ctx.strokeStyle = 'rgba(60,50,35,0.6)'; ctx.lineWidth = 1.2; ctx.stroke();
-  }
-  tile(12, 9); ctx.fillStyle = '#9b968a'; ctx.globalAlpha = 0.9; ctx.fill(); ctx.globalAlpha = 1;
-  for (let n = 0; n < 60; n++) { const [x, y] = P(12 + rand(), 9 + rand()); ctx.fillStyle = `rgba(60,55,45,${rand() * 0.4})`; ctx.fillRect(x, y, 1.5, 1.5); }
-
-  // Cracks.
-  const crack = (i: number, j: number) => {
-    const [x, y] = P(i + 0.2 + rand() * 0.6, j + 0.2 + rand() * 0.6);
-    const a0 = rand() * Math.PI * 2;
-    for (const dir of [0, Math.PI]) {
-      let px = x, py = y, a = a0 + dir;
-      for (let k = 0; k < 5; k++) {
-        a += (rand() - 0.5) * 1.2;
-        const nx = px + Math.cos(a) * (5 + rand() * 8), ny = py + Math.sin(a) * (4 + rand() * 6) * 0.8;
-        ctx.strokeStyle = 'rgba(255,245,220,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px + 0.8, py + 0.8); ctx.lineTo(nx + 0.8, ny + 0.8); ctx.stroke();
-        ctx.strokeStyle = 'rgba(40,30,20,0.85)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke();
-        px = nx; py = ny;
+  onFloor(ctx, H * HW, 0);
+  const P = 2, s = P * U;
+  const replaced = new Set(['1,4', '8,1']);
+  for (let i = 0; i < W / P; i++) for (let j = 0; j < H / P; j++) {
+    const x0 = i * s, y0 = j * s, fresh = replaced.has(`${i},${j}`);
+    const k = 1 + (rand() - 0.5) * 0.07;
+    const col = fresh ? [136, 160, 160] : [124 * k, 148 * k, 143 * k];
+    ctx.fillStyle = `rgb(${col.map(Math.round).join(',')})`; ctx.fillRect(x0, y0, s, s);
+    // Brushed grain along the plate, and a soft sheen across it.
+    for (let n = 0; n < 90; n++) {
+      ctx.fillStyle = rand() < 0.5 ? `rgba(255,255,255,${0.025 + rand() * 0.035})` : `rgba(15,35,30,${0.03 + rand() * 0.04})`;
+      ctx.fillRect(x0 + rand() * s * 0.85, y0 + rand() * s, 14 + rand() * 40, 1.2);
+    }
+    const g = ctx.createLinearGradient(x0, y0, x0 + s, y0 + s);
+    g.addColorStop(0, 'rgba(255,255,255,0.05)'); g.addColorStop(1, 'rgba(0,10,8,0.06)');
+    ctx.fillStyle = g; ctx.fillRect(x0, y0, s, s);
+    // The seam: a dark groove and a light lip.
+    ctx.strokeStyle = 'rgba(18,32,29,0.8)'; ctx.lineWidth = 3.4; ctx.strokeRect(x0 + 1.7, y0 + 1.7, s - 3.4, s - 3.4);
+    ctx.strokeStyle = 'rgba(225,240,235,0.28)'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(x0 + 4.5, y0 + s - 4); ctx.lineTo(x0 + 4.5, y0 + 4.5); ctx.lineTo(x0 + s - 4, y0 + 4.5); ctx.stroke();
+    // Rivets at the corners (a replaced plate has more, and they're still bright).
+    const at = [[14, 14], [s - 14, 14], [s - 14, s - 14], [14, s - 14]];
+    if (fresh) at.push([s / 2, 14], [s - 14, s / 2], [s / 2, s - 14], [14, s / 2]);
+    for (const [rx, ry] of at) {
+      const x = x0 + rx, y = y0 + ry;
+      if (!fresh && rand() < 0.35) {
+        const r = ctx.createRadialGradient(x, y, 0, x, y, 13);
+        r.addColorStop(0, 'rgba(125,60,22,0.5)'); r.addColorStop(1, 'rgba(125,60,22,0)');
+        ctx.fillStyle = r; ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
       }
+      ctx.fillStyle = '#3b4a46'; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = fresh ? '#e2ece8' : '#a9bcb6'; ctx.beginPath(); ctx.arc(x - 1.2, y - 1.2, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+    if (fresh) {
+      // A weld bead round it, and the stores' stencil.
+      ctx.strokeStyle = 'rgba(70,80,76,0.55)'; ctx.lineWidth = 2.2; ctx.setLineDash([3, 2]); ctx.strokeRect(x0 + 6, y0 + 6, s - 12, s - 12); ctx.setLineDash([]);
+      text(ctx, 'REPL. 1187', x0 + s / 2, y0 + s / 2, 16, 'rgba(30,52,47,0.32)');
+    }
+  }
+
+  // Floor vents: dark slots, slats, screws, and the dust they gather.
+  const vent = (gx: number, gy: number, w: number, h: number) => {
+    const x0 = gx * U, y0 = gy * U, ww = w * U, hh = h * U, alongX = w >= h;
+    const dust = ctx.createRadialGradient(x0 + ww / 2, y0 + hh / 2, 0, x0 + ww / 2, y0 + hh / 2, Math.max(ww, hh) * 0.75);
+    dust.addColorStop(0, 'rgba(55,58,52,0.18)'); dust.addColorStop(1, 'rgba(55,58,52,0)');
+    ctx.fillStyle = dust; ctx.fillRect(x0 - ww * 0.3, y0 - hh * 0.3, ww * 1.6, hh * 1.6);
+    ctx.fillStyle = '#3f4c49'; ctx.fillRect(x0 - 5, y0 - 5, ww + 10, hh + 10);
+    ctx.fillStyle = '#121817'; ctx.fillRect(x0, y0, ww, hh);
+    for (let t = 7; t < (alongX ? ww : hh) - 4; t += 10) {
+      ctx.fillStyle = '#5a6763';
+      if (alongX) ctx.fillRect(x0 + t, y0 + 3, 4.5, hh - 6); else ctx.fillRect(x0 + 3, y0 + t, ww - 6, 4.5);
+      ctx.fillStyle = 'rgba(210,225,220,0.4)';
+      if (alongX) ctx.fillRect(x0 + t, y0 + 3, 1.3, hh - 6); else ctx.fillRect(x0 + 3, y0 + t, ww - 6, 1.3);
+    }
+    for (const [x, y] of [[x0 - 1, y0 - 1], [x0 + ww + 1, y0 - 1], [x0 + ww + 1, y0 + hh + 1], [x0 - 1, y0 + hh + 1]]) {
+      ctx.fillStyle = '#2a3432'; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
     }
   };
-  for (const [i, j] of [[3, 2], [8, 5], [6, 9], [11, 2], [2, 6], [9, 8], [5, 4]]) crack(i, j);
+  vent(3.0, 1.45, 1.1, 0.5);
+  vent(17.2, 9.7, 1.1, 0.5);
+  vent(1.3, 9.0, 0.5, 1.1);
 
-  // The path worn in from the door: dull and a little grubby down the middle, polished
-  // along it where boots slide, with scuffs either side.
-  const route = [[DOOR.x, 0.5], [DOOR.x + 0.6, 2.4], [6.6, 4.8], [7.4, 7.6], [7.8, 11.8]] as const;
-  const stroke = (width: number, col: string, blur: number) => {
-    ctx.save(); ctx.filter = `blur(${blur}px)`; ctx.strokeStyle = col; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath(); for (const [gx, gy] of route) ctx.lineTo(...P(gx, gy)); ctx.stroke(); ctx.restore();
+  // Light scuffs: heel marks and trolley arcs, more where people go.
+  const scuff = (gx: number, gy: number, spread: number, n: number) => {
+    for (let k = 0; k < n; k++) {
+      const x = (gx + (rand() - 0.5) * spread) * U, y = (gy + (rand() - 0.5) * spread) * U, a = rand() * Math.PI * 2, len = 6 + rand() * 22;
+      ctx.strokeStyle = rand() < 0.7 ? `rgba(30,40,36,${0.06 + rand() * 0.08})` : `rgba(240,250,245,${0.05 + rand() * 0.06})`;
+      ctx.lineWidth = 1.5 + rand() * 2.5;
+      ctx.beginPath(); ctx.arc(x, y, len, a, a + 0.4 + rand() * 0.6); ctx.stroke();
+    }
   };
-  stroke(100, 'rgba(95,72,40,0.2)', 14);
-  stroke(52, 'rgba(80,60,30,0.2)', 8);
-  stroke(22, 'rgba(255,245,225,0.12)', 5);
-  for (let n = 0; n < 160; n++) {
-    const t = rand() * (route.length - 1), k = Math.floor(t), f = t - k;
-    const gx = route[k][0] + (route[k + 1][0] - route[k][0]) * f + (rand() - 0.5) * 1.1;
-    const gy = route[k][1] + (route[k + 1][1] - route[k][1]) * f + (rand() - 0.5) * 1.1;
-    const [x, y] = P(gx, gy);
-    ctx.strokeStyle = `rgba(50,35,20,${0.08 + rand() * 0.14})`; ctx.lineWidth = 1 + rand() * 1.5;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 12, y + (rand() - 0.5) * 5); ctx.stroke();
-  }
+  scuff(DOOR.x, 1.4, 3.2, 50); scuff(1.2, SIDE.gy, 2, 30); scuff(W - 1.2, SIDE.gy, 2, 30); scuff(W / 2, H / 2, W, 90);
 
-  // Rust stains along the wall bases, and dirt in the corner.
+  // Rust stains along the wall bases (not across the doorway), and dirt in the corner.
   const base = (a: [number, number], b: [number, number], out: [number, number]) => {
-    for (let t = 0; t < 1; t += 0.004) {
+    for (let t = 0; t < 1; t += 0.003) {
       const gx = a[0] + (b[0] - a[0]) * t, gy = a[1] + (b[1] - a[1]) * t, d = 0.08 + Math.abs(Math.sin(t * 37) * 0.18) + rand() * 0.06;
-      const [x0, y0] = P(gx, gy), [x1, y1] = P(gx + out[0] * d, gy + out[1] * d);
-      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      if (out[0] && Math.abs(gy - SIDE.gy) < SIDE.half + 0.15) continue;
+      const g = ctx.createLinearGradient(gx * U, gy * U, (gx + out[0] * d) * U, (gy + out[1] * d) * U);
       g.addColorStop(0, 'rgba(120,55,20,0.45)'); g.addColorStop(1, 'rgba(120,55,20,0)');
-      ctx.strokeStyle = g; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.strokeStyle = g; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(gx * U, gy * U); ctx.lineTo((gx + out[0] * d) * U, (gy + out[1] * d) * U); ctx.stroke();
     }
   };
   base([0, 0], [W, 0], [0, 1]);
   base([0, 0], [0, H], [1, 0]);
-  const [cx0, cy0] = P(0, 0), corner = ctx.createRadialGradient(cx0, cy0, 0, cx0, cy0, 90);
-  corner.addColorStop(0, 'rgba(50,38,22,0.35)'); corner.addColorStop(1, 'rgba(50,38,22,0)');
-  ctx.fillStyle = corner; ctx.fillRect(cx0 - 90, cy0, 180, 90);
+  const corner = ctx.createRadialGradient(0, 0, 0, 0, 0, 1.4 * U);
+  corner.addColorStop(0, 'rgba(40,40,30,0.3)'); corner.addColorStop(1, 'rgba(40,40,30,0)');
+  ctx.fillStyle = corner; ctx.fillRect(0, 0, 1.4 * U, 1.4 * U);
 
   // The door's track: two grooves in a hazard-striped steel plate, from where it stands
   // shut to where it rolls aside.
   const x0 = DOOR.x - 1.7, x1 = DOOR.x + DOOR.travel + 1.6;
-  ctx.beginPath(); for (const [gx, gy] of [[x0, 0], [x1, 0], [x1, 0.62], [x0, 0.62]]) ctx.lineTo(...P(gx, gy)); ctx.closePath();
-  ctx.fillStyle = '#5b625e'; ctx.fill();
-  ctx.save(); ctx.clip();
-  for (let gx = x0 - 1; gx < x1 + 1; gx += 0.18) {
-    ctx.beginPath(); for (const [u, v] of [[gx, 0.44], [gx + 0.09, 0.44], [gx + 0.17, 0.62], [gx + 0.08, 0.62]]) ctx.lineTo(...P(u, v)); ctx.closePath();
-    ctx.fillStyle = Math.round(gx / 0.18) % 2 ? C.gold : '#1d1a14'; ctx.fill();
-  }
-  ctx.restore();
+  ctx.fillStyle = '#5b625e'; ctx.fillRect(x0 * U, 0, (x1 - x0) * U, 0.62 * U);
+  hazard(ctx, x0, 0.44, x1, 0.62, true);
   for (const gy of [0.12, 0.3]) {
-    ctx.strokeStyle = '#181a19'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(...P(x0 + 0.1, gy)); ctx.lineTo(...P(x1 - 0.1, gy)); ctx.stroke();
-    ctx.strokeStyle = 'rgba(220,230,225,0.45)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(...P(x0 + 0.1, gy + 0.03)); ctx.lineTo(...P(x1 - 0.1, gy + 0.03)); ctx.stroke();
+    ctx.fillStyle = '#181a19'; ctx.fillRect((x0 + 0.1) * U, gy * U - 3, (x1 - x0 - 0.2) * U, 6);
+    ctx.fillStyle = 'rgba(220,230,225,0.45)'; ctx.fillRect((x0 + 0.1) * U, (gy + 0.03) * U, (x1 - x0 - 0.2) * U, 1.5);
   }
   for (let gx = x0 + 0.2; gx < x1; gx += 0.6) for (const gy of [0.04, 0.38]) {
-    const [x, y] = P(gx, gy); ctx.fillStyle = '#2c302e'; ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(130,60,20,0.35)'; ctx.beginPath(); ctx.arc(x, y + 1, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(130,60,20,0.35)'; ctx.beginPath(); ctx.arc(gx * U, gy * U + 1, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2c302e'; ctx.beginPath(); ctx.arc(gx * U, gy * U, 3, 0, Math.PI * 2); ctx.fill();
   }
-  // Scattered scuffs and old stains everywhere else.
-  for (let n = 0; n < 90; n++) {
-    const [x, y] = P(rand() * W, rand() * H);
-    ctx.fillStyle = `rgba(70,50,25,${0.04 + rand() * 0.08})`;
-    ctx.beginPath(); ctx.ellipse(x, y, 3 + rand() * 12, 2 + rand() * 6, 0, 0, Math.PI * 2); ctx.fill();
+
+  // The exits: a threshold plate in the left doorway; on the open right-hand side, where
+  // no wall is drawn, a hazard strip, chevrons and the stencil saying where it goes.
+  const y0 = SIDE.gy - SIDE.half, y1 = SIDE.gy + SIDE.half;
+  ctx.fillStyle = '#5b625e'; ctx.fillRect(0, y0 * U, 0.42 * U, (y1 - y0) * U);
+  hazard(ctx, 0.24, y0, 0.42, y1, false);
+  hazard(ctx, W - 0.3, y0, W, y1, false);
+  ctx.globalAlpha = 0.78;
+  for (const cx of [W - 1.55, W - 1.0]) {
+    ctx.fillStyle = C.gold; ctx.beginPath();
+    ctx.moveTo((cx - 0.2) * U, (SIDE.gy - 0.55) * U); ctx.lineTo(cx * U, (SIDE.gy - 0.55) * U); ctx.lineTo((cx + 0.3) * U, SIDE.gy * U);
+    ctx.lineTo(cx * U, (SIDE.gy + 0.55) * U); ctx.lineTo((cx - 0.2) * U, (SIDE.gy + 0.55) * U); ctx.lineTo((cx + 0.1) * U, SIDE.gy * U); ctx.closePath(); ctx.fill();
   }
-  put(scene, 'lobbyFloorWear', c);
+  ctx.save(); ctx.translate((W - 2.25) * U, SIDE.gy * U); ctx.rotate(-Math.PI / 2);
+  text(ctx, 'MESS HALL · STORES', 0, 0, 22, C.gold);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  // The paint's been walked on: knock a little out of the chevrons and stencil.
+  ctx.globalCompositeOperation = 'destination-out';
+  for (let n = 0; n < 220; n++) { ctx.fillStyle = `rgba(0,0,0,${0.15 + rand() * 0.4})`; ctx.fillRect((W - 2.6 + rand() * 2.2) * U, (SIDE.gy - 1.1 + rand() * 2.2) * U, 2 + rand() * 4, 2 + rand() * 3); }
+  ctx.globalCompositeOperation = 'source-over';
+  // ...and the floor shows through where it's gone.
+  put(scene, 'lobbyFloor', c);
+}
+
+/** A radiation trefoil centred on (x, y): a hub and three blades, one pointing along -y. */
+function trefoil(ctx: CanvasRenderingContext2D, x: number, y: number, R: number, col: string) {
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.arc(x, y, R * 0.155, 0, Math.PI * 2); ctx.fill();
+  for (let k = 0; k < 3; k++) {
+    const m = -Math.PI / 2 + (k * Math.PI * 2) / 3, h = Math.PI / 6;
+    ctx.beginPath(); ctx.arc(x, y, R, m - h, m + h); ctx.arc(x, y, R * 0.23, m + h, m - h, true); ctx.closePath(); ctx.fill();
+  }
+}
+
+/** The rug: dark teal with the company logo woven in the middle and a frayed gold edge. */
+function paintRug(scene: Phaser.Scene, logo: CanvasImageSource | null) {
+  const rand = rng(5), R = RUG.r * U, ext = (RUG.r + 0.4) * Math.SQRT2;
+  const { c, ctx } = canvas(2 * ext * HW, 2 * ext * HH);
+  onFloor(ctx, c.width / 2, c.height / 2);
+  // The fringe, frayed: threads missing here and there, a few long and loose.
+  for (let n = 0; n < 640; n++) {
+    if (rand() < 0.1) continue;
+    const a = (n / 640) * Math.PI * 2 + (rand() - 0.5) * 0.01, loose = rand() < 0.03;
+    const len = loose ? 18 + rand() * 18 : 6 + rand() * 11, bend = loose ? (rand() - 0.5) * 0.25 : (rand() - 0.5) * 0.05;
+    ctx.strokeStyle = rand() < 0.7 ? '#d2a04a' : '#e9dcb4'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * (R - 2), Math.sin(a) * (R - 2));
+    ctx.quadraticCurveTo(Math.cos(a) * (R + len / 2), Math.sin(a) * (R + len / 2), Math.cos(a + bend) * (R + len), Math.sin(a + bend) * (R + len)); ctx.stroke();
+  }
+  // The body, with a woven ring texture.
+  ctx.fillStyle = '#163c36'; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+  for (let r = 6; r < R; r += 4.5) { ctx.strokeStyle = `rgba(${rand() < 0.5 ? '0,0,0' : '120,190,170'},0.07)`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); }
+  // The gold border, braided, and a thin cream ring inside it.
+  ctx.strokeStyle = '#c99a42'; ctx.lineWidth = 0.24 * U; ctx.beginPath(); ctx.arc(0, 0, R - 0.12 * U, 0, Math.PI * 2); ctx.stroke();
+  for (let n = 0; n < 160; n++) {
+    const a = (n / 160) * Math.PI * 2, r0 = R - 0.23 * U, r1 = R - 0.01 * U;
+    ctx.strokeStyle = 'rgba(90,60,20,0.45)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a + 0.02) * r1, Math.sin(a + 0.02) * r1); ctx.stroke();
+  }
+  ctx.strokeStyle = '#e6dcbf'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(0, 0, R - 0.36 * U, 0, Math.PI * 2); ctx.stroke();
+  // The company logo, without its own crimped edge, turned to read upright from where
+  // you look at the room; woven, so a little dulled and flecked.
+  const lr = 1.7 * U;
+  ctx.save(); ctx.rotate(-Math.PI / 4);
+  ctx.beginPath(); ctx.arc(0, 0, lr, 0, Math.PI * 2); ctx.clip();
+  if (logo) {
+    const lw = (lr * 2) / 0.78; // the logo's inner circle is about 78% of its width
+    ctx.drawImage(logo, -lw / 2, -lw / 2, lw, lw);
+    ctx.fillStyle = 'rgba(22,60,54,0.18)'; ctx.fillRect(-lr, -lr, lr * 2, lr * 2);
+    for (let n = 0; n < 1400; n++) { ctx.fillStyle = `rgba(${rand() < 0.5 ? '10,30,26' : '235,225,195'},${rand() * 0.16})`; ctx.fillRect((rand() - 0.5) * 2 * lr, (rand() - 0.5) * 2 * lr, 2.5, 1.5); }
+  } else {
+    text(ctx, 'GLOWING', 0, -22, 34, C.gold); text(ctx, 'FUTURES', 0, 22, 34, C.gold);
+  }
+  ctx.restore();
+  ctx.strokeStyle = '#c99a42'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, lr + 3, 0, Math.PI * 2); ctx.stroke();
+  // Age: a path worn pale across it from the door, specks, an old stain.
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.clip();
+  ctx.filter = 'blur(10px)'; ctx.strokeStyle = 'rgba(205,215,195,0.13)'; ctx.lineWidth = 0.9 * U;
+  ctx.beginPath(); ctx.moveTo(0.1 * U, -R); ctx.lineTo(-0.15 * U, R); ctx.stroke(); ctx.filter = 'none';
+  for (let n = 0; n < 900; n++) { ctx.fillStyle = `rgba(${rand() < 0.6 ? '20,20,15' : '230,225,200'},${rand() * 0.12})`; ctx.fillRect((rand() - 0.5) * 2 * R, (rand() - 0.5) * 2 * R, 2, 2); }
+  ctx.fillStyle = 'rgba(60,40,18,0.18)'; ctx.beginPath(); // an old spill, never quite out
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, r = 16 + rand() * 12; ctx.lineTo(1.25 * U + Math.cos(a) * r, 0.95 * U + Math.sin(a) * r); }
+  ctx.fill();
+  ctx.restore();
+  put(scene, 'lobbyRug', c);
+}
+
+// ---------- furniture drawn in code ----------
+
+type Pt = readonly [number, number];
+/** A canvas for something standing on a footprint of fw × fh tiles and up to `tall` px high. */
+function standing(fw: number, fh: number, tall: number, pad: number) {
+  const { c, ctx } = canvas((fw + fh) * HW + pad * 2, (fw + fh) * HH + tall + pad * 2);
+  const ox = fh * HW + pad, oy = tall + pad;
+  const P = (u: number, v: number, z = 0): Pt => [ox + (u - v) * HW, oy + (u + v) * HH - z];
+  return { c, ctx, P };
+}
+function poly(ctx: CanvasRenderingContext2D, pts: Pt[], fill: string) {
+  ctx.fillStyle = fill; ctx.beginPath(); for (const [x, y] of pts) ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
+}
+/** A box from (u0, v0, z0) to (u1, v1, z1): its top, its +v face (lit) and its +u face (shaded). */
+function box(ctx: CanvasRenderingContext2D, P: (u: number, v: number, z?: number) => Pt, u0: number, v0: number, u1: number, v1: number, z0: number, z1: number, col: [string, string, string]) {
+  poly(ctx, [P(u0, v1, z0), P(u1, v1, z0), P(u1, v1, z1), P(u0, v1, z1)], col[1]);
+  poly(ctx, [P(u1, v0, z0), P(u1, v1, z0), P(u1, v1, z1), P(u1, v0, z1)], col[2]);
+  poly(ctx, [P(u0, v0, z1), P(u1, v0, z1), P(u1, v1, z1), P(u0, v1, z1)], col[0]);
+}
+
+/** A wooden bench, 2.6 tiles long, facing -v (the door): seat slats, a backrest, cast-iron ends. */
+function paintBench(rand: () => number) {
+  const L = 2.6, D = 0.55, pad = 6, s = standing(L, D, 90, pad), { ctx, P } = s;
+  const iron: [string, string, string] = ['#3d6c63', '#2f5f57', '#1f413b'];
+  const wood: [string, string, string] = ['#b37b44', '#94612f', '#6f4521'];
+  for (const u of [0.12, L - 0.22]) {
+    box(ctx, P, u, 0.06, u + 0.1, 0.12, 0, 32, iron);
+    box(ctx, P, u, 0.42, u + 0.1, 0.5, 0, 80, iron);
+    box(ctx, P, u, 0.06, u + 0.1, 0.5, 26, 32, iron);
+  }
+  for (const [v0, v1] of [[0.02, 0.14], [0.155, 0.275], [0.29, 0.41]]) box(ctx, P, 0, v0, L, v1, 32, 37, wood);
+  // Worn pale where people sit, scratched.
+  ctx.save(); ctx.globalAlpha = 0.25; poly(ctx, [P(0.5, 0.05, 37), P(L - 0.5, 0.05, 37), P(L - 0.5, 0.4, 37), P(0.5, 0.4, 37)], '#e8c48e'); ctx.restore();
+  for (let n = 0; n < 26; n++) {
+    const u = 0.1 + rand() * (L - 0.2), v = 0.05 + rand() * 0.34, [x, y] = P(u, v, 37);
+    ctx.strokeStyle = 'rgba(60,35,15,0.4)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 4 + rand() * 8, y + (rand() - 0.5) * 3); ctx.stroke();
+  }
+  for (const [z0, z1] of [[46, 58], [64, 76]]) box(ctx, P, 0.02, 0.43, L - 0.02, 0.49, z0, z1, wood);
+  // A brass plaque on the backrest.
+  const [bx, by] = P(L / 2 - 0.15, 0.49, 72);
+  ctx.save(); ctx.setTransform(SX, SX * K, 0, 1, bx, by); ctx.fillStyle = '#d9a648'; ctx.fillRect(0, 0, 21, 6); ctx.fillStyle = '#7a5520'; ctx.fillRect(3, 2.5, 15, 1); ctx.restore();
+  return s;
+}
+
+/** A potted plant: a dented teal enamel bucket with a gold band, a leafy plant past its best. */
+function paintPlant(rand: () => number) {
+  const F = 0.8, pad = 34, s = standing(F, F, 150, pad), { ctx, P } = s;
+  const [cx, cy] = P(F / 2, F / 2), rx = 0.3 * HW * Math.SQRT2, ry = 0.3 * HH * Math.SQRT2, ph = 46;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(cx, cy + 2, rx * 1.15, ry * 1.15, 0, 0, Math.PI * 2); ctx.fill();
+  const g = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0);
+  g.addColorStop(0, '#4f8f80'); g.addColorStop(0.45, '#2f6c61'); g.addColorStop(1, '#173a34');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy, rx * 0.86, ry * 0.86, 0, 0, Math.PI); ctx.lineTo(cx - rx, cy - ph); ctx.ellipse(cx, cy - ph, rx, ry, 0, Math.PI, 0, true); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = C.gold; ctx.fillRect(cx - rx * 0.97, cy - ph + 8, rx * 1.94, 5);
+  for (let n = 0; n < 10; n++) { // chipped enamel, rust in the chips
+    const x = cx - rx * 0.8 + rand() * rx * 1.6, y = cy - ph + 14 + rand() * (ph - 18);
+    ctx.fillStyle = 'rgba(130,62,22,0.7)'; ctx.beginPath(); ctx.ellipse(x, y, 1.5 + rand() * 2.5, 1 + rand() * 2, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#4c3522'; ctx.beginPath(); ctx.ellipse(cx, cy - ph, rx * 0.9, ry * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#6aa594'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(cx, cy - ph, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+  // Leaves: long, arching out from the middle; the old ones lower and yellowing.
+  const leaves = Array.from({ length: 19 }, (_, i) => ({ a: (i / 19) * Math.PI * 2 + rand() * 0.3, up: 40 + rand() * 75, out: 18 + rand() * 30, i }))
+    .sort((p, q) => Math.sin(p.a) - Math.sin(q.a));
+  for (const l of leaves) {
+    const old = l.up < 58, x0 = cx, y0 = cy - ph - 4;
+    const tx = x0 + Math.cos(l.a) * l.out * 1.4, ty = y0 - l.up + Math.max(0, Math.sin(l.a)) * 14;
+    const mx = x0 + Math.cos(l.a) * l.out * 0.5, my = y0 - l.up * 0.95;
+    const col = old ? (rand() < 0.5 ? '#9a9a3e' : '#5c8a3c') : ['#3f7d3a', '#4f9444', '#5ea24f'][l.i % 3];
+    const w = 6 + rand() * 4, nx = -Math.sin(l.a) * w, ny = Math.cos(l.a) * w * 0.4;
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(mx + nx, my + ny - w * 0.3, tx, ty); ctx.quadraticCurveTo(mx - nx, my - ny + w * 0.3, x0, y0); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,50,20,0.45)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, tx, ty); ctx.stroke();
+    if (old && rand() < 0.6) { ctx.fillStyle = 'rgba(120,80,30,0.6)'; ctx.beginPath(); ctx.arc(tx, ty, 2, 0, Math.PI * 2); ctx.fill(); }
+  }
+  return s;
+}
+
+/** The standing bunker map: a framed board on two iron legs, facing +v. */
+function paintMapBoard(rand: () => number) {
+  const L = 1.7, D = 0.24, pad = 8, s = standing(L, D, 150, pad), { ctx, P } = s;
+  const iron: [string, string, string] = ['#3d6c63', '#2f5f57', '#1f413b'];
+  for (const u of [0.16, L - 0.26]) {
+    box(ctx, P, u - 0.06, 0, u + 0.16, D, 0, 5, iron);          // foot
+    box(ctx, P, u, 0.08, u + 0.1, 0.16, 5, 60, iron);          // post
+  }
+  const bw = Math.round(L * FT), bh = 92, z1 = 148, v = 0.16;
+  const flat = canvas(bw, bh), f = flat.ctx;
+  f.fillStyle = '#2a1e12'; f.fillRect(0, 0, bw, bh);
+  f.fillStyle = C.teal; f.fillRect(3, 3, bw - 6, bh - 6);
+  f.strokeStyle = C.gold; f.lineWidth = 1.5; f.strokeRect(5.5, 5.5, bw - 11, bh - 11);
+  text(f, 'SHELTER BLOCK C · DIRECTORY', bw / 2, 13, 6, C.gold);
+  f.fillStyle = '#e8dfc4'; f.fillRect(9, 20, bw - 18, bh - 29);
+  f.strokeStyle = 'rgba(47,108,97,0.18)'; f.lineWidth = 0.6;
+  for (let x = 9; x < bw - 9; x += 6) { f.beginPath(); f.moveTo(x, 20); f.lineTo(x, bh - 9); f.stroke(); }
+  for (let y = 20; y < bh - 9; y += 6) { f.beginPath(); f.moveTo(9, y); f.lineTo(bw - 9, y); f.stroke(); }
+  // Corridors, then the rooms on them.
+  const mx = bw / 2, room = (x: number, y: number, w: number, h: number, label: string, fill: string, ink = C.teal) => {
+    f.fillStyle = fill; f.fillRect(x - w / 2, y - h / 2, w, h); f.strokeStyle = '#173a34'; f.lineWidth = 1; f.strokeRect(x - w / 2, y - h / 2, w, h);
+    text(f, label, x, y + 0.5, 4.2, ink);
+  };
+  f.strokeStyle = '#2f6c61'; f.lineWidth = 3;
+  f.beginPath(); f.moveTo(mx, 30); f.lineTo(mx, 72); f.moveTo(18, 52); f.lineTo(bw - 18, 52); f.moveTo(bw - 30, 52); f.lineTo(bw - 30, 74); f.stroke();
+  room(mx, 28, 30, 9, 'SURFACE', '#b9e38a');
+  room(mx, 52, 30, 11, 'LOBBY', '#f2c46a');
+  room(24, 44, 26, 9, 'DORMS', '#cfe1da'); room(24, 61, 26, 9, 'MEDICAL', '#cfe1da');
+  room(bw - 28, 44, 30, 9, 'MESS HALL', '#cfe1da'); room(bw - 30, 74, 30, 9, 'STORES', '#cfe1da');
+  room(mx, 74, 30, 9, 'REACTOR', '#f0b08a');
+  f.fillStyle = C.red; f.beginPath(); f.arc(mx - 10, 52, 2.2, 0, Math.PI * 2); f.fill();
+  text(f, 'YOU ARE HERE', mx, 84, 3.8, C.red);
+  for (let n = 0; n < 60; n++) { f.fillStyle = `rgba(80,60,30,${rand() * 0.16})`; f.fillRect(9 + rand() * (bw - 18), 20 + rand() * (bh - 29), 2, 2); }
+  f.fillStyle = 'rgba(255,255,255,0.12)'; f.fillRect(9, 20, bw - 18, 6);
+  // Board edge (its thickness), then the face, sheared onto the plane v = const.
+  box(ctx, P, 0, v - 0.05, L, v, z1 - bh, z1, ['#3a2a1a', '#2a1e12', '#1d150c']);
+  const [ox, oy] = P(0, v, z1);
+  ctx.save(); ctx.setTransform(SX, SX * K, 0, 1, ox, oy); ctx.drawImage(flat.c, 0, 0); ctx.restore();
+  return s;
+}
+
+/** Employee of the Week, framed on the wall: a cheerful portrait and a brass name plate. */
+function paintEmployeeOfTheWeek(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.fillStyle = '#3a2a1a'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = C.gold; ctx.fillRect(3, 3, w - 6, h - 6);
+  ctx.fillStyle = C.teal; ctx.fillRect(6, 6, w - 12, h - 12);
+  text(ctx, 'EMPLOYEE', w / 2, 13, 7, C.gold); text(ctx, 'OF THE WEEK', w / 2, 21, 5.5, C.cream);
+  const px = 11, py = 27, pw = w - 22, ph = h - 50;
+  ctx.fillStyle = '#9cc8bb'; ctx.fillRect(px, py, pw, ph);
+  const rays = ctx.createRadialGradient(w / 2, py + ph * 0.45, 2, w / 2, py + ph * 0.45, pw * 0.7);
+  rays.addColorStop(0, '#f6e6b0'); rays.addColorStop(1, 'rgba(246,230,176,0)'); ctx.fillStyle = rays; ctx.fillRect(px, py, pw, ph);
+  ctx.save(); ctx.beginPath(); ctx.rect(px, py, pw, ph); ctx.clip();
+  const cx = w / 2, hy = py + ph * 0.42;
+  ctx.fillStyle = '#1f5a50'; ctx.beginPath(); ctx.ellipse(cx, py + ph + 4, pw * 0.42, ph * 0.38, 0, Math.PI, 0); ctx.fill(); // shoulders
+  ctx.fillStyle = C.gold; ctx.beginPath(); ctx.moveTo(cx - 8, py + ph - 14); ctx.lineTo(cx, py + ph - 6); ctx.lineTo(cx + 8, py + ph - 14); ctx.lineTo(cx + 5, py + ph - 16); ctx.lineTo(cx, py + ph - 10); ctx.lineTo(cx - 5, py + ph - 16); ctx.fill(); // collar
+  ctx.fillStyle = '#e8c9a0'; ctx.beginPath(); ctx.arc(cx, hy, 11, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#7a3a1c'; ctx.beginPath(); ctx.arc(cx, hy - 4, 12, Math.PI * 1.02, Math.PI * 1.98); ctx.fill(); // hair, set in waves
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(cx + s * 10, hy - 2, 4.5, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = '#2a1a10'; ctx.fillRect(cx - 5, hy - 1, 2, 2); ctx.fillRect(cx + 3, hy - 1, 2, 2);
+  ctx.strokeStyle = '#a0402a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(cx, hy + 3, 4, 0.2, Math.PI - 0.2); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#d9a648'; ctx.fillRect(10, h - 20, w - 20, 12);
+  text(ctx, 'J. OKAFOR · WK 1107', w / 2, h - 14, 4.6, '#3a2a1a');
+  // A gold star sticker, and the frame's grime.
+  ctx.fillStyle = '#ffd24a'; ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 2.6 : 6; ctx.lineTo(w - 15 + Math.cos(a) * r, 33 + Math.sin(a) * r); }
+  ctx.fill();
+  const g = ctx.createLinearGradient(0, h * 0.6, 0, h); g.addColorStop(0, 'rgba(60,40,20,0)'); g.addColorStop(1, 'rgba(60,40,20,0.2)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
 }
 
 // ---------- the door ----------
@@ -332,7 +667,7 @@ function paintFloor(scene: Phaser.Scene, W: number, H: number) {
 const capEdge = (a: number) => DOOR.r * (0.95 + 0.05 * Math.cos(a * DOOR.teeth));
 
 /** The flat face of the door, seen straight on: crimped rim, worn silver, the badge. */
-function paintDoorFace(logo: CanvasImageSource | null) {
+function paintDoorFace() {
   const r = DOOR.r, s = r * 2 + 4, { c, ctx } = canvas(s, s), m = s / 2;
   const rand = rng(21);
   // The crimped skirt of a bottle cap: 21 soft rounded flutes pressed into the metal, the
@@ -373,18 +708,18 @@ function paintDoorFace(logo: CanvasImageSource | null) {
     const g = ctx.createRadialGradient(x, y, 0, x, y, sz); g.addColorStop(0, 'rgba(135,60,22,0.55)'); g.addColorStop(1, 'rgba(135,60,22,0)');
     ctx.fillStyle = g; ctx.fillRect(x - sz, y - sz, sz * 2, sz * 2);
   }
-  // The badge: the company logo without its own crimped edge, in a gold ring.
+  // The badge: a radiation trefoil, cream on teal, in a gold ring.
   const br = r * 0.5;
   ctx.fillStyle = '#2a1e12'; ctx.beginPath(); ctx.arc(m, m, br + 6, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = C.gold; ctx.beginPath(); ctx.arc(m, m, br + 4, 0, Math.PI * 2); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.arc(m, m, br, 0, Math.PI * 2); ctx.clip();
-  if (logo) {
-    const lw = br * 2 / 0.78; // the logo's inner circle is about 78% of its width
-    ctx.drawImage(logo, m - lw / 2, m - lw / 2, lw, lw);
-    ctx.fillStyle = 'rgba(70,60,40,0.12)'; ctx.fillRect(m - br, m - br, br * 2, br * 2); // a little dulled
-  } else {
-    ctx.fillStyle = C.teal; ctx.fillRect(m - br, m - br, br * 2, br * 2);
-    text(ctx, 'GLOWING', m, m - 8, 11, C.gold); text(ctx, 'FUTURES', m, m + 6, 11, C.gold);
+  const bg = ctx.createRadialGradient(m - br * 0.3, m - br * 0.35, 2, m, m, br);
+  bg.addColorStop(0, '#24564d'); bg.addColorStop(1, C.teal);
+  ctx.fillStyle = bg; ctx.fillRect(m - br, m - br, br * 2, br * 2);
+  trefoil(ctx, m, m, br * 0.84, '#e6dcbf');
+  for (let n = 0; n < 40; n++) { // worn paint
+    const a = rand() * Math.PI * 2, rr = rand() * br, x = m + Math.cos(a) * rr, y = m + Math.sin(a) * rr;
+    ctx.fillStyle = `rgba(${rand() < 0.5 ? '160,165,160' : '120,55,20'},${0.2 + rand() * 0.3})`; ctx.fillRect(x, y, 1 + rand() * 2.5, 1 + rand() * 1.5);
   }
   ctx.restore();
   ctx.strokeStyle = 'rgba(255,240,200,0.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(m, m, br + 4, Math.PI, Math.PI * 1.6); ctx.stroke();
@@ -415,8 +750,8 @@ export class LobbyDoor {
   private drawnAt = NaN;
   readonly solid = { x0: DOOR.x - 1.45, y0: 0, x1: DOOR.x + 1.45, y1: 0.36 };
 
-  constructor(scene: BunkerScene, logo: CanvasImageSource | null) {
-    this.face = paintDoorFace(logo);
+  constructor(scene: BunkerScene) {
+    this.face = paintDoorFace();
     this.edge = paintDoorEdge();
     const r = DOOR.r, m = 6, dx = HW * DOOR.thick, dy = HH * DOOR.thick;
     const w = 2 * r * SX + dx + 2 * m, h = 2 * r * Math.hypot(1, SX * K) + dy + 2 * m;
@@ -468,9 +803,12 @@ export class LobbyDoor {
   }
 }
 
+
 // ---------- the room ----------
 
-export class Lobby {
+type Lamp = ReturnType<BunkerScene['addLamp']>;
+
+export class Lobby implements RoomContent {
   readonly door: LobbyDoor;
   private scene: BunkerScene;
   private beams: Phaser.GameObjects.Image[] = [];
@@ -481,6 +819,8 @@ export class Lobby {
   private greenGlow: Phaser.GameObjects.Image;
   private greenPool: Phaser.GameObjects.Image;
   private sign: { glow: Phaser.GameObjects.Image; light: Phaser.GameObjects.Light; off: number; next: number };
+  private fixtures: { housing: Phaser.GameObjects.Graphics; diffuser: Phaser.GameObjects.Graphics; at: { x: number; y: number }; fade: number }[] = [];
+  private tube!: { lamp: Lamp; diffuser: Phaser.GameObjects.Graphics; halo: Phaser.GameObjects.Image; base: number; off: number; next: number };
 
   static preload(scene: Phaser.Scene) {
     scene.load.image('lobbyLogo', logoUrl);
@@ -489,12 +829,16 @@ export class Lobby {
   constructor(scene: BunkerScene) {
     this.scene = scene;
     const { w: W, h: H } = scene.room;
+    const pal = scene.room.look.walls!;
     const rand = rng(7);
     const doorU = DOOR.x * FT;
 
-    // Floor wear, over the slabs.
+    // The floor and the rug.
     paintFloor(scene, W, H);
-    scene.add.image(iso(0, H).x, 0, 'lobbyFloorWear').setOrigin(0, 0).setDepth(-9950).setPipeline('Light2D');
+    scene.add.image(iso(0, H).x, 0, 'lobbyFloor').setOrigin(0, 0).setDepth(-10000).setPipeline('Light2D');
+    paintRug(scene, scene.textures.exists('lobbyLogo') ? scene.textures.get('lobbyLogo').getSourceImage() as HTMLImageElement : null);
+    const rugAt = iso(RUG.x, RUG.y);
+    scene.add.image(rugAt.x, rugAt.y, 'lobbyRug').setDepth(-9000).setPipeline('Light2D');
 
     // The tunnel behind the door: a short dark tube, the surface hatch at its end letting
     // in a faint green glow. Drawn in screen space: in this view a tube going straight
@@ -520,30 +864,50 @@ export class Lobby {
     const holeAt = neWall(DOOR.x, DOOR_CY);
     scene.add.image(holeAt.x, holeAt.y, 'lobbyTunnel').setOrigin(tx / 260, ty / 300).setDepth(-5001);
 
+    // The corridor beyond the left doorway: a dim floor and far wall going back into the
+    // dark, seen only through the opening.
+    const sideU = (H - SIDE.gy) * FT, nwOrigin = { x: iso(0, H).x, y: -WALL_H };
+    const cor = canvas(H * HW, WALL_H + H * HH), cc = cor.ctx;
+    cc.setTransform(SX, -SX * K, 0, 1, 0, H * HH);
+    cc.beginPath(); cc.rect(sideU - SIDE.half * FT, WALL_H - SIDE.h, SIDE.half * FT * 2, SIDE.h); cc.clip();
+    cc.setTransform(1, 0, 0, 1, 0, 0);
+    const Q = (gx: number, gy: number, z = 0): Pt => { const p = iso(gx, gy); return [p.x - nwOrigin.x, p.y - z - nwOrigin.y]; };
+    const depth = 3.2, a = SIDE.gy - SIDE.half, b = SIDE.gy + SIDE.half;
+    const fade = (from: Pt, to: Pt, near: string, far: string) => { const g = cc.createLinearGradient(from[0], from[1], to[0], to[1]); g.addColorStop(0, near); g.addColorStop(1, far); return g; };
+    poly(cc, [Q(0, a), Q(0, b), Q(-depth, b), Q(-depth, a)], '#000');
+    cc.fillStyle = fade(Q(0, SIDE.gy), Q(-depth, SIDE.gy), '#4b5a56', '#0b0f0e'); cc.beginPath(); for (const p of [Q(0, a), Q(0, b), Q(-depth, b), Q(-depth, a)]) cc.lineTo(...p); cc.fill();
+    cc.fillStyle = fade(Q(0, a, 60), Q(-depth, a, 60), '#2f5550', '#080c0b'); cc.beginPath(); for (const p of [Q(0, a), Q(-depth, a), Q(-depth, a, SIDE.h + 40), Q(0, a, SIDE.h + 40)]) cc.lineTo(...p); cc.fill();
+    cc.strokeStyle = 'rgba(240,168,58,0.45)'; cc.lineWidth = 3; cc.beginPath(); cc.moveTo(...Q(0, a, 64)); cc.lineTo(...Q(-depth, a, 64)); cc.stroke();
+    for (const d of [1, 2]) { cc.strokeStyle = 'rgba(10,16,15,0.6)'; cc.lineWidth = 2; cc.beginPath(); cc.moveTo(...Q(-d, a)); cc.lineTo(...Q(-d, b)); cc.stroke(); }
+    const lamp = Q(-2.1, a, 118), lg = cc.createRadialGradient(lamp[0], lamp[1], 0, lamp[0], lamp[1], 60);
+    lg.addColorStop(0, 'rgba(230,240,235,0.35)'); lg.addColorStop(1, 'rgba(230,240,235,0)'); cc.fillStyle = lg; cc.fillRect(lamp[0] - 60, lamp[1] - 60, 120, 120);
+    put(scene, 'lobbyCorridor', cor.c);
+    scene.add.image(nwOrigin.x, nwOrigin.y, 'lobbyCorridor').setOrigin(0, 0).setDepth(-5001);
+
     // Walls.
     decal(scene, 'lobbyWallNE', 'ne', W, WALL_H, (ctx, w, h) => {
-      paintWall(ctx, w, h, rand);
+      paintWall(ctx, w, h, rand, pal);
       // The opening, then its frame.
       ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(doorU, h - DOOR_CY, HOLE, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       paintFrame(ctx, doorU, h - DOOR_CY, rand, h);
-      sconce(ctx, 1.6 * FT, h - 205); sconce(ctx, 12.2 * FT, h - 205);
     });
     decal(scene, 'lobbyWallNW', 'nw', H, WALL_H, (ctx, w, h) => {
-      paintWall(ctx, w, h, rand);
+      paintWall(ctx, w, h, rand, pal);
+      ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(sideU - SIDE.half * FT, h - SIDE.h, SIDE.half * FT * 2, SIDE.h); ctx.restore();
+      paintDoorway(ctx, sideU, h, rand);
       paintPipes(ctx, w, h, rand);
-      sconce(ctx, (H - 2.4) * FT, h - 222); sconce(ctx, (H - 9.6) * FT, h - 222);
     });
     scene.add.image(0, -WALL_H, 'lobbyWallNE').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
-    scene.add.image(iso(0, H).x, -WALL_H, 'lobbyWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
+    scene.add.image(nwOrigin.x, nwOrigin.y, 'lobbyWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
     // The tops of the walls, so they read as thick.
     const cap = scene.add.graphics().setDepth(-4999), th = 0.12;
     const pt = (gx: number, gy: number) => { const p = iso(gx, gy); return new Phaser.Math.Vector2(p.x, p.y - WALL_H); };
     cap.fillStyle(0x1d3a34).fillPoints([pt(0, 0), pt(W, 0), pt(W, -th), pt(-th, -th)], true);
     cap.fillStyle(0x24463f).fillPoints([pt(0, 0), pt(-th, -th), pt(-th, H), pt(0, H)], true);
 
-    // The welcome sign over the pipes, with marquee bulbs: lit, and an unlit copy under it
+    // The welcome sign over the doorway and its pipes, with marquee bulbs: lit, and an unlit copy under it
     // for when it stutters.
-    const signGy = 6.2, signUp = 262;
+    const signGy = SIDE.gy, signUp = 262;
     const drawSign = (lit: boolean) => (ctx: CanvasRenderingContext2D, w: number, h: number) => {
       if (!lit) {
         ctx.fillStyle = '#2a1e12'; ctx.fillRect(0, 0, w, h);
@@ -569,21 +933,30 @@ export class Lobby {
     const signFloor = iso(1.4, signGy);
     this.sign = { glow, light: scene.lights.addLight(signFloor.x, signFloor.y - 120, 330, 0xffc070, 0.55), off: 0, next: 3 + Math.random() * 5 };
 
-    // Light: warm and even. Wall sconces and two enamel pendants, none of them strong
-    // enough to wash the floor out; the green only by the door.
-    const warm = 0xffb870;
-    for (const gx of [1.6, 12.2]) scene.addLamp(neWall(gx, 210), iso(gx, 2.2), warm, { radius: 540, intensity: 0.85, pool: 1.5, poolAlpha: 0.07, motes: false, steady: true });
-    for (const gy of [2.4, 9.6]) scene.addLamp(nwWall(gy, 226), iso(2.2, gy), warm, { radius: 540, intensity: 0.85, pool: 1.5, poolAlpha: 0.07, motes: false, steady: true });
-    for (const [gx, gy] of [[5.4, 6.2], [10.2, 6.6]]) {
-      const c = iso(gx, gy), bulb = 200;
-      scene.add.graphics().setDepth(4700).lineStyle(1.5, 0x2a2620, 0.9).lineBetween(c.x, c.y - bulb - 10, c.x, c.y - WALL_H)
-        .fillStyle(0x3a352c).fillEllipse(c.x, c.y - WALL_H, 14, 6)
-        // A cream enamel shade with a teal band.
-        .fillStyle(0xe6dcc0).fillTriangle(c.x - 22, c.y - bulb + 2, c.x + 22, c.y - bulb + 2, c.x, c.y - bulb - 16)
-        .fillStyle(0x2f6c61).fillRect(c.x - 22, c.y - bulb, 44, 3)
-        .fillStyle(0xfff0c8).fillEllipse(c.x, c.y - bulb + 3, 16, 5);
-      scene.addLamp({ x: c.x, y: c.y - bulb + 6 }, c, 0xffc890, { radius: 660, intensity: 0.68, pool: 2.2, poolAlpha: 0.05, steady: true });
-    }
+    // Light: the brightest room in the bunker. Rows of ceiling fixtures give an even, clean
+    // white light (wide and soft, so no hot spots and no pools on the floor); one tube
+    // stutters now and then.
+    FIXTURES.forEach(([gx, gy], i) => {
+      const Z = FIXTURE_Z, p = (u: number, v: number, z: number) => { const q = iso(u, v); return new Phaser.Math.Vector2(q.x, q.y - z); };
+      const g = scene.add.graphics().setDepth(4700);
+      g.lineStyle(2, 0x222826, 0.95);
+      for (const u of [gx - 0.55, gx + 0.55]) {
+        g.lineBetween(p(u, gy, Z + 12).x, p(u, gy, Z + 12).y, p(u, gy, WALL_H).x, p(u, gy, WALL_H).y);
+        g.fillStyle(0x3a4441).fillEllipse(p(u, gy, WALL_H).x, p(u, gy, WALL_H).y, 10, 5); // the ceiling rose
+      }
+      const u0 = gx - 0.75, u1 = gx + 0.75, v0 = gy - 0.17, v1 = gy + 0.17;
+      g.fillStyle(0x56645f).fillPoints([p(u0, v0, Z + 12), p(u1, v0, Z + 12), p(u1, v1, Z + 12), p(u0, v1, Z + 12)], true);
+      const diffuser = scene.add.graphics().setDepth(4701);
+      diffuser.fillStyle(0xf4faf8).fillPoints([p(u0, v1, Z), p(u1, v1, Z), p(u1, v1, Z + 12), p(u0, v1, Z + 12)], true);
+      diffuser.fillStyle(0xdbe6e2).fillPoints([p(u1, v0, Z), p(u1, v1, Z), p(u1, v1, Z + 12), p(u1, v0, Z + 12)], true);
+      diffuser.fillStyle(0x8a9894).fillRect(p(gx, v1, Z + 6).x - 1, p(gx, v1, Z + 6).y - 6, 2, 12);
+      const c = p(gx, gy, Z);
+      const halo = scene.add.image(c.x, c.y + 4, 'glow').setTint(0xeef6ff).setBlendMode(Phaser.BlendModes.ADD).setScale(0.5, 0.14).setAlpha(0.42).setDepth(4699);
+      const floor = iso(gx, gy);
+      this.fixtures.push({ housing: g, diffuser, at: { x: c.x, y: c.y - 6 }, fade: 1 });
+      const lamp = scene.addLamp({ x: c.x, y: c.y }, floor, 0xf2f6ff, { radius: 980, intensity: 0.3, poolAlpha: 0, halo: false, steady: true });
+      if (i === FLICKY) this.tube = { lamp, diffuser, halo, base: lamp.base, off: 0, next: 5 + Math.random() * 6 };
+    });
 
     // The surface glow: barely there while it's shut, then green through the opening.
     const front = iso(DOOR.x, 1.2);
@@ -607,7 +980,70 @@ export class Lobby {
       emitting: false,
     }).setDepth(-4880);
 
-    this.door = new LobbyDoor(scene, scene.textures.exists('lobbyLogo') ? scene.textures.get('lobbyLogo').getSourceImage() as HTMLImageElement : null);
+    this.furnish(scene, rand);
+    this.door = new LobbyDoor(scene);
+  }
+
+  /** Along the walls, leaving the middle and the door's track clear. */
+  private furnish(scene: BunkerScene, rand: () => number) {
+    const W = scene.room.w;
+    // Wall-backed things: he's always in front of them, so they sit just behind him in depth.
+    const back = (gx: number) => 0.2 + gx * 0.001;
+    const drawn = (key: string, s: { c: HTMLCanvasElement }, pad: number) => { put(scene, key, s.c); return pad; };
+
+    // Back wall, left of the door: a plant in the corner, three lockers, the Glow-Cola
+    // machine, a bin and a poster.
+    const plantPad = drawn('lobbyPlant', paintPlant(rand), 34);
+    scene.prop('lobbyPlant', 0.12, 0.12, 0.8, 0.8, { dy: plantPad, depth: back(0) });
+    scene.prop('lobbyPlant', W - 0.92, 0.12, 0.8, 0.8, { dy: plantPad, depth: back(W) }).setFlipX(true);
+    recolourCopy(scene, 'lockerNE', 'lobbyLocker', ['#14302a', '#2a5a52', '#4f857b', '#8fb8ad', '#d2e6df']);
+    recolourCopy(scene, 'lockerNE', 'lobbyLocker2', ['#162c2c', '#2f5458', '#56808a', '#98b7bd', '#dce9ea']); // one replaced, from another batch
+    for (const [n, gx] of [1.25, 2.0, 2.75].entries()) {
+      const key = n === 1 ? 'lobbyLocker2' : 'lobbyLocker';
+      const img = scene.prop(key, gx, 0, 0.75, 0.75, { depth: back(gx) });
+      img.setScale(92 / img.width).setX(img.x + 6);
+    }
+    scene.prop('vendingNE', 3.9, 0, 1.05, 0.75, { depth: back(3.9) });
+    recolourCopy(scene, 'bin', 'lobbyBin', ['#22302d', '#3f5753', '#6d8a84', '#a9c1ba']);
+    const bin = scene.prop('lobbyBin', 5.35, 0.12, 0.42, 0.42, { depth: back(5.35) });
+    bin.setScale(44 / bin.width);
+    scene.hangPoster('ne', 6.75, 192, 0.95, { fallback: 'posterGlowCola', want: 'glowcola' });
+
+    // Back wall, right of the door, past where it rolls to: Employee of the Week, a
+    // poster, the Company Notice Board.
+    decal(scene, 'lobbyEotW', 'ne', 0.95, 104, paintEmployeeOfTheWeek);
+    scene.onWall('lobbyEotW', 'ne', 15.75, 192).setRotation(0.025); // never quite straight
+    scene.hangPoster('ne', 17.05, 192, 0.95, { fallback: 'posterDug' });
+    scene.hangNoticeBoard('ne', 18.45, 188);
+
+    // Free-standing: the map board right of the rug, two benches at the front facing the
+    // door. Long things are cut into slices along their length, each sorted on its own,
+    // so he can walk behind one end and in front of the other.
+    this.sliced('lobbyMap', paintMapBoard(rand), 8, 13.7, 5.25, 1.7, 0.24);
+    const bench = paintBench(rand);
+    this.sliced('lobbyBench', bench, 6, 6.3, 10.05, 2.6, 0.55);
+    this.sliced('lobbyBench', bench, 6, 11.1, 10.05, 2.6, 0.55);
+  }
+
+  /** Place a long thing (along gx) as slices half a tile wide, each with its own depth. */
+  private sliced(key: string, s: { c: HTMLCanvasElement }, pad: number, gx: number, gy: number, fw: number, fh: number) {
+    const scene = this.scene;
+    if (!scene.textures.exists(key)) put(scene, key, s.c);
+    const w = s.c.width, h = s.c.height, ox = fh * HW + pad, oy = h - pad - (fw + fh) * HH;
+    const at = iso(gx, gy), n = Math.ceil(fw / 0.5);
+    for (let k = 0; k < n; k++) {
+      const u0 = (k * fw) / n, u1 = ((k + 1) * fw) / n;
+      const x0 = k === 0 ? 0 : Math.round(ox + (u0 - fh / 2) * HW), x1 = k === n - 1 ? w : Math.round(ox + (u1 - fh / 2) * HW);
+      scene.add.image(at.x, at.y, key).setOrigin(ox / w, oy / h).setCrop(x0, 0, x1 - x0, h)
+        .setDepth(gx + (u0 + u1) / 2 + gy + fh / 2).setPipeline('Light2D');
+    }
+    scene.solids.push({ x0: gx, y0: gy, x1: gx + fw, y1: gy + fh });
+  }
+
+  /** In front of the door: open or close it. */
+  action(p: { x: number; y: number }) {
+    if (!this.near(p)) return null;
+    return { label: this.door.opening ? 'E · Close door' : 'E · Open door', at: this.promptAt(), use: () => this.door.toggle() };
   }
 
   /** Standing in front of the door (shut or rolled aside). */
@@ -622,7 +1058,14 @@ export class Lobby {
     return 0.12 + this.door.open * 2.4 / (d2 + 3) + Math.random() * 0.03;
   }
 
-  update(dt: number, time: number) {
+  update(dt: number, time: number, me: { x: number; y: number }) {
+    // A fixture he's standing behind fades, so it never hides him.
+    const at = iso(me.x, me.y);
+    for (const f of this.fixtures) {
+      const behind = Math.abs(f.at.x - at.x) < 70 && f.at.y > at.y - 150 && f.at.y < at.y + 30;
+      f.fade += ((behind ? 0.25 : 1) - f.fade) * Math.min(1, dt * 8);
+      f.housing.setAlpha(f.fade); f.diffuser.setAlpha(f.fade);
+    }
     const d = this.door, was = d.moving;
     d.update(dt);
     // Beacons spin while it moves and for a moment after.
@@ -639,6 +1082,16 @@ export class Lobby {
     this.green.intensity = 0.12 + 1.1 * o;
     this.greenGlow.setAlpha(0.45 * o);
     this.greenPool.setAlpha(0.03 + 0.16 * o);
+
+    // One ceiling tube stutters now and then.
+    const t = this.tube;
+    t.next -= dt;
+    if (t.next <= 0 && t.off <= 0) { t.off = 0.2 + Math.random() * 0.5; t.next = 6 + Math.random() * 10; }
+    t.off -= dt;
+    const lit = t.off > 0 ? Math.random() < 0.45 : true;
+    t.lamp.base = t.base * (lit ? 1 : 0.25);
+    t.halo.setAlpha(lit ? 0.42 : 0.05);
+    t.diffuser.setAlpha(this.fixtures[FLICKY].fade * (lit ? 1 : 0.35));
 
     // The welcome sign stutters now and then.
     const s = this.sign;
