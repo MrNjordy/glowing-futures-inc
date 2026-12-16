@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
 import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, grid, iso } from './iso';
-import { type RoomContent, type RoomSpec, roomFromUrl } from './rooms';
+import { ROOMS, type RoomContent, type RoomSpec } from './rooms';
+import type { Arrival, RoomStart } from './world';
 import { fallbackPoster, makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 import { Interact } from './interact';
+import { KEEP } from './draw';
 import { PixelFX } from './pixelfx';
 import { type Dir, Dweller, EMOTES, type Meta, type Variant, buildDweller, facing as dwFacing, preloadDweller } from './dweller';
 import { buildToon } from './toon';
@@ -40,8 +42,6 @@ const QUERY = new URLSearchParams(location.search);
 const COMPARE = QUERY.has('compare');
 const AS = QUERY.get('as') ?? (QUERY.get('player') === 'pixel' ? null : 'hybrid');
 const AS_DWELLER = AS === 'dweller' || AS === 'toon' || AS === 'hybrid';
-// The Lobby is the default room; ?room=dormitory opens the old test room (src/rooms.ts).
-const ROOM_SPEC: RoomSpec = roomFromUrl();
 // ?whole: the camera shows the whole room instead of following you closely.
 const WHOLE = QUERY.has('whole');
 // The one in the room: the hybrid (kit body, toon head) unless ?head=1.3 / 1.8 asks for a kit dweller.
@@ -69,11 +69,17 @@ export class BunkerScene extends Phaser.Scene {
   private topCam?: Phaser.Cameras.Scene2D.Camera; // draws the player unfiltered when the room is pixelated
   private occluding = new Set<Phaser.GameObjects.Image | Phaser.GameObjects.Sprite>();
   private marker!: Phaser.GameObjects.Image;
-  readonly room = ROOM_SPEC;
-  private W = ROOM_SPEC.w;             // tiles along gx
-  private H = ROOM_SPEC.h;             // tiles along gy
+  /** The room this scene is (src/rooms.ts); a new scene for every room he goes into (src/world.ts). */
+  room!: RoomSpec;
+  /** How he came in, if by the elevator. */
+  arrival?: Arrival;
+  /** Aborted when he leaves the room: page listeners added with `{ signal: scene.life }` go with it. */
+  readonly life: AbortSignal;
+  private ending = new AbortController();
+  private W = 0;             // tiles along gx
+  private H = 0;             // tiles along gy
   private content!: RoomContent;
-  private pos = { ...ROOM_SPEC.spawn };
+  private pos = { x: 0, y: 0 };
   private camAt = { x: 0, y: 0 };
   private path: { x: number; y: number }[] = [];
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
@@ -87,7 +93,14 @@ export class BunkerScene extends Phaser.Scene {
   private postersUsed = new Set<string>();
   private groupsShown = new Set<string>();
 
-  constructor() { super('bunker'); }
+  constructor(key = 'bunker') { super(key); this.life = this.ending.signal; }
+
+  init(data: RoomStart) {
+    this.room = ROOMS[data.room] ?? ROOMS.lobby;
+    this.arrival = data.arrival;
+    this.W = this.room.w; this.H = this.room.h;
+    this.pos = { ...this.room.spawn };
+  }
 
   preload() {
     preloadArt(this);
@@ -107,6 +120,15 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   create() {
+    // What this room draws and animates is its own: dropped when he leaves (what was
+    // loaded from files stays, for the next visit).
+    const hadTex = new Set(this.textures.getTextureKeys()), hadAnim = new Set(this.anims.toJSON().anims.map((a) => a.key));
+    this.events.once('shutdown', () => {
+      this.ending.abort();
+      this.scale.off('resize', this.fitCamera, this);
+      for (const k of this.textures.getTextureKeys()) if (!hadTex.has(k) && !KEEP.has(k)) this.textures.remove(k);
+      for (const a of this.anims.toJSON().anims) if (!hadAnim.has(a.key)) this.anims.remove(a.key)?.destroy(); // (destroy: else the manager keeps it)
+    });
     const realArt = ensurePlaceholders(this);
     if (!realArt) console.info('[bunker] PVGames art not found, using placeholder shapes.');
     this.makeFxTextures();
@@ -131,8 +153,8 @@ export class BunkerScene extends Phaser.Scene {
     this.setupInput();
     this.setupPixelFilter();
     this.fitCamera();
-    document.documentElement.classList.remove('arriving'); // (the elevator, if it brought him, has its own cover up by now)
-    this.scale.on('resize', () => this.fitCamera());
+    this.scale.on('resize', this.fitCamera, this);
+    if (!this.room.elevator) document.getElementById('ride')!.hidden = true; // (came back here by the back button)
     (window as unknown as { __bunker: unknown }).__bunker = this; // handy in the devtools console
   }
 
@@ -149,6 +171,7 @@ export class BunkerScene extends Phaser.Scene {
     const c = this.outline.map(([x, y]) => iso(x, y));
     shape.fillStyle(0xffffff).fillPoints(c.map((q) => new Phaser.Math.Vector2(q.x, q.y)), true);
     const mask = shape.createGeometryMask();
+    this.events.once('shutdown', () => { mask.destroy(); shape.destroy(); }); // (not in the room's display list)
     if (this.room.look.floor === 'checker') for (let sx = 0; sx < Math.ceil(W / 4); sx++)
       for (let sy = 0; sy < Math.ceil(H / 4); sy++) {
         const t = iso(sx * 4, sy * 4);
@@ -517,7 +540,7 @@ export class BunkerScene extends Phaser.Scene {
     kb.on('keydown-E', () => { if (!this.hold) this.interact.useNear(); });
     // Dweller emotes, for testing: 1 radiation, 2 surprise, 3 love.
     EMOTES.forEach((e, i) => kb.on(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => this.dwellers.forEach((d) => d.emote(e))));
-    document.getElementById('prompt')!.addEventListener('click', () => this.interact.useNear());
+    document.getElementById('prompt')!.addEventListener('click', () => this.interact.useNear(), { signal: this.life });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length || isNoticeOpen() || this.hold) return; // clicked something usable, closing an overlay, or riding
       this.interact.cancel();
@@ -586,7 +609,7 @@ export class BunkerScene extends Phaser.Scene {
   private setupPixelFilter() {
     if (PX === 1 || !(this.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
     PixelFX.size = PX ?? this.artPx;
-    this.renderer.pipelines.addPostPipeline('PixelFX', PixelFX);
+    if (!this.renderer.pipelines.postPipelineClasses.has('PixelFX')) this.renderer.pipelines.addPostPipeline('PixelFX', PixelFX);
     const main = this.cameras.main;
     main.setPostPipeline(PixelFX);
     const top = this.topCam = this.cameras.add(0, 0, this.scale.width, this.scale.height);

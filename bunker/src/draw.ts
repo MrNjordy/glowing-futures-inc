@@ -11,6 +11,9 @@ export function canvas(w: number, h: number) {
   c.width = Math.ceil(w); c.height = Math.ceil(h);
   return { c, ctx: c.getContext('2d')! };
 }
+/** Textures made once for the whole game, kept when a room is left (the rest a room draws goes with it). */
+export const KEEP = new Set<string>();
+
 export function put(scene: Phaser.Scene, key: string, c: HTMLCanvasElement) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   scene.textures.addCanvas(key, c);

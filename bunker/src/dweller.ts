@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { C } from './decor';
 import { HEAD_VIEWS, MOODS, buildToonHead } from './toon';
+import { KEEP } from './draw';
 
 // Experiment (A/B with our pixel player): a bobblehead "dweller" made from the PVGames
 // Doomsday Character Creator Kit. tools/dweller.mjs packs it into
@@ -247,6 +248,7 @@ export class Dweller {
       const key = `${meta.name}-toonhead`, i0 = meta.anims.idle.S[0];
       const R = (meta.anchor.y - meta.necks[i0].y) * 0.47;
       const info = (headCache[key] ??= buildToonHead(scene, key, R));
+      KEEP.add(key); // (rendered once, used in every room)
       this.headInfo = info;
       this.head = scene.add.sprite(0, 0, key, 0).setOrigin(0.5, info.neckY / info.fh).setPipeline('Light2D');
     }

@@ -34,6 +34,8 @@ export type Usable = {
   /** Where the prompt and tag go, in world px (defaults: just above its shapes). */
   promptAt?: () => Pt;
   tagAt?: () => Pt;
+  /** One outline to glow round instead of each shape's own (a hidden silhouette of the whole thing). */
+  outline?: Shape[];
   /** Bumped by the owner when its drawing changes shape (a rolling door), so the glow follows. */
   version?: () => number;
 };
@@ -115,7 +117,7 @@ export class Interact {
       const want = !busy && (e === near || e === this.hovered) ? 1 : 0;
       e.lit += (want - e.lit) * k;
       if (Math.abs(want - e.lit) < 0.01) e.lit = want;
-      for (const s of e.shapes) this.glow(e, s);
+      for (const s of e.outline ?? e.shapes) this.glow(e, s);
       // Its tag, while lit.
       const show = e.lit > 0.02 && e.shapes.some((s) => s.visible);
       e.tag.hidden = !show;
@@ -213,7 +215,8 @@ export class Interact {
       const x0 = c.x <= 0 ? 0 : c.x + PAD, x1 = c.x + c.width >= f.cutWidth ? f.cutWidth + PAD * 2 : c.x + c.width + PAD;
       g.img.setCrop(x0, 0, x1 - x0, f.cutHeight + PAD * 2);
     }
-    g.img.setVisible(s.visible).setAlpha(e.lit * s.alpha)
+    const own = !e.outline; // an outline-only shape is never drawn itself
+    g.img.setVisible(own ? s.visible : true).setAlpha(e.lit * (own ? s.alpha : 1))
       .setPosition(s.x, s.y).setScale(s.scaleX, s.scaleY).setFlip(s.flipX, s.flipY).setRotation(s.rotation)
       .setOrigin((s.displayOriginX + PAD) / (f.cutWidth + PAD * 2), (s.displayOriginY + PAD) / (f.cutHeight + PAD * 2))
       .setDepth(s.depth + 0.0005);

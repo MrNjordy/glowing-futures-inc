@@ -3,7 +3,8 @@ import { HH, HW, iso } from './iso';
 import { C, text } from './decor';
 import { box, canvas, rng, standing } from './draw';
 import type { BunkerScene } from './BunkerScene';
-import { type Company, LABELS, boardLines, watchCompany } from './company';
+import { type Company, LABELS, boardLines, companyFeed } from './company';
+import { audio, soundOn } from './sound';
 
 // The Production Office board: a 1950s station split-flap board on two steel posts, in
 // the Lobby right of the big rug. It shows who is on shift at the mine, for how long, the
@@ -99,39 +100,18 @@ function paintFace(rand: () => number) {
   return c;
 }
 
-/** A soft click, like a card dropping; off unless the HUD's switch is on. */
+/** A soft click, like a card dropping; off unless the HUD's switch is on (src/sound.ts). */
 class Clatter {
-  private ctx: AudioContext | null = null;
   private noise: AudioBuffer | null = null;
   private last = 0;
-  on = localStorage.getItem('bunker-sound') === 'on';
-  private btn = document.getElementById('sound') as HTMLButtonElement | null;
-
-  constructor() {
-    this.show();
-    this.btn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.on = !this.on;
-      try { localStorage.setItem('bunker-sound', this.on ? 'on' : 'off'); } catch { /* private mode */ }
-      if (this.on) this.wake();
-      this.show();
-    });
-    if (this.on) window.addEventListener('pointerdown', () => this.wake(), { once: true }); // browsers wait for a gesture
-  }
-  private show() { if (this.btn) { this.btn.textContent = this.on ? 'SOUND ON' : 'SOUND OFF'; this.btn.setAttribute('aria-pressed', String(this.on)); } }
-  private wake() {
-    try {
-      this.ctx ??= new AudioContext();
-      if (this.ctx.state === 'suspended') this.ctx.resume();
-      if (!this.noise) {
-        const n = this.noise = this.ctx.createBuffer(1, Math.round(this.ctx.sampleRate * 0.03), this.ctx.sampleRate), d = n.getChannelData(0);
-        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
-      }
-    } catch { this.ctx = null; }
-  }
   click() {
-    const a = this.ctx;
-    if (!this.on || !a || !this.noise || a.state !== 'running') return;
+    if (!soundOn()) return;
+    const a = audio();
+    if (!a || a.state !== 'running') return;
+    if (!this.noise) {
+      const n = this.noise = a.createBuffer(1, Math.round(a.sampleRate * 0.03), a.sampleRate), d = n.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
+    }
     const now = a.currentTime;
     if (now - this.last < 0.018) return;
     this.last = now;
@@ -186,11 +166,12 @@ export class CompanyBoard {
     this.beams.push(scene.add.image(lw.x, lw.y, 'glow').setTint(0xffc060).setBlendMode(Phaser.BlendModes.ADD).setScale(0.16).setAlpha(0).setDepth(b.gx + b.L / 2 + b.gy + 0.61));
 
     // The flaps start blank; LINE DOWN only if the chain hasn't answered after a while.
-    this.stop = watchCompany((c) => this.take(c));
+    // (The feed is the game's one, src/company.ts: back in the room, the last reading shows at once.)
+    this.stop = companyFeed((c) => this.take(c));
     const late = window.setTimeout(() => { if (!this.data) this.show(); }, 9000);
-    scene.events.once('shutdown', () => { this.stop(); clearTimeout(late); });
-    this.view.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('a')) this.close(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); });
+    scene.events.once('shutdown', () => { this.stop(); clearTimeout(late); this.view.hidden = true; });
+    this.view.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('a')) this.close(); }, { signal: scene.life });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); }, { signal: scene.life });
     this.draw();
   }
 

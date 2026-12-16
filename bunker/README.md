@@ -40,7 +40,8 @@ registers what can be used, with `scene.interact.add`):
   to use it (for phones); of those in reach only the nearest lights up, and only that one
   shows its "E · …" prompt;
 - a lit thing gets a thin, soft green (#c8ff7a) glow round its real outline (not its
-  floor shadow), fading in and out quickly;
+  floor shadow), fading in and out quickly; something made of several parts can give one
+  outline for the whole (`outline`), as the elevator does;
 - clicking one from across the room walks him there, then uses it.
 
 Only things with an action are registered, so only they glow. In the Lobby: the door,
@@ -60,13 +61,27 @@ the level you're on. E or a click opens its brass button panel:
 there: he steps in, the gate folds shut, the car rattles and drops, the landings slide
 past in the dark through the gate with the dial turning, and the gate opens in the other
 room with him stepping out. About four seconds; a click skips it. The sound (gate, motor,
-rattle, a ding) follows the HUD's switch.
+rattle, a ding on arrival) follows the HUD's switch.
 
 The levels are one list, `LEVELS` in `src/rooms.ts`: each has a number, a name, and
 either a room or what the panel says instead. Opening a level later is that one entry:
 give it a room. Every room on the list opens directly with `?room=<id>` (`?room=mine`).
-Each room is its own page load, so a room always starts clean; the ride carries across
-(the screen stays dark until the new room is ready).
+
+### Going from room to room
+
+Rooms change inside the running game, never by reloading the page (`src/world.ts`), so
+whatever lives on the page carries on from room to room (later, a connected wallet and
+any transaction it's in the middle of). The next room is built behind the ride. Each room
+is its own scene: when he leaves, it is shut down and removed with everything it made:
+its objects, timers, tweens, lights, the textures and animations it drew, the page
+listeners it added (added with `{ signal: scene.life }`, which is aborted on leaving),
+its tags and speech bubbles. What was loaded from files stays, for the next visit, as do
+the few things made once for the whole game (`KEEP` in `src/draw.ts`). Shared for as
+long as the page is open: one company feed (`companyFeed` in `src/company.ts`, which a
+room listens to while it's up and gets the last reading from at once) and one sound
+switch with one audio context (`src/sound.ts`). The address follows him (`?room=mine`),
+so a room's link can be shared, and the browser's back and forward buttons take him
+between the rooms he's been in, arriving by the elevator.
 
 Every sign and bit of lettering painted in the world (RECEPTION, WELCOME HOME, the door
 sign, GLOW-COLA, the notices) is in Bebas Neue, the website's headline face; the pixel
@@ -174,9 +189,10 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
   - *Landmark:* at the back, the old deep borer that dug the place, half buried in the
     rock face: a long riveted body in worn mustard paint with teal bands, our badge on its
     side with "DEEP BORER · No. 1" under it, an exhaust stack, rubble heaped where it
-    comes out of the rock, and a long fluted bit, still slowly turning. Bottle caps are
-    stuck in the broken rock round it and catch the light now and then. A sign on a stake:
-    "BORER No. 1 · RUNNING SINCE 1957 · PLEASE DO NOT FEED".
+    comes out of the rock, and a long fluted bit, still slowly turning. Bottle caps, crimped,
+    gold and silver, are stuck in the broken rock round it (a few big ones half dug out)
+    and catch the light now and then; a heap of loose ones lies under the bit, just dug
+    up. A sign on a stake: "BORER No. 1 · RUNNING SINCE 1957 · PLEASE DO NOT FEED".
   - *Floor:* uneven all round, cut into the rock: packed earth, gravel and stone showing
     through, worn plank walkways (one plank missing here and there) from the elevator and
     round the room, and a rail track across the front coming out of a timbered tunnel in
@@ -185,9 +201,11 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
   - *Walls:* rough rock with a ragged top, held up by heavy timber sets and steel props,
     a pipe run and cables slung between the timbers, faint green veins glowing in the
     rock. The gold stripe only on a few steel plates, the big one round the elevator.
-  - *Light:* dark. Six warm work lamps hang on cords from the rock overhead, each making
-    its pool of light with dust drifting through it; green from the veins, slowly
-    pulsing; and a soft light that goes where he goes, so he's always easy to see.
+  - *Light:* dark, the walls lifted just enough for the timber, rock and pipes to read.
+    Six warm work lamps hang high on cords from the rock overhead, in old green enamel
+    shades or wire cages, each with its pool of light right under it and dust drifting
+    through; green from the veins, slowly pulsing; and a soft light that goes where he
+    goes, so he's always easy to see.
   - The middle of the room is left clear for the desk and shift terminal to come.
 - **Dormitory** (`?room=dormitory`, `src/dormitory.ts`): the first test room, 10×10, kept
   as it was only until it's deleted. Everything that is only its own is in that file;

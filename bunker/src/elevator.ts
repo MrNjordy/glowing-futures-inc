@@ -4,6 +4,8 @@ import { HH, HW, iso } from './iso';
 import { type Pt, canvas, poly, put, rng } from './draw';
 import { LEVELS, type Level, levelOf } from './rooms';
 import type { BunkerScene } from './BunkerScene';
+import { audio } from './sound';
+import { type Arrival, goTo } from './world';
 
 // The cage elevator, the same in every room it stops at: set into the back-right wall
 // (gy = 0), about two tiles wide. A teal steel frame, riveted, a little rust, a folding
@@ -13,15 +15,14 @@ import type { BunkerScene } from './BunkerScene';
 // E (or a click) opens its brass button panel, one button per level in LEVELS
 // (src/rooms.ts). A level with a room takes you there: he steps in, the gate closes, the
 // car rattles and drops, the levels slide past in the dark with the dial turning, and the
-// gate opens in the other room. About four seconds; a click skips it. The other room is a
-// fresh page (?room=...), so each room starts clean; the ride carries on across it.
-// The sound follows the HUD's switch.
+// gate opens in the other room. About four seconds; a click skips it. The other room is
+// built while the car is in the shaft, in the same page (src/world.ts), and the address
+// follows (?room=...). The sound follows the HUD's switch (src/sound.ts).
 
 const FT = 70, K = HH / HW, SX = HW / FT;
 /** The opening: half its width in tiles, its height in px; the car's depth behind the wall, in tiles. */
 export const LIFT = { half: 1.0, h: 172, deep: 1.0 };
 const FRAME = { side: 0.28, head: 40, dial: 46 };   // the posts (tiles), the header and the dial over it (px)
-const KEY = 'bunker-ride';
 const RIDE = { walk: 0.55, gate: 0.5, drop: 2.3, hold: 0.25, open: 0.55 };
 
 /** Cut the opening out of a flat wall canvas (the room's own wall painter calls this). */
@@ -31,18 +32,10 @@ export function cutLift(ctx: CanvasRenderingContext2D, at: number, floor: number
   ctx.restore();
 }
 
-type Ride = { from: number; to: number; t: number };
-
 /** A small sound kit for the ride, made on the spot; silent unless the HUD's switch is on. */
 class Sounds {
-  private a: AudioContext | null = null;
-  private hum: { o: OscillatorNode; g: GainNode } | null = null;
-  get on() { try { return localStorage.getItem('bunker-sound') === 'on'; } catch { return false; } }
-  private ctx() {
-    if (!this.on) return null;
-    try { this.a ??= new AudioContext(); if (this.a.state === 'suspended') this.a.resume(); } catch { this.a = null; }
-    return this.a && this.a.state !== 'closed' ? this.a : null;
-  }
+  private hum: { o: OscillatorNode; g: GainNode; a: AudioContext } | null = null;
+  private ctx() { return audio(); }
   private noise(dur: number, freq: number, gain: number, at = 0) {
     const a = this.ctx(); if (!a) return;
     const b = a.createBuffer(1, Math.round(a.sampleRate * dur), a.sampleRate), d = b.getChannelData(0);
@@ -60,11 +53,12 @@ class Sounds {
     o.type = 'sawtooth'; o.frequency.value = 52; f.type = 'lowpass'; f.frequency.value = 240;
     g.gain.setValueAtTime(0, a.currentTime); g.gain.linearRampToValueAtTime(0.07, a.currentTime + 0.4);
     o.connect(f).connect(g).connect(a.destination); o.start();
-    this.hum = { o, g };
+    this.hum = { o, g, a };
     for (let t = 0.1; t < RIDE.drop; t += 0.09 + Math.random() * 0.12) this.noise(0.04, 900 + Math.random() * 1400, 0.035, t);
   }
   stop() {
-    const a = this.a, h = this.hum; if (!a || !h) return;
+    const h = this.hum; if (!h) return;
+    const a = h.a;
     h.g.gain.linearRampToValueAtTime(0, a.currentTime + 0.3); h.o.stop(a.currentTime + 0.35); this.hum = null;
   }
   ding() {
@@ -121,11 +115,18 @@ export class Elevator {
     this.dialTex = scene.textures.createCanvas('liftDial', dw * HW, this.dialFlat.c.height + dw * HH)!;
     scene.onWall('liftDial', 'ne', at, LIFT.h + FRAME.head + this.dialFlat.c.height / 2 + 2).setDepth(-4940).setPipeline('Light2D');
     this.parts = [frame, gate];
+    // What glows when it's lit: one outline round the whole of it (frame, dial and gate as one).
+    shear(scene, 'liftOutline', fw, fh, (ctx, w, h) => {
+      const top = h - LIFT.h - FRAME.head;
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, top, w, h - top);
+      ctx.beginPath(); ctx.arc(w / 2, top + 1, FRAME.dial + 5, Math.PI, 0); ctx.fill();
+    });
+    const outline = scene.onWall('liftOutline', 'ne', at, fh / 2).setDepth(-4951).setAlpha(0);
     scene.solids.push({ x0: at - LIFT.half - FRAME.side, y0: 0, x1: at - LIFT.half + 0.05, y1: 0.32 }, { x0: at + LIFT.half - 0.05, y0: 0, x1: at + LIFT.half + FRAME.side, y1: 0.32 });
     this.drawGate(); this.drawDial();
 
     scene.interact.add({
-      name: 'Elevator', kind: 'object', shapes: this.parts, reach: 1.3,
+      name: 'Elevator', kind: 'object', shapes: this.parts, outline: [outline], reach: 1.3,
       spot: () => ({ x: at, y: 0.95 }),
       promptAt: () => { const p = iso(at, 0); return { x: p.x, y: p.y - fh - 14 }; },
       tagAt: () => { const p = iso(at, 0); return { x: p.x, y: p.y - fh + 6 }; },
@@ -133,15 +134,15 @@ export class Elevator {
       use: () => this.openPanel(),
     });
     this.setupPanel();
-    this.rideEl.addEventListener('click', () => this.skip?.());
+    this.rideEl.addEventListener('click', () => this.skip?.(), { signal: scene.life });
+    scene.events.once('shutdown', () => { this.panel.hidden = true; this.sounds.stop(); this.steps = []; this.skip = null; });
     scene.input.on('pointerdown', () => { if (scene.hold) this.skip?.(); });
     scene.events.on('update', (_t: number, dtMs: number) => this.update(Math.min(dtMs, 50) / 1000));
 
     // Coming in from another level: the ride's last moment, then the gate opens here.
-    let ride: Ride | null = null;
-    try { ride = JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); sessionStorage.removeItem(KEY); } catch { /* none */ }
-    if (ride && ride.to === this.level.n && Date.now() - ride.t < 20000) this.arrive(ride);
-    else document.documentElement.classList.remove('arriving');
+    const ride = scene.arrival;
+    if (ride && ride.to === this.level.n) this.arrive(ride);
+    else this.showRide(false);
   }
 
   // ---------- the panel ----------
@@ -156,15 +157,15 @@ export class Elevator {
       b.addEventListener('click', () => this.press(l));
       box.append(b);
     }
-    const close = () => { this.panel.hidden = true; };
-    this.panel.querySelector('.x')!.addEventListener('click', close);
-    this.panel.addEventListener('click', (e) => { if (e.target === this.panel) close(); });
+    const close = () => { this.panel.hidden = true; }, on = { signal: this.scene.life };
+    this.panel.querySelector('.x')!.addEventListener('click', close, on);
+    this.panel.addEventListener('click', (e) => { if (e.target === this.panel) close(); }, on);
     window.addEventListener('keydown', (e) => {
       if (this.panel.hidden) return;
       if (e.key === 'Escape') close();
       const l = LEVELS.find((q) => String(q.n) === e.key);
       if (l) this.press(l);
-    });
+    }, on);
     this.say = (s: string) => { display.textContent = s; display.classList.remove('blink'); void (display as HTMLElement).offsetWidth; display.classList.add('blink'); };
   }
   private say = (_s: string) => {};
@@ -180,7 +181,7 @@ export class Elevator {
     if (l.n === this.level.n) return this.say(`${l.n} · ${l.name} · YOU ARE HERE`);
     this.say(`GOING ${l.n > this.level.n ? 'DOWN' : 'UP'} · ${l.name}`);
     this.panel.querySelectorAll('.btn').forEach((b, i) => b.classList.toggle('lit', LEVELS[i] === l));
-    setTimeout(() => { this.panel.hidden = true; this.depart(l); }, 350);
+    this.scene.time.delayedCall(350, () => { this.panel.hidden = true; this.depart(l); });
   }
 
   // ---------- the ride ----------
@@ -200,13 +201,9 @@ export class Elevator {
     let gone = false;
     const go = () => {
       if (gone) return; gone = true;
-      try { sessionStorage.setItem(KEY, JSON.stringify({ from, to: l.n, t: Date.now() } satisfies Ride)); } catch { /* private mode */ }
-      document.documentElement.classList.add('arriving');
+      this.sounds.stop();
       this.showRide(true); this.drawRide(l.n, from, l.n, 1);
-      const q = new URLSearchParams(location.search);
-      if (l.room!.id === 'lobby') q.delete('room'); else q.set('room', l.room!.id);
-      const s = q.toString();
-      location.assign(location.pathname + (s ? '?' + s : ''));
+      goTo(l.room!.id, { from, to: l.n });
     };
     this.skip = go;
     const walk = (a: { x: number; y: number }, b: { x: number; y: number }) => (k: number) => {
@@ -229,13 +226,12 @@ export class Elevator {
     ], go);
   }
 
-  private arrive(ride: Ride) {
+  private arrive(ride: Arrival) {
     const scene = this.scene, inside = { x: this.at, y: -LIFT.deep * 0.5 }, out = { x: this.at, y: 1.15 };
     scene.hold = true; this.open = 0; this.drawGate();
     scene.place(inside, 'S');
     this.showRide(true);
     this.drawRide(ride.to, ride.from, ride.to, 1);
-    document.documentElement.classList.remove('arriving');
     const finish = () => {
       this.showRide(false); this.open = 1; this.drawGate();
       scene.place(out, 'S'); scene.hold = false; this.skip = null; this.steps = [];
@@ -356,7 +352,7 @@ export class Elevator {
       ctx.fillStyle = '#16302b'; ctx.fillRect(dx + dw / 2 - 2, dy, 4, dh);
       ctx.fillStyle = C.gold; ctx.fillRect(dx, dy + dh * 0.6, dw, 10);
       ctx.fillStyle = '#2a1e12'; ctx.fillRect(dx - 10, dy - 30, dw + 20, 34);
-      ctx.font = `400 ${Math.round(view.h * 0.09)}px "Bebas Neue", Impact, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `400 ${Math.round(view.h * 0.11)}px "Bebas Neue", Impact, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = l.closed ? '#a08a5c' : '#ffd890';
       ctx.fillText(`${l.n} · ${l.name}`, cx, dy - 12);
       if (l.closed) { ctx.font = `400 ${Math.round(view.h * 0.05)}px "Bebas Neue", Impact, sans-serif`; ctx.fillStyle = '#c9542e'; ctx.fillText(l.closed, cx, dy + dh * 0.35); }
@@ -377,16 +373,25 @@ export class Elevator {
     ctx.fillRect(view.x - 40, view.y, 40, view.h); ctx.fillRect(view.x + view.w, view.y, 40, view.h);
     ctx.fillStyle = C.gold; ctx.fillRect(view.x - 40, view.y + view.h, view.w + 80, 8);
     for (let x = view.x - 30; x < view.x + view.w + 40; x += 22) for (const y of [view.y - 50, view.y + view.h + 20]) { ctx.fillStyle = '#0f221e'; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill(); }
-    const n = 13, gap = view.w / (n - 1);
+    // The gate, from inside: a few heavy bars, the lattice only in narrow bands top and
+    // bottom and across the middle, so the landings' names read between them.
+    const n = 6, gap = view.w / (n - 1), bw = Math.max(10, view.w * 0.022);
     ctx.lineCap = 'round';
-    for (let i = 0; i < n - 1; i++) for (let t = 0; t < 4; t++) {
-      const ya = view.y + (t * view.h) / 4, yb = ya + view.h / 4, xa = view.x + i * gap, xb = xa + gap;
+    const bands = [[0, 0.1], [0.47, 0.55], [0.9, 1]];
+    for (let i = 0; i < n - 1; i++) for (const [b0, b1] of bands) {
+      const ya = view.y + view.h * b0, yb = view.y + view.h * b1, xa = view.x + i * gap, xb = xa + gap;
       for (const [a, b] of [[[xa, ya], [xb, yb]], [[xa, yb], [xb, ya]]] as const) {
-        ctx.strokeStyle = '#4a3410'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-        ctx.strokeStyle = '#c89a3a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+        ctx.strokeStyle = '#3a2808'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+        ctx.strokeStyle = '#c89a3a'; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
       }
+      for (const y of [view.y + view.h * b0, view.y + view.h * b1]) { ctx.fillStyle = '#3a2808'; ctx.fillRect(xa, y - 3, gap, 6); ctx.fillStyle = '#b08430'; ctx.fillRect(xa, y - 2, gap, 2); }
     }
-    for (let i = 0; i < n; i++) { const x = view.x + i * gap; ctx.fillStyle = '#4a3410'; ctx.fillRect(x - 4, view.y, 8, view.h); ctx.fillStyle = '#d6aa4a'; ctx.fillRect(x - 2.5, view.y, 4, view.h); }
+    for (let i = 0; i < n; i++) {
+      const x = view.x + i * gap, g2 = ctx.createLinearGradient(x - bw / 2, 0, x + bw / 2, 0);
+      g2.addColorStop(0, '#5a4014'); g2.addColorStop(0.35, '#f0c868'); g2.addColorStop(1, '#6a4a16');
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x - bw / 2 + 3, view.y, bw, view.h);
+      ctx.fillStyle = g2; ctx.fillRect(x - bw / 2, view.y, bw, view.h);
+    }
     const bulb = ctx.createRadialGradient(cx, view.y - 70, 0, cx, view.y - 70, view.h * 0.9);
     const flick = 0.22 + 0.06 * Math.random();
     bulb.addColorStop(0, `rgba(255,214,150,${flick})`); bulb.addColorStop(1, 'rgba(255,214,150,0)');

@@ -237,19 +237,20 @@ export class Newsstand {
     });
 
     // The view: the two papers open on the website in a new tab; the posters page through here.
-    this.view.addEventListener('click', (e) => { if (e.target === this.view || (e.target as HTMLElement).closest('.x')) this.close(); });
-    this.view.querySelector('.posters')!.addEventListener('click', () => this.browse(this.posters));
-    this.view.querySelector('.papers')!.addEventListener('click', () => this.browse(this.papers, 0));
-    this.view.querySelector('.prev')!.addEventListener('click', () => this.turn(-1));
-    this.view.querySelector('.next')!.addEventListener('click', () => this.turn(1));
-    this.view.querySelector('.back')!.addEventListener('click', () => this.showMenu());
+    const on = { signal: scene.life }; // (gone when he leaves the room)
+    this.view.addEventListener('click', (e) => { if (e.target === this.view || (e.target as HTMLElement).closest('.x')) this.close(); }, on);
+    this.view.querySelector('.posters')!.addEventListener('click', () => this.browse(this.posters), on);
+    this.view.querySelector('.papers')!.addEventListener('click', () => this.browse(this.papers, 0), on);
+    this.view.querySelector('.prev')!.addEventListener('click', () => this.turn(-1), on);
+    this.view.querySelector('.next')!.addEventListener('click', () => this.turn(1), on);
+    this.view.querySelector('.back')!.addEventListener('click', () => this.showMenu(), on);
     const keys = (e: KeyboardEvent) => {
       if (this.view.hidden) return;
       if (e.key === 'Escape') { if (!this.gallery.hidden) this.showMenu(); else this.close(); }
       else if (!this.gallery.hidden && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) this.turn(e.key === 'ArrowLeft' ? -1 : 1);
     };
-    document.addEventListener('keydown', keys);
-    scene.events.once('shutdown', () => document.removeEventListener('keydown', keys));
+    document.addEventListener('keydown', keys, on);
+    scene.events.once('shutdown', () => this.close());
     const count = this.view.querySelector('.posters small');
     if (count) count.textContent = this.posters.length ? `${this.posters.length} on file, full size` : 'None on file today';
     const pc = this.view.querySelector('.papers small');

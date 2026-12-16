@@ -11,13 +11,15 @@ import type { RoomContent } from './rooms';
 // The floor is packed earth and stone with worn plank walkways and a rail track across
 // the front, coming out of a timbered tunnel in the left wall. Rough rock walls, held up
 // with heavy timber sets and steel props, pipes and cables along them, faint green veins
-// glowing in the rock; the gold stripe only on a few steel plates. It's dark: warm work
-// lamps strung across on cables make pools of light, the veins add green, dust hangs in
-// the air, and a soft light goes where he goes, so he's always easy to see.
+// glowing in the rock; the gold stripe only on a few steel plates. It's dark: work lamps
+// in old enamel shades and wire cages hang high on their cords, each with its pool of
+// warm light right under it; the veins add green, dust hangs in the air, and a soft light
+// goes where he goes, so he's always easy to see.
 //
 // The landmark, at the back: the old deep borer that dug the place, half buried in the
 // rock face, our badge on its side, its bit still slowly turning, bottle caps glinting
-// in the rock round it. The middle is left clear for a desk and a shift terminal.
+// in the rock round it (a few big ones half dug out) and a heap of loose ones under the
+// bit, just dug up. The middle is left clear for a desk and a shift terminal.
 
 const FT = 70, K = HH / HW, SX = HW / FT;
 const WALL_H = 280;
@@ -42,8 +44,12 @@ const WALKS: [number, number][][] = [
   [[10.9, 5.6], [10.9, 11.9]],
   [[2.2, 7.4], [4.4, 7.4], [4.4, 5.6]],
 ];
-/** The work lamps (bulb position, tiles, and height px), strung on cables from the walls. */
-const LAMPS: [number, number, number][] = [[3.6, 3.0, 168], [11.6, 2.6, 176], [15.8, 5.0, 170], [3.4, 8.8, 164], [9.4, 7.0, 178], [14.6, 9.8, 168]];
+/** The work lamps (where they hang, tiles, and how high the bulb is, px), each on its cord from the rock overhead. */
+const LAMPS: [number, number, number][] = [[3.6, 3.0, 236], [11.6, 2.6, 244], [15.8, 5.0, 238], [3.4, 8.8, 230], [9.4, 7.0, 246], [14.6, 9.8, 236]];
+/** The walls' rock, timber and steel, lifted this much so they read in the dark. */
+const WALL_LIFT = 0.5;
+/** The heap of caps under the bit (tiles). */
+const HEAP = { gx: 7.45, gy: 4.2 };
 const WARM = 0xffb867;
 
 export class Mine implements RoomContent {
@@ -73,17 +79,13 @@ export class Mine implements RoomContent {
     scene.add.image(nwOrigin.x, nwOrigin.y, 'mineTunnel').setOrigin(0, 0).setDepth(-5001).setPipeline('Light2D');
 
     // The walls: rock, timber, steel, pipes, cables, and the veins (drawn again, glowing, on top).
-    const veinsNE: Vein[] = [], veinsNW: Vein[] = [], caps: { x: number; y: number }[] = [];
+    const veinsNE: Vein[] = [], veinsNW: Vein[] = [], caps: { x: number; y: number }[] = [], capsLater: ((ctx: CanvasRenderingContext2D) => void)[] = [];
     decal(scene, 'mineWallNE', 'ne', NE_LEN, WALL_H, (ctx, w, h) => {
       paintRock(ctx, w, h, rand, veinsNE);
-      crater(ctx, BORER.gx * FT, h - BORER.zc, BORER.r + 26, rand, caps);
-      for (const u of [1.6, 4.4, 10.6, 12.4]) timberSet(ctx, u * FT, h, rand);
-      steelProp(ctx, 16.2 * FT, h, rand);
-      plate(ctx, 2.9 * FT, h - 150, 54, 64, rand, true);
-      plate(ctx, (ELEV - 1.55) * FT, h - 268, 3.1 * FT, 268, rand, true);
-      pipes(ctx, w, h, rand, [[0, 5.6], [9.2, 13.0], [15.9, NE_LEN]]);
-      cables(ctx, [[0.2, 1.6], [1.6, 4.4], [10.6, 12.4]], h, rand);
+      crater(ctx, BORER.gx * FT, h - BORER.zc, BORER.r + 26, rand, caps, capsLater);
+      frontNE(ctx, w, h, rand);
       jaggedTop(ctx, w, rand);
+      lift(ctx);
       cutLift(ctx, ELEV, h);
     });
     decal(scene, 'mineWallNW', 'nw', NW_LEN, WALL_H, (ctx, w, h) => {
@@ -95,10 +97,21 @@ export class Mine implements RoomContent {
       pipes(ctx, w, h, rand, [[0, NW_LEN]]);
       cables(ctx, [[NW_LEN - 6.0, NW_LEN - 2.6]], h, rand);
       jaggedTop(ctx, w, rand);
+      lift(ctx);
       ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillRect(tu - RAIL.tunnel.half * FT, h - RAIL.tunnel.h, RAIL.tunnel.half * 2 * FT, RAIL.tunnel.h); ctx.restore();
       portal(ctx, tu, h, rand);
     });
     scene.add.image(0, -WALL_H, 'mineWallNE').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
+    // The caps in the rock, on their own layer: their metal reads in the dark (dimmed, not lit by the lamps).
+    decal(scene, 'mineCapsNE', 'ne', NE_LEN, WALL_H, (ctx, w, h) => {
+      capsLater.forEach((f) => f(ctx));
+      // Not over the timber, steel and pipes in front of the rock (nor glinting there).
+      const m = canvas(w, h); frontNE(m.ctx, w, h, rng(3));
+      ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.drawImage(m.c, 0, 0); ctx.restore();
+      const d = m.ctx.getImageData(0, 0, m.c.width, m.c.height).data;
+      for (let i = caps.length - 1; i >= 0; i--) { const { x, y } = caps[i]; if (d[(Math.round(y) * m.c.width + Math.round(x)) * 4 + 3] > 0) caps.splice(i, 1); }
+    });
+    scene.add.image(0, -WALL_H, 'mineCapsNE').setOrigin(0, 0).setDepth(-4995).setTint(0xb4a690);
     scene.add.image(nwOrigin.x, nwOrigin.y, 'mineWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
     decal(scene, 'mineVeinsNE', 'ne', NE_LEN, WALL_H, (ctx) => glowVeins(ctx, veinsNE));
     decal(scene, 'mineVeinsNW', 'nw', NW_LEN, WALL_H, (ctx) => glowVeins(ctx, veinsNW));
@@ -107,11 +120,17 @@ export class Mine implements RoomContent {
       scene.add.image(nwOrigin.x, nwOrigin.y, 'mineVeinsNW').setOrigin(0, 0).setDepth(-4990).setBlendMode(Phaser.BlendModes.ADD),
     );
     // Caps in the rock round the borer catch the light now and then.
-    for (const c of caps) {
-      const p = iso(c.x / FT, 0);
-      const img = scene.add.image(p.x, p.y - (WALL_H - c.y), 'glow').setTint(0xfff6d0).setBlendMode(Phaser.BlendModes.ADD).setScale(0.05).setAlpha(0).setDepth(-4980);
+    const glint = (x: number, y: number, depth: number) => {
+      const img = scene.add.image(x, y, 'glow').setTint(0xfff6d0).setBlendMode(Phaser.BlendModes.ADD).setScale(0.05).setAlpha(0).setDepth(depth);
       this.glints.push({ img, t: 0, next: Math.random() * 4 });
-    }
+    };
+    for (const c of caps) { const p = iso(c.x / FT, 0); glint(p.x, p.y - (WALL_H - c.y), -4980); }
+    // And the heap of loose ones under the bit, just dug up.
+    const heap = paintHeap(rng(23));
+    put(scene, 'mineHeap', heap.c);
+    const hp = iso(HEAP.gx, HEAP.gy);
+    scene.add.image(hp.x, hp.y, 'mineHeap').setOrigin(heap.ox / heap.c.width, heap.oy / heap.c.height).setDepth(-8600).setPipeline('Light2D');
+    for (const g of heap.shine) glint(hp.x + g.x - heap.ox, hp.y + g.y - heap.oy, -8590);
 
     // The deep borer: its body (drawn once) and its bit (turning, drawn as it goes).
     const body = paintBorerBody(logo, rng(13));
@@ -147,15 +166,14 @@ export class Mine implements RoomContent {
     // light under them, dust drifting through.
     const bulbs = LAMPS.map(([gx, gy, z]) => { const p = iso(gx, gy); return { x: p.x, y: p.y - z }; });
     put(scene, 'mineCord', cord());
-    const g = scene.add.graphics().setDepth(4900);
+    put(scene, 'mineShade', paintShade().c);
+    put(scene, 'mineCage', paintShade(true).c);
     LAMPS.forEach(([gx, gy], i) => {
       const b = bulbs[i], f = iso(gx, gy);
-      scene.add.image(b.x, b.y - 4, 'mineCord').setOrigin(0.5, 1).setDepth(4899);
-      g.fillStyle(0x2a3a30).fillTriangle(b.x - 10, b.y + 2, b.x + 10, b.y + 2, b.x, b.y - 6);
-      g.fillStyle(0x1a2620).fillRect(b.x - 10, b.y + 1, 20, 2);
-      g.fillStyle(0xfff2cc).fillCircle(b.x, b.y + 5, 3.6);
-      g.lineStyle(1, 0x3a2e20, 0.9).strokeCircle(b.x, b.y + 5, 5);
-      scene.addLamp({ x: b.x, y: b.y + 5 }, f, WARM, { radius: 330, intensity: 1.55, pool: 1.25, poolAlpha: 0.22 });
+      // Every other one an enamel shade, the rest a bare bulb in a wire cage.
+      scene.add.image(b.x, b.y - SHADE.top + 2, 'mineCord').setOrigin(0.5, 1).setDepth(4899);
+      scene.add.image(b.x, b.y, i % 2 ? 'mineCage' : 'mineShade').setOrigin(SHADE.ox / SHADE.w, SHADE.bulb / SHADE.h).setDepth(4900);
+      scene.addLamp({ x: b.x, y: b.y }, f, WARM, { radius: 330, intensity: 1.6, pool: 1.3, poolAlpha: 0.24 });
     });
     // The veins' green: by the borer, and along the left wall.
     const v1 = iso(3.0, 1.0), v2 = iso(1.0, 5.2);
@@ -338,7 +356,7 @@ function glowVeins(ctx: CanvasRenderingContext2D, veins: Vein[]) {
 }
 
 /** The broken rock round where the borer comes out, and bottle caps stuck in it. */
-function crater(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, rand: () => number, caps: { x: number; y: number }[]) {
+function crater(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, rand: () => number, caps: { x: number; y: number }[], later: ((ctx: CanvasRenderingContext2D) => void)[]) {
   const g = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.25);
   g.addColorStop(0, 'rgba(8,6,4,0.9)'); g.addColorStop(0.55, 'rgba(20,15,10,0.6)'); g.addColorStop(1, 'rgba(20,15,10,0)');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r * 1.25, 0, Math.PI * 2); ctx.fill();
@@ -351,16 +369,126 @@ function crater(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number
     const a = rand() * Math.PI * 2, d = r * (0.95 + rand() * 0.3), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
     const v = 55 + rand() * 30; ctx.fillStyle = `rgb(${v},${v - 6},${v - 12})`; ctx.beginPath(); ctx.ellipse(x, y, 4 + rand() * 7, 3 + rand() * 5, rand() * 3, 0, Math.PI * 2); ctx.fill();
   }
-  // The caps: in the rock round it, out to a fair way.
-  for (let n = 0; n < 26; n++) {
+  // The caps: in the rock round it, out to a fair way, gold and silver.
+  for (let n = 0; n < 30; n++) {
     const a = Math.PI + rand() * Math.PI * 1.15 - 0.1, d = r * (1.05 + rand() * 1.1), x = cx + Math.cos(a) * d * 1.4, y = cy + Math.sin(a) * d * 0.85;
     if (y > ctx.canvas.height - 8 || y < 30) continue;
-    const col = ['#c8c6bc', '#e0b040', C.red, '#c8c6bc', '#5aa0a8'][Math.floor(rand() * 5)], cr = 3.5 + rand() * 1.8;
-    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(x + 1, y + 1.2, cr + 1, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = col; ctx.beginPath(); for (let k = 0; k < 21; k++) { const t = (k / 21) * Math.PI * 2, rr = cr * (k % 2 ? 0.86 : 1); ctx.lineTo(x + Math.cos(t) * rr, y + Math.sin(t) * rr); } ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.arc(x - cr * 0.3, y - cr * 0.3, cr * 0.35, 0, Math.PI * 2); ctx.fill();
-    caps.push({ x: x - cr * 0.3, y: y - cr * 0.3 });
+    const cr = 4.2 + rand() * 2, gold = rand() < 0.5, tilt = rand() * Math.PI, sq = 0.75 + rand() * 0.25;
+    later.push((c) => bottleCap(c, x, y, cr, gold, tilt, sq));
+    caps.push({ x: x - cr * 0.3, y: y - cr * 0.35 });
   }
+  // A few big ones close by, half dug out: tilted out of the rock, the rock still over their lower half.
+  for (const [ax, ay, cr, gold] of [[-1.55, -0.45, 12, true], [1.05, -1.05, 10, false], [-0.6, -1.25, 11, false], [1.7, -0.4, 12.5, true], [-1.95, 0.2, 10, false]] as const) {
+    const x = cx + ax * r, y = cy + ay * r;
+    const clods = Array.from({ length: 5 }, (_, k) => [52 + rand() * 26, x - cr + k * cr * 0.5, y + cr * 0.45 + rand() * 3, 4 + rand() * 4, 3 + rand() * 2.5, rand() * 3]);
+    later.push((c) => {
+      c.fillStyle = 'rgba(0,0,0,0.6)'; c.beginPath(); c.ellipse(x + 1, y + 2, cr * 1.25, cr * 0.95, 0, 0, Math.PI * 2); c.fill(); // the hole it sits in
+      bottleCap(c, x, y, cr, gold, ax * 0.4, 0.62);
+      for (const [v, ex, ey, rx, ry, rot] of clods) { // rock still over the bottom of it
+        c.fillStyle = `rgb(${v * 0.8},${(v - 6) * 0.8},${(v - 12) * 0.8})`; c.beginPath(); c.ellipse(ex, ey, rx, ry, rot, 0, Math.PI * 2); c.fill();
+      }
+    });
+    caps.push({ x: x - cr * 0.35, y: y - cr * 0.4 });
+  }
+}
+
+/**
+ * A bottle cap, crimped: the fluted skirt (dark at the folds, bright on them), the flat top
+ * with its rim and a highlight. `tilt` turns it, `squash` < 1 shows it at an angle.
+ */
+export function bottleCap(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, gold: boolean, tilt: number, squash = 1) {
+  const [hi, mid, lo, deep] = gold ? ['#ffe9a0', '#d9a83c', '#8f6418', '#3e2806'] : ['#f2f2ea', '#b6b7ae', '#6c6d66', '#2c2d28'];
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); ctx.scale(1, squash);
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(0.8, 1.8, r, 0, Math.PI * 2); ctx.fill();
+  // The skirt: a scalloped edge, 21 crimps, each a groove with the light on one side of it.
+  const n = 21;
+  ctx.fillStyle = lo; ctx.beginPath();
+  for (let k = 0; k < n * 4; k++) { const t = (k / (n * 4)) * Math.PI * 2; ctx.lineTo(Math.cos(t) * r * (k % 4 === 0 ? 0.92 : 1), Math.sin(t) * r * (k % 4 === 0 ? 0.92 : 1)); }
+  ctx.closePath(); ctx.fill();
+  const sk = ctx.createLinearGradient(-r, -r, r, r); sk.addColorStop(0, hi); sk.addColorStop(0.5, mid); sk.addColorStop(1, deep);
+  ctx.fillStyle = sk; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.lineWidth = Math.max(0.6, r * 0.09); ctx.lineCap = 'round';
+  for (let k = 0; k < n; k++) {
+    const t = (k / n) * Math.PI * 2, c = Math.cos(t), s2 = Math.sin(t);
+    ctx.strokeStyle = deep; ctx.beginPath(); ctx.moveTo(c * r * 0.76, s2 * r * 0.76); ctx.lineTo(c * r * 0.95, s2 * r * 0.95); ctx.stroke();
+  }
+  // The top: flat and round, a pressed rim, the light across it.
+  const g = ctx.createLinearGradient(-r * 0.7, -r * 0.7, r * 0.7, r * 0.7); g.addColorStop(0, hi); g.addColorStop(0.55, mid); g.addColorStop(1, lo);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = lo; ctx.lineWidth = Math.max(0.6, r * 0.07); ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.6, Math.PI * 1.05, Math.PI * 1.6); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.ellipse(-r * 0.25, -r * 0.28, r * 0.24, r * 0.12, -0.7, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+/** Brighten what's painted so far (rock, timber, steel): drawn onto itself, added. */
+function lift(ctx: CanvasRenderingContext2D) {
+  const c = ctx.canvas, copy = canvas(c.width, c.height);
+  copy.ctx.drawImage(c, 0, 0);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = WALL_LIFT; ctx.drawImage(copy.c, 0, 0); ctx.restore();
+}
+
+/** The loose caps heaped under the bit, on the floor: a low mound of them, a few rolled off. */
+function paintHeap(rand: () => number) {
+  const w = 240, h = 130, ox = w / 2, oy = h * 0.62, { c, ctx } = canvas(w, h), shine: { x: number; y: number }[] = [];
+  const sh = ctx.createRadialGradient(ox, oy, 4, ox, oy, 90); sh.addColorStop(0, 'rgba(0,0,0,0.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(1, 0.55); ctx.translate(-ox, -oy); ctx.fillStyle = sh; ctx.fillRect(0, 0, w, h * 2); ctx.restore();
+  // Back to front, so the nearer ones lie over the farther; higher in the middle.
+  const pts: { x: number; y: number; z: number; r: number }[] = [];
+  for (let n = 0; n < 70; n++) {
+    const a = rand() * Math.PI * 2, d = Math.sqrt(rand()), x = Math.cos(a) * d * 46, y = Math.sin(a) * d * 21;
+    pts.push({ x, y, z: (1 - d * d) * 24 + rand() * 3, r: 6.4 + rand() * 1.6 });
+  }
+  for (let n = 0; n < 9; n++) { const a = rand() * Math.PI * 2, d = 1.05 + rand() * 0.7; pts.push({ x: Math.cos(a) * d * 64, y: Math.sin(a) * d * 30, z: 0, r: 6.4 }); } // rolled away
+  pts.sort((p, q) => p.y - q.y);
+  for (const p of pts) {
+    const x = ox + p.x, y = oy + p.y - p.z;
+    bottleCap(ctx, x, y, p.r, rand() < 0.55, rand() * Math.PI, 0.55 + rand() * 0.3);
+    if (rand() < 0.12) shine.push({ x: x - p.r * 0.3, y: y - p.r * 0.2 });
+  }
+  // A few clods of earth that came out with them.
+  for (let n = 0; n < 9; n++) { const v = 60 + rand() * 25; ctx.fillStyle = `rgb(${v},${v - 10},${v - 20})`; ctx.beginPath(); ctx.ellipse(ox + (rand() - 0.5) * 120, oy + (rand() - 0.5) * 50, 3 + rand() * 4, 2 + rand() * 2, 0, 0, Math.PI * 2); ctx.fill(); }
+  return { c, ox, oy, shine };
+}
+
+/** A work lamp's end: an enamel shade with the bulb under it, or a bare bulb in a wire cage. */
+const SHADE = { w: 48, h: 46, ox: 24, bulb: 30, top: 14 };
+function paintShade(cage = false) {
+  const { c, ctx } = canvas(SHADE.w, SHADE.h), cx = SHADE.ox, by = SHADE.bulb;
+  // The holder and its collar.
+  ctx.fillStyle = '#1a1612'; ctx.fillRect(cx - 4, SHADE.top - 10, 8, 12);
+  ctx.fillStyle = '#5a564e'; ctx.fillRect(cx - 4, SHADE.top - 10, 2, 12);
+  if (!cage) {
+    // Green enamel outside, chipped; white inside, lit by the bulb.
+    ctx.fillStyle = '#26443a'; ctx.beginPath(); ctx.moveTo(cx - 6, SHADE.top); ctx.lineTo(cx + 6, SHADE.top); ctx.lineTo(cx + 21, by - 3); ctx.lineTo(cx - 21, by - 3); ctx.closePath(); ctx.fill();
+    const g = ctx.createLinearGradient(cx - 20, 0, cx + 20, 0); g.addColorStop(0, 'rgba(255,255,255,0.16)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.3)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - 6, SHADE.top); ctx.lineTo(cx + 6, SHADE.top); ctx.lineTo(cx + 21, by - 3); ctx.lineTo(cx - 21, by - 3); ctx.closePath(); ctx.fill();
+    for (const [x, y] of [[cx - 12, by - 9], [cx + 8, by - 12], [cx + 15, by - 6]]) { ctx.fillStyle = '#d8d2c0'; ctx.fillRect(x, y, 2.5, 2); ctx.fillStyle = '#3a2a1a'; ctx.fillRect(x + 0.5, y + 0.5, 1.5, 1); }
+    ctx.fillStyle = '#efe6cc'; ctx.beginPath(); ctx.ellipse(cx, by - 2, 21, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff6d8'; ctx.beginPath(); ctx.ellipse(cx, by - 2.5, 15, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#1a2a24'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(cx, by - 2, 21, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#fff2c8'; ctx.beginPath(); ctx.ellipse(cx, by + 1.5, 5, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // A bare bulb, a wire cage round it, a little hood on top.
+    ctx.fillStyle = '#3a3630'; ctx.beginPath(); ctx.ellipse(cx, SHADE.top + 2, 9, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff2c8'; ctx.beginPath(); ctx.ellipse(cx, by - 4, 7, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fffbea'; ctx.beginPath(); ctx.ellipse(cx - 2, by - 7, 2.5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#2a2620'; ctx.lineWidth = 1.6;
+    for (const k of [-1, -0.4, 0.4, 1]) { ctx.beginPath(); ctx.moveTo(cx + k * 8, SHADE.top + 3); ctx.quadraticCurveTo(cx + k * 13, by - 4, cx + k * 3, by + 7); ctx.stroke(); }
+    for (const [y, rx] of [[by - 10, 11], [by + 1, 9]]) { ctx.beginPath(); ctx.ellipse(cx, y, rx, 2.4, 0, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.fillStyle = '#2a2620'; ctx.beginPath(); ctx.arc(cx, by + 7, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+  return { c };
+}
+
+/** What stands in front of the back wall's rock: timber sets, a steel prop, plates, pipes, cables. */
+function frontNE(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number) {
+  for (const u of [1.6, 4.4, 10.6, 12.4]) timberSet(ctx, u * FT, h, rand);
+  steelProp(ctx, 16.2 * FT, h, rand);
+  plate(ctx, 2.9 * FT, h - 150, 54, 64, rand, true);
+  plate(ctx, (ELEV - 1.55) * FT, h - 268, 3.1 * FT, 268, rand, true);
+  pipes(ctx, w, h, rand, [[0, 5.6], [9.2, 13.0], [15.9, NE_LEN]]);
+  cables(ctx, [[0.2, 1.6], [1.6, 4.4], [10.6, 12.4]], h, rand);
 }
 
 /** A timber set: two heavy posts and a cap across them, iron straps, a bit of wear. */
@@ -455,7 +583,6 @@ function portal(ctx: CanvasRenderingContext2D, cx: number, h: number, rand: () =
   for (let n = 0; n < 20; n++) { ctx.fillStyle = `rgba(30,18,8,${0.3 + rand() * 0.3})`; ctx.fillRect(cx - half - 20 + rand() * (half * 2 + 40), top + rand() * 10, 2, 2); }
 }
 
-/** Beyond the portal: the rails going off into the dark. */
 /** A lamp's cord, going up into the dark. */
 function cord() {
   const { c, ctx } = canvas(4, 170), g = ctx.createLinearGradient(0, 0, 0, 170);

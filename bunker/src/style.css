@@ -168,8 +168,7 @@ html, body { margin: 0; height: 100%; background: #0b100e; overflow: hidden; }
 #lift .btn.closed span { opacity: .6; }
 #lift .plate { margin-top: 14px; font-size: 10px; letter-spacing: 1px; color: #3a2808; text-align: center; opacity: .8; }
 
-/* The ride: the car's view of the shaft, over everything; dark straight away when arriving. */
+/* The ride: the car's view of the shaft, over everything (the next room is built behind it). */
 #ride { position: fixed; inset: 0; z-index: 20; background: #07090a; cursor: pointer; display: block; }
 #ride canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #ride .skip { position: absolute; bottom: 18px; width: 100%; text-align: center; font: 12px 'Pixelify Sans', monospace; letter-spacing: 1.5px; color: rgba(239,230,207,.45); }
-html.arriving body::after { content: ''; position: fixed; inset: 0; background: #07090a; z-index: 19; }

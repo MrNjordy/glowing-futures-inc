@@ -136,6 +136,21 @@ export function watchCompany(on: (c: Company) => void): () => void {
   return () => { stopped = true; clearInterval(id); document.removeEventListener('visibilitychange', back); };
 }
 
+/**
+ * The one company feed for the whole game: read from the first room that asks, and kept
+ * going (every 30 seconds while the page shows) for as long as the page is open, whatever
+ * room he's in. A room listens while it's up; it gets the last reading straight away.
+ * Returns the function that stops listening.
+ */
+const listeners = new Set<(c: Company) => void>();
+let lastReading: Company | null = null, feeding = false;
+export function companyFeed(on: (c: Company) => void): () => void {
+  listeners.add(on);
+  if (lastReading) on(lastReading);
+  if (!feeding) { feeding = true; watchCompany((c) => { lastReading = c; listeners.forEach((l) => l(c)); }); }
+  return () => { listeners.delete(on); };
+}
+
 /** The four lines, as the board spells them. */
 export function boardLines(c: Company | null, now = Date.now()) {
   if (!c) return ['LINE DOWN', 'LINE DOWN', 'LINE DOWN', 'LINE DOWN'];
