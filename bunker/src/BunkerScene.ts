@@ -81,6 +81,9 @@ export class BunkerScene extends Phaser.Scene {
   private radEl = document.getElementById('rad');
   /** Everything that can be used, lit and tagged the same way in every room (src/interact.ts). */
   interact!: Interact;
+  /** While true (riding the elevator) he's moved by whoever set it, not by the keys or clicks. */
+  hold = false;
+  private follow?: Phaser.GameObjects.Light;   // the room's light that goes where he goes
   private postersUsed = new Set<string>();
   private groupsShown = new Set<string>();
 
@@ -120,22 +123,30 @@ export class BunkerScene extends Phaser.Scene {
     if (roomName) roomName.textContent = this.room.name;
 
     this.buildFloor();
-    this.interact = new Interact(this, (p) => this.walkTo(p), () => isNoticeOpen());
+    this.interact = new Interact(this, (p) => this.walkTo(p), () => isNoticeOpen() || this.hold);
     this.content = this.room.build(this);
     this.buildPlayer();
+    const pl = this.room.look.playerLight;
+    if (pl) this.follow = this.lights.addLight(0, 0, pl.radius, pl.color, pl.intensity);
     this.setupInput();
     this.setupPixelFilter();
     this.fitCamera();
+    document.documentElement.classList.remove('arriving'); // (the elevator, if it brought him, has its own cover up by now)
     this.scale.on('resize', () => this.fitCamera());
     (window as unknown as { __bunker: unknown }).__bunker = this; // handy in the devtools console
   }
 
   // ---------- room ----------
 
+  /** The floor's outline, in tiles (the room's own, or its rectangle), going round clockwise on screen. */
+  private get outline(): [number, number][] {
+    return this.room.look.outline ?? [[0, 0], [this.W, 0], [this.W, this.H], [0, this.H]];
+  }
+
   private buildFloor() {
     const shape = this.make.graphics({}, false);
     const { W, H } = this;
-    const c = [iso(0, 0), iso(W, 0), iso(W, H), iso(0, H)];
+    const c = this.outline.map(([x, y]) => iso(x, y));
     shape.fillStyle(0xffffff).fillPoints(c.map((q) => new Phaser.Math.Vector2(q.x, q.y)), true);
     const mask = shape.createGeometryMask();
     if (this.room.look.floor === 'checker') for (let sx = 0; sx < Math.ceil(W / 4); sx++)
@@ -143,12 +154,26 @@ export class BunkerScene extends Phaser.Scene {
         const t = iso(sx * 4, sy * 4);
         this.add.image(t.x, t.y, 'floor').setOrigin(0.5, 0).setDepth(-10000).setMask(mask).setPipeline('Light2D');
       }
-    // Floor thickness along the open (front) edges, so the room reads as a cut-away.
-    const lip = this.add.graphics().setDepth(-9900);
-    const L = iso(0, H), B = iso(W, H), Rt = iso(W, 0), d = 22;
-    lip.fillStyle(0x15130f).fillPoints([v(L.x, L.y), v(B.x, B.y), v(B.x, B.y + d), v(L.x, L.y + d)], true);
-    lip.fillStyle(0x0d0c0a).fillPoints([v(B.x, B.y), v(Rt.x, Rt.y), v(Rt.x, Rt.y + d), v(B.x, B.y + d)], true);
-    lip.lineStyle(2, 0xe07a26, 0.35).lineBetween(L.x, L.y, B.x, B.y).lineBetween(B.x, B.y, Rt.x, Rt.y);
+    // Floor thickness along the open (front) edges, so the room reads as a cut-away: every
+    // edge of the outline that faces the camera.
+    const lip = this.add.graphics().setDepth(-9900), d = 22, col = this.room.look.lip ?? { left: 0x15130f, right: 0x0d0c0a, line: true };
+    const pts = this.outline;
+    pts.forEach(([ax, ay], i) => {
+      const [bx, by] = pts[(i + 1) % pts.length];
+      // Outward normal of a clockwise (on screen) outline, in tiles: (dy, -dx).
+      const nx = by - ay, ny = -(bx - ax);
+      if (nx + ny <= 0.001) return; // faces away, behind the floor
+      const A = iso(ax, ay), B = iso(bx, by);
+      lip.fillStyle(nx - ny < 0 ? col.left : col.right).fillPoints([v(A.x, A.y), v(B.x, B.y), v(B.x, B.y + d), v(A.x, A.y + d)], true);
+      if (col.line !== false) lip.lineStyle(2, 0xe07a26, 0.35).lineBetween(A.x, A.y, B.x, B.y);
+    });
+    void W; void H;
+  }
+
+  /** Put him somewhere (tiles), facing a way: for whoever holds him (the elevator). */
+  place(p: { x: number; y: number }, face?: Facing) {
+    this.pos.x = p.x; this.pos.y = p.y; this.path = [];
+    if (face) this.face = face;
   }
 
   prop(key: string, gx: number, gy: number, fw: number, fh: number,
@@ -450,6 +475,7 @@ export class BunkerScene extends Phaser.Scene {
 
   private collides(x: number, y: number) {
     if (x < R || y < R || x > this.W - R || y > this.H - R) return true;
+    if (this.room.look.outline && !insideBy(this.room.look.outline, x, y, R)) return true;
     return this.solids.some((r) => {
       const cx = Phaser.Math.Clamp(x, r.x0, r.x1), cy = Phaser.Math.Clamp(y, r.y0, r.y1);
       return (x - cx) ** 2 + (y - cy) ** 2 < R * R;
@@ -488,12 +514,12 @@ export class BunkerScene extends Phaser.Scene {
   private setupInput() {
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<string, Phaser.Input.Keyboard.Key>;
-    kb.on('keydown-E', () => this.interact.useNear());
+    kb.on('keydown-E', () => { if (!this.hold) this.interact.useNear(); });
     // Dweller emotes, for testing: 1 radiation, 2 surprise, 3 love.
     EMOTES.forEach((e, i) => kb.on(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => this.dwellers.forEach((d) => d.emote(e))));
     document.getElementById('prompt')!.addEventListener('click', () => this.interact.useNear());
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (over.length || isNoticeOpen()) return; // clicked something usable, or closing an overlay
+      if (over.length || isNoticeOpen() || this.hold) return; // clicked something usable, closing an overlay, or riding
       this.interact.cancel();
       const g = grid(p.worldX, p.worldY);
       if (g.gx < 0 || g.gy < 0 || g.gx > this.W || g.gy > this.H) return;
@@ -622,12 +648,12 @@ export class BunkerScene extends Phaser.Scene {
     const dt = Math.min(dtMs, 50) / 1000;
     const k = this.keys;
     let mx = 0, my = 0;
-    if (isNoticeOpen()) this.path = [];
+    if (isNoticeOpen() || this.hold) this.path = [];
     else if (k.W.isDown || k.UP.isDown) { mx -= 1; my -= 1; }
     if (k.S.isDown || k.DOWN.isDown) { mx += 1; my += 1; }
     if (k.A.isDown || k.LEFT.isDown) { mx -= 1; my += 1; }
     if (k.D.isDown || k.RIGHT.isDown) { mx += 1; my -= 1; }
-    if (isNoticeOpen()) { /* reading: stand still */ }
+    if (isNoticeOpen() || this.hold) { mx = my = 0; /* reading, or riding: the keys do nothing */ }
     else if (mx || my) { this.path = []; this.interact.cancel(); }
     else if (this.path.length) {
       const t = this.path[0], dx = t.x - this.pos.x, dy = t.y - this.pos.y, d = Math.hypot(dx, dy);
@@ -651,6 +677,7 @@ export class BunkerScene extends Phaser.Scene {
     } else this.walkT = 0;
     if (this.pixel) show(this.player, 'hero', this.face, !!len);
     this.placePlayer();
+    if (this.follow) { const s = iso(this.pos.x, this.pos.y); this.follow.setPosition(s.x, s.y - 70); }
     this.updateDwellers(dt, !!len);
     this.content.update?.(dt, time, this.pos);
     this.followCamera(dt);
@@ -681,6 +708,18 @@ export class BunkerScene extends Phaser.Scene {
 }
 
 const v = (x: number, y: number) => new Phaser.Math.Vector2(x, y);
+
+/** Inside the outline, and at least `r` from every edge of it. */
+function insideBy(poly: [number, number][], x: number, y: number, r: number) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    const dx = xi - xj, dy = yi - yj, t = Phaser.Math.Clamp(((x - xj) * dx + (y - yj) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    if ((x - xj - t * dx) ** 2 + (y - yj - t * dy) ** 2 < r * r) return false;
+  }
+  return inside;
+}
 
 // Exported for the screenshot script / debugging.
 export const ART_KEYS = Object.keys(ART);

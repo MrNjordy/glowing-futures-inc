@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Bebas+Neue&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/src/style.css" />
+  <!-- Arriving by elevator: the screen stays dark (the car) until the room is ready. -->
+  <script>try { if (sessionStorage.getItem('bunker-ride')) document.documentElement.classList.add('arriving'); } catch (e) {}</script>
 </head>
 <body>
   <div id="game"></div>
@@ -58,6 +60,17 @@
       </div>
     </div>
   </div>
+  <div id="lift" class="overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Elevator">
+      <div class="hdr"><span class="cat">ELEVATOR</span><span>CAR No. 2 · SHELTER BLOCK C</span><button type="button" class="x">ESC · CLOSE</button></div>
+      <div class="brass">
+        <div class="display" aria-live="polite">SELECT A LEVEL</div>
+        <div class="buttons"></div>
+        <div class="plate">PRESS ONCE · KEEP HANDS INSIDE THE CAR · INSPECTED 1957</div>
+      </div>
+    </div>
+  </div>
+  <div id="ride" class="overlay" hidden><canvas></canvas><div class="skip">CLICK TO SKIP</div></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

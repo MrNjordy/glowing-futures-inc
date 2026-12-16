@@ -25,7 +25,9 @@ than the whole room and follows him. `?player=pixel` brings back our pixel playe
 Each room is a setting in `src/rooms.ts`: its size in tiles, wall height, where you
 start, its name on the HUD, how the camera frames it, and its own look: its floor, its
 wall colours, its light (ambient colour and how dark the screen's edges go) and its one
-landmark. The gold stripe, the signs and the wear are common to every room. The scene
+landmark. A room is a rectangle unless its look gives the floor its own outline (the
+mine's is uneven all round); he stays inside it, and its cut edges get the floor's
+thickness. The gold stripe, the signs and the wear are common to every room. The scene
 builds the player, walking, the camera, lamps, posters and the notice board the same way
 everywhere; what fills a room comes from its own builder. `?whole` zooms out to show the
 whole room.
@@ -44,7 +46,27 @@ registers what can be used, with `scene.interact.add`):
 Only things with an action are registered, so only they glow. In the Lobby: the door,
 Doris, the Glow-Cola machine (a bottle drops, the window flashes, it says so), the shift
 board, the map, The Daily Glow and its newspaper box, the TV (changes channel), the
-posters and the notice board.
+posters, the notice board and the elevator. In the Mine Shaft: the elevator.
+
+### The elevator
+
+The same cage elevator stands in every room it stops at (`src/elevator.ts`), set into
+the back-right wall, about two tiles wide: a teal steel frame, riveted, a gold band, a
+little rust, "ELEVATOR · CAR No. 2" on its header, a folding brass gate, the car behind
+it lit by its own bulb, and over the top a half-round floor dial whose arrow points at
+the level you're on. E or a click opens its brass button panel:
+0 LOBBY · 1 OFFICES · 2 WORKS · 3 MINE SHAFT · 4 LOWER LEVELS (the number keys work too).
+1 and 2 say UNDER MAINTENANCE; 4 says SEALED. DO NOT ASK. A level with a room takes you
+there: he steps in, the gate folds shut, the car rattles and drops, the landings slide
+past in the dark through the gate with the dial turning, and the gate opens in the other
+room with him stepping out. About four seconds; a click skips it. The sound (gate, motor,
+rattle, a ding) follows the HUD's switch.
+
+The levels are one list, `LEVELS` in `src/rooms.ts`: each has a number, a name, and
+either a room or what the panel says instead. Opening a level later is that one entry:
+give it a room. Every room on the list opens directly with `?room=<id>` (`?room=mine`).
+Each room is its own page load, so a room always starts clean; the ride carries across
+(the screen stays dark until the new room is ready).
 
 Every sign and bit of lettering painted in the world (RECEPTION, WELCOME HOME, the door
 sign, GLOW-COLA, the notices) is in Bebas Neue, the website's headline face; the pixel
@@ -82,11 +104,11 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     where no wall is drawn, marked on the floor ("Mess Hall · Stores"). Neither leads
     anywhere yet.
   - *Along the walls:* left of the door, the lounge's lamp in the corner and its sofa, the
-    Glow-Cola machine, a bin (the pack's, recoloured) and a poster; right of the door, past where it rolls to, Employee of the
-    Week, a poster, the notice board, and a plant in the far corner. Just left of the
-    door, the map of the shelter, big and framed under a "SHELTER MAP · YOU ARE HERE"
-    plate and a brass picture lamp (E opens it full size); a Glow-Cola poster on the left
-    wall beside the doorway, near Reception. The space round the rug stays open. Long free-standing
+    Glow-Cola machine, a bin (the pack's, recoloured), then the map of the shelter, big
+    and framed under a "SHELTER MAP · YOU ARE HERE" plate and a brass picture lamp (E
+    opens it full size). Right of the door, past where it rolls to, Employee of the Week,
+    then the elevator at the end of the wall. On the left wall beside the doorway, near
+    Reception, a Glow-Cola poster and the Company Notice Board. The space round the rug stays open. Long free-standing
     things are sorted in slices along their length so he can walk behind one end and in
     front of the other.
   - *The Production Office board* (`src/board.ts`, figures from `src/company.ts`): right
@@ -147,6 +169,26 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     room. It stays clear of the walk from the left doorway to the rug and of the door's
     track. The two sofas, the lamp and the rug are drawn in code; the table, TV, stand and
     radio are the pack's, recoloured (plain boxes without it).
+- **Mine Shaft No. 1** (`?room=mine`, `src/mine.ts`), level 3 on the elevator: a cave cut
+  into the rock, about 18×13 tiles, nothing like the Lobby.
+  - *Landmark:* at the back, the old deep borer that dug the place, half buried in the
+    rock face: a long riveted body in worn mustard paint with teal bands, our badge on its
+    side with "DEEP BORER · No. 1" under it, an exhaust stack, rubble heaped where it
+    comes out of the rock, and a long fluted bit, still slowly turning. Bottle caps are
+    stuck in the broken rock round it and catch the light now and then. A sign on a stake:
+    "BORER No. 1 · RUNNING SINCE 1957 · PLEASE DO NOT FEED".
+  - *Floor:* uneven all round, cut into the rock: packed earth, gravel and stone showing
+    through, worn plank walkways (one plank missing here and there) from the elevator and
+    round the room, and a rail track across the front coming out of a timbered tunnel in
+    the left wall ("HAULAGE · No. 3 DRIFT"). Heaps of rock in the corners and at the end
+    of the back wall.
+  - *Walls:* rough rock with a ragged top, held up by heavy timber sets and steel props,
+    a pipe run and cables slung between the timbers, faint green veins glowing in the
+    rock. The gold stripe only on a few steel plates, the big one round the elevator.
+  - *Light:* dark. Six warm work lamps hang on cords from the rock overhead, each making
+    its pool of light with dust drifting through it; green from the veins, slowly
+    pulsing; and a soft light that goes where he goes, so he's always easy to see.
+  - The middle of the room is left clear for the desk and shift terminal to come.
 - **Dormitory** (`?room=dormitory`, `src/dormitory.ts`): the first test room, 10×10, kept
   as it was only until it's deleted. Everything that is only its own is in that file;
   deleting it and its entry in `src/rooms.ts` leaves the rest of the game working.

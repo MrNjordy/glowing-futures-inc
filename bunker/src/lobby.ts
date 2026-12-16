@@ -7,6 +7,7 @@ import { C, decal, recolourCopy, text } from './decor';
 import { HH, HW, iso } from './iso';
 import { type Pt, box, canvas, poly, put, rng, standing } from './draw';
 import { Reception } from './reception';
+import { Elevator, cutLift } from './elevator';
 import { WaitingCorner } from './waiting';
 import type { BunkerScene } from './BunkerScene';
 import type { RoomContent, RoomLook } from './rooms';
@@ -50,8 +51,8 @@ const RUG = { x: DOOR.x, y: 6, r: 2.5 };
 const LIGHTS: [number, number][] = [[3.5, 4.8], [10, 4.8], [16.5, 4.8], [4.5, 9.6], [10, 9.6], [16.5, 9.6]];
 const LIGHT_COLOUR = 0xfff1dc;     // warm white
 /** The lamps you see: tube fittings on the walls, above the gold stripe and clear of the posters. */
-const LAMPS = { ne: [2.4, 5.6, 14.3, 17.8], nw: [2.2, 9.8], up: 256 };
-const FLICKY = 4;                  // the one whose tube stutters (on the left wall, at the back)
+const LAMPS = { ne: [2.4, 5.6, 14.3], nw: [2.2, 9.8], up: 256 };
+const FLICKY = 3;                  // the one whose tube stutters (on the left wall, at the back)
 
 
 
@@ -525,7 +526,6 @@ function paintRug(scene: Phaser.Scene, logo: CanvasImageSource | null) {
 
 
 /** A canvas for something standing on a footprint of fw × fh tiles and up to `tall` px high. */
-/** A potted plant: a dented teal enamel bucket with a gold band, a leafy plant past its best. */
 function paintPlant(rand: () => number) {
   const F = 0.8, pad = 34, s = standing(F, F, 150, pad), { ctx, P } = s;
   const [cx, cy] = P(F / 2, F / 2), rx = 0.3 * HW * Math.SQRT2, ry = 0.3 * HH * Math.SQRT2, ph = 46;
@@ -890,6 +890,7 @@ export class Lobby implements RoomContent {
       ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(doorU, h - DOOR_CY, HOLE, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       paintFrame(ctx, doorU, h - DOOR_CY, rand, h);
       for (const gx of LAMPS.ne) wallLamp(ctx, gx * FT, h - LAMPS.up, rand);
+      cutLift(ctx, scene.room.elevator!.at, h);
     });
     decal(scene, 'lobbyWallNW', 'nw', H, WALL_H, (ctx, w, h) => {
       paintWall(ctx, w, h, rand, pal);
@@ -984,6 +985,7 @@ export class Lobby implements RoomContent {
     this.corner = new WaitingCorner(scene, logo);
     this.board.onNewShift = (line) => this.reception.queueLine(line);
     new Newsstand(scene);
+    new Elevator(scene, scene.room.elevator!.at);
 
     // What can be used here (and so lights up): the door, Doris (src/reception.ts), the
     // TV (src/waiting.ts), the posters and notice board (the scene), and these.
@@ -1002,12 +1004,9 @@ export class Lobby implements RoomContent {
     const W = scene.room.w;
     // Wall-backed things: he's always in front of them, so they sit just behind him in depth.
     const back = (gx: number) => 0.2 + gx * 0.001;
-    const drawn = (key: string, s: { c: HTMLCanvasElement }, pad: number) => { put(scene, key, s.c); return pad; };
 
     // Back wall, left of the door: the lounge (src/waiting.ts) with its lamp in the corner,
-    // the Glow-Cola machine, a bin and a poster. A plant in the far right corner.
-    const plantPad = drawn('lobbyPlant', paintPlant(rand), 34);
-    scene.prop('lobbyPlant', W - 0.92, 0.12, 0.8, 0.8, { dy: plantPad, depth: back(W) }).setFlipX(true);
+    // the Glow-Cola machine, a bin and the map.
     const machine = scene.prop('vendingNE', 3.9, 0, 1.05, 0.75, { depth: back(3.9) });
     // Its bottle window glows green (not a light: the room has as many as it can take).
     const gw = iso(3.9 + 0.36, 0.8);
@@ -1032,12 +1031,12 @@ export class Lobby implements RoomContent {
     const bin = scene.prop('lobbyBin', 5.35, 0.12, 0.42, 0.42, { depth: back(5.35) });
     bin.setScale(44 / bin.width);
 
-    // Back wall, right of the door, past where it rolls to: Employee of the Week, a
-    // poster, the Company Notice Board.
+    // Back wall, right of the door, past where it rolls to: Employee of the Week, then the
+    // elevator at the end (src/elevator.ts). The Company Notice Board is on the left wall,
+    // beside the Glow-Cola poster near Reception.
     decal(scene, 'lobbyEotW', 'ne', 0.95, 104, paintEmployeeOfTheWeek);
-    scene.onWall('lobbyEotW', 'ne', 15.75, 192).setRotation(0.025); // never quite straight
-    scene.hangPoster('ne', 17.05, 192, 0.95, { fallback: 'posterDug' });
-    scene.hangNoticeBoard('ne', 18.45, 188);
+    scene.onWall('lobbyEotW', 'ne', 15.8, 192).setRotation(0.025); // never quite straight
+    scene.hangNoticeBoard('nw', 10.25, 180);
 
     // Free-standing: the Production Office board right of the rug (src/board.ts) and The
     // Daily Glow at the front right (src/newsstand.ts); the space round the rug and the way

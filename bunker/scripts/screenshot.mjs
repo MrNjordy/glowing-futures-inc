@@ -18,6 +18,13 @@
 //   shots/lobby-papers-view.png  the papers full size (E), newest first
 //   shots/lobby-map.png      the map on the wall left of the door, him reading it
 //   shots/lobby-noart.png    the whole Lobby without the PVGames pack
+//   shots/lobby-lift.png     the elevator's button panel (E at the elevator)
+//   shots/lobby-ride.png     mid-ride down to the Mine Shaft, the levels going by
+// Down the elevator, the Mine Shaft (?room=mine):
+//   shots/mine-arrive.png    just arrived: the gate open, him stepping out
+//   shots/mine-whole.png     the whole mine (?whole)
+//   shots/mine-borer.png     the deep borer up close, him beside it
+//   shots/mine-noart.png     the whole mine without the PVGames pack
 // The rest are of the old test room, the Dormitory (?room=dormitory), and the character
 // experiments in it:
 //   shots/dormitory.png      the Dormitory, for comparison (the same as bunker.png)
@@ -349,11 +356,40 @@ await page.screenshot({ path: 'shots/lobby-map.png', clip: mapClip });
 await page.goto(url + '?whole&noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/lobby-noart.png' });
+// The elevator: its panel, then the ride down and the arrival in the mine.
+await page.goto(url);
+await page.waitForTimeout(3000);
+await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 18.0, y: 1.1 }; s.face = 'NE'; });
+await page.waitForTimeout(1500);
+await page.keyboard.press('KeyE');
+await page.waitForTimeout(800);
+await page.screenshot({ path: 'shots/lobby-lift.png' });
+await page.click('#lift .btn:nth-child(4)');
+await page.waitForTimeout(3000);
+await page.screenshot({ path: 'shots/lobby-ride.png' });
+await page.waitForURL(/room=mine/, { timeout: 10000 });
+await page.waitForTimeout(3200);
+await page.screenshot({ path: 'shots/mine-arrive.png' });
+await page.goto(url + '?room=mine&whole');
+await page.waitForTimeout(3000);
+await page.screenshot({ path: 'shots/mine-whole.png' });
+await page.goto(url + '?room=mine');
+await page.waitForTimeout(3000);
+await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 9.9, y: 4.4 }; s.face = 'NW'; });
+await page.waitForTimeout(1500);
+const borerClip = await page.evaluate(() => {
+  const s = window.__bunker, c = s.cameras.main, x = ((7.4 - 2.4) * 55.25 - c.worldView.x) * c.zoom, y = ((7.4 + 2.4) * 39.25 - 120 - c.worldView.y) * c.zoom;
+  return { x: Math.max(0, Math.round(x - 380)), y: Math.max(0, Math.round(y - 260)), width: 820, height: 560 };
+});
+await page.screenshot({ path: 'shots/mine-borer.png', clip: borerClip });
+await page.goto(url + '?room=mine&whole&noart');
+await page.waitForTimeout(2500);
+await page.screenshot({ path: 'shots/mine-noart.png' });
 
 await page.goto(url + '?room=dormitory&noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-news/-news-view/-papers/-papers-view/-map/-noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-news/-news-view/-papers/-papers-view/-map/-noart/-lift/-ride, mine-arrive/-whole/-borer/-noart');
 await browser.close();
 await server.close();

@@ -41,21 +41,21 @@ html, body { margin: 0; height: 100%; background: #0b100e; overflow: hidden; }
   background: var(--cream); border: 2px solid var(--gold); padding: 3px 10px;
   box-shadow: 0 0 0 2px var(--teal), 0 4px 14px rgba(0,0,0,.4); white-space: nowrap;
 }
-#prompt[hidden], #notice[hidden], #board-view[hidden], #news-view[hidden], #news-view [hidden] { display: none !important; }
-#notice, #board-view, #news-view {
+#prompt[hidden], #notice[hidden], #board-view[hidden], #news-view[hidden], #news-view [hidden], #lift[hidden], #ride[hidden] { display: none !important; }
+#notice, #board-view, #news-view, #lift {
   position: fixed; inset: 0; display: grid; place-items: center; cursor: pointer;
   background: rgba(6, 12, 10, .72); font-family: 'Pixelify Sans', monospace; z-index: 10;
 }
-#notice .sheet, #board-view .sheet, #news-view .sheet {
+#notice .sheet, #board-view .sheet, #news-view .sheet, #lift .sheet {
   background: var(--cream); border: 3px solid var(--gold); box-shadow: 0 0 0 3px var(--teal), 0 20px 60px rgba(0,0,0,.6);
   width: min(86vw, 78vh, 720px); max-width: calc(100vw - 32px);
 }
-#notice .hdr, #board-view .hdr, #news-view .hdr {
+#notice .hdr, #board-view .hdr, #news-view .hdr, #lift .hdr {
   display: flex; gap: 12px; align-items: baseline; background: var(--teal); color: var(--cream);
   padding: 8px 14px; font-size: 18px; letter-spacing: 1px;
 }
-#notice .cat, #board-view .cat, #news-view .cat { color: var(--gold); font-weight: 700; }
-#notice .x, #board-view .x, #news-view .x { margin-left: auto; color: var(--orange); font-size: 13px; }
+#notice .cat, #board-view .cat, #news-view .cat, #lift .cat { color: var(--gold); font-weight: 700; }
+#notice .x, #board-view .x, #news-view .x, #lift .x { margin-left: auto; color: var(--orange); font-size: 13px; }
 #notice img { display: block; width: calc(100% - 24px); margin: 12px; aspect-ratio: 1; object-fit: contain; background: #1b1410; }
 #notice .foot { color: var(--teal); font-size: 12px; letter-spacing: 1px; padding: 0 14px 10px; }
 @media (max-width: 640px) { #notice .hdr, #board-view .hdr, #news-view .hdr { font-size: 14px; } #notice .x { font-size: 11px; } }
@@ -135,3 +135,41 @@ html, body { margin: 0; height: 100%; background: #0b100e; overflow: hidden; }
   background: var(--teal); border: 2px solid var(--gold); padding: 4px 10px;
 }
 #news-view .back { justify-self: start; }
+
+/* The elevator's button panel: brass, round buttons, a little display. */
+#lift { cursor: default; }
+#lift .sheet { width: min(92vw, 520px); }
+#lift .x { background: none; border: 0; font: inherit; font-size: 13px; cursor: pointer; }
+#lift .brass {
+  margin: 12px; padding: 16px 18px 12px; border: 3px solid #5a4214; border-radius: 6px;
+  background: linear-gradient(160deg, #e2bd6a, #b88a34 45%, #9a7024 70%, #c89a48);
+  box-shadow: inset 0 0 0 1px rgba(255,240,200,.5), inset 0 -8px 18px rgba(60,40,10,.35);
+}
+#lift .display {
+  font: 600 16px 'Pixelify Sans', monospace; letter-spacing: 1.5px; color: #ffb35a; text-align: center;
+  background: #1a0f08; border: 2px solid #3a2808; padding: 8px 10px; margin-bottom: 14px; min-height: 22px;
+  text-shadow: 0 0 6px rgba(255,150,60,.7);
+}
+#lift .display.blink { animation: lift-blink .5s steps(2) 2; }
+@keyframes lift-blink { 50% { color: transparent; text-shadow: none; } }
+#lift .buttons { display: grid; gap: 9px; }
+#lift .btn {
+  display: flex; align-items: center; gap: 14px; background: none; border: 0; padding: 0; cursor: pointer; text-align: left;
+  font: 400 24px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: 1.5px; color: #2a1a08;
+}
+#lift .btn i {
+  font-style: normal; width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3cc, #d8a848 45%, #7a5418);
+  border: 3px solid #4a3410; box-shadow: 0 3px 0 #3a2808, inset 0 -2px 4px rgba(60,40,10,.5); color: #2a1a08; font-size: 22px;
+}
+#lift .btn:hover i, #lift .btn:focus-visible i { background: radial-gradient(circle at 35% 30%, #fffbe6, #ffd370 45%, #a87a28); }
+#lift .btn:active i, #lift .btn.lit i { transform: translateY(2px); box-shadow: 0 1px 0 #3a2808; background: radial-gradient(circle at 40% 35%, #fff6d0, #ffb84a 50%, #c06a18); color: #5a1a08; }
+#lift .btn.here i { box-shadow: 0 3px 0 #3a2808, 0 0 0 3px #c8ff7a; }
+#lift .btn.closed span { opacity: .6; }
+#lift .plate { margin-top: 14px; font-size: 10px; letter-spacing: 1px; color: #3a2808; text-align: center; opacity: .8; }
+
+/* The ride: the car's view of the shaft, over everything; dark straight away when arriving. */
+#ride { position: fixed; inset: 0; z-index: 20; background: #07090a; cursor: pointer; display: block; }
+#ride canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#ride .skip { position: absolute; bottom: 18px; width: 100%; text-align: center; font: 12px 'Pixelify Sans', monospace; letter-spacing: 1.5px; color: rgba(239,230,207,.45); }
+html.arriving body::after { content: ''; position: fixed; inset: 0; background: #07090a; z-index: 19; }
