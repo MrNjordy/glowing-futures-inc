@@ -76,4 +76,6 @@ html, body { margin: 0; height: 100%; background: #0b100e; overflow: hidden; }
   content: ''; position: absolute; left: 10px; bottom: -11px; width: 14px; height: 14px; background: var(--cream);
   border-right: 2px solid var(--gold); border-bottom: 2px solid var(--gold); transform: skewX(30deg) rotate(45deg) scale(.8);
 }
+.speech.left { transform: translate(-100%, -100%); }
+.speech.left::after { left: auto; right: 10px; transform: skewX(-30deg) rotate(45deg) scale(.8); }
 .speech[hidden] { display: none; }

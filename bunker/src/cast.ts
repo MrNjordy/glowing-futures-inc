@@ -140,134 +140,166 @@ export class Castmember {
 
 // ---------- Doris Atwell, Director of Morale ----------
 
-const SKIN = hex('#f6d0b0'), SKIN_DARK = hex('#e3a588'), INK = hex('#2a1c16'), WHITE = hex('#ffffff'), BLUSH = hex('#f2968a');
-const RED = hex('#b8402a'), RED_LIGHT = hex('#e06a3e'), RED_DARK = hex('#7c2618');
-const LIPS = hex('#c8283a'), LIPS_DARK = hex('#7e1426');
-const SCARF = hex('#1e8f80'), SCARF_DARK = hex('#136a5e');
+const SKIN = hex('#f6d0b0'), SKIN_DARK = hex('#e3a588'), INK = hex('#2a1c16'), WHITE = hex('#ffffff'), BLUSH = hex('#ef9a8c');
+const HAIR = hex('#8a2a18'), HAIR_LIGHT = hex('#b4472a'), HAIR_DARK = hex('#4a120a'), BROW = hex('#5a1a10');
+const LIPS = hex('#cc2436'), LIPS_LIGHT = hex('#e0485a'), LIPS_DARK = hex('#7e1224');
+const SCARF = hex('#1e8f80'), SCARF_DARK = hex('#126458'), SCARF_LIGHT = hex('#3cb3a2');
 const DRESS = hex('#f2c33c'), DRESS_DARK = hex('#d29a1c'), DOT = hex('#fff6dc');
 const COLLAR = hex('#fbf3e1');
 
 /** Polka dots, painted by longitude/latitude so they wrap round her. */
-const dots = (q: V, rows = 5.5, cols = 6) => {
+const dots = (q: V, rows = 6, cols = 6.5) => {
   const { lon, lat } = lonlat(q);
   const v = lat * rows, row = Math.round(v), u = lon * cols + (row % 2 ? 0.5 : 0);
-  return sq(u - Math.round(u)) + sq(v - row) < 0.06;
+  return sq(u - Math.round(u)) + sq(v - row) < 0.055;
 };
 
-const HEAD_R = 27.5;
-const CY = HEAD_R * 0.72;
+const HEAD_R = 26;
+const CY = HEAD_R * 0.9;                 // the head sits up on a visible neck
+const HX = 0.86, HY = 0.98, HZ = 0.9;    // a slimmer, longer face than the player's
+/** The scarf: a band round her head, across the front of her hair at the hairline. */
+const band = (lat: number, lon: number) => {
+  const mid = 0.48 - 0.2 * (1 - Math.cos(lon)) / 2;  // high at the front, lower round the back
+  return Math.abs(lat - mid) < 0.11 ? (lat - mid) / 0.11 : null;
+};
+/** A victory roll: auburn, curling round its own length, with dark lines between the curls. */
+const curl = (side: number) => (q: V) => {
+  const a = Math.atan2(q[1], q[0] * side);
+  if (q[2] > 0.72) { // its end, at the front: the spiral
+    const r = Math.hypot(q[0], q[1]), t = Math.atan2(q[1], q[0] * side);
+    return Math.sin(r * 16 - t * 1.0) > 0.55 ? HAIR_DARK : mix(HAIR, HAIR_LIGHT, 0.5 * r);
+  }
+  if (Math.abs(Math.sin(a * 1.0 + q[2] * 7.5)) < 0.2) return HAIR_DARK;
+  return mix(HAIR, HAIR_LIGHT, Math.max(0, q[1]) * 0.6);
+};
 
 export const DORIS: CastSpec = {
   name: 'doris',
-  neckY: 55,
+  neckY: 64,
   bodyYaw: 0.55,
-  // Body: neck, forearms and hands (the rest is under the dress).
+  // Body: neck, arms and hands (the rest is under the dress). She stands tall: the desk
+  // comes to her waist, so the dress shows from there up.
   body: {
     part: 'body',
     shapes: ({ arms }) => {
       const up = arms === 'rest' ? 0 : arms === 'lift' ? 8 : 3, fwd = arms === 'rest' ? 0 : 2;
-      const hx = arms === 'rest' ? 11 : 8.5;
+      const hx = arms === 'rest' ? 10.5 : 8;
       return [
-        { c: [0, 54, 0], r: [6, 6, 5.5], base: SKIN },
+        { c: [0, 61, -0.5], r: [5, 7.5, 4.8], base: SKIN },
         ...[-1, 1].flatMap((s): LayerShape[] => [
-          { c: [s * 15, 40 + up * 0.6, 7 + fwd], r: [4.2, 4.6, 8], base: SKIN },
-          { c: [s * hx, 38.5 + up, 14 + fwd], r: [4.8, 4.4, 4.8], base: SKIN },
+          { c: [s * 16.5, 49, 2], r: [4.3, 6.8, 4.6], base: SKIN },
+          { c: [s * 13.5, 43 + up * 0.6, 8 + fwd], r: [3.8, 4.2, 7.5], base: SKIN },
+          { c: [s * hx, 42 + up, 14.5 + fwd], r: [4.2, 3.9, 4.4], base: SKIN },
         ]),
       ];
     },
   },
-  // Outfit: a yellow polka-dot dress with a round white collar and puffed sleeves; when she
-  // tidies, the stack of papers in her hands.
+  // Outfit: a yellow polka-dot dress with a round white collar, puffed sleeves and a red
+  // belt; when she tidies, the stack of papers in her hands.
   outfit: {
     part: 'body',
     shapes: ({ arms }) => [
-      { c: [0, 22, 0], r: [18, 16, 13], base: DRESS, surface: 'dress' },
-      { c: [0, 40, 0], r: [15.5, 16, 11.5], base: DRESS, surface: 'torso' },
-      ...[-1, 1].map((s): LayerShape => ({ c: [s * 16.5, 48.5, 0], r: [7.5, 7, 7.5], base: DRESS, surface: 'dress' })),
-      ...[-1, 1].map((s): LayerShape => ({ c: [s * 17.5, 43, 2.5], r: [4.8, 6.5, 5], base: SKIN })),
-      ...(arms === 'rest' ? [] : [{ c: [0, 40 + (arms === 'lift' ? 9 : 3), 17], r: [10, 8, 1.4], base: hex('#f4efe2'), shade: (q: V) => (Math.abs(q[1] * 8 - Math.round(q[1] * 8)) < 0.12 && Math.abs(q[0]) < 0.7 ? hex('#a8a090') : null) } as LayerShape]),
+      { c: [0, 28, 0], r: [17, 15, 12.5], base: DRESS, surface: 'dress' },
+      { c: [0, 47, 0], r: [14, 16.5, 10.5], base: DRESS, surface: 'torso' },
+      ...[-1, 1].map((s): LayerShape => ({ c: [s * 15, 56, 0], r: [7, 6.5, 7], base: DRESS, surface: 'dress' })),
+      ...(arms === 'rest' ? [] : [{ c: [0, 44 + (arms === 'lift' ? 9 : 3), 17], r: [10, 8, 1.4], base: hex('#f4efe2'), shade: (q: V) => (Math.abs(q[1] * 8 - Math.round(q[1] * 8)) < 0.12 && Math.abs(q[0]) < 0.7 ? hex('#a8a090') : null) } as LayerShape]),
     ],
     paint: {
       torso: () => (q) => {
         const { lon, lat } = lonlat(q);
         // The collar: two rounded white flaps at the front of the neck.
-        if (lat > 0.62 && Math.cos(lon) > 0.2) return Math.abs(lon) < 0.06 ? hex('#d9cfb8') : COLLAR;
+        if (lat > 0.66 && Math.cos(lon) > 0.25) return Math.abs(lon) < 0.06 ? hex('#d9cfb8') : COLLAR;
         if (Math.abs(lon) < 0.03 && Math.cos(lon) > 0 && lat > -0.2) return DRESS_DARK; // the front seam
-        if (lat < -0.55) return hex('#8c2a1e'); // a red belt
+        if (lat < -0.42 && lat > -0.6) return lat > -0.45 ? hex('#5e1a12') : hex('#a8321f'); // a red belt
         return dots(q) ? DOT : null;
       },
       dress: () => (q) => (dots(q) ? DOT : null),
     },
   },
-  // Head: the player's toon head, with her face: the same big eyes with lashes, red lips.
+  // Head: the player's toon head made grown-up: slimmer, smaller eyes with lashes,
+  // defined brows, red lips.
   head: {
     part: 'head',
-    shapes: () => [{ c: [0, CY, 0], r: [HEAD_R, HEAD_R * 0.95, HEAD_R], base: SKIN, surface: 'head' }],
+    shapes: () => [{ c: [0, CY, 0], r: [HEAD_R * HX, HEAD_R * HY, HEAD_R * HZ], base: SKIN, surface: 'head' }],
     paint: {
       head: ({ blink }) => (q) => {
         const { lon, lat } = lonlat(q);
         for (const s of [-1, 1]) {
-          const el = lon - s * 0.36, ea = lat + 0.1;
+          const el = lon - s * 0.34, ea = lat + 0.06, o = s * el; // o > 0: the outer side
           if (blink) {
-            // Shut: a curved lid line with the lashes down.
-            if (Math.abs(el) < 0.14 && Math.abs(ea + 0.03 - 0.5 * sq(el)) < 0.03) return INK;
-            if (s * el > 0.08 && s * el < 0.17 && ea < -0.02 && ea > -0.08 && Math.abs(ea + 0.05 + (s * el - 0.12) * 0.6) < 0.02) return INK;
+            if (Math.abs(el) < 0.12 && Math.abs(ea + 0.02 - 0.6 * sq(el)) < 0.026) return INK;
+            if (o > 0.07 && o < 0.17 && Math.abs(ea + 0.04 + (o - 0.07) * 0.7) < 0.018) return INK; // lashes, down
           } else {
-            if (sq(el / 0.15) + sq(ea / 0.22) < 1) {
-              if (sq((el + 0.05) / 0.06) + sq((ea - 0.08) / 0.07) < 1) return WHITE;
-              if (sq((el - 0.055) / 0.028) + sq((ea + 0.09) / 0.028) < 1) return mix(INK, WHITE, 0.7);
+            if (sq(el / 0.105) + sq(ea / 0.14) < 1) {
+              if (sq((el + 0.03) / 0.04) + sq((ea - 0.045) / 0.045) < 1) return WHITE;
               return INK;
             }
-            // Lashes: a heavier upper lid and a flick at the outer corner.
-            if (sq(el / 0.17) + sq(ea / 0.25) < 1 && ea > 0.06) return INK;
-            const fx = s * el - 0.14, fy = ea - 0.17;
-            if (fx > 0 && fx < 0.08 && Math.abs(fy - fx * 0.9) < 0.022) return INK;
+            // The lid line, heavier on top, and three lashes flicking out at the corner.
+            if (sq(el / 0.125) + sq(ea / 0.165) < 1 && ea > 0.035) return INK;
+            for (const k of [0, 1, 2]) {
+              const bx = 0.06 + k * 0.03, by = 0.1 + k * 0.012, fx = o - bx, fy = ea - by;
+              if (fx > 0 && fx < 0.06 && Math.abs(fy - fx * (1.3 - k * 0.35)) < 0.013) return INK;
+            }
           }
-          // Brows: fine, arched, auburn.
-          if (Math.abs(el) < 0.13 && Math.abs(lat - 0.22 - 0.05 * (1 - sq(el / 0.13))) < 0.022) return RED_DARK;
-          const b = sq((lon - s * 0.6) / 0.13) + sq((lat + 0.3) / 0.065);
-          if (b < 1) return mix(SKIN, BLUSH, 0.6 * (1 - b * b));
+          // Brows: defined, arched, darker than her hair.
+          const bw = (el + s * 0.02) / 0.13;
+          if (Math.abs(bw) < 1 && Math.abs(lat - 0.19 - 0.06 * (1 - sq(bw)) + s * el * 0.05) < 0.03 * (1 - 0.5 * Math.abs(bw))) return BROW;
+          const b = sq((lon - s * 0.5) / 0.12) + sq((lat + 0.27) / 0.06);
+          if (b < 1) return mix(SKIN, BLUSH, 0.45 * (1 - b * b));
         }
-        // A warm, brisk smile in red lipstick.
-        const w = 0.2, top = -0.35 + 0.9 * sq(lon), bot = top - 0.1 * (1 - sq(lon / w));
-        if (Math.abs(lon) < w && lat < top && lat > bot) return Math.abs(lat - (top - 0.042)) < 0.012 ? LIPS_DARK : LIPS;
-        if (sq(lon / 0.045) + sq((lat + 0.23) / 0.035) < 1) return SKIN_DARK;
+        // Red lips: a cupid's-bow top lip, a fuller lower lip, a smile at the corners.
+        const w = 0.17, x = lon / w;
+        if (Math.abs(x) < 1) {
+          const mid = -0.38 + 0.08 * sq(x) * Math.abs(x) * 0 + 0.05 * sq(x);  // the line between them, turning up
+          const top = mid + 0.05 * (1 - sq(x)) - 0.015 * Math.exp(-sq(x / 0.15)); // the bow's dip
+          const bot = mid - 0.065 * (1 - sq(x));
+          if (lat < top && lat > mid + 0.006) return LIPS;
+          if (lat <= mid + 0.006 && lat > mid - 0.008) return LIPS_DARK;
+          if (lat <= mid - 0.008 && lat > bot) return lat > bot + 0.035 && Math.abs(x) < 0.4 ? LIPS_LIGHT : LIPS;
+        }
+        if (sq(lon / 0.04) + sq((lat + 0.23) / 0.03) < 1) return SKIN_DARK; // nose
         return null;
       },
     },
   },
-  // Hair: red victory rolls on top, the rest tucked under the scarf, curls at the nape.
+  // Hair: deep auburn. Two victory rolls above the scarf band, the rest tucked behind it,
+  // curls at the nape.
   hair: {
     part: 'head',
+    shapes: () => [
+      ...[-1, 1].map((s): LayerShape => ({ c: [s * HEAD_R * 0.34, CY + HEAD_R * 0.8, HEAD_R * 0.16], r: [HEAD_R * 0.31, HEAD_R * 0.3, HEAD_R * 0.58], base: HAIR, spec: 0.45, shade: curl(s) })),
+      ...[-1, 1].map((s): LayerShape => ({ c: [s * HEAD_R * 0.6, CY - HEAD_R * 0.5, -HEAD_R * 0.36], r: [HEAD_R * 0.3, HEAD_R * 0.26, HEAD_R * 0.3], base: HAIR, shade: curl(s) })),
+    ],
+    paint: {
+      head: () => (q) => {
+        const { lon, lat } = lonlat(q), c = Math.cos(lon);
+        const above = lat > 0.48 - 0.2 * (1 - c) / 2;
+        if (above) return Math.abs(q[0]) < 0.035 && q[2] > 0 ? HAIR_DARK : mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(lon * 18)) * 0.25); // the parting
+        if (c < 0.3 && lat > -0.5) return Math.sin(lat * 22 + lon * 4) > 0.75 ? HAIR_DARK : HAIR; // sides and back, curled
+        return null;
+      },
+    },
+  },
+  // Accessories: the teal headscarf, a band across the front of her hair, tied in a bow on
+  // her right side.
+  accessories: [{
+    part: 'head',
     shapes: () => {
-      const roll = (q: V) => mix(RED, RED_LIGHT, Math.max(0, Math.sin(q[2] * 9 + q[1] * 3)) * 0.4);
+      const bx = -HEAD_R * 0.9, by = CY + HEAD_R * 0.36, z = HEAD_R * 0.12;
       return [
-        ...[-1, 1].map((s): LayerShape => ({ c: [s * HEAD_R * 0.38, CY + HEAD_R * 0.64, HEAD_R * 0.3], r: [HEAD_R * 0.33, HEAD_R * 0.31, HEAD_R * 0.46], base: RED, spec: 0.5, shade: roll })),
-        ...[-1, 1].map((s): LayerShape => ({ c: [s * HEAD_R * 0.66, CY - HEAD_R * 0.5, -HEAD_R * 0.32], r: [HEAD_R * 0.3, HEAD_R * 0.26, HEAD_R * 0.3], base: RED, shade: roll })),
+        { c: [bx - HEAD_R * 0.04, by, z], r: [HEAD_R * 0.15, HEAD_R * 0.14, HEAD_R * 0.14], base: SCARF_DARK },
+        // Two loops, up and back, and two tails hanging down.
+        { c: [bx - HEAD_R * 0.12, by + HEAD_R * 0.26, z + HEAD_R * 0.08], r: [HEAD_R * 0.13, HEAD_R * 0.26, HEAD_R * 0.18], base: SCARF, spec: 0.35 },
+        { c: [bx - HEAD_R * 0.12, by + HEAD_R * 0.1, z - HEAD_R * 0.26], r: [HEAD_R * 0.12, HEAD_R * 0.18, HEAD_R * 0.24], base: SCARF, spec: 0.35 },
+        { c: [bx - HEAD_R * 0.1, by - HEAD_R * 0.3, z + HEAD_R * 0.04], r: [HEAD_R * 0.09, HEAD_R * 0.24, HEAD_R * 0.11], base: SCARF_LIGHT },
       ];
     },
     paint: {
       head: () => (q) => {
-        const { lat } = lonlat(q);
-        if (q[2] > 0.15 && lat > 0.5) return RED;                  // the front, under the rolls
-        if (q[2] <= 0.15 && lat > -0.5 && lat < -0.12) return mix(RED, RED_DARK, 0.3); // below the scarf
-        return null;
-      },
-    },
-  },
-  // Accessories: a teal headscarf over the back of her head, tied in a bow on top.
-  accessories: [{
-    part: 'head',
-    shapes: () => [
-      { c: [0, CY + HEAD_R * 0.96, -HEAD_R * 0.12], r: [HEAD_R * 0.15, HEAD_R * 0.13, HEAD_R * 0.13], base: SCARF_DARK },
-      ...[-1, 1].map((s): LayerShape => ({ c: [s * HEAD_R * 0.3, CY + HEAD_R * 1.02, -HEAD_R * 0.16], r: [HEAD_R * 0.27, HEAD_R * 0.15, HEAD_R * 0.11], base: SCARF, spec: 0.3 })),
-    ],
-    paint: {
-      head: () => (q) => {
-        const { lat } = lonlat(q);
-        if (q[2] <= 0.15 && lat >= -0.12) return Math.sin(q[0] * 14 + q[1] * 6) > 0.85 ? SCARF_DARK : SCARF; // folds
-        if (Math.abs(q[2] - 0.15) < 0.05 && lat > -0.12) return SCARF_DARK; // its edge
-        return null;
+        const { lon, lat } = lonlat(q), t = band(lat, lon);
+        if (t === null) return null;
+        if (Math.abs(t) > 0.8) return SCARF_DARK;                         // its hems
+        return Math.sin(lon * 10 + t * 2) > 0.7 ? SCARF_LIGHT : SCARF;  // soft folds
       },
     },
   }],

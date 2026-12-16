@@ -14,6 +14,7 @@ import type { BunkerScene } from './BunkerScene';
 // are the pack's, recoloured (plain boxes without the pack).
 
 const FT = 70;
+const SEAM = 'rgba(24,6,5,0.6)';
 /** u along gx, v along gy. The sofa runs along gx and faces +gy, into the room. */
 const SOFA = { gx: 0.8, gy: 0.15, depth: 0.85, len: 2.4, pad: 16, tall: 70 };
 const RUG = { gx: 0.75, gy: 1.65, fw: 3.7, fh: 1.75 };
@@ -30,6 +31,7 @@ function faceU(ctx: CanvasRenderingContext2D, P: (u: number, v: number, z?: numb
   const [x, y] = P(u, v1, z1);
   ctx.save(); ctx.setTransform(HW / FT, -HH / FT, 0, 1, x, y);
   ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(0, 0, (v1 - v0) * FT, z1 - z0, r); ctx.fill();
+  ctx.strokeStyle = SEAM; ctx.lineWidth = 1; ctx.stroke();
   ctx.restore();
 }
 /** The same on a face looking along +v (it runs along +u on screen). */
@@ -37,6 +39,7 @@ function faceV(ctx: CanvasRenderingContext2D, P: (u: number, v: number, z?: numb
   const [x, y] = P(u0, v, z1);
   ctx.save(); ctx.setTransform(HW / FT, HH / FT, 0, 1, x, y);
   ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(0, 0, (u1 - u0) * FT, z1 - z0, r); ctx.fill();
+  ctx.strokeStyle = SEAM; ctx.lineWidth = 1; ctx.stroke();
   ctx.restore();
 }
 /** A soft, plump block: a top with rounded corners and its two visible faces. */
@@ -46,6 +49,9 @@ function plump(ctx: CanvasRenderingContext2D, P: (u: number, v: number, z?: numb
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineWidth = r; ctx.strokeStyle = col[0];
   const top = [P(u0, v0, z1), P(u1, v0, z1), P(u1, v1, z1), P(u0, v1, z1)];
   poly(ctx, top, col[0]); ctx.beginPath(); for (const [x, y] of top) ctx.lineTo(x, y); ctx.closePath(); ctx.stroke();
+  // A dark seam round the top, and a light edge where it catches the lamp.
+  ctx.lineWidth = 1; ctx.strokeStyle = SEAM; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,200,170,0.22)'; ctx.beginPath(); ctx.moveTo(...top[3]); ctx.lineTo(...top[2]); ctx.stroke();
   ctx.restore();
 }
 function stitches(ctx: CanvasRenderingContext2D, pts: Pt[]) {
@@ -56,21 +62,33 @@ function stitches(ctx: CanvasRenderingContext2D, pts: Pt[]) {
 /** The sofa: rounded, dark red worn leather, plump cushions, short wooden legs; it faces +v. */
 function paintSofa(rand: () => number) {
   const D = SOFA.depth, L = SOFA.len, s = standing(L, D, SOFA.tall, SOFA.pad), { ctx, P } = s;
-  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(...P(L / 2 + 0.05, D / 2 + 0.05), (D + L) * HW * 0.5, (D + L) * HH * 0.35, 0, 0, Math.PI * 2); ctx.fill();
-  const leg = (u: number, v: number) => { const [x, y] = P(u, v, 0); ctx.fillStyle = '#3a2210'; ctx.beginPath(); ctx.moveTo(x - 2.5, y - 9); ctx.lineTo(x + 2.5, y - 9); ctx.lineTo(x + 1.2, y); ctx.lineTo(x - 1.2, y); ctx.fill(); ctx.fillStyle = '#c9963c'; ctx.fillRect(x - 1.2, y - 1.5, 2.4, 1.5); };
+  // Its shadow, right under it, darkest under the legs.
+  poly(ctx, [P(0.0, 0.0), P(L + 0.03, 0.0), P(L + 0.05, D + 0.06), P(0.02, D + 0.06)], 'rgba(0,0,0,0.32)');
+  const leg = (u: number, v: number) => {
+    const [x, y] = P(u, v, 0);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(x, y, 4, 2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3a2210'; ctx.beginPath(); ctx.moveTo(x - 2.5, y - 10); ctx.lineTo(x + 2.5, y - 10); ctx.lineTo(x + 1.2, y); ctx.lineTo(x - 1.2, y); ctx.fill();
+    ctx.fillStyle = '#c9963c'; ctx.fillRect(x - 1.2, y - 1.5, 2.4, 1.5);
+  };
   leg(0.12, 0.12); leg(L - 0.12, 0.12);
-  const R = ['#6a2420', '#521b18', '#3c1412'] as [string, string, string], Rd = ['#5a1e1a', '#461714', '#341110'] as [string, string, string];
-  // The back, the far arm, the seat base, the cushions, the near arm.
-  plump(ctx, P, 0.05, 0.0, L - 0.05, 0.3, 12, 50, Rd, 10);
-  plump(ctx, P, 0.0, 0.08, 0.36, D - 0.05, 10, 34, R, 9);
-  plump(ctx, P, 0.3, 0.25, L - 0.3, D - 0.02, 9, 22, Rd, 4);
+  // Each part its own tone, so they read apart: the back darkest, the arms mid, the seat
+  // cushions lightest on top.
+  const back: [string, string, string] = ['#4c1815', '#3a120f', '#2a0c0a'];
+  const arm: [string, string, string] = ['#8a3128', '#5e201b', '#451714'];
+  const seat: [string, string, string] = ['#9c3a2e', '#6e2520', '#521b18'];
+  const base: [string, string, string] = ['#3e1411', '#30100d', '#240b09'];
+  plump(ctx, P, 0.05, 0.0, L - 0.05, 0.3, 10, 50, back, 10);
+  plump(ctx, P, 0.0, 0.08, 0.36, D - 0.05, 10, 34, arm, 9);
+  plump(ctx, P, 0.3, 0.25, L - 0.3, D - 0.02, 10, 22, base, 4);
   const half = (L - 0.6) / 2;
   for (let k = 0; k < 2; k++) {
     const u0 = 0.33 + k * half, u1 = u0 + half - 0.03;
     // A back cushion, then the seat cushion in front of it.
-    faceV(ctx, P, 0.34, u0 + 0.03, u1 - 0.03, 26, 48, '#62221e', 9);
+    faceV(ctx, P, 0.34, u0 + 0.03, u1 - 0.03, 26, 48, '#7c2b24', 9);
+    { const [x0, y0] = P(u0 + 0.1, 0.34, 46), [x1, y1] = P(u1 - 0.1, 0.34, 46); // light along its top
+      ctx.strokeStyle = 'rgba(255,190,160,0.3)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
     stitches(ctx, [P(u0 + 0.08, 0.34, 45), P(u1 - 0.08, 0.34, 45), P(u1 - 0.08, 0.34, 30), P(u0 + 0.08, 0.34, 30)]);
-    plump(ctx, P, u0, 0.28, u1, D, 20, 29, R, 8);
+    plump(ctx, P, u0, 0.28, u1, D, 20, 29, seat, 8);
     const [cx, cy] = P((u0 + u1) / 2, 0.62, 29), g = ctx.createRadialGradient(cx, cy, 1, cx, cy, 24);
     g.addColorStop(0, 'rgba(255,190,160,0.16)'); g.addColorStop(1, 'rgba(255,190,160,0)');
     ctx.fillStyle = g; ctx.fillRect(cx - 24, cy - 24, 48, 48);
@@ -81,7 +99,7 @@ function paintSofa(rand: () => number) {
       poly(ctx, pts, '#7a3026'); stitches(ctx, pts);
     }
   }
-  plump(ctx, P, L - 0.36, 0.08, L, D - 0.05, 10, 34, R, 9);
+  plump(ctx, P, L - 0.36, 0.08, L, D - 0.05, 10, 34, arm, 9);
   leg(0.1, D - 0.1); leg(L - 0.1, D - 0.1);
   for (let n = 0; n < 40; n++) { // pale cracked leather on the arms and the seat fronts
     const v = 0.1 + rand() * (D - 0.15), u = rand() < 0.5 ? L - 0.3 + rand() * 0.25 : rand() * L, z = 12 + rand() * 20;
@@ -94,7 +112,7 @@ function paintSofa(rand: () => number) {
 /** The two-seater: the same leather, facing -u; we see its back and its near arm. */
 function paintLoveseat(rand: () => number) {
   const D = SEAT.depth, L = SEAT.len, s = standing(D, L, SEAT.tall, SEAT.pad), { ctx, P } = s;
-  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(...P(D / 2 + 0.05, L / 2 + 0.05), (D + L) * HW * 0.5, (D + L) * HH * 0.35, 0, 0, Math.PI * 2); ctx.fill();
+  poly(ctx, [P(0.0, 0.0), P(D + 0.05, 0.0), P(D + 0.05, L + 0.05), P(0.0, L + 0.05)], 'rgba(0,0,0,0.32)');
   const leg = (u: number, v: number) => { const [x, y] = P(u, v, 0); ctx.fillStyle = '#3a2210'; ctx.beginPath(); ctx.moveTo(x - 2.5, y - 9); ctx.lineTo(x + 2.5, y - 9); ctx.lineTo(x + 1.2, y); ctx.lineTo(x - 1.2, y); ctx.fill(); ctx.fillStyle = '#c9963c'; ctx.fillRect(x - 1.2, y - 1.5, 2.4, 1.5); };
   leg(0.1, 0.1);
   const R = ['#6a2420', '#521b18', '#3c1412'] as [string, string, string], Rd = ['#5a1e1a', '#461714', '#341110'] as [string, string, string];

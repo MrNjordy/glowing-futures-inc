@@ -11,7 +11,7 @@ import type { BunkerScene } from './BunkerScene';
 
 const K = HH / HW, FT = 70, SX = HW / FT;
 /** The desk's corner and size, in tiles: u along gx (its depth), v along gy (its length). */
-const DESK = { gx: 3.3, gy: 7.1, fw: 1.05, fh: 2.6, z: 36, pad: 24, tall: 170 };
+const DESK = { gx: 3.3, gy: 7.1, fw: 1.05, fh: 2.6, z: 36, pad: 24, tall: 200 };
 const front = (v: number) => 0.62 + 0.4 * Math.sin((Math.PI * v) / DESK.fh); // the curved front
 const back = (v: number) => front(v) - 0.52;
 const DORIS_AT = { x: 3.42, y: 8.4 };   // right behind the middle of the desk
@@ -102,11 +102,11 @@ function paintDesk(rand: () => number) {
   const T = Z + 4; // things on the desk stand on its top
   // The sign on two chrome posts behind her: RECEPTION.
   for (const v of [0.45, 2.15]) {
-    const [x0, y0] = P(0.16, v, T), [x1, y1] = P(0.16, v, 132);
+    const [x0, y0] = P(0.16, v, T), [x1, y1] = P(0.16, v, 158);
     ctx.strokeStyle = '#9aa7a4'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0 - 1, y0); ctx.lineTo(x1 - 1, y1); ctx.stroke();
   }
-  onUFace(ctx, P, 0.16, 2.4, 158, () => {
+  onUFace(ctx, P, 0.16, 2.4, 186, () => { // high enough to clear her hair
     const w = 2.0 * FT * 1.0 + 6, h = 30;
     ctx.fillStyle = '#5a3a1c'; ctx.fillRect(-2, -2, w + 4, h + 4);
     ctx.fillStyle = C.teal; ctx.fillRect(0, 0, w, h);
@@ -255,7 +255,7 @@ export class Reception {
     // Her name, on the desk below her, and her speech bubble: page elements, like the prompt.
     const layer = document.getElementById('prompt')!.parentElement!;
     this.tag.className = 'nametag'; this.tag.textContent = 'Doris';
-    this.bubble.className = 'speech'; this.bubble.hidden = true;
+    this.bubble.className = 'speech left'; this.bubble.hidden = true;
     layer.append(this.tag, this.bubble);
     scene.events.once('shutdown', () => { this.tag.remove(); this.bubble.remove(); });
   }
@@ -270,7 +270,8 @@ export class Reception {
     const t = this.doris.top;
     // To the left of her head, clear of the bubble on her right (the prompt is about 200 px wide).
     const z = this.scene.cameras.main.zoom;
-    return { label: 'E · Talk to Doris', at: { x: t.x - 26 - 105 / z, y: t.y + 18 }, use: () => this.say() };
+    // While her bubble is open the prompt hides (E still brings her next line).
+    return { label: this.shown > 0 ? '' : 'E · Talk to Doris', at: { x: t.x - 26 - 105 / z, y: t.y + 18 }, use: () => this.say() };
   }
 
   /** One line at a time, in random order, none again until she's said them all. */
@@ -295,11 +296,12 @@ export class Reception {
     }
     // Keep the page elements on her as the camera moves.
     const cam = this.scene.cameras.main, wv = cam.worldView, z = cam.zoom;
-    // Her name just under her, on the desk top in front of her.
-    const t = this.doris.top, plate = iso(DORIS_AT.x + 0.5, DORIS_AT.y);
+    // Her name on the floor just below the desk front, never over her.
+    const t = this.doris.top, mid = DESK.fh / 2, plate = iso(DESK.gx + front(mid) + 0.08, DESK.gy + mid);
     this.tag.style.left = `${(plate.x - wv.x) * z}px`;
-    this.tag.style.top = `${(plate.y - DESK.z - 2 - wv.y) * z}px`;
-    this.bubble.style.left = `${(t.x + 14 - wv.x) * z}px`;
-    this.bubble.style.top = `${(t.y - 2 - wv.y) * z}px`;
+    this.tag.style.top = `${(plate.y + 12 - wv.y) * z}px`;
+    // The bubble to the left of her head, below the sign, its tail pointing back to her.
+    this.bubble.style.left = `${(t.x - 18 - wv.x) * z}px`;
+    this.bubble.style.top = `${(t.y + 30 - wv.y) * z}px`;
   }
 }

@@ -30,6 +30,10 @@ builds the player, walking, the camera, lamps, posters and the notice board the 
 everywhere; what fills a room comes from its own builder. `?whole` zooms out to show the
 whole room.
 
+Every sign and bit of lettering painted in the world (RECEPTION, WELCOME HOME, the door
+sign, GLOW-COLA, the notices) is in Bebas Neue, the website's headline face; the pixel
+font stays for the HUD, prompts and speech.
+
 Shared by every room: the Glow-Cola machine (`makeGlowCola` in `src/decor.ts`, with its
 front on either wall), in the brand's colours from its posters: pale mint and cream, dark
 teal lettering, the red "Refreshingly Radioactive" tagline, a teal band, green bottles
@@ -73,12 +77,17 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     two posts above it. On it: a brass bell, a small switchboard with its cables, a stack
     of papers, a Geiger counter, and a ticket dispenser with its "PLEASE TAKE A NUMBER"
     card. Beside it, Kevin, a fern in a small pot with his name on a tag.
-  - *Doris Atwell, Director of Morale*, behind the desk, so only her upper half shows:
-    red victory rolls, a teal headscarf tied in a bow, lashes, red lips, a yellow
-    polka-dot dress. She breathes, blinks, now and then taps her papers straight, and
-    turns her head to him when he comes near. Her name is on the desk in front of her. At
-    the desk, E (or a click on the prompt) and she says one line in a speech bubble; the
-    lines come in random order and none comes again until she has said them all.
+  - *Doris Atwell, Director of Morale*, standing behind the desk, which comes to her
+    waist so her yellow polka-dot dress (round white collar, puffed sleeves, red belt)
+    shows: an adult, with a slimmer face than the player's, a visible neck and shoulders,
+    smaller eyes with lashes, defined brows and red lips. Deep auburn hair in two victory
+    rolls, with dark lines between the curls, above a teal headscarf worn as a band across
+    the front of her hair and tied in a bow on her right side. She breathes, blinks, now
+    and then taps her papers straight, and turns her head to him when he comes near. Her
+    name is on the floor below the desk front. At the desk, E (or a click on the prompt)
+    and she says one line in a speech bubble to the left of her head, clear of the sign;
+    the prompt hides while it's open (E brings the next line). The lines come in random
+    order and none comes again until she has said them all.
   - *Lounge* (`src/waiting.ts`): on the back-left wall beside the Glow-Cola machine, set
     like a stage and kept open: a rounded dark red leather sofa against the wall facing
     into the room (plump cushions, short wooden legs, a neat patch on one cushion), the

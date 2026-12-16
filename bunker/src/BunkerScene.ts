@@ -548,7 +548,7 @@ export class BunkerScene extends Phaser.Scene {
     if (act) {
       const cam = this.cameras.main, wv = cam.worldView, at = act.at;
       this.promptEl.textContent = act.label;
-      this.promptEl.hidden = false;
+      this.promptEl.hidden = !act.label; // an action can be live with its prompt hidden
       this.promptEl.style.left = `${(at.x - wv.x) * cam.zoom}px`;
       this.promptEl.style.top = `${(at.y - wv.y) * cam.zoom}px`;
       return;

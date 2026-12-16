@@ -8,7 +8,8 @@ export const C = {
   teal: '#12302c', gold: '#f0a83a', orange: '#e07a26', glow: '#c8ff7a', cream: '#efe6cf',
   paleTeal: '#9cc8bb', midTeal: '#2f6c61', wallCream: '#e6dcc0', red: '#c8432b',
 };
-const FONT = '"Pixelify Sans", monospace';
+/** Signs and lettering painted in the world: Bebas Neue, the website's headline face. */
+const FONT = '"Bebas Neue", Impact, "Arial Narrow", sans-serif';
 const K = HH / HW; // iso slope (~0.71)
 
 type RGB = [number, number, number];
@@ -127,7 +128,8 @@ export function frame(ctx: CanvasRenderingContext2D, w: number, h: number, bg: s
 }
 
 export function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, col: string, align: CanvasTextAlign = 'center') {
-  ctx.font = `700 ${size}px ${FONT}`; ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  // Bebas is narrow and tall: a quarter larger fills the same width as before.
+  ctx.font = `400 ${Math.round(size * 1.25 * 10) / 10}px ${FONT}`; ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'middle';
   ctx.fillText(s, x, y);
 }
 
@@ -300,7 +302,7 @@ export function makeProps(scene: Phaser.Scene) {
       ctx.fillStyle = '#e0d6ba'; ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = '#0d1f14'; ctx.fillRect(5, 5, w - 10, h - 16);
       ctx.fillStyle = C.glow;
-      ctx.font = `600 6px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.font = `400 7px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       ['> SHIFT 0451', '> MORALE: OK', '> RADS: FINE', '> _'].forEach((l, i) => ctx.fillText(l, 8, 8 + i * 7));
       ctx.fillStyle = 'rgba(200,255,122,0.12)'; for (let y = 5; y < h - 11; y += 2) ctx.fillRect(5, y, w - 10, 1);
       ctx.fillStyle = C.orange; ctx.fillRect(w - 12, h - 8, 4, 3);
