@@ -67,7 +67,7 @@ export const ROOMS: Record<RoomId, RoomSpec> = {
     look: {
       floor: 'own',
       walls: { upper: '#6c918b', lower: '#2f5f57', trim: '#22433c', band: '#e2dcc6', panel: '#5b817b' },
-      ambient: 0xc4c8c6, vignette: 0.3,
+      ambient: 0xd2ccc0, vignette: 0.3,
       landmark: 'the bottle-cap door to the surface',
     },
     frame: frameOf(20, 12, 300),

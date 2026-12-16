@@ -15,8 +15,8 @@ import type { RoomContent, RoomLook } from './rooms';
 //
 // Everything is drawn in code at load, apart from the lockers and the bin, which are the
 // pack's, recoloured (plain shapes without the pack). The Glow-Cola machine, the posters
-// and the notice board are the shared ones. The rug carries the company logo; the door's
-// badge is a radiation trefoil.
+// and the notice board are the shared ones. The company logo is the door's badge and is
+// woven into the rug.
 
 const FT = 70;                 // flat px per tile, as for the wall decals
 const K = HH / HW;             // iso slope
@@ -40,10 +40,12 @@ const TUNNEL = 1.6;                // tiles from the opening to the surface hatc
 const SIDE = { gy: 6, half: 0.85, h: 150 };
 /** The rug: round, in line with the door. */
 const RUG = { x: DOOR.x, y: 6, r: 2.5 };
-/** Ceiling fixtures, in two rows, placed so none hangs in front of the door. */
-const FIXTURES: [number, number][] = [[3.5, 4.8], [10, 4.8], [16.5, 4.8], [4.5, 9.6], [10, 9.6], [16.5, 9.6]];
-const FLICKY = 3;                  // the one whose tube stutters
-const FIXTURE_Z = 212;             // its height above the floor (hung on rods from the ceiling)
+/** Where the room's even light comes from: two rows of lights near the ceiling, not drawn. */
+const LIGHTS: [number, number][] = [[3.5, 4.8], [10, 4.8], [16.5, 4.8], [4.5, 9.6], [10, 9.6], [16.5, 9.6]];
+const LIGHT_COLOUR = 0xfff1dc;     // warm white
+/** The lamps you see: tube fittings on the walls, above the gold stripe and clear of the posters. */
+const LAMPS = { ne: [2.4, 5.6, 14.3, 17.8], nw: [2.2, 9.8], up: 256 };
+const FLICKY = 4;                  // the one whose tube stutters (on the left wall, at the back)
 
 // A fixed seed: the wear lands in the same places every visit.
 function rng(seed: number) { let s = seed; return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
@@ -272,6 +274,26 @@ function paintFrame(ctx: CanvasRenderingContext2D, cx: number, cy: number, rand:
 }
 
 
+/** A wall lamp: a teal enamel hood over a tube, on a brass back plate (the lit tube is a separate overlay). */
+function wallLamp(ctx: CanvasRenderingContext2D, x: number, y: number, rand: () => number) {
+  const g = ctx.createRadialGradient(x, y, 4, x, y, 60);
+  g.addColorStop(0, 'rgba(255,236,200,0.22)'); g.addColorStop(1, 'rgba(255,236,200,0)');
+  ctx.fillStyle = g; ctx.fillRect(x - 60, y - 60, 120, 120);       // the paint it has warmed and faded
+  ctx.fillStyle = '#6a4a22'; ctx.fillRect(x - 32, y - 9, 64, 20);
+  ctx.fillStyle = '#c9963c'; ctx.fillRect(x - 30, y - 7, 60, 16);
+  for (const s of [-1, 1]) bolt(ctx, x + s * 26, y + 1, 1.8, rand);
+  ctx.fillStyle = '#2f6c61'; ctx.beginPath(); ctx.moveTo(x - 28, y - 4); ctx.lineTo(x + 28, y - 4); ctx.lineTo(x + 24, y - 12); ctx.lineTo(x - 24, y - 12); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x - 24, y - 12, 48, 2);
+  ctx.fillStyle = '#e8e0cc'; ctx.fillRect(x - 27, y - 4, 54, 8);  // the tube, unlit
+  streak(ctx, x - 18, y + 11, 10 + rand() * 12, rand);
+}
+/** The lit tube, drawn over the lamp. */
+function paintTube(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const x = w / 2;
+  ctx.fillStyle = '#fffaf0'; ctx.fillRect(x - 27, 0, 54, h);
+  ctx.fillStyle = 'rgba(255,220,160,0.6)'; ctx.fillRect(x - 27, h - 2, 54, 2);
+}
+
 /** The left doorway's frame: teal jambs with hazard-striped feet and a lintel naming where it goes. */
 function paintDoorway(ctx: CanvasRenderingContext2D, cx: number, floor: number, rand: () => number) {
   const half = SIDE.half * FT, top = floor - SIDE.h;
@@ -450,16 +472,6 @@ function paintFloor(scene: Phaser.Scene, W: number, H: number) {
   ctx.globalCompositeOperation = 'source-over';
   // ...and the floor shows through where it's gone.
   put(scene, 'lobbyFloor', c);
-}
-
-/** A radiation trefoil centred on (x, y): a hub and three blades, one pointing along -y. */
-function trefoil(ctx: CanvasRenderingContext2D, x: number, y: number, R: number, col: string) {
-  ctx.fillStyle = col;
-  ctx.beginPath(); ctx.arc(x, y, R * 0.155, 0, Math.PI * 2); ctx.fill();
-  for (let k = 0; k < 3; k++) {
-    const m = -Math.PI / 2 + (k * Math.PI * 2) / 3, h = Math.PI / 6;
-    ctx.beginPath(); ctx.arc(x, y, R, m - h, m + h); ctx.arc(x, y, R * 0.23, m + h, m - h, true); ctx.closePath(); ctx.fill();
-  }
 }
 
 /** The rug: dark teal with the company logo woven in the middle and a frayed gold edge. */
@@ -667,7 +679,7 @@ function paintEmployeeOfTheWeek(ctx: CanvasRenderingContext2D, w: number, h: num
 const capEdge = (a: number) => DOOR.r * (0.95 + 0.05 * Math.cos(a * DOOR.teeth));
 
 /** The flat face of the door, seen straight on: crimped rim, worn silver, the badge. */
-function paintDoorFace() {
+function paintDoorFace(logo: CanvasImageSource | null) {
   const r = DOOR.r, s = r * 2 + 4, { c, ctx } = canvas(s, s), m = s / 2;
   const rand = rng(21);
   // The crimped skirt of a bottle cap: 21 soft rounded flutes pressed into the metal, the
@@ -708,18 +720,18 @@ function paintDoorFace() {
     const g = ctx.createRadialGradient(x, y, 0, x, y, sz); g.addColorStop(0, 'rgba(135,60,22,0.55)'); g.addColorStop(1, 'rgba(135,60,22,0)');
     ctx.fillStyle = g; ctx.fillRect(x - sz, y - sz, sz * 2, sz * 2);
   }
-  // The badge: a radiation trefoil, cream on teal, in a gold ring.
+  // The badge: the company logo without its own crimped edge, in a gold ring.
   const br = r * 0.5;
   ctx.fillStyle = '#2a1e12'; ctx.beginPath(); ctx.arc(m, m, br + 6, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = C.gold; ctx.beginPath(); ctx.arc(m, m, br + 4, 0, Math.PI * 2); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.arc(m, m, br, 0, Math.PI * 2); ctx.clip();
-  const bg = ctx.createRadialGradient(m - br * 0.3, m - br * 0.35, 2, m, m, br);
-  bg.addColorStop(0, '#24564d'); bg.addColorStop(1, C.teal);
-  ctx.fillStyle = bg; ctx.fillRect(m - br, m - br, br * 2, br * 2);
-  trefoil(ctx, m, m, br * 0.84, '#e6dcbf');
-  for (let n = 0; n < 40; n++) { // worn paint
-    const a = rand() * Math.PI * 2, rr = rand() * br, x = m + Math.cos(a) * rr, y = m + Math.sin(a) * rr;
-    ctx.fillStyle = `rgba(${rand() < 0.5 ? '160,165,160' : '120,55,20'},${0.2 + rand() * 0.3})`; ctx.fillRect(x, y, 1 + rand() * 2.5, 1 + rand() * 1.5);
+  if (logo) {
+    const lw = br * 2 / 0.78; // the logo's inner circle is about 78% of its width
+    ctx.drawImage(logo, m - lw / 2, m - lw / 2, lw, lw);
+    ctx.fillStyle = 'rgba(70,60,40,0.12)'; ctx.fillRect(m - br, m - br, br * 2, br * 2); // a little dulled
+  } else {
+    ctx.fillStyle = C.teal; ctx.fillRect(m - br, m - br, br * 2, br * 2);
+    text(ctx, 'GLOWING', m, m - 8, 11, C.gold); text(ctx, 'FUTURES', m, m + 6, 11, C.gold);
   }
   ctx.restore();
   ctx.strokeStyle = 'rgba(255,240,200,0.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(m, m, br + 4, Math.PI, Math.PI * 1.6); ctx.stroke();
@@ -750,8 +762,8 @@ export class LobbyDoor {
   private drawnAt = NaN;
   readonly solid = { x0: DOOR.x - 1.45, y0: 0, x1: DOOR.x + 1.45, y1: 0.36 };
 
-  constructor(scene: BunkerScene) {
-    this.face = paintDoorFace();
+  constructor(scene: BunkerScene, logo: CanvasImageSource | null) {
+    this.face = paintDoorFace(logo);
     this.edge = paintDoorEdge();
     const r = DOOR.r, m = 6, dx = HW * DOOR.thick, dy = HH * DOOR.thick;
     const w = 2 * r * SX + dx + 2 * m, h = 2 * r * Math.hypot(1, SX * K) + dy + 2 * m;
@@ -803,7 +815,6 @@ export class LobbyDoor {
   }
 }
 
-
 // ---------- the room ----------
 
 type Lamp = ReturnType<BunkerScene['addLamp']>;
@@ -819,8 +830,7 @@ export class Lobby implements RoomContent {
   private greenGlow: Phaser.GameObjects.Image;
   private greenPool: Phaser.GameObjects.Image;
   private sign: { glow: Phaser.GameObjects.Image; light: Phaser.GameObjects.Light; off: number; next: number };
-  private fixtures: { housing: Phaser.GameObjects.Graphics; diffuser: Phaser.GameObjects.Graphics; at: { x: number; y: number }; fade: number }[] = [];
-  private tube!: { lamp: Lamp; diffuser: Phaser.GameObjects.Graphics; halo: Phaser.GameObjects.Image; base: number; off: number; next: number };
+  private tube!: { light: Lamp; tube: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image; base: number; off: number; next: number };
 
   static preload(scene: Phaser.Scene) {
     scene.load.image('lobbyLogo', logoUrl);
@@ -836,7 +846,8 @@ export class Lobby implements RoomContent {
     // The floor and the rug.
     paintFloor(scene, W, H);
     scene.add.image(iso(0, H).x, 0, 'lobbyFloor').setOrigin(0, 0).setDepth(-10000).setPipeline('Light2D');
-    paintRug(scene, scene.textures.exists('lobbyLogo') ? scene.textures.get('lobbyLogo').getSourceImage() as HTMLImageElement : null);
+    const logo = scene.textures.exists('lobbyLogo') ? scene.textures.get('lobbyLogo').getSourceImage() as HTMLImageElement : null;
+    paintRug(scene, logo);
     const rugAt = iso(RUG.x, RUG.y);
     scene.add.image(rugAt.x, rugAt.y, 'lobbyRug').setDepth(-9000).setPipeline('Light2D');
 
@@ -890,12 +901,14 @@ export class Lobby implements RoomContent {
       // The opening, then its frame.
       ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(doorU, h - DOOR_CY, HOLE, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       paintFrame(ctx, doorU, h - DOOR_CY, rand, h);
+      for (const gx of LAMPS.ne) wallLamp(ctx, gx * FT, h - LAMPS.up, rand);
     });
     decal(scene, 'lobbyWallNW', 'nw', H, WALL_H, (ctx, w, h) => {
       paintWall(ctx, w, h, rand, pal);
       ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(sideU - SIDE.half * FT, h - SIDE.h, SIDE.half * FT * 2, SIDE.h); ctx.restore();
       paintDoorway(ctx, sideU, h, rand);
       paintPipes(ctx, w, h, rand);
+      for (const gy of LAMPS.nw) wallLamp(ctx, (H - gy) * FT, h - LAMPS.up, rand);
     });
     scene.add.image(0, -WALL_H, 'lobbyWallNE').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
     scene.add.image(nwOrigin.x, nwOrigin.y, 'lobbyWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
@@ -933,29 +946,26 @@ export class Lobby implements RoomContent {
     const signFloor = iso(1.4, signGy);
     this.sign = { glow, light: scene.lights.addLight(signFloor.x, signFloor.y - 120, 330, 0xffc070, 0.55), off: 0, next: 3 + Math.random() * 5 };
 
-    // Light: the brightest room in the bunker. Rows of ceiling fixtures give an even, clean
-    // white light (wide and soft, so no hot spots and no pools on the floor); one tube
-    // stutters now and then.
-    FIXTURES.forEach(([gx, gy], i) => {
-      const Z = FIXTURE_Z, p = (u: number, v: number, z: number) => { const q = iso(u, v); return new Phaser.Math.Vector2(q.x, q.y - z); };
-      const g = scene.add.graphics().setDepth(4700);
-      g.lineStyle(2, 0x222826, 0.95);
-      for (const u of [gx - 0.55, gx + 0.55]) {
-        g.lineBetween(p(u, gy, Z + 12).x, p(u, gy, Z + 12).y, p(u, gy, WALL_H).x, p(u, gy, WALL_H).y);
-        g.fillStyle(0x3a4441).fillEllipse(p(u, gy, WALL_H).x, p(u, gy, WALL_H).y, 10, 5); // the ceiling rose
+    // Light: the brightest room in the bunker, warm white and even. It comes from wide,
+    // soft lights near the ceiling that aren't drawn (no hot spots, no pools on the
+    // floor); what you see are the tube lamps on the walls, each washing its bit of wall.
+    const lights = LIGHTS.map(([gx, gy]) => {
+      const f = iso(gx, gy);
+      return scene.addLamp({ x: f.x, y: f.y - 200 }, f, LIGHT_COLOUR, { radius: 980, intensity: 0.36, poolAlpha: 0, halo: false, steady: true });
+    });
+    decal(scene, 'lobbyTubeNE', 'ne', 0.8, 8, paintTube);
+    decal(scene, 'lobbyTubeNW', 'nw', 0.8, 8, paintTube);
+    const walls = [...LAMPS.ne.map((at) => ['ne', at] as const), ...LAMPS.nw.map((at) => ['nw', at] as const)];
+    walls.forEach(([wall, at], i) => {
+      const p = wall === 'ne' ? neWall(at, LAMPS.up) : nwWall(at, LAMPS.up);
+      const tube = scene.onWall(wall === 'ne' ? 'lobbyTubeNE' : 'lobbyTubeNW', wall, at, LAMPS.up - 1).setDepth(-4940);
+      tube.resetPipeline(); // it's the light, so it isn't lit by the room
+      const halo = scene.add.image(p.x, p.y + 4, 'glow').setTint(0xfff0d6).setBlendMode(Phaser.BlendModes.ADD).setScale(0.95, 0.5).setAlpha(0.38).setDepth(-4939);
+      if (i === FLICKY) {
+        // It dims the nearest of the room lights a little when it goes.
+        const near = lights.reduce((m, l) => (Phaser.Math.Distance.Between(l.light.x, l.light.y, p.x, p.y) < Phaser.Math.Distance.Between(m.light.x, m.light.y, p.x, p.y) ? l : m));
+        this.tube = { light: near, tube, halo, base: near.base, off: 0, next: 5 + Math.random() * 6 };
       }
-      const u0 = gx - 0.75, u1 = gx + 0.75, v0 = gy - 0.17, v1 = gy + 0.17;
-      g.fillStyle(0x56645f).fillPoints([p(u0, v0, Z + 12), p(u1, v0, Z + 12), p(u1, v1, Z + 12), p(u0, v1, Z + 12)], true);
-      const diffuser = scene.add.graphics().setDepth(4701);
-      diffuser.fillStyle(0xf4faf8).fillPoints([p(u0, v1, Z), p(u1, v1, Z), p(u1, v1, Z + 12), p(u0, v1, Z + 12)], true);
-      diffuser.fillStyle(0xdbe6e2).fillPoints([p(u1, v0, Z), p(u1, v1, Z), p(u1, v1, Z + 12), p(u1, v0, Z + 12)], true);
-      diffuser.fillStyle(0x8a9894).fillRect(p(gx, v1, Z + 6).x - 1, p(gx, v1, Z + 6).y - 6, 2, 12);
-      const c = p(gx, gy, Z);
-      const halo = scene.add.image(c.x, c.y + 4, 'glow').setTint(0xeef6ff).setBlendMode(Phaser.BlendModes.ADD).setScale(0.5, 0.14).setAlpha(0.42).setDepth(4699);
-      const floor = iso(gx, gy);
-      this.fixtures.push({ housing: g, diffuser, at: { x: c.x, y: c.y - 6 }, fade: 1 });
-      const lamp = scene.addLamp({ x: c.x, y: c.y }, floor, 0xf2f6ff, { radius: 980, intensity: 0.3, poolAlpha: 0, halo: false, steady: true });
-      if (i === FLICKY) this.tube = { lamp, diffuser, halo, base: lamp.base, off: 0, next: 5 + Math.random() * 6 };
     });
 
     // The surface glow: barely there while it's shut, then green through the opening.
@@ -981,7 +991,7 @@ export class Lobby implements RoomContent {
     }).setDepth(-4880);
 
     this.furnish(scene, rand);
-    this.door = new LobbyDoor(scene);
+    this.door = new LobbyDoor(scene, logo);
   }
 
   /** Along the walls, leaving the middle and the door's track clear. */
@@ -1058,14 +1068,7 @@ export class Lobby implements RoomContent {
     return 0.12 + this.door.open * 2.4 / (d2 + 3) + Math.random() * 0.03;
   }
 
-  update(dt: number, time: number, me: { x: number; y: number }) {
-    // A fixture he's standing behind fades, so it never hides him.
-    const at = iso(me.x, me.y);
-    for (const f of this.fixtures) {
-      const behind = Math.abs(f.at.x - at.x) < 70 && f.at.y > at.y - 150 && f.at.y < at.y + 30;
-      f.fade += ((behind ? 0.25 : 1) - f.fade) * Math.min(1, dt * 8);
-      f.housing.setAlpha(f.fade); f.diffuser.setAlpha(f.fade);
-    }
+  update(dt: number, time: number) {
     const d = this.door, was = d.moving;
     d.update(dt);
     // Beacons spin while it moves and for a moment after.
@@ -1083,15 +1086,15 @@ export class Lobby implements RoomContent {
     this.greenGlow.setAlpha(0.45 * o);
     this.greenPool.setAlpha(0.03 + 0.16 * o);
 
-    // One ceiling tube stutters now and then.
+    // One wall tube stutters now and then.
     const t = this.tube;
     t.next -= dt;
     if (t.next <= 0 && t.off <= 0) { t.off = 0.2 + Math.random() * 0.5; t.next = 6 + Math.random() * 10; }
     t.off -= dt;
     const lit = t.off > 0 ? Math.random() < 0.45 : true;
-    t.lamp.base = t.base * (lit ? 1 : 0.25);
-    t.halo.setAlpha(lit ? 0.42 : 0.05);
-    t.diffuser.setAlpha(this.fixtures[FLICKY].fade * (lit ? 1 : 0.35));
+    t.light.base = t.base * (lit ? 1 : 0.7);
+    t.halo.setAlpha(lit ? 0.38 : 0.03);
+    t.tube.setAlpha(lit ? 1 : 0.1);
 
     // The welcome sign stutters now and then.
     const s = this.sign;

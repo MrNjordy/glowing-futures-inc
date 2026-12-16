@@ -37,8 +37,8 @@ front on either wall), posters and the Company Notice Board (`hangPoster`,
 
 - **Lobby** (the default, `src/lobby.ts`): the main hall, a wide 20×12 rectangle.
   - *Landmark:* the door to the surface in the middle of the long back wall, a giant
-    crimped bottle cap (21 crimps, worn silver, a cream radiation trefoil on teal in the
-    middle) in a heavy teal and rust frame, about twice
+    crimped bottle cap (21 crimps, worn silver, the company badge from
+    `website/assets/logo.webp` in the middle) in a heavy teal and rust frame, about twice
     his height. Press E in front of it, or click it, and it rolls aside along its track,
     turning as it goes, with the warning beacons spinning and dust falling. Behind it is
     a short dark tunnel with a faint green glow from the surface; the green stays by the
@@ -50,8 +50,10 @@ front on either wall), posters and the Company Notice Board (`hangPoster`,
   - *Walls:* steel-teal panels riveted along their seams, a narrow cream band under the
     cornice, the teal wainscot and gold stripe; rust at the bases, patched pipes and the
     flickering "WELCOME HOME" sign on the left wall.
-  - *Light:* the brightest room: even white light from six hanging ceiling fixtures, no
-    pools on the floor, a lighter vignette. One tube stutters now and then.
+  - *Light:* the brightest room: an even, warm white light from wide soft lights near the
+    ceiling that aren't drawn, so there are no hot spots or pools on the floor, and a
+    lighter vignette. The lamps you see are tube lamps on the walls, above the gold
+    stripe; one of them stutters now and then.
   - *Exits:* a doorway in the middle of each short side for the corridors to come: in the
     left wall, onto a dim corridor ("Dormitories · Medical"); on the open right-hand side,
     where no wall is drawn, marked on the floor ("Mess Hall · Stores"). Neither leads
