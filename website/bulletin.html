@@ -82,10 +82,11 @@ footer { text-align: center; color: var(--cream-dim); font: 14px var(--type); pa
   </article>
 
   <article id="reactor-bonds">
-    <div class="meta"><span class="tag dev">In development</span><span>3 DECEMBER 2026 · CONTRACTS</span></div>
+    <div class="meta"><span class="tag live">Live</span><span>11 DECEMBER 2026 · CONTRACTS</span></div>
     <h2><a href="#reactor-bonds">Reactor bonds and the reactor vault</a></h2>
-    <p>CAPS at a discount for liquidity in the NNE/USDG and OKLO/USDG reactors, vesting over 3 days, sized each day from the previous day's burns. A vault add-on holds the reactors: one burn redeems a share of the fund vault and of both reactors in the same transaction. Written and tested, not deployed.</p>
+    <p>CAPS at a discount for liquidity in the company's reactors (NNE/USDG live, OKLO/USDG planned), vesting over 3 days, sized each day from the previous day's burns, and only sold above backing. The Reactor Vault holds the reactors: one burn redeems a share of the fund vault and of the reactors in the same transaction. Deployed 11 December 2026; bond and redeem under Vault → Reactor.</p>
     <dl>
+      <dt>CONTRACTS</dt><dd><code>0x789c84C2c4F0d0813f19F3C6Cd971C0652d9749E</code> (vault) · <code>0x7195135225446B85d47C45F67467c0Df1216867c</code> (bonds)</dd>
       <dt>SOURCE</dt><dd><a href="https://github.com/MrNjordy/glowing-futures-inc/blob/main/contracts/src/ReactorBonds.sol" target="_blank" rel="noopener">ReactorBonds.sol</a> · <a href="https://github.com/MrNjordy/glowing-futures-inc/blob/main/contracts/src/ReactorVault.sol" target="_blank" rel="noopener">ReactorVault.sol</a></dd>
     </dl>
   </article>

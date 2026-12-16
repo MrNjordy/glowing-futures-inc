@@ -74,14 +74,14 @@ const RESONANCE = "0x2e501353e21fd7c11aa6bf07ab18f9d7d3c94a99";
 const T_ADDED = "0x0f6423cc4002349cf549d736d2f2d5eab68b792892082f67bb50a8d8c40b1dbe";   // (auction, …) asset in the data
 const T_VOTE = "0x9b86a7de5eff6a5f873fc168e80ac931167049106307adbd429d2de8892d16c5";    // (voter, auction) votes added
 const T_UNVOTE = "0x143aa0dbc8c58983f11ffe4ea2692c7ffcbdf35275b0fc1304ba56f6f2caf3be";  // (voter, auction) votes removed
-const SEED = { block: 134374361, strategies: {
-  "0xfe44bcdc2391aa76d5d942b763c009269846f8fe": ["0xdf49f9b857e0f32cf0056cbe3c1c6177fe7f4288", "9848206400475000000000"],
-  "0xdad0d89ba590a803670d76bb4ede31ea937a1dad": ["0x329fcaceb9ad6f9580dd5f643fed0646900d043c", "9848211293100000000000"],
-  "0x9ce76bf30a61884de251c36d828329fef07c6a07": ["0x894e1ec2d74ffe5aef8dc8a9e84686accb964f2a", "9848211293100000000000"],
-  "0x89074599e56de1708873a195b893fce2e071233a": ["0x8b2f88497f15a18e9d4ffa1a8ffb8538399ae774", "3282737115325000000000"],
-  "0xf6095a4632b26ccfdc0e7c95ee48c62069f28725": ["0xbef75684c43c4ea7bd18dd532a2244674ee8b926", "9847474230650000000000"],
-  "0x108b5bc057360bfba1dfa520a27c7f119fe7119f": ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "16413685579125000000000"],
-  "0xbb5ede211a5d3a4c9da972f39137e478a934a534": ["0xbbb6c29bcc3a1028a2b54310df73f4f7a3bcb373", "6565479331650000000000"],
+const SEED = { block: 139348166, strategies: {
+  "0xfe44bcdc2391aa76d5d942b763c009269846f8fe": ["0xdf49f9b857e0f32cf0056cbe3c1c6177fe7f4288", "40000000000000000000000"],
+  "0xdad0d89ba590a803670d76bb4ede31ea937a1dad": ["0x329fcaceb9ad6f9580dd5f643fed0646900d043c", "7500000000000000000000"],
+  "0x9ce76bf30a61884de251c36d828329fef07c6a07": ["0x894e1ec2d74ffe5aef8dc8a9e84686accb964f2a", "7500000000000000000000"],
+  "0x89074599e56de1708873a195b893fce2e071233a": ["0x8b2f88497f15a18e9d4ffa1a8ffb8538399ae774", "2500000000000000000000"],
+  "0xf6095a4632b26ccfdc0e7c95ee48c62069f28725": ["0xbef75684c43c4ea7bd18dd532a2244674ee8b926", "10000000000000000000000"],
+  "0x108b5bc057360bfba1dfa520a27c7f119fe7119f": ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "25000000000000000000000"],
+  "0xbb5ede211a5d3a4c9da972f39137e478a934a534": ["0xbbb6c29bcc3a1028a2b54310df73f4f7a3bcb373", "7500000000000000000000"],
 } };
 const FUND_TTL = 600, LOG_STEP = 400000, MAX_STEPS = 10, BEHIND = 20000;   // ~36 min of blocks
 async function chainCall(env, method, params) {
@@ -95,7 +95,7 @@ async function chainCall(env, method, params) {
   throw new Error(method + " failed");
 }
 async function fund(req, env, ctx) {
-  const cache = caches.default, key = new Request(new URL("/fund-state-v1", req.url).toString());
+  const cache = caches.default, key = new Request(new URL("/fund-state-v2", req.url).toString());
   const hit = await cache.match(key);
   let state = hit ? await hit.json() : { ...SEED, at: 0, latest: 0 };
   if (Date.now() / 1000 - state.at > FUND_TTL || state.latest - state.block > BEHIND) {
