@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { CompanyBoard } from './board';
 import { Newsstand } from './newsstand';
-import { openSheet } from './posters';
+import { openMap, paintMapFace } from './map';
+import { doorSign } from './doors';
 import logoUrl from '../../website/assets/logo.webp';
 import { C, decal, recolourCopy, text } from './decor';
 import { HH, HW, iso } from './iso';
@@ -306,7 +307,7 @@ function paintDoorway(ctx: CanvasRenderingContext2D, cx: number, floor: number, 
   ctx.fillStyle = '#1d3a34'; ctx.fillRect(cx - half - 18, top - 26, 2 * half + 36, 26);
   ctx.fillStyle = '#244a43'; ctx.fillRect(cx - half - 16, top - 24, 2 * half + 32, 22);
   ctx.strokeStyle = C.gold; ctx.lineWidth = 1.2; ctx.strokeRect(cx - half - 12, top - 21, 2 * half + 24, 16);
-  text(ctx, 'DORMITORIES · MEDICAL', cx + 4, top - 12.5, 7, C.gold);
+  text(ctx, doorSign('lobby', 'west'), cx + 4, top - 12.5, 7, C.gold);
   ctx.fillStyle = C.gold; ctx.beginPath(); ctx.moveTo(cx - half - 7, top - 13); ctx.lineTo(cx - half - 1, top - 17); ctx.lineTo(cx - half - 1, top - 9); ctx.fill();
   for (const s of [-1, 1]) bolt(ctx, cx + s * (half + 10), top - 13, 1.8, rand);
 }
@@ -459,7 +460,7 @@ function paintFloor(scene: Phaser.Scene, W: number, H: number) {
     ctx.lineTo(cx * U, (SIDE.gy + 0.55) * U); ctx.lineTo((cx - 0.2) * U, (SIDE.gy + 0.55) * U); ctx.lineTo((cx + 0.1) * U, SIDE.gy * U); ctx.closePath(); ctx.fill();
   }
   ctx.save(); ctx.translate((W - 1.95) * U, SIDE.gy * U); ctx.rotate(-Math.PI / 2);
-  text(ctx, 'MESS HALL · STORES', 0, 0, 22, C.gold);
+  text(ctx, doorSign('lobby', 'east'), 0, 0, 22, C.gold);
   ctx.restore();
   ctx.globalAlpha = 1;
   // The paint's been walked on: knock a little out of the chevrons and stencil.
@@ -571,7 +572,7 @@ function paintWallMap(ctx: CanvasRenderingContext2D, w: number, h: number, rand:
   ctx.fillStyle = '#4a2e18'; ctx.fillRect(2, top + 2, w - 4, h - top - 4);
   ctx.strokeStyle = C.gold; ctx.lineWidth = 1; ctx.strokeRect(5.5, top + 5.5, w - 11, h - top - 11);
   ctx.save(); ctx.translate(7, top + 7); ctx.scale(k, k);
-  paintMapFace(ctx, bw, bh, rand);
+  paintMapFace(ctx, bw, bh, 'lobby', rand);
   ctx.restore();
   // Glass: a faint sheen across a corner.
   ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.beginPath(); ctx.moveTo(7, top + 7); ctx.lineTo(w * 0.45, top + 7); ctx.lineTo(7, top + 40); ctx.closePath(); ctx.fill();
@@ -584,45 +585,6 @@ function paintWallMap(ctx: CanvasRenderingContext2D, w: number, h: number, rand:
   ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - 20, 2); ctx.lineTo(cx + 20, 2); ctx.lineTo(cx + 24, 11); ctx.lineTo(cx - 24, 11); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#fff2c8'; ctx.fillRect(cx - 22, 11, 44, 1.5);   // the bulb's edge showing under it
   for (let n = 0; n < 8; n++) { ctx.fillStyle = `rgba(140,70,24,${0.2 + rand() * 0.3})`; ctx.fillRect(rand() * w, top + (rand() < 0.5 ? 1 : h - top - 4), 2 + rand() * 4, 2); }
-}
-
-/** The map itself, flat: drawn in the frame on the wall, and large for reading. */
-function paintMapFace(f: CanvasRenderingContext2D, bw: number, bh: number, rand: () => number) {
-  f.fillStyle = '#2a1e12'; f.fillRect(0, 0, bw, bh);
-  f.fillStyle = C.teal; f.fillRect(3, 3, bw - 6, bh - 6);
-  f.strokeStyle = C.gold; f.lineWidth = 1.5; f.strokeRect(5.5, 5.5, bw - 11, bh - 11);
-  text(f, 'SHELTER BLOCK C · DIRECTORY', bw / 2, 13, 6, C.gold);
-  f.fillStyle = '#e8dfc4'; f.fillRect(9, 20, bw - 18, bh - 29);
-  f.strokeStyle = 'rgba(47,108,97,0.18)'; f.lineWidth = 0.6;
-  for (let x = 9; x < bw - 9; x += 6) { f.beginPath(); f.moveTo(x, 20); f.lineTo(x, bh - 9); f.stroke(); }
-  for (let y = 20; y < bh - 9; y += 6) { f.beginPath(); f.moveTo(9, y); f.lineTo(bw - 9, y); f.stroke(); }
-  // Corridors, then the rooms on them.
-  const mx = bw / 2, room = (x: number, y: number, w: number, h: number, label: string, fill: string, ink = C.teal) => {
-    f.fillStyle = fill; f.fillRect(x - w / 2, y - h / 2, w, h); f.strokeStyle = '#173a34'; f.lineWidth = 1; f.strokeRect(x - w / 2, y - h / 2, w, h);
-    text(f, label, x, y + 0.5, 4.2, ink);
-  };
-  f.strokeStyle = '#2f6c61'; f.lineWidth = 3;
-  f.beginPath(); f.moveTo(mx, 30); f.lineTo(mx, 72); f.moveTo(18, 52); f.lineTo(bw - 18, 52); f.moveTo(bw - 30, 52); f.lineTo(bw - 30, 74); f.stroke();
-  room(mx, 28, 30, 9, 'SURFACE', '#b9e38a');
-  room(mx, 52, 30, 11, 'LOBBY', '#f2c46a');
-  room(24, 44, 26, 9, 'DORMS', '#cfe1da'); room(24, 61, 26, 9, 'MEDICAL', '#cfe1da');
-  room(bw - 28, 44, 30, 9, 'MESS HALL', '#cfe1da'); room(bw - 30, 74, 30, 9, 'STORES', '#cfe1da');
-  room(mx, 74, 30, 9, 'REACTOR', '#f0b08a');
-  f.fillStyle = C.red; f.beginPath(); f.arc(mx - 10, 52, 2.2, 0, Math.PI * 2); f.fill();
-  text(f, 'YOU ARE HERE', mx, 84, 3.8, C.red);
-  for (let n = 0; n < 60; n++) { f.fillStyle = `rgba(80,60,30,${rand() * 0.16})`; f.fillRect(9 + rand() * (bw - 18), 20 + rand() * (bh - 29), 2, 2); }
-  f.fillStyle = 'rgba(255,255,255,0.12)'; f.fillRect(9, 20, bw - 18, 6);
-}
-
-/** The map large, as a picture for the reading sheet (made once). */
-let mapUrl = '';
-function mapSheet() {
-  if (mapUrl) return mapUrl;
-  const bw = Math.round(1.7 * FT), bh = 92, k = 7, m = canvas(bw * k, bw * k), g = m.ctx;
-  g.fillStyle = '#1b1410'; g.fillRect(0, 0, bw * k, bw * k);
-  g.translate(0, ((bw - bh) * k) / 2); g.scale(k, k);
-  paintMapFace(g, bw, bh, rng(3));
-  return (mapUrl = m.c.toDataURL('image/png'));
 }
 
 /** What the Glow-Cola machine says as the bottle drops. */
@@ -1063,8 +1025,7 @@ export class Lobby implements RoomContent {
       name: 'Map', kind: 'object', shapes: [map], reach: 1.3,
       spot: () => ({ x: MAP.gx, y: 0.85 }),
       prompt: () => 'E · Read the map',
-      use: () => openSheet({ cat: 'Directory', title: 'Shelter Block C', src: mapSheet(), alt: 'The map of Shelter Block C',
-        foot: 'YOU ARE HERE: THE LOBBY · FOR ANYTHING ELSE, ASK AT RECEPTION' }),
+      use: () => openMap('lobby'),
     });
   }
 

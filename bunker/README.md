@@ -47,7 +47,40 @@ registers what can be used, with `scene.interact.add`):
 Only things with an action are registered, so only they glow. In the Lobby: the door,
 Doris, the Glow-Cola machine (a bottle drops, the window flashes, it says so), the shift
 board, the map, The Daily Glow and its newspaper box, the TV (changes channel), the
-posters, the notice board and the elevator. In the Mine Shaft: the elevator.
+posters, the notice board, the elevator and the doorways. In the Mine Shaft: the elevator
+and its tunnel. Elsewhere: the doorways.
+
+### The layout
+
+Where everything is lives in one place, at the bottom of `src/rooms.ts`: `FLOORS`, the
+elevator's stops, and `PLACES`, every room and corridor, built or not, floor by floor,
+west to east, each with where its doorways lead. The elevator, the doorways (their signs
+and tags, open or closed) and the wall map all read from it: moving or reconnecting a
+room is editing that list, and building a room that's on it opens every way to it.
+
+- LEVEL 0 · MAIN FLOOR: The Vault · Pension Office · West Corridor · **Lobby** · East
+  Corridor · Break Room · Residential Wing.
+- LEVEL 1 · THE WORKS: Hydroponics · Tunnel · **Mine Shaft** · Tunnel · Reactor Room.
+- LEVEL 2 · LOWER LEVELS: sealed.
+
+Built so far: the Vault, the Pension Office, the West Corridor, the Lobby and the Mine
+Shaft. Every built room opens directly with `?room=<id>` (`?room=west`, `?room=pension`,
+`?room=vault`, `?room=mine`).
+
+### Doorways
+
+Rooms on the same floor are joined by doorways you walk through (`src/doors.ts`). A room
+has at most two: one in its back-left wall, one on its open front-right side, so going
+west is always up and left on the screen and he comes in at the doorway that leads back.
+A room says where its doorways are; the layout says where they go. A doorway follows the
+same rule as everything else: lit when he's near it or the cursor is on it, tagged with
+where it goes. Walk out through it (or press E, or click it): the room fades out and the
+next one in, about half a second, no reload. One that leads somewhere not built yet has a
+striped trestle across it: "UNDER CONSTRUCTION. MIND THE PAINT." (and a pot of it).
+
+The wall map in the Lobby is drawn from the layout, and E opens it large: rooms that are
+open are lit, the others say UNDER CONSTRUCTION, the elevator's stops are marked, and a
+click on an open room takes him straight there.
 
 ### The elevator
 
@@ -55,17 +88,13 @@ The same cage elevator stands in every room it stops at (`src/elevator.ts`), set
 the back-right wall, about two tiles wide: a teal steel frame, riveted, a gold band, a
 little rust, "ELEVATOR · CAR No. 2" on its header, a folding brass gate, the car behind
 it lit by its own bulb, and over the top a half-round floor dial whose arrow points at
-the level you're on. E or a click opens its brass button panel:
-0 LOBBY · 1 OFFICES · 2 WORKS · 3 MINE SHAFT · 4 LOWER LEVELS (the number keys work too).
-1 and 2 say UNDER MAINTENANCE; 4 says SEALED. DO NOT ASK. A level with a room takes you
-there: he steps in, the gate folds shut, the car rattles and drops, the landings slide
-past in the dark through the gate with the dial turning, and the gate opens in the other
-room with him stepping out. About four seconds; a click skips it. The sound (gate, motor,
-rattle, a ding on arrival) follows the HUD's switch.
-
-The levels are one list, `LEVELS` in `src/rooms.ts`: each has a number, a name, and
-either a room or what the panel says instead. Opening a level later is that one entry:
-give it a room. Every room on the list opens directly with `?room=<id>` (`?room=mine`).
+the floor you're on. It only goes between floors. E or a click opens its brass button
+panel: 0 MAIN FLOOR (the Lobby) · 1 THE WORKS (the Mine Shaft) · 2 LOWER LEVELS, which
+says SEALED. DO NOT ASK. (the number keys work too). He steps in, the gate folds shut,
+the car rattles and drops, the landings slide past in the dark through the gate with the
+dial turning, and the gate opens on the other floor with him stepping out. About four
+seconds; a click skips it. The sound (gate, motor, rattle, a ding on arrival) follows the
+HUD's switch.
 
 ### Going from room to room
 
@@ -81,7 +110,7 @@ long as the page is open: one company feed (`companyFeed` in `src/company.ts`, w
 room listens to while it's up and gets the last reading from at once) and one sound
 switch with one audio context (`src/sound.ts`). The address follows him (`?room=mine`),
 so a room's link can be shared, and the browser's back and forward buttons take him
-between the rooms he's been in, arriving by the elevator.
+between the rooms he's been in, through the doorway or by the elevator.
 
 Every sign and bit of lettering painted in the world (RECEPTION, WELCOME HOME, the door
 sign, GLOW-COLA, the notices) is in Bebas Neue, the website's headline face; the pixel
@@ -114,14 +143,13 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     ceiling that aren't drawn, so there are no hot spots or pools on the floor, and a
     lighter vignette. The lamps you see are tube lamps on the walls, above the gold
     stripe; one of them stutters now and then.
-  - *Exits:* a doorway in the middle of each short side for the corridors to come: in the
-    left wall, onto a dim corridor ("Dormitories · Medical"); on the open right-hand side,
-    where no wall is drawn, marked on the floor ("Mess Hall · Stores"). Neither leads
-    anywhere yet.
+  - *Exits:* a doorway in the middle of each short side: in the left wall, onto the West
+    Corridor ("Offices · Vault"); on the open right-hand side, where no wall is drawn,
+    marked on the floor ("Break Room · Residential"), closed for now.
   - *Along the walls:* left of the door, the lounge's lamp in the corner and its sofa, the
     Glow-Cola machine, a bin (the pack's, recoloured), then the map of the shelter, big
     and framed under a "SHELTER MAP · YOU ARE HERE" plate and a brass picture lamp (E
-    opens it full size). Right of the door, past where it rolls to, Employee of the Week,
+    opens it large, and a click on a lit room goes there). Right of the door, past where it rolls to, Employee of the Week,
     then the elevator at the end of the wall. On the left wall beside the doorway, near
     Reception, a Glow-Cola poster and the Company Notice Board. The space round the rug stays open. Long free-standing
     things are sorted in slices along their length so he can walk behind one end and in
@@ -184,7 +212,7 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     room. It stays clear of the walk from the left doorway to the rug and of the door's
     track. The two sofas, the lamp and the rug are drawn in code; the table, TV, stand and
     radio are the pack's, recoloured (plain boxes without it).
-- **Mine Shaft No. 1** (`?room=mine`, `src/mine.ts`), level 3 on the elevator: a cave cut
+- **Mine Shaft No. 1** (`?room=mine`, `src/mine.ts`), level 1 on the elevator: a cave cut
   into the rock, about 18×13 tiles, nothing like the Lobby.
   - *Landmark:* at the back, the old deep borer that dug the place, half buried in the
     rock face: a long riveted body in worn mustard paint with teal bands, our badge on its
@@ -207,6 +235,54 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     through; green from the veins, slowly pulsing; and a soft light that goes where he
     goes, so he's always easy to see.
   - The middle of the room is left clear for the desk and shift terminal to come.
+- **West Corridor** (`?room=west`, `src/corridor.ts`): from the Lobby to the offices, 15×4,
+  about five seconds end to end. Tidy and official, but old.
+  - *Landmark:* a long window down into the mine shaft far below: darkness, a few tiny
+    warm lamps, a slow green glow coming up ("PLEASE DO NOT TAP THE GLASS").
+  - Cream walls over a teal dado with the gold stripe between, two pipes along the top,
+    polished dark green lino with a paler path worn down the middle. A row of framed
+    company posters, a water cooler glowing faintly green, a clock stopped at 11:57 (OUT
+    OF ORDER), and "PATIENCE THIS WAY" stencilled on the dado, pointing to the offices.
+  - *Light:* one long light hanging in the middle that stutters every few seconds, and a
+    softer one at each end so he's always easy to see.
+- **Pension Office** (`?room=pension`, `src/pension.ts`): 14×11, a quiet, cosy old
+  savings office, warm and a little sleepy. Empty for now.
+  - *Landmark:* the brass seniority clock on the back wall: a tall walnut and brass case,
+    a great dial of time served marked DAY 0 · 1x, DAY 3 · 1.5x, DAY 7 · 2x, DAY 14 · 2.5x,
+    DAY 28 · 3x, its pendulum swinging slowly behind glass (a soft tick at each end with
+    the sound on), and a plate: "PATIENCE IS PAID." Either side, walls of small numbered
+    brass drawers (PERSONAL ACCOUNTS), one a little open with a bottle cap showing. The
+    floor in front of the clock is kept clear for the counter to come.
+  - *Floor:* worn herringbone wood under a long faded green runner, from the vault's door
+    to the corridor.
+  - *Walls:* dark wood panelling below, faded mustard wallpaper with a small atom pattern
+    above (peeling here and there, neatly taped back), bare riveted steel where a panel is
+    missing, the gold stripe between. A false window ("SCENIC VIEW · DO NOT OPEN") with a
+    sunny landscape painted on it, lit from behind, its paint flaking to show a glowing
+    green ruined skyline underneath.
+  - *Light:* warm, from green-shaded wall lamps and a bank lamp on the writing desk; a
+    warm light on the clock.
+  - *The way to the vault:* in the left wall, a thick square steel frame, bolted, and the
+    vault's door standing open against it: a heavy square slab, rivets round its face, a
+    six-spoked wheel, its locking bolts standing out of an edge as thick as a wall.
+- **The Vault** (`?room=vault`, `src/vault.ts`): 16×12, the company's treasure room.
+  Grand, silent and proud. Empty for now.
+  - *Landmark:* five tall glass display columns in a half circle round the seal, each on
+    a steel base with a brass plate and something glowing inside, floating a little:
+    POWER (a small reactor core in three rings), PROTECTION (a polished riveted shield),
+    PEACE OF MIND (a large watching lens that slowly turns), PORTABLE POWER (a reactor in
+    a suitcase, with a handle), THINKING MACHINES (vacuum tubes packed into the shape of
+    a brain). Behind them, neat stacks and a few spilled heaps of bottle caps.
+  - *Floor:* big plates of dark polished steel, softly reflecting the columns, the company
+    seal inlaid in brass at the centre (a rising sun with an orbit across it, and
+    GLOWING FUTURES INC. · PATIENCE IS PAID round it).
+  - *Walls:* dark teal steel, riveted, lined with banks of numbered safe-deposit boxes
+    under a thick gold stripe, and a few welded patches, their seams burnt blue and straw.
+  - *Light:* dark, no warm lamps: gold spotlights from above, the columns' own glow, and
+    a soft light that goes where he goes.
+  - *The way in:* the bank door's frame, thick steel, bolted (its near side cut away low,
+    like the room's front, so it never hides him). The floor by it is kept clear for the
+    terminal to come.
 - **Dormitory** (`?room=dormitory`, `src/dormitory.ts`): the first test room, 10×10, kept
   as it was only until it's deleted. Everything that is only its own is in that file;
   deleting it and its entry in `src/rooms.ts` leaves the rest of the game working.

@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { BunkerScene } from './BunkerScene';
-import { levelOf } from './rooms';
 import { setupSound } from './sound';
 import { startWorld } from './world';
 
@@ -18,6 +17,6 @@ async function boot() {
     render: { antialias: true, roundPixels: false },
   });
   // The rooms come and go as scenes (src/world.ts), the page stays.
-  game.events.once(Phaser.Core.Events.READY, () => startWorld(game, (key) => new BunkerScene(key), (id) => levelOf(id)?.n));
+  game.events.once(Phaser.Core.Events.READY, () => startWorld(game, (key) => new BunkerScene(key)));
 }
 boot();

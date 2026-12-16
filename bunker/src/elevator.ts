@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { C, text } from './decor';
 import { HH, HW, iso } from './iso';
 import { type Pt, canvas, poly, put, rng } from './draw';
-import { LEVELS, type Level, levelOf } from './rooms';
+import { FLOORS as LEVELS, type Level, levelOf } from './rooms';
 import type { BunkerScene } from './BunkerScene';
 import { audio } from './sound';
 import { type Arrival, goTo } from './world';
@@ -12,8 +12,9 @@ import { type Arrival, goTo } from './world';
 // brass gate, the car behind it, and over the top a half-round floor dial whose arrow
 // points at the level you're on.
 //
-// E (or a click) opens its brass button panel, one button per level in LEVELS
-// (src/rooms.ts). A level with a room takes you there: he steps in, the gate closes, the
+// E (or a click) opens its brass button panel, one button per floor in FLOORS
+// (src/rooms.ts): it only goes between floors (rooms on a floor are joined by doorways).
+// A floor that's open takes you to where the car arrives on it: he steps in, the gate closes, the
 // car rattles and drops, the levels slide past in the dark with the dial turning, and the
 // gate opens in the other room. About four seconds; a click skips it. The other room is
 // built while the car is in the shaft, in the same page (src/world.ts), and the address
@@ -141,7 +142,7 @@ export class Elevator {
 
     // Coming in from another level: the ride's last moment, then the gate opens here.
     const ride = scene.arrival;
-    if (ride && ride.to === this.level.n) this.arrive(ride);
+    if (ride?.kind === 'lift' && ride.to === this.level.n) this.arrive(ride);
     else this.showRide(false);
   }
 
@@ -203,7 +204,7 @@ export class Elevator {
       if (gone) return; gone = true;
       this.sounds.stop();
       this.showRide(true); this.drawRide(l.n, from, l.n, 1);
-      goTo(l.room!.id, { from, to: l.n });
+      goTo(l.arrive!, { kind: 'lift', from, to: l.n });
     };
     this.skip = go;
     const walk = (a: { x: number; y: number }, b: { x: number; y: number }) => (k: number) => {
@@ -226,7 +227,7 @@ export class Elevator {
     ], go);
   }
 
-  private arrive(ride: Arrival) {
+  private arrive(ride: Extract<Arrival, { kind: 'lift' }>) {
     const scene = this.scene, inside = { x: this.at, y: -LIFT.deep * 0.5 }, out = { x: this.at, y: 1.15 };
     scene.hold = true; this.open = 0; this.drawGate();
     scene.place(inside, 'S');

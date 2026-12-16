@@ -17,6 +17,7 @@
 //   shots/lobby-papers.png   the newspaper box beside it, him at it, lit
 //   shots/lobby-papers-view.png  the papers full size (E), newest first
 //   shots/lobby-map.png      the map on the wall left of the door, him reading it
+//   shots/lobby-map-view.png the map large (E at it): open rooms lit, a click goes there
 //   shots/lobby-noart.png    the whole Lobby without the PVGames pack
 //   shots/lobby-lift-lit.png the elevator lit, standing at it
 //   shots/lobby-lift.png     the elevator's button panel (E at the elevator)
@@ -26,6 +27,15 @@
 //   shots/mine-whole.png     the whole mine (?whole)
 //   shots/mine-borer.png     the deep borer up close, him beside it
 //   shots/mine-noart.png     the whole mine without the PVGames pack
+// West of the Lobby, through its left doorway:
+//   shots/west-whole.png     the whole West Corridor (?room=west&whole)
+//   shots/west-window.png    its long window down into the mine shaft
+//   shots/pension-whole.png  the whole Pension Office (?room=pension&whole)
+//   shots/pension-clock.png  the seniority clock, him in front of it
+//   shots/vault-whole.png    the whole Vault (?room=vault&whole)
+//   shots/vault-columns.png  two of the display columns up close
+//   shots/vault-columns-2.png the other three
+//   shots/rooms-noart.png    the corridor, office and vault without the PVGames pack
 // The rest are of the old test room, the Dormitory (?room=dormitory), and the character
 // experiments in it:
 //   shots/dormitory.png      the Dormitory, for comparison (the same as bunker.png)
@@ -354,6 +364,10 @@ const mapClip = await page.evaluate(() => {
   return { x: Math.max(0, Math.round(x - 300)), y: Math.max(0, Math.round(y - 190)), width: 640, height: 430 };
 });
 await page.screenshot({ path: 'shots/lobby-map.png', clip: mapClip });
+await page.keyboard.press('KeyE');
+await page.waitForTimeout(700);
+await page.screenshot({ path: 'shots/lobby-map-view.png' });
+await page.keyboard.press('Escape');
 await page.goto(url + '?whole&noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/lobby-noart.png' });
@@ -366,7 +380,7 @@ await page.screenshot({ path: 'shots/lobby-lift-lit.png' });
 await page.keyboard.press('KeyE');
 await page.waitForTimeout(800);
 await page.screenshot({ path: 'shots/lobby-lift.png' });
-await page.click('#lift .btn:nth-child(4)');
+await page.click('#lift .btn:nth-child(2)'); // 1 · THE WORKS
 await page.waitForTimeout(3000);
 await page.screenshot({ path: 'shots/lobby-ride.png' });
 // (No reload: the mine is built in the same page, src/world.ts.)
@@ -393,6 +407,29 @@ await page.goto(url + '?room=dormitory&noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-news/-news-view/-papers/-papers-view/-map/-noart/-lift-lit/-lift/-ride, mine-arrive/-whole/-borer/-noart');
+// West of the Lobby: the corridor, the Pension Office, the Vault.
+const look = async (q, path, at) => {
+  await page.goto(url + q);
+  await page.waitForTimeout(3000);
+  if (at) {
+    if (at.pos) await page.evaluate((p) => { const s = window.__bunker; s.place(p.pos, p.face ?? 'NE'); }, at);
+    await page.evaluate(({ gx, gy, up, zoom }) => { const s = window.__bunker, c = s.cameras.main; s.followCamera = () => {}; c.setZoom(zoom); c.centerOn((gx - gy) * 55.25, (gx + gy) * 39.25 - up); }, at);
+    await page.waitForTimeout(1200);
+  }
+  await page.screenshot({ path });
+};
+await look('?room=west&whole', 'shots/west-whole.png');
+await look('?room=west', 'shots/west-window.png', { gx: 7.2, gy: 0, up: 140, zoom: 1.7, pos: { x: 6.5, y: 2.2 } });
+await look('?room=pension&whole', 'shots/pension-whole.png');
+await look('?room=pension', 'shots/pension-clock.png', { gx: 7.0, gy: 0.6, up: 140, zoom: 1.9, pos: { x: 6.6, y: 1.4 } });
+await look('?room=vault&whole', 'shots/vault-whole.png');
+await look('?room=vault', 'shots/vault-columns.png', { gx: 5.1, gy: 7.6, up: 110, zoom: 2.6, pos: { x: 6.6, y: 7.6 }, face: 'NW' });
+await look('?room=vault', 'shots/vault-columns-2.png', { gx: 7.9, gy: 3.0, up: 110, zoom: 1.9, pos: { x: 8.6, y: 5.2 } });
+const noart = [];
+for (const r of ['west', 'pension', 'vault']) { await page.goto(`${url}?room=${r}&whole&noart`); await page.waitForTimeout(2500); noart.push(await sharp(await page.screenshot()).resize({ width: 480 }).toBuffer()); }
+await sharp({ create: { width: 1448, height: 300, channels: 3, background: '#0b100e' } })
+  .composite(noart.map((input, i) => ({ input, left: i * 484, top: 0 }))).png().toFile('shots/rooms-noart.png');
+
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-news/-news-view/-papers/-papers-view/-map/-noart/-lift-lit/-lift/-ride, mine-arrive/-whole/-borer/-noart, west-whole/-window, pension-whole/-clock, vault-whole/-columns/-columns-2, rooms-noart');
 await browser.close();
 await server.close();

@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, grid, iso } from './iso';
-import { ROOMS, type RoomContent, type RoomSpec } from './rooms';
-import type { Arrival, RoomStart } from './world';
+import { type DoorSpot, ROOMS, type RoomContent, type RoomSpec, type Side, doorFrom, doorTo } from './rooms';
+import { type Arrival, type RoomStart, goTo, roomReady } from './world';
+import { setupDoors } from './doors';
 import { fallbackPoster, makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 import { Interact } from './interact';
@@ -13,7 +14,7 @@ import { buildToon } from './toon';
 import { ART_HEIGHT, FACINGS, type Facing, buildPlayer, faceToward, hairdos, lookFromUrl, preloadPlayer, show } from './player';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
-type Lamp = {
+export type Lamp = {
   light: Phaser.GameObjects.Light;
   color: number;
   pool: Phaser.GameObjects.Image;
@@ -92,6 +93,9 @@ export class BunkerScene extends Phaser.Scene {
   private follow?: Phaser.GameObjects.Light;   // the room's light that goes where he goes
   private postersUsed = new Set<string>();
   private groupsShown = new Set<string>();
+  /** The open doorways' ways through the walls: he may step out of the room there. */
+  private passages: { side: Side; d: DoorSpot }[] = [];
+  private leaving = false;
 
   constructor(key = 'bunker') { super(key); this.life = this.ending.signal; }
 
@@ -100,6 +104,25 @@ export class BunkerScene extends Phaser.Scene {
     this.arrival = data.arrival;
     this.W = this.room.w; this.H = this.room.h;
     this.pos = { ...this.room.spawn };
+    // Through a doorway: in at the one that leads back, a step inside, facing in.
+    const side = data.arrival?.kind === 'door' ? doorFrom(this.room.id, data.arrival.from) : undefined, d = side && this.room.doors?.[side];
+    if (side && d) {
+      this.pos = side === 'west' ? { x: 0.35, y: d.at } : { x: this.W - 0.35, y: d.at };
+      this.face = side === 'west' ? 'SE' : 'NW';
+      this.path = [side === 'west' ? { x: 1.8, y: d.at } : { x: this.W - 1.8, y: d.at }];
+    }
+  }
+
+  /** An open doorway: he can walk out of the room through it (src/doors.ts). */
+  passage(side: Side, d: DoorSpot) { this.passages.push({ side, d }); }
+  /** Walk him along these points (through a doorway, out of the room). */
+  walkThrough(pts: { x: number; y: number }[]) {
+    const first = pts[0];
+    if (!this.walkTo(first)) return;
+    this.path.push(...pts.slice(1));
+  }
+  private inPassage(x: number, y: number) {
+    return this.passages.some(({ side, d }) => Math.abs(y - d.at) <= d.half - R * 0.7 && (side === 'west' ? x < 1 : x > this.W - 1));
   }
 
   preload() {
@@ -147,6 +170,7 @@ export class BunkerScene extends Phaser.Scene {
     this.buildFloor();
     this.interact = new Interact(this, (p) => this.walkTo(p), () => isNoticeOpen() || this.hold);
     this.content = this.room.build(this);
+    setupDoors(this, { eastFloor: this.room.look.passage });
     this.buildPlayer();
     const pl = this.room.look.playerLight;
     if (pl) this.follow = this.lights.addLight(0, 0, pl.radius, pl.color, pl.intensity);
@@ -156,6 +180,7 @@ export class BunkerScene extends Phaser.Scene {
     this.scale.on('resize', this.fitCamera, this);
     if (!this.room.elevator) document.getElementById('ride')!.hidden = true; // (came back here by the back button)
     (window as unknown as { __bunker: unknown }).__bunker = this; // handy in the devtools console
+    roomReady();
   }
 
   // ---------- room ----------
@@ -497,6 +522,7 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   private collides(x: number, y: number) {
+    if (this.inPassage(x, y)) return false;
     if (x < R || y < R || x > this.W - R || y > this.H - R) return true;
     if (this.room.look.outline && !insideBy(this.room.look.outline, x, y, R)) return true;
     return this.solids.some((r) => {
@@ -698,6 +724,11 @@ export class BunkerScene extends Phaser.Scene {
       this.face = faceToward(sx, sy);
       if (!this.pixel && Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
     } else this.walkT = 0;
+    // Out through a doorway: the next room fades in.
+    if (!this.leaving && (this.pos.x < -0.2 || this.pos.x > this.W + 0.2)) {
+      const side: Side = this.pos.x < 0 ? 'west' : 'east', to = doorTo(this.room.id, side);
+      if (to?.open) { this.leaving = true; this.hold = true; goTo(to.place.id, { kind: 'door', from: this.room.id }); }
+    }
     if (this.pixel) show(this.player, 'hero', this.face, !!len);
     this.placePlayer();
     if (this.follow) { const s = iso(this.pos.x, this.pos.y); this.follow.setPosition(s.x, s.y - 70); }

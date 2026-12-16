@@ -12,6 +12,7 @@
 <body>
   <div id="game"></div>
   <div id="vignette"></div>
+  <div id="fade"></div>
   <div id="hud">
     <div class="panel title">
       <div class="brand">GLOWING FUTURES INC.</div>
@@ -32,6 +33,13 @@
       <div class="hdr"><span id="n-cat" class="cat"></span><span id="n-title"></span><span class="x">ESC · CLOSE</span></div>
       <img id="n-img" alt="" />
       <div class="foot" id="n-foot"></div>
+    </div>
+  </div>
+  <div id="map-view" class="overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Shelter map">
+      <div class="hdr"><span class="cat">DIRECTORY</span><span>SHELTER BLOCK C · SHELTER MAP</span><span class="x">ESC · CLOSE</span></div>
+      <div class="plan"></div>
+      <div class="foot">LIT ROOMS ARE OPEN: CLICK ONE TO GO THERE · FOR ANYTHING ELSE, ASK AT RECEPTION</div>
     </div>
   </div>
   <div id="board-view" class="overlay" hidden>

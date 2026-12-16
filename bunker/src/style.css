@@ -4,6 +4,7 @@
   --orange: #e07a26;
   --glow: #c8ff7a;
   --cream: #efe6cf;
+  --red: #c8432b;
 }
 html, body { margin: 0; height: 100%; background: #0b100e; overflow: hidden; }
 #game { position: fixed; inset: 0; }
@@ -41,21 +42,21 @@ html, body { margin: 0; height: 100%; background: #0b100e; overflow: hidden; }
   background: var(--cream); border: 2px solid var(--gold); padding: 3px 10px;
   box-shadow: 0 0 0 2px var(--teal), 0 4px 14px rgba(0,0,0,.4); white-space: nowrap;
 }
-#prompt[hidden], #notice[hidden], #board-view[hidden], #news-view[hidden], #news-view [hidden], #lift[hidden], #ride[hidden] { display: none !important; }
-#notice, #board-view, #news-view, #lift {
+#prompt[hidden], #notice[hidden], #board-view[hidden], #news-view[hidden], #news-view [hidden], #lift[hidden], #ride[hidden], #map-view[hidden] { display: none !important; }
+#notice, #board-view, #news-view, #lift, #map-view {
   position: fixed; inset: 0; display: grid; place-items: center; cursor: pointer;
   background: rgba(6, 12, 10, .72); font-family: 'Pixelify Sans', monospace; z-index: 10;
 }
-#notice .sheet, #board-view .sheet, #news-view .sheet, #lift .sheet {
+#notice .sheet, #board-view .sheet, #news-view .sheet, #lift .sheet, #map-view .sheet {
   background: var(--cream); border: 3px solid var(--gold); box-shadow: 0 0 0 3px var(--teal), 0 20px 60px rgba(0,0,0,.6);
   width: min(86vw, 78vh, 720px); max-width: calc(100vw - 32px);
 }
-#notice .hdr, #board-view .hdr, #news-view .hdr, #lift .hdr {
+#notice .hdr, #board-view .hdr, #news-view .hdr, #lift .hdr, #map-view .hdr {
   display: flex; gap: 12px; align-items: baseline; background: var(--teal); color: var(--cream);
   padding: 8px 14px; font-size: 18px; letter-spacing: 1px;
 }
-#notice .cat, #board-view .cat, #news-view .cat, #lift .cat { color: var(--gold); font-weight: 700; }
-#notice .x, #board-view .x, #news-view .x, #lift .x { margin-left: auto; color: var(--orange); font-size: 13px; }
+#notice .cat, #board-view .cat, #news-view .cat, #lift .cat, #map-view .cat { color: var(--gold); font-weight: 700; }
+#notice .x, #board-view .x, #news-view .x, #lift .x, #map-view .x { margin-left: auto; color: var(--orange); font-size: 13px; }
 #notice img { display: block; width: calc(100% - 24px); margin: 12px; aspect-ratio: 1; object-fit: contain; background: #1b1410; }
 #notice .foot { color: var(--teal); font-size: 12px; letter-spacing: 1px; padding: 0 14px 10px; }
 @media (max-width: 640px) { #notice .hdr, #board-view .hdr, #news-view .hdr { font-size: 14px; } #notice .x { font-size: 11px; } }
@@ -172,3 +173,30 @@ html, body { margin: 0; height: 100%; background: #0b100e; overflow: hidden; }
 #ride { position: fixed; inset: 0; z-index: 20; background: #07090a; cursor: pointer; display: block; }
 #ride canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #ride .skip { position: absolute; bottom: 18px; width: 100%; text-align: center; font: 12px 'Pixelify Sans', monospace; letter-spacing: 1.5px; color: rgba(239,230,207,.45); }
+
+/* Walking through a doorway: a short fade to black and back (src/world.ts). */
+#fade { position: fixed; inset: 0; background: #050706; opacity: 0; pointer-events: none; transition: opacity .24s ease; z-index: 18; }
+#fade.on { opacity: 1; }
+
+/* The shelter map, large: the layout floor by floor (src/map.ts). Lit rooms are open. */
+#map-view { cursor: default; }
+#map-view .sheet { width: min(94vw, 980px); }
+#map-view .plan { margin: 12px; padding: 16px 14px 10px; background: #e8dfc4; border: 3px solid #2a1e12; box-shadow: inset 0 0 0 1px var(--gold);
+  background-image: linear-gradient(rgba(47,108,97,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(47,108,97,.12) 1px, transparent 1px); background-size: 18px 18px; }
+#map-view .floor { margin-bottom: 14px; }
+#map-view .flabel { font: 400 20px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: 1.5px; color: var(--teal); margin: 0 0 6px 2px; }
+#map-view .row { display: flex; align-items: stretch; }
+#map-view .link { flex: 0 0 14px; align-self: center; height: 6px; background: #2f6c61; }
+#map-view .place { flex: 1 1 0; min-width: 0; min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border: 2px solid #173a34; background: #c9c3ad; color: #6f6a58; font: 400 15px/1.05 'Bebas Neue', Impact, sans-serif; letter-spacing: 1px; text-align: center; padding: 4px; position: relative; }
+#map-view .place.way { flex: .55 1 0; }
+#map-view .place small { font: 9px/1.1 'Pixelify Sans', monospace; letter-spacing: .5px; color: #8a6a3a; }
+#map-view .place.open { background: #f2c46a; color: var(--teal); box-shadow: 0 0 12px rgba(242,196,106,.75); cursor: pointer; }
+#map-view .place.open:hover, #map-view .place.open:focus-visible { background: #ffe08a; box-shadow: 0 0 0 3px var(--glow), 0 0 18px rgba(200,255,122,.6); outline: none; }
+#map-view .place.here { background: #f7d98c; cursor: default; }
+#map-view .place.here::after { content: 'YOU ARE HERE'; position: absolute; top: -9px; background: var(--red); color: #fff; font: 9px 'Pixelify Sans', monospace; padding: 1px 4px; }
+#map-view .place .lift { font: 9px 'Pixelify Sans', monospace; color: var(--teal); opacity: .8; }
+#map-view .sealed { min-height: 44px; display: grid; place-items: center; border: 2px dashed #5a1e12; background: repeating-linear-gradient(135deg, #3a2a1a 0 10px, #2a1e12 10px 20px);
+  color: #e0b0a0; font: 400 18px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: 2px; }
+#map-view .foot { color: var(--teal); font-size: 12px; letter-spacing: 1px; padding: 0 14px 10px; }
+@media (max-width: 640px) { #map-view .place { font-size: 11px; min-height: 48px; } #map-view .place small { display: none; } #map-view .link { flex-basis: 6px; } }

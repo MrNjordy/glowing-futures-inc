@@ -429,7 +429,7 @@ function lift(ctx: CanvasRenderingContext2D) {
 }
 
 /** The loose caps heaped under the bit, on the floor: a low mound of them, a few rolled off. */
-function paintHeap(rand: () => number) {
+export function paintHeap(rand: () => number) {
   const w = 240, h = 130, ox = w / 2, oy = h * 0.62, { c, ctx } = canvas(w, h), shine: { x: number; y: number }[] = [];
   const sh = ctx.createRadialGradient(ox, oy, 4, ox, oy, 90); sh.addColorStop(0, 'rgba(0,0,0,0.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.save(); ctx.translate(ox, oy); ctx.scale(1, 0.55); ctx.translate(-ox, -oy); ctx.fillStyle = sh; ctx.fillRect(0, 0, w, h * 2); ctx.restore();
