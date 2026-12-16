@@ -2,6 +2,9 @@ import Phaser from 'phaser';
 import logoUrl from '../../website/assets/logo.webp';
 import { C, decal, recolourCopy, text } from './decor';
 import { HH, HW, iso } from './iso';
+import { type Pt, box, canvas, poly, put, rng, standing } from './draw';
+import { Reception } from './reception';
+import { WaitingCorner } from './waiting';
 import type { BunkerScene } from './BunkerScene';
 import type { RoomContent, RoomLook } from './rooms';
 
@@ -13,8 +16,8 @@ import type { RoomContent, RoomLook } from './rooms';
 // the corridors to come: a real one in the left wall, and on the open right-hand side
 // (no wall drawn there) an exit marked on the floor.
 //
-// Everything is drawn in code at load, apart from the lockers and the bin, which are the
-// pack's, recoloured (plain shapes without the pack). The Glow-Cola machine, the posters
+// Everything is drawn in code at load, apart from the bin and the lounge's chairs, table,
+// TV and radio, which are the pack's, recoloured (plain shapes without the pack). The Glow-Cola machine, the posters
 // and the notice board are the shared ones. The company logo is the door's badge and is
 // woven into the rug.
 
@@ -47,18 +50,7 @@ const LIGHT_COLOUR = 0xfff1dc;     // warm white
 const LAMPS = { ne: [2.4, 5.6, 14.3, 17.8], nw: [2.2, 9.8], up: 256 };
 const FLICKY = 4;                  // the one whose tube stutters (on the left wall, at the back)
 
-// A fixed seed: the wear lands in the same places every visit.
-function rng(seed: number) { let s = seed; return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
 
-function canvas(w: number, h: number) {
-  const c = document.createElement('canvas');
-  c.width = Math.ceil(w); c.height = Math.ceil(h);
-  return { c, ctx: c.getContext('2d')! };
-}
-function put(scene: Phaser.Scene, key: string, c: HTMLCanvasElement) {
-  if (scene.textures.exists(key)) scene.textures.remove(key);
-  scene.textures.addCanvas(key, c);
-}
 
 /** A point on the back-right wall: `gx` along it, `up` px above the floor. */
 const neWall = (gx: number, up: number) => { const p = iso(gx, 0); return { x: p.x, y: p.y - up }; };
@@ -528,48 +520,8 @@ function paintRug(scene: Phaser.Scene, logo: CanvasImageSource | null) {
 
 // ---------- furniture drawn in code ----------
 
-type Pt = readonly [number, number];
+
 /** A canvas for something standing on a footprint of fw × fh tiles and up to `tall` px high. */
-function standing(fw: number, fh: number, tall: number, pad: number) {
-  const { c, ctx } = canvas((fw + fh) * HW + pad * 2, (fw + fh) * HH + tall + pad * 2);
-  const ox = fh * HW + pad, oy = tall + pad;
-  const P = (u: number, v: number, z = 0): Pt => [ox + (u - v) * HW, oy + (u + v) * HH - z];
-  return { c, ctx, P };
-}
-function poly(ctx: CanvasRenderingContext2D, pts: Pt[], fill: string) {
-  ctx.fillStyle = fill; ctx.beginPath(); for (const [x, y] of pts) ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
-}
-/** A box from (u0, v0, z0) to (u1, v1, z1): its top, its +v face (lit) and its +u face (shaded). */
-function box(ctx: CanvasRenderingContext2D, P: (u: number, v: number, z?: number) => Pt, u0: number, v0: number, u1: number, v1: number, z0: number, z1: number, col: [string, string, string]) {
-  poly(ctx, [P(u0, v1, z0), P(u1, v1, z0), P(u1, v1, z1), P(u0, v1, z1)], col[1]);
-  poly(ctx, [P(u1, v0, z0), P(u1, v1, z0), P(u1, v1, z1), P(u1, v0, z1)], col[2]);
-  poly(ctx, [P(u0, v0, z1), P(u1, v0, z1), P(u1, v1, z1), P(u0, v1, z1)], col[0]);
-}
-
-/** A wooden bench, 2.6 tiles long, facing -v (the door): seat slats, a backrest, cast-iron ends. */
-function paintBench(rand: () => number) {
-  const L = 2.6, D = 0.55, pad = 6, s = standing(L, D, 90, pad), { ctx, P } = s;
-  const iron: [string, string, string] = ['#3d6c63', '#2f5f57', '#1f413b'];
-  const wood: [string, string, string] = ['#b37b44', '#94612f', '#6f4521'];
-  for (const u of [0.12, L - 0.22]) {
-    box(ctx, P, u, 0.06, u + 0.1, 0.12, 0, 32, iron);
-    box(ctx, P, u, 0.42, u + 0.1, 0.5, 0, 80, iron);
-    box(ctx, P, u, 0.06, u + 0.1, 0.5, 26, 32, iron);
-  }
-  for (const [v0, v1] of [[0.02, 0.14], [0.155, 0.275], [0.29, 0.41]]) box(ctx, P, 0, v0, L, v1, 32, 37, wood);
-  // Worn pale where people sit, scratched.
-  ctx.save(); ctx.globalAlpha = 0.25; poly(ctx, [P(0.5, 0.05, 37), P(L - 0.5, 0.05, 37), P(L - 0.5, 0.4, 37), P(0.5, 0.4, 37)], '#e8c48e'); ctx.restore();
-  for (let n = 0; n < 26; n++) {
-    const u = 0.1 + rand() * (L - 0.2), v = 0.05 + rand() * 0.34, [x, y] = P(u, v, 37);
-    ctx.strokeStyle = 'rgba(60,35,15,0.4)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 4 + rand() * 8, y + (rand() - 0.5) * 3); ctx.stroke();
-  }
-  for (const [z0, z1] of [[46, 58], [64, 76]]) box(ctx, P, 0.02, 0.43, L - 0.02, 0.49, z0, z1, wood);
-  // A brass plaque on the backrest.
-  const [bx, by] = P(L / 2 - 0.15, 0.49, 72);
-  ctx.save(); ctx.setTransform(SX, SX * K, 0, 1, bx, by); ctx.fillStyle = '#d9a648'; ctx.fillRect(0, 0, 21, 6); ctx.fillStyle = '#7a5520'; ctx.fillRect(3, 2.5, 15, 1); ctx.restore();
-  return s;
-}
-
 /** A potted plant: a dented teal enamel bucket with a gold band, a leafy plant past its best. */
 function paintPlant(rand: () => number) {
   const F = 0.8, pad = 34, s = standing(F, F, 150, pad), { ctx, P } = s;
@@ -821,6 +773,8 @@ type Lamp = ReturnType<BunkerScene['addLamp']>;
 
 export class Lobby implements RoomContent {
   readonly door: LobbyDoor;
+  private reception: Reception;
+  private corner: WaitingCorner;
   private scene: BunkerScene;
   private beams: Phaser.GameObjects.Image[] = [];
   private beaconLight: Phaser.GameObjects.Light;
@@ -992,6 +946,8 @@ export class Lobby implements RoomContent {
 
     this.furnish(scene, rand);
     this.door = new LobbyDoor(scene, logo);
+    this.reception = new Reception(scene);
+    this.corner = new WaitingCorner(scene, logo);
   }
 
   /** Along the walls, leaving the middle and the door's track clear. */
@@ -1001,19 +957,14 @@ export class Lobby implements RoomContent {
     const back = (gx: number) => 0.2 + gx * 0.001;
     const drawn = (key: string, s: { c: HTMLCanvasElement }, pad: number) => { put(scene, key, s.c); return pad; };
 
-    // Back wall, left of the door: a plant in the corner, three lockers, the Glow-Cola
-    // machine, a bin and a poster.
+    // Back wall, left of the door: the lounge (src/waiting.ts) with its lamp in the corner,
+    // the Glow-Cola machine, a bin and a poster. A plant in the far right corner.
     const plantPad = drawn('lobbyPlant', paintPlant(rand), 34);
-    scene.prop('lobbyPlant', 0.12, 0.12, 0.8, 0.8, { dy: plantPad, depth: back(0) });
     scene.prop('lobbyPlant', W - 0.92, 0.12, 0.8, 0.8, { dy: plantPad, depth: back(W) }).setFlipX(true);
-    recolourCopy(scene, 'lockerNE', 'lobbyLocker', ['#14302a', '#2a5a52', '#4f857b', '#8fb8ad', '#d2e6df']);
-    recolourCopy(scene, 'lockerNE', 'lobbyLocker2', ['#162c2c', '#2f5458', '#56808a', '#98b7bd', '#dce9ea']); // one replaced, from another batch
-    for (const [n, gx] of [1.25, 2.0, 2.75].entries()) {
-      const key = n === 1 ? 'lobbyLocker2' : 'lobbyLocker';
-      const img = scene.prop(key, gx, 0, 0.75, 0.75, { depth: back(gx) });
-      img.setScale(92 / img.width).setX(img.x + 6);
-    }
     scene.prop('vendingNE', 3.9, 0, 1.05, 0.75, { depth: back(3.9) });
+    // Its bottle window glows green (not a light: the room has as many as it can take).
+    const gw = iso(3.9 + 0.36, 0.8);
+    scene.add.image(gw.x, gw.y - 78, 'glow').setTint(0xa8f466).setBlendMode(Phaser.BlendModes.ADD).setScale(0.3, 0.42).setAlpha(0.3).setDepth(back(3.9) + 0.001);
     recolourCopy(scene, 'bin', 'lobbyBin', ['#22302d', '#3f5753', '#6d8a84', '#a9c1ba']);
     const bin = scene.prop('lobbyBin', 5.35, 0.12, 0.42, 0.42, { depth: back(5.35) });
     bin.setScale(44 / bin.width);
@@ -1026,13 +977,10 @@ export class Lobby implements RoomContent {
     scene.hangPoster('ne', 17.05, 192, 0.95, { fallback: 'posterDug' });
     scene.hangNoticeBoard('ne', 18.45, 188);
 
-    // Free-standing: the map board right of the rug, two benches at the front facing the
-    // door. Long things are cut into slices along their length, each sorted on its own,
-    // so he can walk behind one end and in front of the other.
+    // Free-standing: the map board right of the rug; the space round the rug stays open.
+    // Long things are cut into slices along their length, each sorted on its own, so he
+    // can walk behind one end and in front of the other.
     this.sliced('lobbyMap', paintMapBoard(rand), 8, 13.7, 5.25, 1.7, 0.24);
-    const bench = paintBench(rand);
-    this.sliced('lobbyBench', bench, 6, 6.3, 10.05, 2.6, 0.55);
-    this.sliced('lobbyBench', bench, 6, 11.1, 10.05, 2.6, 0.55);
   }
 
   /** Place a long thing (along gx) as slices half a tile wide, each with its own depth. */
@@ -1052,7 +1000,7 @@ export class Lobby implements RoomContent {
 
   /** In front of the door: open or close it. */
   action(p: { x: number; y: number }) {
-    if (!this.near(p)) return null;
+    if (!this.near(p)) return this.reception.action(p);
     return { label: this.door.opening ? 'E · Close door' : 'E · Open door', at: this.promptAt(), use: () => this.door.toggle() };
   }
 
@@ -1068,7 +1016,9 @@ export class Lobby implements RoomContent {
     return 0.12 + this.door.open * 2.4 / (d2 + 3) + Math.random() * 0.03;
   }
 
-  update(dt: number, time: number) {
+  update(dt: number, time: number, me: { x: number; y: number }) {
+    this.reception.update(dt, me);
+    this.corner.update(dt);
     const d = this.door, was = d.moving;
     d.update(dt);
     // Beacons spin while it moves and for a moment after.

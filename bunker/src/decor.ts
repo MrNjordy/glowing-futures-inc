@@ -314,37 +314,100 @@ export function makeProps(scene: Phaser.Scene) {
 
 /** The Glow-Cola machine (shared by every room): `front` is the face its window is on. */
 export function makeGlowCola(scene: Phaser.Scene, key: string, front: 'u' | 'v') {
+  // In the brand's colours (as on its posters): pale mint and cream, dark teal lettering,
+  // a red tagline, a teal band, and the bottles glowing green behind the glass.
   type Face = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+  const MINT = '#cfe4d1', INK = '#123a35', TEAL = '#1f6b60', CHROME = '#c9d3d0', RED = '#c23a2a';
+  const body: Face = (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#d4e9d6'); g.addColorStop(1, '#afcab4');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  };
   const face: Face = (ctx, w, h) => {
-    ctx.fillStyle = C.orange; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = C.cream; ctx.fillRect(4, 4, w - 8, 22);
-    text(ctx, 'GLOW-COLA', w / 2, 15, 11, C.red);
-    // Bottle window
-    ctx.fillStyle = '#1b2a26'; ctx.fillRect(6, 30, w * 0.62, 84);
-    for (let r = 0; r < 4; r++) for (let b = 0; b < 4; b++) {
-      const bx = 10 + b * (w * 0.62 - 8) / 4, by = 36 + r * 20;
-      ctx.fillStyle = C.glow; ctx.fillRect(bx + 2, by, 5, 14); ctx.fillRect(bx + 3, by - 3, 3, 3);
+    body(ctx, w, h);
+    ctx.fillStyle = CHROME; ctx.fillRect(0, 0, 2, h); ctx.fillRect(w - 2, 0, 2, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(0.5, 0, 0.8, h);
+    // The header: cream, dark teal letters, the red tagline.
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.roundRect(3, 3, w - 6, 27, 4); ctx.fill();
+    ctx.fillStyle = '#f2f4e6'; ctx.beginPath(); ctx.roundRect(4.5, 4.5, w - 9, 24, 3); ctx.fill();
+    text(ctx, 'GLOW-COLA', w / 2, 13.5, 12.5, INK);
+    ctx.fillStyle = RED; ctx.fillRect(9, 20, w - 18, 0.8);
+    text(ctx, 'REFRESHINGLY RADIOACTIVE', w / 2, 24.5, 4.6, RED);
+    // The window: a lit cabinet of bottles on chrome shelves.
+    const wx = 5, wy = 33, ww = w * 0.64, wh = 76;
+    ctx.fillStyle = CHROME; ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+    ctx.fillStyle = '#0e231f'; ctx.fillRect(wx, wy, ww, wh);
+    const glow = ctx.createRadialGradient(wx + ww / 2, wy + wh / 2, 4, wx + ww / 2, wy + wh / 2, wh * 0.7);
+    glow.addColorStop(0, 'rgba(170,255,120,0.35)'); glow.addColorStop(1, 'rgba(120,220,90,0.05)');
+    ctx.fillStyle = glow; ctx.fillRect(wx, wy, ww, wh);
+    for (let r = 0; r < 4; r++) {
+      const sy = wy + 18 + r * 19;
+      for (let b = 0; b < 5; b++) {
+        if (r === 2 && b === 3) continue; // one gone
+        const bx = wx + 4 + b * (ww - 8) / 5;
+        ctx.fillStyle = '#4fa83a'; ctx.beginPath(); ctx.roundRect(bx, sy - 11, 5.5, 11, 1.5); ctx.fill();
+        ctx.fillStyle = '#a8f466'; ctx.fillRect(bx + 1, sy - 10, 1.6, 8);       // the glow in the glass
+        ctx.fillStyle = '#4fa83a'; ctx.fillRect(bx + 1.7, sy - 15, 2.2, 4);     // neck
+        ctx.fillStyle = r % 2 ? RED : '#d9a42a'; ctx.fillRect(bx + 1.3, sy - 16.5, 3, 1.6); // cap
+        ctx.fillStyle = '#f2f4e6'; ctx.fillRect(bx + 0.6, sy - 7, 4.3, 2.2);    // label
+      }
+      ctx.fillStyle = CHROME; ctx.fillRect(wx, sy, ww, 1.5);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(wx, sy + 1.5, ww, 1);
     }
-    ctx.fillStyle = 'rgba(200,255,122,0.18)'; ctx.fillRect(6, 30, w * 0.62, 84);
-    // Coin panel and slogan
-    const px = 10 + w * 0.62;
-    ctx.fillStyle = C.cream; ctx.fillRect(px, 34, w - px - 4, 46);
-    ctx.fillStyle = C.teal; for (let i = 0; i < 3; i++) ctx.fillRect(px + 4, 40 + i * 10, w - px - 12, 6);
-    ctx.fillStyle = '#222'; ctx.fillRect(px + 6, 86, 6, 12);
-    ctx.fillStyle = C.gold; ctx.fillRect(0, 118, w, 6);
-    text(ctx, 'DRINK THE GLOW', w / 2, 134, 8, C.cream);
-    ctx.fillStyle = '#1b1410'; ctx.fillRect(10, h - 10, w - 20, 6);
-    grime(ctx, w, h, 70);
+    ctx.fillStyle = 'rgba(255,255,255,0.13)'; // a reflection across the glass
+    ctx.beginPath(); ctx.moveTo(wx + 6, wy); ctx.lineTo(wx + 16, wy); ctx.lineTo(wx + 2, wy + wh); ctx.lineTo(wx, wy + wh); ctx.lineTo(wx, wy + 14); ctx.fill();
+    // The panel: price, coin slot, buttons, coin return.
+    const px = wx + ww + 4, pw = w - px - 4;
+    ctx.fillStyle = '#b9c4c0'; ctx.fillRect(px, wy - 2, pw, wh + 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(px, wy - 2, pw, 1);
+    ctx.fillStyle = INK; ctx.fillRect(px + 2, wy + 1, pw - 4, 9);
+    text(ctx, '1 CAP', px + pw / 2, wy + 5.8, 5, '#a8f466');
+    ctx.fillStyle = '#6a7470'; ctx.fillRect(px + pw / 2 - 3, wy + 14, 6, 8);
+    ctx.fillStyle = '#111'; ctx.fillRect(px + pw / 2 - 0.8, wy + 15, 1.6, 6);  // coin slot
+    for (let i = 0; i < 4; i++) {
+      const by = wy + 29 + i * 9;
+      ctx.fillStyle = '#7a8480'; ctx.beginPath(); ctx.arc(px + pw / 2, by, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = i === 1 ? '#e8d84a' : RED; ctx.beginPath(); ctx.arc(px + pw / 2, by - 0.4, 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(px + pw / 2 - 1.2, by - 2, 1.2, 1);
+    }
+    ctx.fillStyle = '#5e6864'; ctx.fillRect(px + 3, wy + 66, pw - 6, 6);
+    ctx.fillStyle = '#1a1a1a'; ctx.fillRect(px + 4, wy + 67.5, pw - 8, 3);       // coin return
+    // The band.
+    ctx.fillStyle = '#d9a42a'; ctx.fillRect(0, 113, w, 1.2); ctx.fillRect(0, 126, w, 1.2);
+    ctx.fillStyle = TEAL; ctx.fillRect(0, 114.2, w, 11.8);
+    text(ctx, 'DRINK THE GLOW', w / 2, 120.5, 7.5, '#f2f4e6');
+    // The dispenser: a bottle waiting in it; the cap catcher beside it, full.
+    ctx.fillStyle = CHROME; ctx.beginPath(); ctx.roundRect(8, 130, 42, 14, 3); ctx.fill();
+    ctx.fillStyle = '#121816'; ctx.beginPath(); ctx.roundRect(10, 132, 38, 10, 2); ctx.fill();
+    ctx.fillStyle = '#4fa83a'; ctx.beginPath(); ctx.roundRect(16, 136, 14, 5, 2); ctx.fill(); ctx.fillRect(30, 137.3, 5, 2.4);
+    ctx.fillStyle = '#a8f466'; ctx.fillRect(18, 136.8, 9, 1.2);
+    ctx.fillStyle = CHROME; ctx.fillRect(54, 131, 15, 12);
+    ctx.fillStyle = '#2a2a26'; ctx.fillRect(55.5, 134, 12, 8);
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = i % 2 ? '#d9a42a' : '#c9d3d0'; ctx.beginPath(); ctx.arc(57.5 + i * 2.1, 140 - (i % 2) * 1.5, 1.3, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#26302d'; ctx.fillRect(0, h - 5, w, 5);                    // kick plate
+    // Wear: a dent, a scuffed corner, rust where the mop goes, a hand-written note.
+    ctx.fillStyle = 'rgba(60,80,70,0.25)'; ctx.beginPath(); ctx.ellipse(w - 9, 100, 3, 4.5, 0.4, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 26; i++) { ctx.fillStyle = `rgba(140,66,24,${0.3 + (i % 3) * 0.2})`; ctx.fillRect((i * 37) % w, h - 6 - ((i * 13) % 7), 1.5, 1.2); }
+    ctx.save(); ctx.translate(w - 13, 84); ctx.rotate(0.12);
+    ctx.fillStyle = '#f4e9b8'; ctx.fillRect(-8, -5, 13, 10);
+    ctx.fillStyle = '#2a3a8a'; ctx.fillRect(-6, -2.5, 8, 0.7); ctx.fillRect(-6, 0, 6, 0.7); ctx.fillRect(-6, 2.5, 7, 0.7);
+    ctx.restore();
+    grime(ctx, w, h, 45);
   };
   const side: Face = (ctx, w, h) => {
-    ctx.fillStyle = '#b85a1c'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = C.gold; ctx.fillRect(0, 118, w, 6);
-    ctx.save(); ctx.translate(w / 2, h / 2 - 8); ctx.rotate(-Math.PI / 2); text(ctx, 'GLOW-COLA', 0, 0, 14, C.cream); ctx.restore();
-    grime(ctx, w, h, 60);
+    body(ctx, w, h);
+    ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(0, 0, w, h);                   // in shade
+    ctx.fillStyle = RED; ctx.fillRect(w - 6, 0, 2.5, 110);
+    ctx.save(); ctx.translate(w / 2 - 3, 58); ctx.rotate(-Math.PI / 2); text(ctx, 'GLOW-COLA', 0, 0, 17, INK); ctx.restore();
+    ctx.fillStyle = '#d9a42a'; ctx.fillRect(0, 113, w, 1.2); ctx.fillRect(0, 126, w, 1.2);
+    ctx.fillStyle = TEAL; ctx.fillRect(0, 114.2, w, 11.8);
+    for (let i = 0; i < 6; i++) { ctx.fillStyle = '#3a4a44'; ctx.fillRect(8 + i * 6.5, 132, 3, 10); }  // vents
+    ctx.fillStyle = '#26302d'; ctx.fillRect(0, h - 5, w, 5);
+    grime(ctx, w, h, 40);
   };
   replaceTexture(scene, key, front === 'u'
-    ? isoBox(0.75, 1.05, 150, { top: '#f08a3c', uCol: C.orange, vCol: '#b85a1c', u: face, v: side })!
-    : isoBox(1.05, 0.75, 150, { top: '#f08a3c', vCol: C.orange, uCol: '#b85a1c', v: face, u: side })!);
+    ? isoBox(0.75, 1.05, 150, { top: '#c2d8c4', uCol: MINT, vCol: '#adc6b0', u: face, v: side })!
+    : isoBox(1.05, 0.75, 150, { top: '#c2d8c4', vCol: MINT, uCol: '#adc6b0', v: face, u: side })!);
 }
 
 /**

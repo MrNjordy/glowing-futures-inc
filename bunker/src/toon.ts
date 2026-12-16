@@ -10,21 +10,21 @@ import { DIRS, type Dir } from './dweller';
 // they turn with him in every view. 5 views (S, SE, E, NE, N; the rest are mirrored),
 // a 4-frame walk and an idle with a blink.
 
-type V = [number, number, number];
-type Shader = (q: V, n: V) => V | null; // q: point on the unit sphere of the shape; null = keep base
-type Shape = { c: V; r: V; base: V; shade?: Shader; spec?: number };
+export type V = [number, number, number];
+export type Shader = (q: V, n: V) => V | null; // q: point on the unit sphere of the shape; null = keep base
+export type Shape = { c: V; r: V; base: V; shade?: Shader; spec?: number };
 
-const hex = (h: string): V => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+export const hex = (h: string): V => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const SKIN = hex('#f8d4b4'), SKIN_DARK = hex('#e7a98c'), HAIR = hex('#3a2418'), HAIR_LIGHT = hex('#7b5236');
 const TEAL = hex('#1e9c8b'), TEAL_DARK = hex('#147366'), GOLD = hex('#eab23c'), GOLD_DARK = hex('#b07a1c');
 const BOOT = hex('#5b3a24'), INK = hex('#2a1c16'), WHITE = hex('#ffffff'), BLUSH = hex('#f49a8c'), MOUTH = hex('#9a3b2e');
-const mix = (a: V, b: V, t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const sq = (x: number) => x * x;
+export const mix = (a: V, b: V, t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const sq = (x: number) => x * x;
 
 // ---- the figure, in model units (1 unit = 1 texture pixel), feet at the origin ----
 const HEAD_Y = 94, HEAD_R = 33;
 const FRAME = hex('#121012'), LENS = hex('#1b2027'), LENS_LIGHT = hex('#3c4d5c');
-const lonlat = (q: V) => ({ lon: Math.atan2(q[0], q[2]), lat: Math.asin(Math.max(-1, Math.min(1, q[1]))) });
+export const lonlat = (q: V) => ({ lon: Math.atan2(q[0], q[2]), lat: Math.asin(Math.max(-1, Math.min(1, q[1]))) });
 
 /** The face and hair, painted on the head by longitude/latitude. */
 type Mood = 'smile' | 'blink' | 'grin';
@@ -143,7 +143,7 @@ const PITCH = 0.32;           // how far the camera looks down
 const LIGHT: V = norm([-0.45, 0.7, 0.55]);
 function norm(v: V): V { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }
 
-function render(shapes: Shape[], yaw: number, fw: number, fh: number, feetY: number, pitch = PITCH): Uint8ClampedArray {
+export function render(shapes: Shape[], yaw: number, fw: number, fh: number, feetY: number, pitch = PITCH): Uint8ClampedArray {
   const out = new Uint8ClampedArray(fw * fh * 4);
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   // camera -> model: undo the pitch (about x), then the yaw (about y)

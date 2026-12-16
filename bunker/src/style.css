@@ -59,3 +59,21 @@ html, body { margin: 0; height: 100%; background: #0b100e; overflow: hidden; }
 #notice img { display: block; width: calc(100% - 24px); margin: 12px; aspect-ratio: 1; object-fit: contain; background: #1b1410; }
 #notice .foot { color: var(--teal); font-size: 12px; letter-spacing: 1px; padding: 0 14px 10px; }
 @media (max-width: 640px) { #notice .hdr { font-size: 14px; } #notice .x { font-size: 11px; } }
+
+/* People in the rooms: a name under them and what they say. */
+.nametag {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none;
+  font: 600 12px 'Pixelify Sans', monospace; letter-spacing: 1px; color: var(--cream);
+  background: color-mix(in srgb, var(--teal) 88%, transparent); border: 1px solid var(--gold); padding: 1px 7px;
+}
+.speech {
+  position: absolute; transform: translate(0, -100%); pointer-events: none; max-width: 250px; width: max-content;
+  font: 500 14px/1.35 'Pixelify Sans', monospace; color: var(--teal);
+  background: var(--cream); border: 2px solid var(--gold); padding: 7px 11px; border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--teal), 0 6px 18px rgba(0,0,0,.4);
+}
+.speech::after {
+  content: ''; position: absolute; left: 10px; bottom: -11px; width: 14px; height: 14px; background: var(--cream);
+  border-right: 2px solid var(--gold); border-bottom: 2px solid var(--gold); transform: skewX(30deg) rotate(45deg) scale(.8);
+}
+.speech[hidden] { display: none; }

@@ -1,0 +1,34 @@
+import Phaser from 'phaser';
+import { HH, HW } from './iso';
+
+// Small drawing helpers shared by the rooms' code-drawn furniture.
+
+// A fixed seed: the wear lands in the same places every visit.
+export function rng(seed: number) { let s = seed; return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
+
+export function canvas(w: number, h: number) {
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(w); c.height = Math.ceil(h);
+  return { c, ctx: c.getContext('2d')! };
+}
+export function put(scene: Phaser.Scene, key: string, c: HTMLCanvasElement) {
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  scene.textures.addCanvas(key, c);
+}
+export type Pt = readonly [number, number];
+export function standing(fw: number, fh: number, tall: number, pad: number) {
+  const { c, ctx } = canvas((fw + fh) * HW + pad * 2, (fw + fh) * HH + tall + pad * 2);
+  const ox = fh * HW + pad, oy = tall + pad;
+  const P = (u: number, v: number, z = 0): Pt => [ox + (u - v) * HW, oy + (u + v) * HH - z];
+  return { c, ctx, P };
+}
+export function poly(ctx: CanvasRenderingContext2D, pts: Pt[], fill: string) {
+  ctx.fillStyle = fill; ctx.beginPath(); for (const [x, y] of pts) ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
+}
+/** A box from (u0, v0, z0) to (u1, v1, z1): its top, its +v face (lit) and its +u face (shaded). */
+export function box(ctx: CanvasRenderingContext2D, P: (u: number, v: number, z?: number) => Pt, u0: number, v0: number, u1: number, v1: number, z0: number, z1: number, col: [string, string, string]) {
+  poly(ctx, [P(u0, v1, z0), P(u1, v1, z0), P(u1, v1, z1), P(u0, v1, z1)], col[1]);
+  poly(ctx, [P(u1, v0, z0), P(u1, v1, z0), P(u1, v1, z1), P(u1, v0, z1)], col[2]);
+  poly(ctx, [P(u0, v0, z1), P(u1, v0, z1), P(u1, v1, z1), P(u0, v1, z1)], col[0]);
+}
+

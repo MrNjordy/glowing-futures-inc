@@ -31,7 +31,10 @@ everywhere; what fills a room comes from its own builder. `?whole` zooms out to 
 whole room.
 
 Shared by every room: the Glow-Cola machine (`makeGlowCola` in `src/decor.ts`, with its
-front on either wall), posters and the Company Notice Board (`hangPoster`,
+front on either wall), in the brand's colours from its posters: pale mint and cream, dark
+teal lettering, the red "Refreshingly Radioactive" tagline, a teal band, green bottles
+glowing on chrome shelves, a coin slot priced in caps, buttons, a dispenser with a bottle
+waiting and a cap catcher, some wear and a note taped on; posters and the Company Notice Board (`hangPoster`,
 `hangNoticeBoard` and `onWall` in the scene), lamps (`addLamp`) and furniture placement
 (`prop`).
 
@@ -58,16 +61,45 @@ front on either wall), posters and the Company Notice Board (`hangPoster`,
     left wall, onto a dim corridor ("Dormitories · Medical"); on the open right-hand side,
     where no wall is drawn, marked on the floor ("Mess Hall · Stores"). Neither leads
     anywhere yet.
-  - *Along the walls:* left of the door, a plant in the corner, three lockers (the pack's,
-    recoloured, one from another batch), the Glow-Cola machine, a bin (the pack's,
-    recoloured) and a poster; right of the door, past where it rolls to, Employee of the
-    Week, a poster, the notice board, and a plant in the other corner. A standing bunker
-    map right of the rug and two wooden benches at the front facing the door. The middle
-    stays open. Long free-standing things are sorted in half-tile slices so he can walk
-    behind one end and in front of the other.
+  - *Along the walls:* left of the door, the lounge's lamp in the corner and its sofa, the
+    Glow-Cola machine, a bin (the pack's, recoloured) and a poster; right of the door, past where it rolls to, Employee of the
+    Week, a poster, the notice board, and a plant in the far corner. A standing bunker
+    map right of the rug; otherwise the space round the rug stays open. Long free-standing
+    things are sorted in slices along their length so he can walk behind one end and in
+    front of the other.
+  - *Reception* (`src/reception.ts`): on the left, between the left doorway and the rug
+    but clear of the walk between them, a curved 1950s desk facing the rug: teal front,
+    worn wood top, chrome trim, gold stripe, rust at the base, and a RECEPTION sign on
+    two posts above it. On it: a brass bell, a small switchboard with its cables, a stack
+    of papers, a Geiger counter, and a ticket dispenser with its "PLEASE TAKE A NUMBER"
+    card. Beside it, Kevin, a fern in a small pot with his name on a tag.
+  - *Doris Atwell, Director of Morale*, behind the desk, so only her upper half shows:
+    red victory rolls, a teal headscarf tied in a bow, lashes, red lips, a yellow
+    polka-dot dress. She breathes, blinks, now and then taps her papers straight, and
+    turns her head to him when he comes near. Her name is on the desk in front of her. At
+    the desk, E (or a click on the prompt) and she says one line in a speech bubble; the
+    lines come in random order and none comes again until she has said them all.
+  - *Lounge* (`src/waiting.ts`): on the back-left wall beside the Glow-Cola machine, set
+    like a stage and kept open: a rounded dark red leather sofa against the wall facing
+    into the room (plump cushions, short wooden legs, a neat patch on one cushion), the
+    old wooden TV on a low stand against the left wall, flickering with the company test
+    card and lighting the floor in front of it, a red leather two-seater facing it across
+    a small wooden table with a magazine and the radio on it, a worn teal rug under them,
+    and a standing lamp in the corner beside the sofa, the one warm pool of light in the
+    room. It stays clear of the walk from the left doorway to the rug and of the door's
+    track. The two sofas, the lamp and the rug are drawn in code; the table, TV, stand and
+    radio are the pack's, recoloured (plain boxes without it).
 - **Dormitory** (`?room=dormitory`, `src/dormitory.ts`): the first test room, 10×10, kept
   as it was only until it's deleted. Everything that is only its own is in that file;
   deleting it and its entry in `src/rooms.ts` leaves the rest of the game working.
+
+People other than the player are built in `src/cast.ts` from layers: body, outfit, head,
+hair and accessories. Each layer adds shapes for the same ray tracer that draws the
+player's head (`src/toon.ts`) and can paint onto a surface another layer made (the face
+on the head, a dress on the torso, a scarf over the hair), so a new character is mostly a
+new outfit, hair and accessories on the same body and head. Each is two sprites, the
+body in a few poses and the head at several turns with eyes open and shut, rendered once
+at load.
 
 ## Posters
 

@@ -22,8 +22,11 @@ export const ART: Record<string, { file: string; spec: Spec }> = {
   shelfFood: { file: 'Shelf2_6.png',          spec: { kind: 'box', fw: 1, fh: 1, height: 100, color: 0x7a4a2a, accent: 0xf0a83a } },
   shelfFood2:{ file: 'Shelf1_6.png',          spec: { kind: 'box', fw: 1, fh: 1, height: 100, color: 0x7a4a2a, accent: 0xf0a83a } },
   locker:    { file: 'Locker1_5.png',         spec: { kind: 'box', fw: 0.6, fh: 0.6, height: 90, color: 0x2e3a22 } },
-  lockerNE:  { file: 'Locker1_7.png',         spec: { kind: 'box', fw: 0.6, fh: 0.6, height: 90, color: 0x2f5f57 } }, // front toward +gy (for the back-right wall)
   bin:       { file: 'TrashBin1_5.png',       spec: { kind: 'box', fw: 0.3, fh: 0.3, height: 30, color: 0x5a6a66 } },
+  // The Lobby's lounge (recoloured there). The TV and its stand: _5 faces +gx.
+  sideTable: { file: 'Table1_5.png',          spec: { kind: 'box', fw: 0.6, fh: 0.5, height: 30, color: 0x6a4428 } },
+  tvWood:    { file: 'TV2_5.png',             spec: { kind: 'box', fw: 0.5, fh: 0.4, height: 40, color: 0x7a4a26 } },
+  tvStand:   { file: 'Table2_5.png',          spec: { kind: 'box', fw: 0.5, fh: 0.9, height: 30, color: 0x8a5a30 } },
   generator: { file: 'Machine4_5.png',        spec: { kind: 'box', fw: 2, fh: 2, height: 120, color: 0x2a2826, accent: 0xf0a83a } },
   radMachine:{ file: 'Machine2_5.png',        spec: { kind: 'box', fw: 1, fh: 1, height: 115, color: 0x1e2420, accent: 0xc8ff7a } },
   table:     { file: 'Table1_5.png',          spec: { kind: 'box', fw: 1, fh: 1, height: 40, color: 0x5a4a3a } },
