@@ -2249,7 +2249,13 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   const MAX_LEN = 365 * 86400;
   const duration = () => { const n = Number(String($("sc-len").value).trim()); return Number.isFinite(n) && n > 0 ? Math.round(n * unit) : null; };
 
+  // At most 20 calls per request: the site's /rpc takes 20, the public endpoint refuses batches over 50
   async function rpc(calls) {
+    const out = {};
+    for (let i = 0; i < calls.length; i += 20) { const part = await rpcBatch(calls.slice(i, i + 20)); if (!part) return null; Object.assign(out, part); }
+    return out;
+  }
+  async function rpcBatch(calls) {
     const body = JSON.stringify(calls.map(([id, to, data]) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, "latest"] })));
     for (const url of LIVE.rpcs) {
       try {
