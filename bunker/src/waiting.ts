@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { C, recolourCopy } from './decor';
+import { C, recolourCopy, text } from './decor';
 import { type Pt, canvas, poly, put, rng, standing } from './draw';
 import { HH, HW, iso } from './iso';
 import type { BunkerScene } from './BunkerScene';
@@ -191,12 +191,28 @@ function makeTV(scene: Phaser.Scene, logo: HTMLImageElement | null) {
   recolourCopy(scene, 'tvWood', 'lobbyTVbody', WOOD);
   const real = scene.textures.get('tvWood').getSourceImage() instanceof HTMLImageElement;
   const base = scene.textures.get('lobbyTVbody').getSourceImage() as HTMLCanvasElement;
-  const w = base.width, h = base.height, frames = 4, { c, ctx } = canvas(w * frames, h);
+  // Three channels: the test card (frames 0-3), the stand-by card (4-7), and off (8).
+  const w = base.width, h = base.height, frames = 9, { c, ctx } = canvas(w * frames, h);
   for (let f = 0; f < frames; f++) {
     ctx.drawImage(base, f * w, 0);
     if (!real) continue;
     // The card on a 40×36 canvas, then laid onto the screen (its face runs up to the right).
     const card = canvas(40, 36), g = card.ctx;
+    if (f >= 4) {
+      if (f === 8) {   // off: the dark glass and a glint
+        g.fillStyle = '#1c2422'; g.fillRect(0, 0, 40, 36);
+        g.fillStyle = 'rgba(255,255,255,0.1)'; g.beginPath(); g.moveTo(4, 4); g.lineTo(16, 4); g.lineTo(6, 20); g.closePath(); g.fill();
+      } else {         // please stand by: the company teal, the logo, gold letters
+        g.fillStyle = '#1f4a44'; g.fillRect(0, 0, 40, 36);
+        g.strokeStyle = C.gold; g.lineWidth = 1; g.strokeRect(1.5, 1.5, 37, 33);
+        if (logo) { g.save(); g.beginPath(); g.arc(20, 12, 7, 0, Math.PI * 2); g.clip(); g.drawImage(logo, 13, 5, 14, 14); g.restore(); }
+        text(g, 'PLEASE', 20, 24, 5.2, '#f2e6c6'); text(g, 'STAND BY', 20, 30.5, 5.2, C.gold);
+        g.fillStyle = 'rgba(255,255,255,0.16)'; g.fillRect(0, ((f - 4) * 9) % 36, 40, 4);
+      }
+      ctx.save(); ctx.setTransform(15 / 40, -11 / 40, 0, 14 / 36, f * w + 15, 44.5);
+      ctx.globalAlpha = 0.95; ctx.drawImage(card.c, 0, 0); ctx.restore();
+      continue;
+    }
     g.fillStyle = '#7d9a98'; g.fillRect(0, 0, 40, 36);
     g.strokeStyle = 'rgba(240,250,245,0.5)'; g.lineWidth = 1;
     for (let x = 4; x < 40; x += 6) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 36); g.stroke(); }
@@ -218,7 +234,7 @@ function makeTV(scene: Phaser.Scene, logo: HTMLImageElement | null) {
 }
 
 export class WaitingCorner {
-  private tv: { img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; spill: Phaser.GameObjects.Image; next: number; frames: number };
+  private tv: { img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; spill: Phaser.GameObjects.Image; next: number; channel: number; real: boolean };
 
   constructor(scene: BunkerScene, logo: HTMLImageElement | null) {
     const rand = rng(57);
@@ -287,7 +303,13 @@ export class WaitingCorner {
     const spill = scene.add.image(f.x, f.y, 'glow').setTint(0xbfe0ff).setBlendMode(Phaser.BlendModes.ADD).setScale(0.7, 0.4).setAlpha(0.18).setDepth(-8000);
     const glow = scene.add.image(img.x - 2, img.y - img.displayHeight * 0.42, 'glow').setTint(0xcfe8ff).setBlendMode(Phaser.BlendModes.ADD)
       .setScale(0.3, 0.24).setAlpha(tvInfo.real ? 0.3 : 0).setDepth(stand.depth + 0.02);
-    this.tv = { img, glow, spill, next: 0, frames: tvInfo.frames };
+    this.tv = { img, glow, spill, next: 0, channel: 0, real: tvInfo.real };
+    // E: the next channel (the test card, please stand by, off).
+    scene.interact.add({
+      name: 'TV', kind: 'object', shapes: [img], spot: () => ({ x: 1.15, y: 3.15 }), reach: 1.3,
+      prompt: () => (this.tv.channel === 2 ? 'E · Turn on the TV' : 'E · Change channel'),
+      use: () => { const t = this.tv; t.channel = (t.channel + 1) % 3; t.next = 0; },
+    });
   }
 
   update(dt: number) {
@@ -295,8 +317,8 @@ export class WaitingCorner {
     t.next -= dt;
     if (t.next > 0) return;
     t.next = 0.06 + Math.random() * 0.25;
-    const a = 0.7 + Math.random() * 0.3;
-    t.img.setFrame(Math.floor(Math.random() * t.frames));
-    t.spill.setAlpha(0.18 * a); if (t.glow.alpha) t.glow.setAlpha(0.3 * a);
+    const a = t.channel === 2 ? 0 : 0.7 + Math.random() * 0.3;
+    t.img.setFrame(t.channel === 2 ? 8 : t.channel * 4 + Math.floor(Math.random() * 4));
+    t.spill.setAlpha(0.18 * a); if (t.real) t.glow.setAlpha(0.3 * a);
   }
 }

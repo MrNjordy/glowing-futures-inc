@@ -30,6 +30,22 @@ builds the player, walking, the camera, lamps, posters and the notice board the 
 everywhere; what fills a room comes from its own builder. `?whole` zooms out to show the
 whole room.
 
+Everything you can use follows one rule, built once in `src/interact.ts` (a room only
+registers what can be used, with `scene.interact.add`):
+- characters always show their name tag, placed so it never covers them, and nothing is
+  drawn over it; objects show a small tag with their name, in the same style, only while
+  they're lit;
+- lit means the cursor is on it (the cursor becomes a pointer), or he stands close enough
+  to use it (for phones); of those in reach only the nearest lights up, and only that one
+  shows its "E · …" prompt;
+- a lit thing gets a soft green (#c8ff7a) glow round its real outline, fading in and out
+  quickly;
+- clicking one from across the room walks him there, then uses it.
+
+Only things with an action are registered, so only they glow. In the Lobby: the door,
+Doris, the Glow-Cola machine (a bottle drops, the window flashes, it says so), the shift
+board, the map, the TV (changes channel), the posters and the notice board.
+
 Every sign and bit of lettering painted in the world (RECEPTION, WELCOME HOME, the door
 sign, GLOW-COLA, the notices) is in Bebas Neue, the website's headline face; the pixel
 font stays for the HUD, prompts and speech.
@@ -67,10 +83,28 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     anywhere yet.
   - *Along the walls:* left of the door, the lounge's lamp in the corner and its sofa, the
     Glow-Cola machine, a bin (the pack's, recoloured) and a poster; right of the door, past where it rolls to, Employee of the
-    Week, a poster, the notice board, and a plant in the far corner. A standing bunker
-    map right of the rug; otherwise the space round the rug stays open. Long free-standing
+    Week, a poster, the notice board, and a plant in the far corner. The standing bunker
+    map by the floor exit at the front right, where you'd look for directions (E opens it
+    full size); otherwise the space round the rug stays open. Long free-standing
     things are sorted in slices along their length so he can walk behind one end and in
     front of the other.
+  - *The Production Office board* (`src/board.ts`, figures from `src/company.ts`): right
+    of the rug, a 1950s station split-flap board on two steel posts: dark teal case, gold
+    stripe, cream letters (Bebas Neue) on black flaps, a little rust, a brass plate saying
+    PRODUCTION OFFICE and a lamp on top. It shows who is on shift at the mine (their Shift
+    Name, or the short address), how many minutes they've held it (counting), the jackpot
+    pot and the CAPS retired (burned, plus held by the fund's treasury). A flap turns only when its
+    letter changes, rippling left to right, with a soft clatter if the sound is on (off by
+    default; the switch is in the HUD's status panel). When a new worker takes the shift
+    the flaps ripple, the lamp on top turns for a few seconds, and Doris has a line ready
+    about it. E or a click opens it full size, with a "Report for your shift" link to
+    glowingfutures.xyz.
+    The figures are read only, from Robinhood Chain's public endpoint: the same contracts
+    and calls as the website's shift terminal, every 30 seconds while the tab is showing,
+    no wallet, no keys. Shift Names are typed by strangers, so only plain letters, digits
+    and simple punctuation show, 20 at most, and the address instead if the name is empty
+    or rude; shift messages are never shown. If the chain doesn't answer the board keeps
+    what it had, or says LINE DOWN if it never had anything; nothing waits on it.
   - *Reception* (`src/reception.ts`): on the left, between the left doorway and the rug
     but clear of the walk between them, a curved 1950s desk facing the rug: teal front,
     worn wood top, chrome trim, gold stripe, rust at the base, and a RECEPTION sign on
@@ -84,15 +118,17 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     rolls, with dark lines between the curls, above a teal headscarf worn as a band across
     the front of her hair and tied in a bow on her right side. She breathes, blinks, now
     and then taps her papers straight, and turns her head to him when he comes near. Her
-    name is on the floor below the desk front. At the desk, E (or a click on the prompt)
+    name is on the floor below the desk front. At the desk, E (or a click on her)
     and she says one line in a speech bubble to the left of her head, clear of the sign;
     the prompt hides while it's open (E brings the next line). The lines come in random
-    order and none comes again until she has said them all.
+    order and none comes again until she has said them all, except the news from the
+    board, which she says first.
   - *Lounge* (`src/waiting.ts`): on the back-left wall beside the Glow-Cola machine, set
     like a stage and kept open: a rounded dark red leather sofa against the wall facing
     into the room (plump cushions, short wooden legs, a neat patch on one cushion), the
     old wooden TV on a low stand against the left wall, flickering with the company test
-    card and lighting the floor in front of it, a red leather two-seater facing it across
+    card and lighting the floor in front of it (E changes channel: the test card, please
+    stand by, off), a red leather two-seater facing it across
     a small wooden table with a magazine and the radio on it, a worn teal rug under them,
     and a standing lamp in the corner beside the sofa, the one warm pool of light in the
     room. It stays clear of the walk from the left doorway to the rug and of the door's

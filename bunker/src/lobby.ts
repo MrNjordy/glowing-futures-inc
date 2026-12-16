@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { CompanyBoard } from './board';
+import { openSheet } from './posters';
 import logoUrl from '../../website/assets/logo.webp';
 import { C, decal, recolourCopy, text } from './decor';
 import { HH, HW, iso } from './iso';
@@ -563,7 +565,17 @@ function paintMapBoard(rand: () => number) {
     box(ctx, P, u, 0.08, u + 0.1, 0.16, 5, 60, iron);          // post
   }
   const bw = Math.round(L * FT), bh = 92, z1 = 148, v = 0.16;
-  const flat = canvas(bw, bh), f = flat.ctx;
+  const flat = canvas(bw, bh);
+  paintMapFace(flat.ctx, bw, bh, rand);
+  // Board edge (its thickness), then the face, sheared onto the plane v = const.
+  box(ctx, P, 0, v - 0.05, L, v, z1 - bh, z1, ['#3a2a1a', '#2a1e12', '#1d150c']);
+  const [ox, oy] = P(0, v, z1);
+  ctx.save(); ctx.setTransform(SX, SX * K, 0, 1, ox, oy); ctx.drawImage(flat.c, 0, 0); ctx.restore();
+  return s;
+}
+
+/** The map itself, flat: drawn on the board, and large for reading. */
+function paintMapFace(f: CanvasRenderingContext2D, bw: number, bh: number, rand: () => number) {
   f.fillStyle = '#2a1e12'; f.fillRect(0, 0, bw, bh);
   f.fillStyle = C.teal; f.fillRect(3, 3, bw - 6, bh - 6);
   f.strokeStyle = C.gold; f.lineWidth = 1.5; f.strokeRect(5.5, 5.5, bw - 11, bh - 11);
@@ -588,12 +600,21 @@ function paintMapBoard(rand: () => number) {
   text(f, 'YOU ARE HERE', mx, 84, 3.8, C.red);
   for (let n = 0; n < 60; n++) { f.fillStyle = `rgba(80,60,30,${rand() * 0.16})`; f.fillRect(9 + rand() * (bw - 18), 20 + rand() * (bh - 29), 2, 2); }
   f.fillStyle = 'rgba(255,255,255,0.12)'; f.fillRect(9, 20, bw - 18, 6);
-  // Board edge (its thickness), then the face, sheared onto the plane v = const.
-  box(ctx, P, 0, v - 0.05, L, v, z1 - bh, z1, ['#3a2a1a', '#2a1e12', '#1d150c']);
-  const [ox, oy] = P(0, v, z1);
-  ctx.save(); ctx.setTransform(SX, SX * K, 0, 1, ox, oy); ctx.drawImage(flat.c, 0, 0); ctx.restore();
-  return s;
 }
+
+/** The map large, as a picture for the reading sheet (made once). */
+let mapUrl = '';
+function mapSheet() {
+  if (mapUrl) return mapUrl;
+  const bw = Math.round(1.7 * FT), bh = 92, k = 7, m = canvas(bw * k, bw * k), g = m.ctx;
+  g.fillStyle = '#1b1410'; g.fillRect(0, 0, bw * k, bw * k);
+  g.translate(0, ((bw - bh) * k) / 2); g.scale(k, k);
+  paintMapFace(g, bw, bh, rng(3));
+  return (mapUrl = m.c.toDataURL('image/png'));
+}
+
+/** What the Glow-Cola machine says as the bottle drops. */
+const COLA_LINES = ['Clunk. One Glow-Cola, on the house.', 'Clunk. Refreshingly radioactive.', 'Clunk. Drink the glow. Glow responsibly.'];
 
 /** Employee of the Week, framed on the wall: a cheerful portrait and a brass name plate. */
 function paintEmployeeOfTheWeek(ctx: CanvasRenderingContext2D, w: number, h: number) {
@@ -722,7 +743,6 @@ export class LobbyDoor {
     this.ox = m + dx + r * SX; this.oy = m + r * Math.hypot(1, SX * K);
     this.tex = scene.textures.createCanvas('lobbyDoor', Math.ceil(w), Math.ceil(h))!;
     this.img = scene.add.image(0, 0, 'lobbyDoor').setOrigin(this.ox / this.tex.width, this.oy / this.tex.height).setDepth(-4900).setPipeline('Light2D');
-    this.img.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.toggle());
     scene.solids.push(this.solid);
     this.place();
   }
@@ -784,6 +804,8 @@ export class Lobby implements RoomContent {
   private greenGlow: Phaser.GameObjects.Image;
   private greenPool: Phaser.GameObjects.Image;
   private sign: { glow: Phaser.GameObjects.Image; light: Phaser.GameObjects.Light; off: number; next: number };
+  private board!: CompanyBoard;
+  private cola!: { glow: Phaser.GameObjects.Image; flash: number; bubble: HTMLDivElement; shown: number; n: number };
   private tube!: { light: Lamp; tube: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image; base: number; off: number; next: number };
 
   static preload(scene: Phaser.Scene) {
@@ -948,6 +970,18 @@ export class Lobby implements RoomContent {
     this.door = new LobbyDoor(scene, logo);
     this.reception = new Reception(scene);
     this.corner = new WaitingCorner(scene, logo);
+    this.board.onNewShift = (line) => this.reception.queueLine(line);
+
+    // What can be used here (and so lights up): the door, Doris (src/reception.ts), the
+    // TV (src/waiting.ts), the posters and notice board (the scene), and these.
+    const door = this.door;
+    scene.interact.add({
+      name: 'Surface door', kind: 'object', shapes: [door.img], reach: 1.9,
+      spot: () => ({ x: door.gx, y: 1.3 }),
+      prompt: () => (door.opening ? 'E · Close door' : 'E · Open door'),
+      use: () => door.toggle(),
+      version: () => Math.round(door.gx * 6),
+    });
   }
 
   /** Along the walls, leaving the middle and the door's track clear. */
@@ -961,10 +995,26 @@ export class Lobby implements RoomContent {
     // the Glow-Cola machine, a bin and a poster. A plant in the far right corner.
     const plantPad = drawn('lobbyPlant', paintPlant(rand), 34);
     scene.prop('lobbyPlant', W - 0.92, 0.12, 0.8, 0.8, { dy: plantPad, depth: back(W) }).setFlipX(true);
-    scene.prop('vendingNE', 3.9, 0, 1.05, 0.75, { depth: back(3.9) });
+    const machine = scene.prop('vendingNE', 3.9, 0, 1.05, 0.75, { depth: back(3.9) });
     // Its bottle window glows green (not a light: the room has as many as it can take).
     const gw = iso(3.9 + 0.36, 0.8);
-    scene.add.image(gw.x, gw.y - 78, 'glow').setTint(0xa8f466).setBlendMode(Phaser.BlendModes.ADD).setScale(0.3, 0.42).setAlpha(0.3).setDepth(back(3.9) + 0.001);
+    const colaGlow = scene.add.image(gw.x, gw.y - 78, 'glow').setTint(0xa8f466).setBlendMode(Phaser.BlendModes.ADD).setScale(0.3, 0.42).setAlpha(0.3).setDepth(back(3.9) + 0.001);
+    // E: a bottle drops, the window flashes, and the machine says so.
+    const bubble = document.createElement('div');
+    bubble.className = 'speech'; bubble.hidden = true;
+    document.getElementById('hud')!.append(bubble);
+    scene.events.once('shutdown', () => bubble.remove());
+    this.cola = { glow: colaGlow, flash: 0, bubble, shown: 0, n: 0 };
+    scene.interact.add({
+      name: 'Glow-Cola', kind: 'object', shapes: [machine], spot: () => ({ x: 4.42, y: 1.3 }), reach: 1.2,
+      prompt: () => 'E · Get a Glow-Cola',
+      use: () => {
+        const c = this.cola;
+        c.flash = 1; c.shown = 3;
+        c.bubble.textContent = COLA_LINES[c.n++ % COLA_LINES.length];
+        c.bubble.hidden = false;
+      },
+    });
     recolourCopy(scene, 'bin', 'lobbyBin', ['#22302d', '#3f5753', '#6d8a84', '#a9c1ba']);
     const bin = scene.prop('lobbyBin', 5.35, 0.12, 0.42, 0.42, { depth: back(5.35) });
     bin.setScale(44 / bin.width);
@@ -977,10 +1027,26 @@ export class Lobby implements RoomContent {
     scene.hangPoster('ne', 17.05, 192, 0.95, { fallback: 'posterDug' });
     scene.hangNoticeBoard('ne', 18.45, 188);
 
-    // Free-standing: the map board right of the rug; the space round the rug stays open.
-    // Long things are cut into slices along their length, each sorted on its own, so he
-    // can walk behind one end and in front of the other.
-    this.sliced('lobbyMap', paintMapBoard(rand), 8, 13.7, 5.25, 1.7, 0.24);
+    // Free-standing: the Production Office board right of the rug (src/board.ts), and the
+    // map by the floor exit, where you'd look for directions; the space round the rug and
+    // the way to both exits stay open. Long things are cut into slices along their length,
+    // each sorted on its own, so he can walk behind one end and in front of the other.
+    this.board = new CompanyBoard(scene);
+    scene.interact.add({
+      name: 'Shift board', kind: 'object', shapes: this.board.slices, reach: 1.5,
+      spot: () => this.board.spot, tagAt: () => this.board.top, promptAt: () => ({ x: this.board.top.x, y: this.board.top.y - 24 }),
+      prompt: () => 'E · Read the board',
+      use: () => this.board.open(),
+    });
+    const MAP = { gx: 17.4, gy: 8.0 };
+    const map = this.sliced('lobbyMap', paintMapBoard(rand), 8, MAP.gx, MAP.gy, 1.7, 0.24);
+    scene.interact.add({
+      name: 'Map', kind: 'object', shapes: map, reach: 1.4,
+      spot: () => ({ x: MAP.gx + 0.85, y: MAP.gy + 1.1 }),
+      prompt: () => 'E · Read the map',
+      use: () => openSheet({ cat: 'Directory', title: 'Shelter Block C', src: mapSheet(), alt: 'The map of Shelter Block C',
+        foot: 'YOU ARE HERE: THE LOBBY · FOR ANYTHING ELSE, ASK AT RECEPTION' }),
+    });
   }
 
   /** Place a long thing (along gx) as slices half a tile wide, each with its own depth. */
@@ -988,28 +1054,17 @@ export class Lobby implements RoomContent {
     const scene = this.scene;
     if (!scene.textures.exists(key)) put(scene, key, s.c);
     const w = s.c.width, h = s.c.height, ox = fh * HW + pad, oy = h - pad - (fw + fh) * HH;
-    const at = iso(gx, gy), n = Math.ceil(fw / 0.5);
+    const at = iso(gx, gy), n = Math.ceil(fw / 0.5), out: Phaser.GameObjects.Image[] = [];
     for (let k = 0; k < n; k++) {
       const u0 = (k * fw) / n, u1 = ((k + 1) * fw) / n;
       const x0 = k === 0 ? 0 : Math.round(ox + (u0 - fh / 2) * HW), x1 = k === n - 1 ? w : Math.round(ox + (u1 - fh / 2) * HW);
-      scene.add.image(at.x, at.y, key).setOrigin(ox / w, oy / h).setCrop(x0, 0, x1 - x0, h)
-        .setDepth(gx + (u0 + u1) / 2 + gy + fh / 2).setPipeline('Light2D');
+      out.push(scene.add.image(at.x, at.y, key).setOrigin(ox / w, oy / h).setCrop(x0, 0, x1 - x0, h)
+        .setDepth(gx + (u0 + u1) / 2 + gy + fh / 2).setPipeline('Light2D'));
     }
     scene.solids.push({ x0: gx, y0: gy, x1: gx + fw, y1: gy + fh });
+    return out;
   }
 
-  /** In front of the door: open or close it. */
-  action(p: { x: number; y: number }) {
-    if (!this.near(p)) return this.reception.action(p);
-    return { label: this.door.opening ? 'E · Close door' : 'E · Open door', at: this.promptAt(), use: () => this.door.toggle() };
-  }
-
-  /** Standing in front of the door (shut or rolled aside). */
-  near(p: { x: number; y: number }) {
-    return p.y < 2.6 && p.x > DOOR.x - 2.2 && p.x < this.door.gx + 2.2;
-  }
-  /** Where the prompt goes: over the door. */
-  promptAt() { return neWall(this.door.gx, DOOR_CY + DOOR.r + 14); }
   /** The RAD reading: a little more with the door open, the closer you are. */
   rad(p: { x: number; y: number }) {
     const d2 = (p.x - DOOR.x) ** 2 + p.y ** 2;
@@ -1019,6 +1074,17 @@ export class Lobby implements RoomContent {
   update(dt: number, time: number, me: { x: number; y: number }) {
     this.reception.update(dt, me);
     this.corner.update(dt);
+    this.board.update(dt);
+    // The Glow-Cola machine after a bottle: its window flashes, its line fades.
+    const c = this.cola;
+    c.flash = Math.max(0, c.flash - dt * 1.6);
+    c.glow.setAlpha(0.3 + 0.6 * c.flash);
+    if (c.shown > 0 && (c.shown -= dt) <= 0) c.bubble.hidden = true;
+    if (!c.bubble.hidden) {
+      const cam = this.scene.cameras.main, wv = cam.worldView, z = cam.zoom, p = iso(4.95, 0.4);
+      // Beside the machine, at the height of its window: clear of its tag and prompt above it.
+      c.bubble.style.left = `${(p.x + 6 - wv.x) * z}px`; c.bubble.style.top = `${(p.y - 110 - wv.y) * z}px`;
+    }
     const d = this.door, was = d.moving;
     d.update(dt);
     // Beacons spin while it moves and for a moment after.

@@ -6,9 +6,12 @@
 //   shots/lobby-rug.png      a normal gameplay view, him standing by the rug
 //   shots/lobby-door.png     the door up close at the normal zoom, him standing beside it
 //   shots/lobby-rolling.png  the door halfway, beacons turning and dust falling
-//   shots/lobby-reception.png  Doris at the reception desk, him in front of it
+//   shots/lobby-reception.png  Doris at the reception desk, him in front of it (she's lit)
 //   shots/lobby-talk.png     the same with her speech bubble open
 //   shots/lobby-lounge.png   the lounge by the Glow-Cola machine up close
+//   shots/lobby-cola.png     him at the Glow-Cola machine: lit, its tag and prompt up
+//   shots/lobby-board.png    the Production Office board up close, him in front (live figures)
+//   shots/lobby-board-view.png  its full-size view (E)
 //   shots/lobby-noart.png    the whole Lobby without the PVGames pack
 // The rest are of the old test room, the Dormitory (?room=dormitory), and the character
 // experiments in it:
@@ -286,6 +289,28 @@ const cornerClip = await page.evaluate(() => {
   return { x: Math.max(0, Math.round(x - 380)), y: Math.max(0, Math.round(y - 330)), width: 760, height: 470 };
 });
 await page.screenshot({ path: 'shots/lobby-lounge.png', clip: cornerClip });
+// The Glow-Cola machine, lit because he stands at it.
+await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 4.42, y: 1.35 }; s.face = 'NE'; });
+await page.waitForTimeout(1500);
+const colaClip = await page.evaluate(() => {
+  const s = window.__bunker, c = s.cameras.main, x = ((4.4 - 0.4) * 55.25 - c.worldView.x) * c.zoom, y = ((4.4 + 0.4) * 39.25 - c.worldView.y) * c.zoom;
+  return { x: Math.max(0, Math.round(x - 330)), y: Math.max(0, Math.round(y - 330)), width: 660, height: 470 };
+});
+await page.screenshot({ path: 'shots/lobby-cola.png', clip: colaClip });
+// The Production Office board, once the chain has answered (or LINE DOWN), then its view.
+await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 14.6, y: 6.5 }; s.face = 'NE'; });
+for (let i = 0; i < 20 && !(await page.evaluate(() => !!window.__bunker.content.board.data)); i++) await page.waitForTimeout(500);
+await page.waitForTimeout(2500);
+const boardClip = await page.evaluate(() => {
+  const s = window.__bunker, c = s.cameras.main, t = s.content.board.top;
+  const x = (t.x - c.worldView.x) * c.zoom, y = (t.y - c.worldView.y) * c.zoom;
+  return { x: Math.max(0, Math.round(x - 400)), y: Math.max(0, Math.round(y - 60)), width: 800, height: 470 };
+});
+await page.screenshot({ path: 'shots/lobby-board.png', clip: boardClip });
+await page.keyboard.press('KeyE');
+await page.waitForTimeout(500);
+await page.screenshot({ path: 'shots/lobby-board-view.png' });
+await page.keyboard.press('Escape');
 await page.goto(url + '?whole&noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/lobby-noart.png' });
@@ -294,6 +319,6 @@ await page.goto(url + '?room=dormitory&noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-noart');
 await browser.close();
 await server.close();

@@ -222,8 +222,8 @@ function paintKevin(rand: () => number) {
 export class Reception {
   private doris: Castmember;
   private bubble = document.createElement('div');
-  private tag = document.createElement('div');
   private bag: string[] = [];
+  private extra: string | null = null;   // a line kept ready for the next time he talks to her
   private shown = 0;      // seconds left on the bubble
   private feet = iso(DORIS_AT.x, DORIS_AT.y);
 
@@ -252,30 +252,35 @@ export class Reception {
     const built = buildCast(scene, DORIS);
     this.doris = new Castmember(scene, built, this.feet.x, this.feet.y, DESK.gx + DESK.gy + 0.1, 0.42);
 
-    // Her name, on the desk below her, and her speech bubble: page elements, like the prompt.
-    const layer = document.getElementById('prompt')!.parentElement!;
-    this.tag.className = 'nametag'; this.tag.textContent = 'Doris';
+    // Her speech bubble: a page element, like the prompt.
     this.bubble.className = 'speech left'; this.bubble.hidden = true;
-    layer.append(this.tag, this.bubble);
-    scene.events.once('shutdown', () => { this.tag.remove(); this.bubble.remove(); });
+    document.getElementById('hud')!.append(this.bubble);
+    scene.events.once('shutdown', () => this.bubble.remove());
+
+    // She's someone to talk to: her name always up, on the floor below the desk front
+    // (never over her); lit when he comes to the desk or the cursor finds her.
+    const mid = DESK.fh / 2, plate = iso(DESK.gx + front(mid) + 0.08, DESK.gy + mid);
+    scene.interact.add({
+      name: 'Doris', kind: 'character', shapes: [this.doris.body, this.doris.head],
+      spot: () => ({ x: DESK.gx + 1.45, y: DESK.gy + mid }), reach: 1.25,
+      tagAt: () => ({ x: plate.x, y: plate.y + 12 }),
+      // To the left of her head, the bubble's side; hidden while she talks (E brings her next line).
+      promptAt: () => { const t = this.doris.top, z = this.scene.cameras.main.zoom; return { x: t.x - 26 - 105 / z, y: t.y + 18 }; },
+      prompt: () => (this.shown > 0 ? '' : 'E · Talk to Doris'),
+      use: () => this.say(),
+    });
   }
 
-  private near(p: { x: number; y: number }) {
-    return p.x > DESK.gx + 0.6 && Math.hypot(p.x - (DESK.gx + 1.3), p.y - (DESK.gy + DESK.fh / 2)) < 1.9;
-  }
-
-  /** At the desk: talk to her. */
-  action(p: { x: number; y: number }) {
-    if (!this.near(p)) return null;
-    const t = this.doris.top;
-    // To the left of her head, clear of the bubble on her right (the prompt is about 200 px wide).
-    const z = this.scene.cameras.main.zoom;
-    // While her bubble is open the prompt hides (E still brings her next line).
-    return { label: this.shown > 0 ? '' : 'E · Talk to Doris', at: { x: t.x - 26 - 105 / z, y: t.y + 18 }, use: () => this.say() };
-  }
+  /** A line to say next time, before the others (news from the board). */
+  queueLine(line: string) { this.extra = line; }
 
   /** One line at a time, in random order, none again until she's said them all. */
   private say() {
+    if (this.extra) {
+      this.bubble.textContent = this.extra; this.extra = null;
+      this.bubble.hidden = false; this.shown = 6.5;
+      return;
+    }
     if (!this.bag.length) {
       const last = this.bubble.textContent;
       this.bag = Phaser.Utils.Array.Shuffle([...LINES]);
@@ -292,14 +297,10 @@ export class Reception {
     this.doris.update(dt, this.shown > 0);
     if (this.shown > 0) {
       this.shown -= dt;
-      if (this.shown <= 0 || !this.near(me) && Math.hypot(me.x - DORIS_AT.x, me.y - DORIS_AT.y) > 3.2) { this.shown = 0; this.bubble.hidden = true; }
+      if (this.shown <= 0 || Math.hypot(me.x - DORIS_AT.x, me.y - DORIS_AT.y) > 3.2) { this.shown = 0; this.bubble.hidden = true; }
     }
-    // Keep the page elements on her as the camera moves.
-    const cam = this.scene.cameras.main, wv = cam.worldView, z = cam.zoom;
-    // Her name on the floor just below the desk front, never over her.
-    const t = this.doris.top, mid = DESK.fh / 2, plate = iso(DESK.gx + front(mid) + 0.08, DESK.gy + mid);
-    this.tag.style.left = `${(plate.x - wv.x) * z}px`;
-    this.tag.style.top = `${(plate.y + 12 - wv.y) * z}px`;
+    // Keep the bubble on her as the camera moves.
+    const cam = this.scene.cameras.main, wv = cam.worldView, z = cam.zoom, t = this.doris.top;
     // The bubble to the left of her head, below the sign, its tail pointing back to her.
     this.bubble.style.left = `${(t.x - 18 - wv.x) * z}px`;
     this.bubble.style.top = `${(t.y + 30 - wv.y) * z}px`;

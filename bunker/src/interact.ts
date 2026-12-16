@@ -1,0 +1,221 @@
+import Phaser from 'phaser';
+
+// One rule for everything you can use, in every room:
+//
+// - Characters always show their name tag, placed so it never covers them; nothing else
+//   is drawn over it.
+// - Objects show no tag until they're lit; then a small tag with their name, in the same
+//   style.
+// - Lit means the cursor is on it, or he stands close enough to use it (phones have no
+//   cursor). Of the ones close enough, only the nearest lights up, and only that one shows
+//   its "E · …" prompt.
+// - Lit things get a soft green glow round their real outline (not a box), fading in and
+//   out quickly, and the cursor becomes a pointer over them.
+// - Clicking one from across the room walks him there, then uses it.
+//
+// Rooms only say what can be used: `scene.interact.add({...})`. Anything that has no
+// action is simply not added, so it never glows.
+
+type Shape = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+type Pt = { x: number; y: number };
+
+export type Usable = {
+  /** What its tag says. */
+  name: string;
+  /** Characters keep their tag up; objects show it only when lit. */
+  kind: 'character' | 'object';
+  /** What glows and what the cursor finds (their drawn shapes, not boxes). */
+  shapes: Shape[];
+  /** Where he stands to use it, in tiles. */
+  spot: () => Pt;
+  /** How close to `spot` counts as close enough (tiles). */
+  reach?: number;
+  /** The prompt while it's the one lit ('' hides it, the action still works). */
+  prompt: () => string;
+  use: () => void;
+  /** Where the prompt and tag go, in world px (defaults: just above its shapes). */
+  promptAt?: () => Pt;
+  tagAt?: () => Pt;
+  /** Bumped by the owner when its drawing changes shape (a rolling door), so the glow follows. */
+  version?: () => number;
+};
+
+type Entry = Usable & { tag: HTMLDivElement; lit: number; glows: Map<Shape, { img: Phaser.GameObjects.Image; key: string }> };
+
+const GREEN = '#c8ff7a';
+const PAD = 10;            // room round a shape for its glow, in texture px
+const REACH = 1.4;
+
+export class Interact {
+  private list: Entry[] = [];
+  private hovered: Entry | null = null;
+  private near: Entry | null = null;
+  private pending: Entry | null = null;
+  private layer = document.getElementById('hud')!;
+  private promptEl = document.getElementById('prompt') as HTMLButtonElement;
+  private made = new Set<string>();
+
+  constructor(
+    private scene: Phaser.Scene,
+    /** Walk him toward a point (tiles); false if there's no way there. */
+    private walkTo: (p: Pt) => boolean,
+    /** Whether an overlay (a notice, the board's view) is open: then nothing is lit. */
+    private busy: () => boolean,
+  ) {
+    scene.events.once('shutdown', () => { this.list.forEach((e) => e.tag.remove()); this.promptEl.hidden = true; });
+  }
+
+  add(u: Usable) {
+    const tag = document.createElement('div');
+    tag.className = `nametag ${u.kind}`;
+    tag.textContent = u.name;
+    tag.hidden = u.kind === 'object';
+    this.layer.append(tag);
+    const e: Entry = { ...u, tag, lit: 0, glows: new Map() };
+    for (const s of u.shapes) {
+      s.setInteractive({ pixelPerfect: true, alphaTolerance: 8, useHandCursor: true });
+      s.on('pointerover', () => { this.hovered = e; });
+      s.on('pointerout', () => { if (this.hovered === e) this.hovered = null; });
+      s.on('pointerdown', () => this.activate(e));
+    }
+    this.list.push(e);
+    return e;
+  }
+
+  /** E, or a tap on the prompt: use the lit one in reach. */
+  useNear() { if (this.near && !this.busy()) { this.pending = null; this.near.use(); } }
+  /** He set off somewhere else: forget where he was heading. */
+  cancel() { this.pending = null; }
+
+  private dist(e: Entry, p: Pt) { const s = e.spot(); return Math.hypot(p.x - s.x, p.y - s.y); }
+
+  private activate(e: Entry) {
+    if (this.busy()) return;
+    const me = (this.scene as unknown as { here: Pt }).here;
+    if (this.dist(e, me) <= (e.reach ?? REACH)) { this.pending = null; e.use(); return; }
+    this.pending = this.walkTo(e.spot()) ? e : null;
+  }
+
+  update(dt: number, me: Pt, walking: boolean) {
+    const busy = this.busy();
+    // The nearest in reach.
+    let near: Entry | null = null, bd = Infinity;
+    if (!busy) for (const e of this.list) {
+      const d = this.dist(e, me);
+      if (d <= (e.reach ?? REACH) && d < bd) { bd = d; near = e; }
+    }
+    this.near = near;
+    // Walked over to something he clicked: use it now.
+    if (this.pending) {
+      if (this.dist(this.pending, me) <= (this.pending.reach ?? REACH) * 0.9 || (!walking && near === this.pending)) { const p = this.pending; this.pending = null; p.use(); }
+      else if (!walking) this.pending = null;
+    }
+    const cam = this.scene.cameras.main, wv = cam.worldView, z = cam.zoom;
+    const screen = (p: Pt) => ({ x: (p.x - wv.x) * z, y: (p.y - wv.y) * z });
+    const k = 1 - Math.exp(-dt * 14); // about a tenth of a second in or out
+    for (const e of this.list) {
+      const want = !busy && (e === near || e === this.hovered) ? 1 : 0;
+      e.lit += (want - e.lit) * k;
+      if (Math.abs(want - e.lit) < 0.01) e.lit = want;
+      for (const s of e.shapes) this.glow(e, s);
+      // Its tag: characters always, objects while lit.
+      const show = e.kind === 'character' ? s0(e) : e.lit > 0.02;
+      e.tag.hidden = !show;
+      if (show) {
+        const t = screen(e.tagAt?.() ?? this.above(e, 14));
+        e.tag.style.left = `${t.x}px`; e.tag.style.top = `${t.y}px`;
+        e.tag.style.opacity = e.kind === 'character' ? '1' : String(Math.min(1, e.lit * 1.4));
+        e.tag.classList.toggle('lit', e.lit > 0.5);
+      }
+    }
+    // The prompt: only for the one lit by being near.
+    const label = near && !busy ? near.prompt() : '';
+    this.promptEl.hidden = !label;
+    if (near && label) {
+      this.promptEl.textContent = label;
+      const p = screen(near.promptAt?.() ?? this.above(near, near.kind === 'object' ? 36 : 14));
+      this.promptEl.style.left = `${p.x}px`; this.promptEl.style.top = `${p.y}px`;
+    }
+    function s0(e: Entry) { return e.shapes.some((s) => s.visible); }
+  }
+
+  /** A point `up` px above the top middle of its shapes. */
+  private above(e: Entry, up: number) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity;
+    for (const s of e.shapes) {
+      const b = s.getBounds();
+      x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.right); y0 = Math.min(y0, b.y + this.topInset(s));
+    }
+    return { x: (x0 + x1) / 2, y: y0 - up };
+  }
+
+  /** Textures are drawn with room round them: how far down its first solid pixels start. */
+  private insets = new Map<string, number>();
+  private topInset(s: Shape) {
+    const key = `${s.texture.key}:${s.frame.name}`;
+    let v = this.insets.get(key);
+    if (v === undefined) {
+      const { c, ctx } = this.silhouette(s, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let row = 0;
+      outer: for (; row < c.height; row++) for (let x = 0; x < c.width; x++) if (d[(row * c.width + x) * 4 + 3] > 20) break outer;
+      v = row; this.insets.set(key, v);
+    }
+    return v * Math.abs(s.scaleY);
+  }
+
+  /** The shape's current frame, alone on a canvas with `pad` px round it. */
+  private silhouette(s: Shape, pad: number) {
+    const f = s.frame, src = f.source.image as CanvasImageSource;
+    const c = document.createElement('canvas');
+    c.width = f.cutWidth + pad * 2; c.height = f.cutHeight + pad * 2;
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(src, f.cutX, f.cutY, f.cutWidth, f.cutHeight, pad, pad, f.cutWidth, f.cutHeight);
+    return { c, ctx };
+  }
+
+  /** Keep a shape's glow on it: made once per frame drawn (and again if it changes shape). */
+  private glow(e: Entry, s: Shape) {
+    let g = e.glows.get(s);
+    if (e.lit <= 0) { g?.img.setVisible(false); return; }
+    const key = `glow:${s.texture.key}:${s.frame.name}:${e.version?.() ?? 0}`;
+    if (!this.made.has(key)) {
+      // A crisp green rim just outside the outline, and a soft haze beyond it.
+      const { c: sil, ctx: sc } = this.silhouette(s, PAD);
+      const solid = document.createElement('canvas'); solid.width = sil.width; solid.height = sil.height;
+      const so = solid.getContext('2d')!;
+      so.drawImage(sil, 0, 0); so.globalCompositeOperation = 'source-in'; so.fillStyle = GREEN; so.fillRect(0, 0, sil.width, sil.height);
+      sc.clearRect(0, 0, sil.width, sil.height);
+      sc.shadowColor = GREEN; sc.shadowBlur = 7;
+      for (let i = 0; i < 2; i++) sc.drawImage(solid, 0, 0);
+      sc.shadowBlur = 0; sc.globalAlpha = 0.9;
+      for (let a = 0; a < 8; a++) sc.drawImage(solid, Math.round(Math.cos(a * Math.PI / 4) * 2), Math.round(Math.sin(a * Math.PI / 4) * 2));
+      sc.globalAlpha = 1;
+      // Not over the thing itself: only round it.
+      sc.globalCompositeOperation = 'destination-out';
+      const f = s.frame;
+      sc.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, f.cutWidth, f.cutHeight, PAD, PAD, f.cutWidth, f.cutHeight);
+      if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
+      this.scene.textures.addCanvas(key, sil);
+      this.made.add(key);
+      // Shapes that change (a rolling door) leave old glows behind: drop them.
+      if (g && g.key !== key && /:\d+$/.test(g.key) && e.version) { this.scene.textures.remove(g.key); this.made.delete(g.key); }
+    }
+    if (!g) {
+      g = { img: this.scene.add.image(0, 0, key).setBlendMode(Phaser.BlendModes.ADD), key };
+      e.glows.set(s, g);
+    }
+    if (g.key !== key) { g.img.setTexture(key); g.key = key; }
+    const f = s.frame;
+    // A slice of something long (cut so it sorts in depth): its glow is cut the same way.
+    if (s.isCropped) {
+      const c = (s as unknown as { _crop: { x: number; width: number } })._crop;
+      const x0 = c.x <= 0 ? 0 : c.x + PAD, x1 = c.x + c.width >= f.cutWidth ? f.cutWidth + PAD * 2 : c.x + c.width + PAD;
+      g.img.setCrop(x0, 0, x1 - x0, f.cutHeight + PAD * 2);
+    }
+    g.img.setVisible(s.visible).setAlpha(e.lit * s.alpha)
+      .setPosition(s.x, s.y).setScale(s.scaleX, s.scaleY).setFlip(s.flipX, s.flipY).setRotation(s.rotation)
+      .setOrigin((s.displayOriginX + PAD) / (f.cutWidth + PAD * 2), (s.displayOriginY + PAD) / (f.cutHeight + PAD * 2))
+      .setDepth(s.depth + 0.0005);
+  }
+}

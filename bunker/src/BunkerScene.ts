@@ -4,13 +4,13 @@ import { HH, HW, grid, iso } from './iso';
 import { type RoomContent, type RoomSpec, roomFromUrl } from './rooms';
 import { fallbackPoster, makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
+import { Interact } from './interact';
 import { PixelFX } from './pixelfx';
 import { type Dir, Dweller, EMOTES, type Meta, type Variant, buildDweller, facing as dwFacing, preloadDweller } from './dweller';
 import { buildToon } from './toon';
 import { ART_HEIGHT, FACINGS, type Facing, buildPlayer, faceToward, hairdos, lookFromUrl, preloadPlayer, show } from './player';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
-type Notice = { img: Phaser.GameObjects.Image; spot: { x: number; y: number }; poster: Poster; face: Facing };
 type Lamp = {
   light: Phaser.GameObjects.Light;
   color: number;
@@ -79,9 +79,8 @@ export class BunkerScene extends Phaser.Scene {
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private walkT = 0;
   private radEl = document.getElementById('rad');
-  private notices: Notice[] = [];
-  private nearNotice: Notice | null = null;
-  private promptEl = document.getElementById('prompt') as HTMLButtonElement;
+  /** Everything that can be used, lit and tagged the same way in every room (src/interact.ts). */
+  interact!: Interact;
   private postersUsed = new Set<string>();
   private groupsShown = new Set<string>();
 
@@ -116,6 +115,7 @@ export class BunkerScene extends Phaser.Scene {
     if (roomName) roomName.textContent = this.room.name;
 
     this.buildFloor();
+    this.interact = new Interact(this, (p) => this.walkTo(p), () => isNoticeOpen());
     this.content = this.room.build(this);
     this.buildPlayer();
     this.setupInput();
@@ -177,7 +177,7 @@ export class BunkerScene extends Phaser.Scene {
     const key = wall === 'ne' ? 'noticeBoard' : 'noticeBoardNW';
     makeNoticeBoard(this, newest && posterKey(newest), wall, key);
     const img = this.onWall(key, wall, at, up);
-    if (newest) { this.postersUsed.add(newest.id); this.groupsShown.add(newest.group); this.addNotice(img, wall, at, newest); }
+    if (newest) { this.postersUsed.add(newest.id); this.groupsShown.add(newest.group); this.addNotice(img, wall, at, newest, 'Notice board'); }
     return img;
   }
 
@@ -194,21 +194,32 @@ export class BunkerScene extends Phaser.Scene {
     const key = 'wall:' + p.id;
     makePosterDecal(this, key, posterKey(p), wall, tiles);
     const img = this.onWall(key, wall, at, up);
-    this.addNotice(img, wall, at, p);
+    this.addNotice(img, wall, at, p, 'Poster');
     return img;
   }
 
-  private addNotice(img: Phaser.GameObjects.Image, wall: 'ne' | 'nw', at: number, poster: Poster) {
-    const n: Notice = { img, poster, spot: wall === 'ne' ? { x: at, y: 0.8 } : { x: 0.8, y: at }, face: wall === 'ne' ? 'NE' : 'NW' };
-    img.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.read(n));
-    this.notices.push(n);
+  /** A poster or the notice board: walk up, E (or a click) to read it full size. */
+  private addNotice(img: Phaser.GameObjects.Image, wall: 'ne' | 'nw', at: number, poster: Poster, name: string) {
+    const spot = wall === 'ne' ? { x: at, y: 0.8 } : { x: 0.8, y: at };
+    this.interact.add({
+      name, kind: 'object', shapes: [img], spot: () => spot, reach: 1.3,
+      prompt: () => name === 'Poster' ? 'E · Read poster' : 'E · Read notice',
+      use: () => { this.path = []; this.face = wall === 'ne' ? 'NE' : 'NW'; openNotice(poster); },
+    });
   }
 
-  /** Turn to the poster, stop, and open it. */
-  private read(n: Notice) {
-    this.path = [];
-    this.face = n.face;
-    openNotice(n.poster);
+  /** Where he stands, in tiles. */
+  get here() { return this.pos; }
+
+  /** Set off for a point (tiles), or the nearest free spot by it. False if there's no way. */
+  walkTo(p: { x: number; y: number }) {
+    for (const r of [0, 0.5, 1, 1.5]) for (let a = 0; a < (r ? 8 : 1); a++) {
+      const x = p.x + Math.cos(a * Math.PI / 4) * r, y = p.y + Math.sin(a * Math.PI / 4) * r;
+      if (this.collides(x, y)) continue;
+      const path = this.findPath(x, y);
+      if (path.length || Math.hypot(x - this.pos.x, y - this.pos.y) < 0.1) { this.path = path; return true; }
+    }
+    return false;
   }
 
   // ---------- player ----------
@@ -466,19 +477,13 @@ export class BunkerScene extends Phaser.Scene {
   private setupInput() {
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<string, Phaser.Input.Keyboard.Key>;
-    kb.on('keydown-E', () => {
-      if (isNoticeOpen()) return;
-      if (this.nearNotice) this.read(this.nearNotice);
-      else this.content.action?.(this.pos)?.use();
-    });
+    kb.on('keydown-E', () => this.interact.useNear());
     // Dweller emotes, for testing: 1 radiation, 2 surprise, 3 love.
     EMOTES.forEach((e, i) => kb.on(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => this.dwellers.forEach((d) => d.emote(e))));
-    this.promptEl.addEventListener('click', () => {
-      if (this.nearNotice) this.read(this.nearNotice);
-      else this.content.action?.(this.pos)?.use();
-    });
+    document.getElementById('prompt')!.addEventListener('click', () => this.interact.useNear());
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (over.length || isNoticeOpen()) return; // clicked a poster, or closing the overlay
+      if (over.length || isNoticeOpen()) return; // clicked something usable, or closing an overlay
+      this.interact.cancel();
       const g = grid(p.worldX, p.worldY);
       if (g.gx < 0 || g.gy < 0 || g.gx > this.W || g.gy > this.H) return;
       this.path = this.findPath(g.gx, g.gy);
@@ -534,33 +539,6 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   // ---------- camera / loop ----------
-
-  /** "E · Read notice" when the player stands in front of a poster. */
-  private updatePrompt() {
-    let best: Notice | null = null, bd = 1.3;
-    for (const n of this.notices) {
-      const d = Math.hypot(this.pos.x - n.spot.x, this.pos.y - n.spot.y);
-      if (d < bd) { bd = d; best = n; }
-    }
-    this.nearNotice = best && !isNoticeOpen() ? best : null;
-    // Otherwise whatever the room offers from here (the Lobby's door).
-    const act = this.nearNotice || isNoticeOpen() ? null : this.content.action?.(this.pos);
-    if (act) {
-      const cam = this.cameras.main, wv = cam.worldView, at = act.at;
-      this.promptEl.textContent = act.label;
-      this.promptEl.hidden = !act.label; // an action can be live with its prompt hidden
-      this.promptEl.style.left = `${(at.x - wv.x) * cam.zoom}px`;
-      this.promptEl.style.top = `${(at.y - wv.y) * cam.zoom}px`;
-      return;
-    }
-    this.promptEl.textContent = 'E · Read notice';
-    this.promptEl.hidden = !this.nearNotice;
-    if (best && this.nearNotice) {
-      const cam = this.cameras.main, wv = cam.worldView;
-      this.promptEl.style.left = `${(best.img.x - wv.x) * cam.zoom}px`;
-      this.promptEl.style.top = `${(best.img.y - best.img.height / 2 - wv.y) * cam.zoom - 6}px`;
-    }
-  }
 
   /**
    * ?px=2/3: the main camera draws the room through the pixel filter. The player (and his
@@ -639,7 +617,7 @@ export class BunkerScene extends Phaser.Scene {
     if (k.A.isDown || k.LEFT.isDown) { mx -= 1; my += 1; }
     if (k.D.isDown || k.RIGHT.isDown) { mx += 1; my -= 1; }
     if (isNoticeOpen()) { /* reading: stand still */ }
-    else if (mx || my) this.path = [];
+    else if (mx || my) { this.path = []; this.interact.cancel(); }
     else if (this.path.length) {
       const t = this.path[0], dx = t.x - this.pos.x, dy = t.y - this.pos.y, d = Math.hypot(dx, dy);
       if (d < 0.06) this.path.shift(); else { mx = dx / d; my = dy / d; }
@@ -682,7 +660,7 @@ export class BunkerScene extends Phaser.Scene {
       l.halo?.setAlpha(0.9 * f);
     }
 
-    this.updatePrompt();
+    this.interact.update(dt, this.pos, this.path.length > 0);
 
     if (this.radEl) {
       const rad = this.content.rad?.(this.pos) ?? 0.12 + Math.random() * 0.03;

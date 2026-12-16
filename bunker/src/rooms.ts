@@ -14,14 +14,13 @@ import { Lobby } from './lobby';
 
 export type RoomId = 'lobby' | 'dormitory';
 
-/** What fills a room, and what it answers when the scene asks. */
+/** What fills a room, and what it answers when the scene asks. (What can be used is
+ * registered with `scene.interact`, src/interact.ts.) */
 export interface RoomContent {
   /** Every frame; `p` is where he stands. */
   update?(dt: number, time: number, p: { x: number; y: number }): void;
   /** The RAD reading where he stands. */
   rad?(p: { x: number; y: number }): number;
-  /** Something to use with E (or a click) from where he stands, if anything. */
-  action?(p: { x: number; y: number }): { label: string; at: { x: number; y: number }; use(): void } | null;
 }
 
 export type RoomLook = {

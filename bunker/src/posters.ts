@@ -19,16 +19,23 @@ const el = document.getElementById('notice')!;
 const img = document.getElementById('n-img') as HTMLImageElement;
 const cat = document.getElementById('n-cat')!;
 const title = document.getElementById('n-title')!;
-const date = document.getElementById('n-date')!;
+const foot = document.getElementById('n-foot')!;
 
-export const isNoticeOpen = () => !el.hidden;
+/** Whether a full-size view is open (a notice, the map, the company board): he stands still. */
+export const isNoticeOpen = () => !!document.querySelector('.overlay:not([hidden])');
 
 export function openNotice(p: Poster) {
-  cat.textContent = p.category.toUpperCase();
-  title.textContent = p.title;
-  date.textContent = new Date(p.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase();
-  img.src = p.full;
-  img.alt = `${p.category}: ${p.title}`;
+  openSheet({ cat: p.category, title: p.title, src: p.full, alt: `${p.category}: ${p.title}`,
+    foot: 'POSTED ' + new Date(p.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase() + ' · MANAGEMENT THANKS YOU FOR READING' });
+}
+
+/** The same sheet for anything else worth reading full size (the map board). */
+export function openSheet(o: { cat: string; title: string; src: string; alt: string; foot: string }) {
+  cat.textContent = o.cat.toUpperCase();
+  title.textContent = o.title;
+  foot.textContent = o.foot;
+  img.src = o.src;
+  img.alt = o.alt;
   el.hidden = false;
 }
 
@@ -38,4 +45,4 @@ export function closeNotice() {
 }
 
 el.addEventListener('click', closeNotice);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isNoticeOpen()) closeNotice(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) closeNotice(); });

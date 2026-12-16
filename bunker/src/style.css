@@ -41,31 +41,64 @@ html, body { margin: 0; height: 100%; background: #0b100e; overflow: hidden; }
   background: var(--cream); border: 2px solid var(--gold); padding: 3px 10px;
   box-shadow: 0 0 0 2px var(--teal), 0 4px 14px rgba(0,0,0,.4); white-space: nowrap;
 }
-#prompt[hidden], #notice[hidden] { display: none; }
-#notice {
+#prompt[hidden], #notice[hidden], #board-view[hidden] { display: none; }
+#notice, #board-view {
   position: fixed; inset: 0; display: grid; place-items: center; cursor: pointer;
   background: rgba(6, 12, 10, .72); font-family: 'Pixelify Sans', monospace; z-index: 10;
 }
-#notice .sheet {
+#notice .sheet, #board-view .sheet {
   background: var(--cream); border: 3px solid var(--gold); box-shadow: 0 0 0 3px var(--teal), 0 20px 60px rgba(0,0,0,.6);
   width: min(86vw, 78vh, 720px); max-width: calc(100vw - 32px);
 }
-#notice .hdr {
+#notice .hdr, #board-view .hdr {
   display: flex; gap: 12px; align-items: baseline; background: var(--teal); color: var(--cream);
   padding: 8px 14px; font-size: 18px; letter-spacing: 1px;
 }
-#notice .cat { color: var(--gold); font-weight: 700; }
-#notice .x { margin-left: auto; color: var(--orange); font-size: 13px; }
+#notice .cat, #board-view .cat { color: var(--gold); font-weight: 700; }
+#notice .x, #board-view .x { margin-left: auto; color: var(--orange); font-size: 13px; }
 #notice img { display: block; width: calc(100% - 24px); margin: 12px; aspect-ratio: 1; object-fit: contain; background: #1b1410; }
 #notice .foot { color: var(--teal); font-size: 12px; letter-spacing: 1px; padding: 0 14px 10px; }
-@media (max-width: 640px) { #notice .hdr { font-size: 14px; } #notice .x { font-size: 11px; } }
+@media (max-width: 640px) { #notice .hdr, #board-view .hdr { font-size: 14px; } #notice .x { font-size: 11px; } }
 
-/* People in the rooms: a name under them and what they say. */
+/* The board's full-size view: the same sheet, the flaps big enough to read. */
+#board-view .sheet { width: min(92vw, 760px); cursor: default; }
+#board-view .rows { background: #1d463f; margin: 12px; padding: 14px 16px; border: 3px solid #122a26; box-shadow: inset 0 0 0 1px var(--gold); }
+#board-view .row { display: flex; align-items: center; gap: 14px; padding: 6px 0; }
+#board-view .lab { font: 400 22px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: 1.5px; color: var(--cream); width: 150px; flex: none; }
+#board-view .val { display: flex; gap: 3px; flex-wrap: nowrap; overflow: hidden; }
+#board-view .flap {
+  font: 400 26px/1 'Bebas Neue', Impact, sans-serif; color: var(--cream); width: 21px; height: 32px; display: grid; place-items: center;
+  background: linear-gradient(#1c1d1f 0 50%, #101112 50% 100%); border-radius: 3px; position: relative; padding-top: 2px; box-sizing: border-box;
+}
+#board-view .flap::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: #000; }
+#board-view .when { color: var(--teal); font-size: 12px; letter-spacing: 1px; }
+#board-view .foot { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 0 14px 12px; }
+#board-view .report {
+  font: 400 20px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: 1.5px; color: var(--teal); text-decoration: none;
+  background: var(--glow); border: 2px solid var(--teal); padding: 6px 14px; box-shadow: 0 0 0 2px var(--gold);
+}
+#board-view .report:hover { background: #e2ffb8; }
+@media (max-width: 640px) {
+  #board-view .lab { font-size: 15px; width: 86px; } #board-view .flap { width: 13px; height: 22px; font-size: 17px; } #board-view .val { gap: 2px; }
+}
+
+/* The sound switch, in the status panel. */
+#sound {
+  pointer-events: auto; cursor: pointer; margin-top: 6px; font: 600 11px 'Pixelify Sans', monospace; letter-spacing: 1px;
+  color: var(--cream); background: transparent; border: 1px solid rgba(224,122,38,.6); padding: 1px 6px; opacity: .75;
+}
+#sound[aria-pressed="true"] { color: var(--glow); border-color: var(--glow); opacity: 1; }
+
+/* Name tags: characters always (nothing is drawn over theirs), objects only while lit. */
 .nametag {
   position: absolute; transform: translate(-50%, -50%); pointer-events: none;
-  font: 600 12px 'Pixelify Sans', monospace; letter-spacing: 1px; color: var(--cream);
+  font: 600 12px 'Pixelify Sans', monospace; letter-spacing: 1px; color: var(--cream); white-space: nowrap;
   background: color-mix(in srgb, var(--teal) 88%, transparent); border: 1px solid var(--gold); padding: 1px 7px;
 }
+.nametag[hidden] { display: none; }
+.nametag.character { z-index: 3; }
+.nametag.object { transform: translate(-50%, -100%); }
+.nametag.lit { border-color: var(--glow); box-shadow: 0 0 8px rgba(200,255,122,.45); }
 .speech {
   position: absolute; transform: translate(0, -100%); pointer-events: none; max-width: 250px; width: max-content;
   font: 500 14px/1.35 'Pixelify Sans', monospace; color: var(--teal);

@@ -22,15 +22,23 @@
       <div><span class="label">RAD</span> <span id="rad" class="glow">0.42</span> <span class="unit">mSv/h</span></div>
       <div><span class="label">RATIONS</span> <span class="cream">214 DAYS</span></div>
       <div><span class="label">MORALE</span> <span class="gold">MANDATORY</span></div>
+      <button id="sound" type="button" aria-pressed="false">SOUND OFF</button>
     </div>
     <div class="hint">WASD or click to walk</div>
     <button id="prompt" hidden>E · Read notice</button>
   </div>
-  <div id="notice" hidden>
+  <div id="notice" class="overlay" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="n-title">
       <div class="hdr"><span id="n-cat" class="cat"></span><span id="n-title"></span><span class="x">ESC · CLOSE</span></div>
       <img id="n-img" alt="" />
-      <div class="foot">POSTED <span id="n-date"></span> · MANAGEMENT THANKS YOU FOR READING</div>
+      <div class="foot" id="n-foot"></div>
+    </div>
+  </div>
+  <div id="board-view" class="overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Production Office shift board">
+      <div class="hdr"><span class="cat">PRODUCTION OFFICE</span><span>SHIFT BOARD · MINE NO. 1</span><span class="x">ESC · CLOSE</span></div>
+      <div class="rows"></div>
+      <div class="foot"><span class="when"></span><a class="report" href="https://glowingfutures.xyz" target="_blank" rel="noopener">Report for your shift</a></div>
     </div>
   </div>
   <script type="module" src="/src/main.ts"></script>
