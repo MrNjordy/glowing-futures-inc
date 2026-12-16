@@ -21,6 +21,29 @@ than the whole room and follows him. `?player=pixel` brings back our pixel playe
 - `npm run shot` takes Playwright screenshots into `shots/`. Run `npx playwright install chromium` once first.
 - Add `?noart` to the URL to preview the placeholder look.
 
+## Rooms
+
+Each room is a setting in `src/rooms.ts`: its size in tiles, wall height, where you
+start, its name on the HUD, its light and the most of it the camera shows. The scene
+builds the floor, the player, walking and the camera the same way for every room;
+the contents come from the room's own builder. `?whole` zooms out to show the whole room.
+
+- **Dormitory** (default): 10×10, as before.
+- **Lobby** (`?room=lobby`, `src/lobby.ts`): the main hall, 14×12, empty for now. Its
+  walls are about three times his height, drawn in code in the brand palette (teal
+  wainscot, gold stripe, cream above) and aged up close: rust at the bases and round the
+  bolts, scuffs and paint chips, patched pipes along the left wall. The floor is the
+  Dormitory's checker with mismatched replacement tiles, a concrete patch, cracks, rust
+  along the walls and a path worn in from the door. Warm, even light from wall lamps
+  and two enamel pendants; a marquee "WELCOME HOME" sign that stutters now and then.
+
+  The door to the surface is a giant crimped bottle cap (21 crimps, worn silver, the
+  company badge from `website/assets/logo.webp` in the middle) in a heavy teal and rust
+  frame, about twice his height. Press E in front of it, or click it, and it rolls aside
+  along its track, turning as it goes, with the warning beacons spinning and dust
+  falling. Behind it is a short dark tunnel with a faint green glow from the surface; the
+  green stays by the door. Press again to close it. You can't go through yet.
+
 ## Posters
 
 The posters on the walls are our own published visuals: every `propaganda-*`,

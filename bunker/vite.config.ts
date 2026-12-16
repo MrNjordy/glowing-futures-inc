@@ -14,7 +14,9 @@ const copyPack = (): Plugin => ({
 
 export default defineConfig({
   publicDir: 'public',
-  server: { port: 5180 },
+  // The Lobby door wears the company badge from the website (website/assets/logo.webp),
+  // imported from there rather than copied: let the dev server read that one file.
+  server: { port: 5180, fs: { allow: ['.', '../website/assets/logo.webp'] } },
   build: { chunkSizeWarningLimit: 2000 },
   plugins: [copyPack()],
 });

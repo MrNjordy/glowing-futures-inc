@@ -29,6 +29,10 @@
 //   shots/bunker-hybrid-dirs.png    the hybrid in all 8 facings, standing (top) and walking
 //   shots/bunker-dweller-room.png   the hybrid standing in the room, and walking as him
 //   shots/bunker-noart.png   placeholder look without the PVGames tiles
+//   shots/lobby-closed.png   the Lobby (?room=lobby), the whole room (?whole), door shut
+//   shots/lobby-open.png     the same with the door rolled aside
+//   shots/lobby-door.png     the door up close at the normal zoom, him standing beside it
+//   shots/lobby-rolling.png  the door halfway, beacons turning and dust falling
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -228,10 +232,31 @@ if (existsSync(PACK + 'dweller-13.json')) {
   await sharp({ create: { width: 1370, height: 520, channels: 4, background: '#111' } }).composite([{ input: a, left: 0, top: 0 }, { input: b, left: 690, top: 0 }]).png().toFile('shots/bunker-dweller-room.png');
 }
 
+// The Lobby: the whole room shut and open, then the door up close with him beside it.
+await page.goto(url + '?room=lobby&whole');
+await page.waitForTimeout(2500);
+await page.screenshot({ path: 'shots/lobby-closed.png' });
+await page.evaluate(() => window.__bunker.lobby.door.toggle());
+await page.waitForTimeout(3300);
+await page.screenshot({ path: 'shots/lobby-open.png' });
+await page.goto(url + '?room=lobby');
+await page.waitForTimeout(2000);
+await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 2.75, y: 1.05 }; s.face = 'SE'; });
+await page.waitForTimeout(1500);
+const doorClip = await page.evaluate(() => {
+  const s = window.__bunker, c = s.cameras.main, i = s.lobby.door.img;
+  const x = (i.x - c.worldView.x) * c.zoom, y = (i.y - c.worldView.y) * c.zoom;
+  return { x: Math.max(0, Math.round(x - 330)), y: Math.max(0, Math.round(y - 250)), width: 640, height: 430 };
+});
+await page.screenshot({ path: 'shots/lobby-door.png', clip: doorClip });
+await page.evaluate(() => window.__bunker.lobby.door.toggle());
+await page.waitForTimeout(1100);
+await page.screenshot({ path: 'shots/lobby-rolling.png', clip: { ...doorClip, width: 760 } });
+
 await page.goto(url + '?noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, lobby-closed/-open/-door/-rolling');
 await browser.close();
 await server.close();
