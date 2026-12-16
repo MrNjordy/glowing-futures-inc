@@ -235,23 +235,25 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     through; green from the veins, slowly pulsing; and a soft light that goes where he
     goes, so he's always easy to see.
   - The middle of the room is left clear for the desk and shift terminal to come.
-- **West Corridor** (`?room=west`, `src/corridor.ts`): from the Lobby to the offices, 15×4,
-  about five seconds end to end. Tidy and official, but old.
+- **West Corridor** (`?room=west`, `src/corridor.ts`): from the Lobby to the offices, 12×3,
+  long, narrow and low (its walls 200 px against the rooms' 280 and up), wide enough for
+  two to pass. Tidy and official, but old.
   - *Landmark:* a long window down into the mine shaft far below: darkness, a few tiny
     warm lamps, a slow green glow coming up ("PLEASE DO NOT TAP THE GLASS").
   - Cream walls over a teal dado with the gold stripe between, two pipes along the top,
-    polished dark green lino with a paler path worn down the middle. A row of framed
-    company posters, a water cooler glowing faintly green, a clock stopped at 11:57 (OUT
+    polished dark green lino with a paler path worn down the middle. Two framed company
+    posters, a water cooler glowing faintly green, a clock stopped at 11:57 (OUT
     OF ORDER), and "PATIENCE THIS WAY" stencilled on the dado, pointing to the offices.
   - *Light:* one long light hanging in the middle that stutters every few seconds, and a
     softer one at each end so he's always easy to see.
-- **Pension Office** (`?room=pension`, `src/pension.ts`): 14×11, a quiet, cosy old
+- **Pension Office** (`?room=pension`, `src/pension.ts`): 11×9, snug: a quiet, cosy old
   savings office, warm and a little sleepy. Empty for now.
   - *Landmark:* the brass seniority clock on the back wall: a tall walnut and brass case,
     a great dial of time served marked DAY 0 · 1x, DAY 3 · 1.5x, DAY 7 · 2x, DAY 14 · 2.5x,
     DAY 28 · 3x, its pendulum swinging slowly behind glass (a soft tick at each end with
     the sound on), and a plate: "PATIENCE IS PAID." Either side, walls of small numbered
-    brass drawers (PERSONAL ACCOUNTS), one a little open with a bottle cap showing. The
+    brass drawers (PERSONAL ACCOUNTS) right up against its case, each with a brass picture
+    lamp on its crown, one drawer a little open with a bottle cap showing. The
     floor in front of the clock is kept clear for the counter to come.
   - *Floor:* worn herringbone wood under a long faded green runner, from the vault's door
     to the corridor.
@@ -265,7 +267,8 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
   - *The way to the vault:* in the left wall, a thick square steel frame, bolted, and the
     vault's door standing open against it: a heavy square slab, rivets round its face, a
     six-spoked wheel, its locking bolts standing out of an edge as thick as a wall.
-- **The Vault** (`?room=vault`, `src/vault.ts`): 16×12, the company's treasure room.
+- **The Vault** (`?room=vault`, `src/vault.ts`): 16×12, its walls about a third taller
+  than the other rooms' (390 px), so he feels small in there: the company's treasure room.
   Grand, silent and proud. Empty for now.
   - *Landmark:* five tall glass display columns in a half circle round the seal, each on
     a steel base with a brass plate and something glowing inside, floating a little:
@@ -276,8 +279,8 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
   - *Floor:* big plates of dark polished steel, softly reflecting the columns, the company
     seal inlaid in brass at the centre (a rising sun with an orbit across it, and
     GLOWING FUTURES INC. · PATIENCE IS PAID round it).
-  - *Walls:* dark teal steel, riveted, lined with banks of numbered safe-deposit boxes
-    under a thick gold stripe, and a few welded patches, their seams burnt blue and straw.
+  - *Walls:* dark teal steel, riveted, lined with banks of numbered safe-deposit boxes,
+    big ones below a thick gold stripe and small ones above it rising into the dark, and a few welded patches, their seams burnt blue and straw.
   - *Light:* dark, no warm lamps: gold spotlights from above, the columns' own glow, and
     a soft light that goes where he goes.
   - *The way in:* the bank door's frame, thick steel, bolted (its near side cut away low,

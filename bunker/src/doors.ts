@@ -26,8 +26,9 @@ export function doorSign(id: string, side: Side) {
 }
 
 /** Cut a west doorway's opening out of the back-left wall's flat canvas (`floor`: its height). */
-export function cutWest(ctx: CanvasRenderingContext2D, room: RoomSpec, floor: number, h = DOOR_H) {
+export function cutWest(ctx: CanvasRenderingContext2D, room: RoomSpec, floor: number, height?: number) {
   const d = room.doors?.west; if (!d) return;
+  const h = height ?? d.h ?? DOOR_H;
   const cx = (room.h - d.at) * FT;
   ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000';
   ctx.fillRect(cx - d.half * FT, floor - h, d.half * 2 * FT, h); ctx.restore();
@@ -37,7 +38,7 @@ export function cutWest(ctx: CanvasRenderingContext2D, room: RoomSpec, floor: nu
 export function paintDoorFrame(ctx: CanvasRenderingContext2D, room: RoomSpec, floor: number,
   o: { jamb: string; lintel: string; ink: string; trim?: string; h?: number }) {
   const d = room.doors?.west; if (!d) return;
-  const cx = (room.h - d.at) * FT, half = d.half * FT, top = floor - (o.h ?? DOOR_H);
+  const cx = (room.h - d.at) * FT, half = d.half * FT, top = floor - (o.h ?? d.h ?? DOOR_H);
   for (const s of [-1, 1]) {
     const x = cx + s * (half + 8);
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x - 8 + 3, top - 16, 16, floor - top + 16);
@@ -53,7 +54,7 @@ export function paintDoorFrame(ctx: CanvasRenderingContext2D, room: RoomSpec, fl
 /** Behind a west doorway: the passage going off into the dark, seen only through the opening. */
 export function westBeyond(scene: BunkerScene, o: { floor: string; wall: string; h?: number; stripe?: string }) {
   const room = scene.room, d = room.doors?.west; if (!d) return;
-  const H = room.h, WALL = room.wallH, h = o.h ?? DOOR_H, u = (H - d.at) * FT, origin = { x: iso(0, H).x, y: -WALL };
+  const H = room.h, WALL = room.wallH, h = o.h ?? d.h ?? DOOR_H, u = (H - d.at) * FT, origin = { x: iso(0, H).x, y: -WALL };
   const cor = canvas(H * HW, WALL + H * HH), cc = cor.ctx;
   cc.setTransform(SX, -SX * K, 0, 1, 0, H * HH);
   cc.beginPath(); cc.rect(u - d.half * FT, WALL - h, d.half * FT * 2, h); cc.clip();

@@ -125,34 +125,34 @@ const ROOM_LIST: Record<string, RoomSpec> = {
   // West of the Lobby: a long, tidy, official corridor, old: cream and teal, polished green
   // lino, pipes overhead, a long window down into the mine shaft.
   west: {
-    id: 'west', name: 'SHELTER BLOCK C · WEST CORRIDOR', w: 15, h: 4, wallH: 250,
-    spawn: { x: 11.6, y: 2.2 },
-    doors: { west: { at: 2, half: 0.8 }, east: { at: 2, half: 0.8 } },
+    id: 'west', name: 'SHELTER BLOCK C · WEST CORRIDOR', w: 12, h: 3, wallH: 200,
+    spawn: { x: 9.6, y: 1.9 },
+    doors: { west: { at: 1.5, half: 0.75, h: 128 }, east: { at: 1.5, half: 0.75 } },
     look: {
       floor: 'own', ambient: 0x8a8678, vignette: 0.55, lip: { left: 0x141a17, right: 0x0c100e },
       landmark: 'the long window down into the mine shaft',
     },
-    frame: frameOf(15, 4, 250, 140),
+    frame: frameOf(12, 3, 200, 140),
     build: (scene) => new Corridor(scene),
   },
   // The savings office: herringbone wood, panelling, mustard wallpaper, green bank lamps;
   // the seniority clock on the back wall; the vault's door in the left wall.
   pension: {
-    id: 'pension', name: 'SHELTER BLOCK C · PENSION OFFICE', w: 14, h: 11, wallH: 280,
-    spawn: { x: 11.0, y: 7.4 },
-    doors: { west: { at: 6.2, half: 1.05, h: 172 }, east: { at: 6.1, half: 0.85 } },
+    id: 'pension', name: 'SHELTER BLOCK C · PENSION OFFICE', w: 11, h: 9, wallH: 280,
+    spawn: { x: 8.4, y: 6.6 },
+    doors: { west: { at: 5.6, half: 1.05, h: 172 }, east: { at: 5.6, half: 0.85 } },
     look: {
       floor: 'own', ambient: 0x6e6250, vignette: 0.6, lip: { left: 0x1e140c, right: 0x140d08 },
       playerLight: { color: 0xffe6c0, radius: 200, intensity: 0.45 },
       landmark: 'the brass seniority clock: PATIENCE IS PAID',
     },
-    frame: frameOf(14, 11, 280),
+    frame: frameOf(11, 9, 280),
     build: (scene) => new Pension(scene),
   },
   // The treasure room: dark polished steel, safe-deposit boxes, gold spotlights, the five
   // display columns round the company seal.
   vault: {
-    id: 'vault', name: 'SHELTER BLOCK C · THE VAULT', w: 16, h: 12, wallH: 300,
+    id: 'vault', name: 'SHELTER BLOCK C · THE VAULT', w: 16, h: 12, wallH: 390,
     spawn: { x: 12.6, y: 7.6 },
     doors: { east: { at: 6, half: 1.1 } },
     look: {
@@ -160,7 +160,7 @@ const ROOM_LIST: Record<string, RoomSpec> = {
       playerLight: { color: 0xfff0d0, radius: 220, intensity: 0.85 },
       landmark: 'the five display columns round the company seal',
     },
-    frame: frameOf(16, 12, 300),
+    frame: frameOf(16, 12, 390),
     build: (scene) => new Vault(scene),
   },
   // The first test room, as it was: 10×10, the pack's walls, the camera frame it has

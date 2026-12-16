@@ -15,10 +15,12 @@ import type { RoomContent } from './rooms';
 // 11:57 and an arrow: PATIENCE THIS WAY. About five seconds end to end.
 
 const FT = 70, U = 100;
-const W = 15, H = 4, WALL_H = 250;
+const W = 12, H = 3, WALL_H = 200; // long, narrow and low: the rooms either end are 280 and up
+/** The dado's height (the teal below, the gold stripe on top of it). */
+const DADO = 86;
 /** The window down into the shaft, along the back wall (tiles) and up it (px). */
-const WIN = { a: 4.0, b: 10.4, lo: 82, hi: 196 };
-const LIGHT = { gx: 7.5, gy: 1.6, z: 200 };
+const WIN = { a: 3.0, b: 8.3, lo: 92, hi: 160 };
+const LIGHT = { gx: 6.0, gy: 1.2, z: 168 };
 
 export class Corridor implements RoomContent {
   private lamp: Lamp;
@@ -61,8 +63,8 @@ export class Corridor implements RoomContent {
       ctx.fillStyle = '#e8dcbc'; ctx.fillRect(mid * FT - 92, y1 + 22, 184, 15);
       text(ctx, 'MINE SHAFT No. 1 · FAR BELOW · PLEASE DO NOT TAP THE GLASS', mid * FT, y1 + 30, 6, C.teal);
       // The clock, stopped, and the arrow.
-      clock(ctx, 11.1 * FT, h - 196, rand);
-      arrow(ctx, 12.95 * FT, h - 62);
+      clock(ctx, 10.6 * FT, h - 142, rand);
+      arrow(ctx, 10.6 * FT, h - 46);
       pipes(ctx, w, h, rand);
     });
     decal(scene, 'westWallNW', 'nw', H, WALL_H, (ctx, w, h) => {
@@ -76,16 +78,14 @@ export class Corridor implements RoomContent {
     scene.add.image(iso(0, H).x, -WALL_H, 'westWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
 
     // The row of framed posters (ours, or code-drawn ones without them).
-    scene.hangPoster('ne', 1.0, 150, 0.95, { fallback: 'posterShareholder' });
-    scene.hangPoster('ne', 2.55, 150, 0.95, { fallback: 'posterShift' });
-    scene.hangPoster('ne', 12.2, 140, 0.95, { fallback: 'posterDug' });
-    scene.hangPoster('ne', 13.7, 140, 0.95, { fallback: 'posterCap' });
+    scene.hangPoster('ne', 0.85, 132, 0.8, { fallback: 'posterShareholder' });
+    scene.hangPoster('ne', 2.05, 132, 0.8, { fallback: 'posterShift' });
 
     // The water cooler, under the clock, glowing faintly green.
     const cool = paintCooler(rng(3));
     put(scene, 'westCooler', cool.c);
-    scene.prop('westCooler', 10.75, 0.08, 0.6, 0.5, { dy: 14 });
-    const cp = iso(11.05, 0.33);
+    scene.prop('westCooler', 8.65, 0.08, 0.6, 0.5, { dy: 14 });
+    const cp = iso(8.95, 0.33);
     scene.add.image(cp.x, cp.y - 92, 'glow').setTint(0x9dff6a).setBlendMode(Phaser.BlendModes.ADD).setScale(0.32, 0.4).setAlpha(0.35).setDepth(1.5);
     scene.addLamp({ x: cp.x, y: cp.y - 90 }, cp, 0x8dff5a, { radius: 150, intensity: 0.45, pool: 0.5, poolAlpha: 0.08, halo: false, pulse: true });
 
@@ -96,7 +96,7 @@ export class Corridor implements RoomContent {
     this.tube = scene.add.image(L.x, L.y - LIGHT.z + 2, 'glow').setTint(0xf2fff6).setBlendMode(Phaser.BlendModes.ADD).setScale(0.9, 0.16).setRotation(Math.atan(HH / HW)).setAlpha(0.9).setDepth(4901);
     this.lamp = scene.addLamp({ x: L.x, y: L.y - LIGHT.z + 8 }, f, 0xeef6e8, { radius: 560, intensity: 1.5, pool: 2.4, poolAlpha: 0.16, halo: false });
     // Softer fill from each end, so he's always easy to see.
-    for (const gx of [2.2, 12.8]) { const p = iso(gx, 2); scene.addLamp({ x: p.x, y: p.y - 200 }, p, 0xe8e0c8, { radius: 330, intensity: 0.55, pool: 1.2, poolAlpha: 0.06, halo: false, steady: true }); }
+    for (const gx of [1.8, 10.2]) { const p = iso(gx, 1.5); scene.addLamp({ x: p.x, y: p.y - 170 }, p, 0xe8e0c8, { radius: 330, intensity: 0.55, pool: 1.2, poolAlpha: 0.06, halo: false, steady: true }); }
   }
 
   update(dt: number, time: number) {
@@ -121,17 +121,17 @@ function paintFloor(rand: () => number) {
   for (let x = 0; x < W * U; x += 50) for (let y = 0; y < H * U; y += 50) {
     const v = rand() * 10 - 5; ctx.fillStyle = `rgb(${31 + v},${59 + v},${51 + v})`; ctx.fillRect(x + 1, y + 1, 48, 48);
   }
-  const worn = ctx.createLinearGradient(0, 0.6 * U, 0, 3.4 * U);
+  const worn = ctx.createLinearGradient(0, 0.4 * U, 0, (H - 0.4) * U);
   worn.addColorStop(0, 'rgba(120,140,120,0)'); worn.addColorStop(0.5, 'rgba(120,140,120,0.32)'); worn.addColorStop(1, 'rgba(120,140,120,0)');
-  ctx.fillStyle = worn; ctx.fillRect(0, 0.6 * U, W * U, 2.8 * U);
-  for (let n = 0; n < 500; n++) { ctx.fillStyle = `rgba(200,210,190,${rand() * 0.06})`; ctx.fillRect(rand() * W * U, (1.4 + rand() * 1.2) * U, 4 + rand() * 30, 1); } // scuffs along the path
+  ctx.fillStyle = worn; ctx.fillRect(0, 0.4 * U, W * U, (H - 0.8) * U);
+  for (let n = 0; n < 500; n++) { ctx.fillStyle = `rgba(200,210,190,${rand() * 0.06})`; ctx.fillRect(rand() * W * U, (H / 2 - 0.6 + rand() * 1.2) * U, 4 + rand() * 30, 1); } // scuffs along the path
   // The polish: long soft streaks of shine.
   for (let n = 0; n < 16; n++) { const x = rand() * W * U, g = ctx.createLinearGradient(x, 0, x + 120, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.07)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(x, 0, 120, H * U); }
   // Skirting shadows and a cream border strip along the walls.
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, 0, W * U, 14); ctx.fillRect(0, 0, 14, H * U);
   ctx.fillStyle = '#b9ae8c'; ctx.fillRect(0, 14, W * U, 6); ctx.fillRect(14, 0, 6, H * U);
   // Thresholds at both ends.
-  ctx.fillStyle = '#8a8670'; ctx.fillRect(0, 1.2 * U, 0.3 * U, 1.6 * U); ctx.fillRect((W - 0.3) * U, 1.2 * U, 0.3 * U, 1.6 * U);
+  ctx.fillStyle = '#8a8670'; ctx.fillRect(0, (H / 2 - 0.8) * U, 0.3 * U, 1.6 * U); ctx.fillRect((W - 0.3) * U, (H / 2 - 0.8) * U, 0.3 * U, 1.6 * U);
   return c;
 }
 
@@ -139,11 +139,11 @@ function paintFloor(rand: () => number) {
 
 function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number, pal: { upper: string; lower: string; trim: string }) {
   ctx.fillStyle = pal.upper; ctx.fillRect(0, 0, w, h);
-  for (let n = 0; n < w / 4; n++) { ctx.fillStyle = `rgba(120,100,70,${rand() * 0.06})`; ctx.fillRect(rand() * w, rand() * (h - 110), 2 + rand() * 20, 2 + rand() * 30); }
+  for (let n = 0; n < w / 4; n++) { ctx.fillStyle = `rgba(120,100,70,${rand() * 0.06})`; ctx.fillRect(rand() * w, rand() * (h - DADO), 2 + rand() * 20, 2 + rand() * 30); }
   // Teal dado below, the gold stripe on top of it, a dark skirting.
-  ctx.fillStyle = pal.lower; ctx.fillRect(0, h - 110, w, 110);
-  for (let x = 0; x < w; x += 70) { ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(x, h - 110, 1.5, 110); }
-  ctx.fillStyle = C.gold; ctx.fillRect(0, h - 124, w, 14); ctx.fillStyle = 'rgba(255,240,200,0.4)'; ctx.fillRect(0, h - 124, w, 2);
+  ctx.fillStyle = pal.lower; ctx.fillRect(0, h - DADO, w, DADO);
+  for (let x = 0; x < w; x += 70) { ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(x, h - DADO, 1.5, DADO); }
+  ctx.fillStyle = C.gold; ctx.fillRect(0, h - DADO - 12, w, 12); ctx.fillStyle = 'rgba(255,240,200,0.4)'; ctx.fillRect(0, h - DADO - 12, w, 2);
   ctx.fillStyle = pal.trim; ctx.fillRect(0, h - 12, w, 12);
   // A cornice.
   ctx.fillStyle = '#c9bf9f'; ctx.fillRect(0, 0, w, 8); ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(0, 8, w, 3);
@@ -151,7 +151,7 @@ function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: ()
 }
 
 function pipes(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number) {
-  for (const [y, d, a, b] of [[22, 12, '#5a6460', '#8a948e'], [38, 8, '#7a5a34', '#b0884a']] as const) {
+  for (const [y, d, a, b] of [[12, 11, '#5a6460', '#8a948e'], [27, 7, '#7a5a34', '#b0884a']] as const) {
     ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(0, y + 3, w, d);
     ctx.fillStyle = a; ctx.fillRect(0, y, w, d); ctx.fillStyle = b; ctx.fillRect(0, y + 2, w, 2);
     for (let x = 40; x < w; x += 140) { ctx.fillStyle = '#2a2c2a'; ctx.fillRect(x, y - 3, 6, d + 6); }

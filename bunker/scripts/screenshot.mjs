@@ -36,6 +36,10 @@
 //   shots/vault-columns.png  two of the display columns up close
 //   shots/vault-columns-2.png the other three
 //   shots/rooms-noart.png    the corridor, office and vault without the PVGames pack
+//   shots/size-lobby.png     the Lobby, corridor, office and vault at one zoom, to compare
+//   shots/size-west.png      their sizes (and size-compare.png, the four together)
+//   shots/size-pension.png
+//   shots/size-vault.png
 // The rest are of the old test room, the Dormitory (?room=dormitory), and the character
 // experiments in it:
 //   shots/dormitory.png      the Dormitory, for comparison (the same as bunker.png)
@@ -419,9 +423,9 @@ const look = async (q, path, at) => {
   await page.screenshot({ path });
 };
 await look('?room=west&whole', 'shots/west-whole.png');
-await look('?room=west', 'shots/west-window.png', { gx: 7.2, gy: 0, up: 140, zoom: 1.7, pos: { x: 6.5, y: 2.2 } });
+await look('?room=west', 'shots/west-window.png', { gx: 5.6, gy: 0, up: 110, zoom: 1.8, pos: { x: 5.2, y: 1.7 } });
 await look('?room=pension&whole', 'shots/pension-whole.png');
-await look('?room=pension', 'shots/pension-clock.png', { gx: 7.0, gy: 0.6, up: 140, zoom: 1.9, pos: { x: 6.6, y: 1.4 } });
+await look('?room=pension', 'shots/pension-clock.png', { gx: 5.5, gy: 0.6, up: 140, zoom: 1.9, pos: { x: 5.1, y: 1.4 } });
 await look('?room=vault&whole', 'shots/vault-whole.png');
 await look('?room=vault', 'shots/vault-columns.png', { gx: 5.1, gy: 7.6, up: 110, zoom: 2.6, pos: { x: 6.6, y: 7.6 }, face: 'NW' });
 await look('?room=vault', 'shots/vault-columns-2.png', { gx: 7.9, gy: 3.0, up: 110, zoom: 1.9, pos: { x: 8.6, y: 5.2 } });
@@ -429,7 +433,18 @@ const noart = [];
 for (const r of ['west', 'pension', 'vault']) { await page.goto(`${url}?room=${r}&whole&noart`); await page.waitForTimeout(2500); noart.push(await sharp(await page.screenshot()).resize({ width: 480 }).toBuffer()); }
 await sharp({ create: { width: 1448, height: 300, channels: 3, background: '#0b100e' } })
   .composite(noart.map((input, i) => ({ input, left: i * 484, top: 0 }))).png().toFile('shots/rooms-noart.png');
+// The four at one zoom, each centred, him in it for scale.
+const sizes = [];
+for (const [r, pos] of [['lobby', { x: 10, y: 9.1 }], ['west', { x: 6, y: 1.6 }], ['pension', { x: 5.5, y: 3.2 }], ['vault', { x: 10.5, y: 8.4 }]]) {
+  await page.goto(url + (r === 'lobby' ? '' : '?room=' + r)); await page.waitForTimeout(3000);
+  await page.evaluate((p) => { const s = window.__bunker, c = s.cameras.main, f = s.room.frame; s.place(p, 'SE'); s.followCamera = () => {}; s.fitCamera = () => {}; c.setZoom(0.56); c.centerOn(f.cx, f.cy); }, pos);
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `shots/size-${r}.png` }); sizes.push(`shots/size-${r}.png`);
+}
+const small = await Promise.all(sizes.map((f) => sharp(f).resize({ width: 720 }).toBuffer()));
+await sharp({ create: { width: 1444, height: 904, channels: 3, background: '#0b100e' } })
+  .composite(small.map((input, i) => ({ input, left: (i % 2) * 724, top: Math.floor(i / 2) * 454 }))).png().toFile('shots/size-compare.png');
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-news/-news-view/-papers/-papers-view/-map/-noart/-lift-lit/-lift/-ride, mine-arrive/-whole/-borer/-noart, west-whole/-window, pension-whole/-clock, vault-whole/-columns/-columns-2, rooms-noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-news/-news-view/-papers/-papers-view/-map/-noart/-lift-lit/-lift/-ride, mine-arrive/-whole/-borer/-noart, west-whole/-window, pension-whole/-clock, vault-whole/-columns/-columns-2, rooms-noart, size-lobby/-west/-pension/-vault/-compare');
 await browser.close();
 await server.close();

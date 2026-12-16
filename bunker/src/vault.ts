@@ -18,7 +18,7 @@ import type { RoomContent } from './rooms';
 // The way in is the open square bank door from the Pension Office.
 
 const FT = 70, U = 100;
-const W = 16, H = 12, WALL_H = 300;
+const W = 16, H = 12, WALL_H = 390; // tall: he should feel small in here
 const SEAL = { gx: 8.0, gy: 6.3, r: 1.45 };
 const RING = 3.5;
 type Exhibit = { name: string; color: number; paint: (ctx: CanvasRenderingContext2D, rand: () => number) => void };
@@ -97,8 +97,8 @@ export class Vault implements RoomContent {
     // The gold spotlights from above: on the seal, on the heaps, on the door.
     const spot = (gx: number, gy: number, intensity: number, radius: number, sx = 1) => {
       const p = iso(gx, gy);
-      scene.add.image(p.x, p.y - 300, 'vaultCone').setOrigin(0.5, 0).setTint(0xffc860).setBlendMode(Phaser.BlendModes.ADD).setScale(sx, 1).setAlpha(0.55).setDepth(4000);
-      scene.addLamp({ x: p.x, y: p.y - 290 }, p, 0xffc860, { radius, intensity, pool: 1.6 * sx, poolAlpha: 0.2, halo: false, steady: true });
+      scene.add.image(p.x, p.y - WALL_H, 'vaultCone').setOrigin(0.5, 0).setTint(0xffc860).setBlendMode(Phaser.BlendModes.ADD).setScale(sx, WALL_H / 330).setAlpha(0.55).setDepth(4000);
+      scene.addLamp({ x: p.x, y: p.y - WALL_H + 10 }, p, 0xffc860, { radius, intensity, pool: 1.6 * sx, poolAlpha: 0.2, halo: false, steady: true });
     };
     spot(SEAL.gx, SEAL.gy, 1.35, 360, 1.3);
     spot(6.6, 1.8, 1.2, 330);
@@ -183,36 +183,45 @@ function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: ()
   const g = ctx.createLinearGradient(0, sy, 0, sy + 22); g.addColorStop(0, '#ffd880'); g.addColorStop(0.5, C.gold); g.addColorStop(1, '#a8701e');
   ctx.fillStyle = g; ctx.fillRect(0, sy, w, 22);
   for (let x = 12; x < w; x += 36) { ctx.fillStyle = '#6a4410'; ctx.beginPath(); ctx.arc(x, sy + 11, 2.2, 0, Math.PI * 2); ctx.fill(); }
-  // Rows of safe-deposit boxes, in banks.
-  const top = sy + 34, bot = h - 18, bank = 210;
+  // Rows of safe-deposit boxes, in banks: big ones below the stripe, then small ones rising
+  // above it into the dark.
+  const bank = 210;
   let n = first;
-  for (let bx = 14; bx + bank <= w - 10; bx += bank + 16) {
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx + 4, top + 4, bank, bot - top);
-    ctx.fillStyle = '#0e1c1a'; ctx.fillRect(bx, top, bank, bot - top);
-    const sizes = [[34, 22], [34, 22], [34, 22], [52, 30], [52, 30], [70, 44]];
-    let y = top + 4;
-    for (const [bw, bh] of sizes) {
-      if (y + bh > bot - 4) break;
-      for (let x = bx + 4; x + bw <= bx + bank - 3; x += bw + 2, n++) {
-        const v = rand() * 10 - 5;
-        ctx.fillStyle = `rgb(${58 + v},${82 + v},${78 + v})`; ctx.fillRect(x, y, bw, bh);
-        ctx.fillStyle = 'rgba(200,230,225,0.18)'; ctx.fillRect(x, y, bw, 1); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x, y + bh - 1, bw, 1);
-        ctx.fillStyle = '#c8a050'; ctx.fillRect(x + 3, y + 3, 11, 5);
-        text(ctx, String(n), x + 8.5, y + 5.6, 2.4, '#2a1a08');
-        ctx.fillStyle = '#d8b060'; ctx.beginPath(); ctx.arc(x + bw - 7, y + bh / 2, 2.6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#1a1208'; ctx.fillRect(x + bw - 7.5, y + bh / 2 - 0.5, 1, 2.5);
+  const boxes = (top: number, bot: number, sizes: number[][]) => {
+    for (let bx = 14; bx + bank <= w - 10; bx += bank + 16) {
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx + 4, top + 4, bank, bot - top);
+      ctx.fillStyle = '#0e1c1a'; ctx.fillRect(bx, top, bank, bot - top);
+      let y = top + 4, k = 0;
+      for (;;) {
+        const [bw, bh] = sizes[Math.min(k++, sizes.length - 1)];
+        if (y + bh > bot - 4) break;
+        for (let x = bx + 4; x + bw <= bx + bank - 3; x += bw + 2, n++) {
+          const v = rand() * 10 - 5;
+          ctx.fillStyle = `rgb(${58 + v},${82 + v},${78 + v})`; ctx.fillRect(x, y, bw, bh);
+          ctx.fillStyle = 'rgba(200,230,225,0.18)'; ctx.fillRect(x, y, bw, 1); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x, y + bh - 1, bw, 1);
+          ctx.fillStyle = '#c8a050'; ctx.fillRect(x + 3, y + 3, 11, 5);
+          text(ctx, String(n), x + 8.5, y + 5.6, 2.4, '#2a1a08');
+          ctx.fillStyle = '#d8b060'; ctx.beginPath(); ctx.arc(x + bw - 7, y + bh / 2, 2.6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1a1208'; ctx.fillRect(x + bw - 7.5, y + bh / 2 - 0.5, 1, 2.5);
+        }
+        y += bh + 2;
       }
-      y += bh + 2;
     }
-  }
+  };
+  boxes(sy + 34, h - 18, [[34, 22], [34, 22], [34, 22], [52, 30], [52, 30], [70, 44]]);
+  boxes(18, sy - 10, [[34, 22]]);
   // Welded patches: a plate let in, its seam burnt blue and straw.
   for (let k = 0; k < Math.max(2, w / 360); k++) {
-    const x = 30 + rand() * (w - 120), y = 14 + rand() * (sy - 70), pw = 50 + rand() * 40, ph = 26 + rand() * 18;
+    const x = 30 + rand() * (w - 120), y = sy - 150 + rand() * 90, pw = 50 + rand() * 40, ph = 26 + rand() * 18;
     ctx.fillStyle = '#1e3a36'; ctx.fillRect(x, y, pw, ph);
     ctx.strokeStyle = 'rgba(200,160,90,0.55)'; ctx.lineWidth = 3; ctx.strokeRect(x, y, pw, ph);
     ctx.strokeStyle = 'rgba(90,110,180,0.35)'; ctx.lineWidth = 6; ctx.strokeRect(x - 3, y - 3, pw + 6, ph + 6);
     for (let t = 0; t < pw; t += 5) { ctx.fillStyle = 'rgba(240,220,170,0.4)'; ctx.fillRect(x + t, y - 1, 3, 2); }
   }
+  // The top goes up into the dark.
+  const dark = ctx.createLinearGradient(0, 0, 0, sy);
+  dark.addColorStop(0, 'rgba(4,8,8,0.92)'); dark.addColorStop(0.55, 'rgba(4,8,8,0.55)'); dark.addColorStop(1, 'rgba(4,8,8,0)');
+  ctx.fillStyle = dark; ctx.fillRect(0, 0, w, sy);
   // Skirting, and the spotlights' fixtures along the top.
   ctx.fillStyle = '#0a1414'; ctx.fillRect(0, h - 14, w, 14);
   ctx.fillStyle = '#0a1414'; ctx.fillRect(0, 0, w, 10);

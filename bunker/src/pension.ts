@@ -21,12 +21,14 @@ import type { RoomContent } from './rooms';
 // to come. The vault's door, a heavy square bank door, stands open in the left wall.
 
 const FT = 70, U = 100;
-const W = 14, H = 11, WALL_H = 280;
-const CLOCK = { gx: 7.0, tiles: 2.8, dial: 186, r: 66, pivot: 112, len: 38 };
-const DRAWERS = [[0.9, 4.65], [9.35, 13.1]] as const;
-const SCONCES = { ne: [5.05, 8.95], nw: [9.2], up: 196 };
-const WINDOW = { gy: 2.2, tiles: 2.3, lo: 96, hi: 222 };
-const RUNNER = { gy: 6.1, half: 0.62 };
+const W = 11, H = 9, WALL_H = 280; // snug
+const CLOCK = { gx: 5.5, tiles: 2.8, dial: 186, r: 66, pivot: 112, len: 38 };
+/** The drawer banks, right up against the clock's case either side. */
+const DRAWERS = [[0.55, 4.0], [7.0, 10.45]] as const;
+/** Brass picture lamps on the drawer banks' crowns (ne, along the wall) and a wall lamp (nw). */
+const SCONCES = { ne: [3.55, 7.45], nw: [7.75], up: 196, crown: 256 };
+const WINDOW = { gy: 1.9, tiles: 2.3, lo: 96, hi: 222 };
+const RUNNER = { gy: 5.6, half: 0.62 };
 /** The vault's door, standing open against the back of its doorway. */
 const VDOOR = { len: 1.95, thick: 0.42, h: 188 };
 
@@ -44,13 +46,13 @@ export class Pension implements RoomContent {
     scene.onWall('penView', 'nw', WINDOW.gy, (WINDOW.lo + WINDOW.hi) / 2).setDepth(-4999).resetPipeline();
 
     decal(scene, 'penWallNE', 'ne', W, WALL_H, (ctx, w, h) => {
-      paintWall(ctx, w, h, rand, [3.2, 11.9]);
+      paintWall(ctx, w, h, rand, []);
       for (const [a, b] of DRAWERS) drawerBank(ctx, a * FT, b * FT, h, rand, a > 5);
       paintClock(ctx, CLOCK.gx * FT, h, rand);
-      for (const gx of SCONCES.ne) sconce(ctx, gx * FT, h - SCONCES.up);
+      for (const gx of SCONCES.ne) pictureLamp(ctx, gx * FT, h - SCONCES.crown);
     });
     decal(scene, 'penWallNW', 'nw', H, WALL_H, (ctx, w, h) => {
-      paintWall(ctx, w, h, rand, [9.9]);
+      paintWall(ctx, w, h, rand, [H - 3.4]); // (flat x, in tiles: a panel missing at gy 3.4)
       // The false window's frame: it's a window, honestly.
       const cx = (H - WINDOW.gy) * FT, hw = WINDOW.tiles * FT / 2, y0 = h - WINDOW.hi, y1 = h - WINDOW.lo;
       ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(cx - hw, y0, hw * 2, y1 - y0); ctx.restore();
@@ -82,22 +84,22 @@ export class Pension implements RoomContent {
     // A writing desk with a green bank lamp, at the front of the left wall.
     const desk = paintDesk(rng(2));
     put(scene, 'penDesk', desk.c);
-    scene.prop('penDesk', 0.12, 8.7, 0.85, 1.8, { dy: 12 });
-    const lampAt = iso(0.55, 9.45);
+    scene.prop('penDesk', 0.12, 7.15, 0.85, 1.8, { dy: 12 });
+    const lampAt = iso(0.55, 7.5);
     scene.addLamp({ x: lampAt.x, y: lampAt.y - 90 }, lampAt, 0xffd890, { radius: 300, intensity: 1.1, pool: 1.3, poolAlpha: 0.14, halo: false, steady: true });
     scene.add.image(lampAt.x + 4, lampAt.y - 82, 'glow').setTint(0xa8ff8a).setBlendMode(Phaser.BlendModes.ADD).setScale(0.22, 0.1).setAlpha(0.55).setDepth(5000);
 
     // A bench for the patient, under the drawers on the right.
     const bench = paintBench();
     put(scene, 'penBench', bench.c);
-    scene.prop('penBench', 10.0, 1.15, 2.4, 0.6, { dy: 12 });
+    scene.prop('penBench', 8.0, 1.0, 2.0, 0.6, { dy: 12 });
 
     // Light: the wall lamps' green shades, warm under; one warm light on the clock; the
     // window's daylight that isn't.
-    for (const gx of SCONCES.ne) { const p = iso(gx, 0), f = iso(gx, 1.6); scene.addLamp({ x: p.x, y: p.y - SCONCES.up }, f, 0xffcf88, { radius: 340, intensity: 1.15, pool: 1.2, poolAlpha: 0.1, halo: false, steady: true }); }
+    for (const gx of SCONCES.ne) { const p = iso(gx, 0), f = iso(gx, 1.4); scene.addLamp({ x: p.x, y: p.y - SCONCES.crown }, f, 0xffcf88, { radius: 340, intensity: 1.15, pool: 1.2, poolAlpha: 0.1, halo: false, steady: true }); }
     for (const gy of SCONCES.nw) { const p = iso(0, gy), f = iso(1.6, gy); scene.addLamp({ x: p.x, y: p.y - SCONCES.up }, f, 0xffcf88, { radius: 320, intensity: 1.0, pool: 1.1, poolAlpha: 0.1, halo: false, steady: true }); }
-    for (const p of [...SCONCES.ne.map((g) => iso(g, 0)), ...SCONCES.nw.map((g) => iso(0, g))])
-      scene.add.image(p.x, p.y - SCONCES.up + 6, 'glow').setTint(0xffe2a0).setBlendMode(Phaser.BlendModes.ADD).setScale(0.18, 0.12).setAlpha(0.7).setDepth(-4940);
+    for (const [p, up] of [...SCONCES.ne.map((g) => [iso(g, 0), SCONCES.crown + 8] as const), ...SCONCES.nw.map((g) => [iso(0, g), SCONCES.up - 6] as const)])
+      scene.add.image(p.x, p.y - up, 'glow').setTint(0xffe2a0).setBlendMode(Phaser.BlendModes.ADD).setScale(0.18, 0.12).setAlpha(0.7).setDepth(-4940);
     const ck = iso(CLOCK.gx, 2.2);
     scene.addLamp({ x: ck.x, y: ck.y - 260 }, ck, 0xffd9a0, { radius: 420, intensity: 1.25, pool: 1.9, poolAlpha: 0.08, halo: false, steady: true });
     const wn = iso(1.5, WINDOW.gy);
@@ -108,7 +110,7 @@ export class Pension implements RoomContent {
     const vg = iso(0.6, vd.at);
     scene.addLamp({ x: vg.x, y: vg.y - 90 }, vg, 0xf0b050, { radius: 220, intensity: 0.9, pool: 0.9, poolAlpha: 0.1, halo: false, pulse: true });
     // The east way through, from the corridor: a warm fill so he's easy to see coming in.
-    const ef = iso(12.4, 7.2);
+    const ef = iso(9.4, 6.4);
     scene.addLamp({ x: ef.x, y: ef.y - 220 }, ef, 0xffe0b0, { radius: 420, intensity: 0.7, pool: 1.5, poolAlpha: 0.05, halo: false, steady: true });
   }
 
@@ -213,6 +215,14 @@ function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: ()
   }
   ctx.fillStyle = '#24140a'; ctx.fillRect(0, h - 14, w, 14);
   ctx.fillStyle = '#5a3a20'; ctx.fillRect(0, 0, w, 9); ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(0, 9, w, 3);
+}
+
+/** A brass picture lamp on a drawer bank's crown: a short arm, a long green shade pointing down. */
+function pictureLamp(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.fillStyle = '#b8892e'; ctx.fillRect(x - 3, y + 6, 6, 10); ctx.fillRect(x - 1.5, y - 2, 3, 10);
+  ctx.fillStyle = '#1e6a36'; ctx.beginPath(); ctx.moveTo(x - 24, y + 2); ctx.quadraticCurveTo(x, y - 12, x + 24, y + 2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(200,255,190,0.4)'; ctx.fillRect(x - 15, y - 4, 12, 2);
+  ctx.fillStyle = '#fff0b8'; ctx.fillRect(x - 21, y + 1, 42, 2.5);
 }
 
 /** A green-shaded wall lamp. */
@@ -407,7 +417,7 @@ function paintDesk(rand: () => number) {
 
 /** A plain wooden bench. */
 function paintBench() {
-  const fw = 2.4, fh = 0.6, s = standing(fw, fh, 60, 10), { ctx, P } = s;
+  const fw = 2.0, fh = 0.6, s = standing(fw, fh, 60, 10), { ctx, P } = s;
   ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); for (const p of [P(0, 0), P(fw, 0), P(fw, fh + 0.1), P(0, fh + 0.1)]) ctx.lineTo(...p); ctx.fill();
   for (const u of [0.15, fw - 0.25]) box(ctx, P, u, 0.12, u + 0.1, fh - 0.12, 0, 26, ['#3a1e0e', '#2e180a', '#221006']);
   box(ctx, P, 0, 0.05, fw, fh - 0.05, 26, 32, ['#7a4c26', '#5a361a', '#4a2a12']);
