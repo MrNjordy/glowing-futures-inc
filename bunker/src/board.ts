@@ -14,10 +14,11 @@ import { type Company, LABELS, boardLines, watchCompany } from './company';
 
 const FT = 70;                      // flat px per tile (as the walls)
 const SX = HW / FT, K = HH / HW;
-export const BOARD = { gx: 12.6, gy: 5.0, L: 4.8, D: 0.3, pad: 16, tall: 214 };
-const FACE = { w: Math.round(BOARD.L * FT), h: 132, z: 184, v: 0.2 };   // the face, sheared onto v = const
-const N = 20;                       // flaps a row (a Shift Name is 20 characters at most)
-const ROW0 = 40, ROW_H = 21, FX0 = 122, FW = 10.2, FH = 17;
+export const BOARD = { gx: 13.0, gy: 5.0, L: 4.7, D: 0.3, pad: 16, tall: 236 };
+const FACE = { w: Math.round(BOARD.L * FT), h: 156, z: 206, v: 0.2 };   // the face, sheared onto v = const
+const N = 14;                       // flaps a row (a longer Shift Name ends in … here; the large view shows all 20)
+const VIEW_N = 20;
+const ROW0 = 39, ROW_H = 28.5, FX0 = 96, FW = 15.6, FH = 24;
 const FLIP = 0.075;                 // seconds a flap takes to fall
 const CHARS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$.,-…!?&\'_';
 const FONT = '"Bebas Neue", Impact, "Arial Narrow", sans-serif';
@@ -33,7 +34,7 @@ function flapGlyph(ch: string) {
   ctx.fillStyle = '#101112'; ctx.beginPath(); ctx.roundRect(0, 0, w, FH, 1.4); ctx.fill();
   ctx.fillStyle = '#1b1c1e'; ctx.beginPath(); ctx.roundRect(0, 0, w, FH / 2, [1.4, 1.4, 0, 0]); ctx.fill();
   if (ch !== ' ') {
-    ctx.font = `400 15.5px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#efe6cf';
+    ctx.font = `400 22px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#efe6cf';
     ctx.fillText(ch, w / 2, FH / 2 + 1);
   }
   ctx.fillStyle = '#000'; ctx.fillRect(0, FH / 2 - 0.4, w, 0.8);
@@ -85,7 +86,7 @@ function paintFace(rand: () => number) {
   // The row labels, and the dark slot each row of flaps sits in.
   LABELS.forEach((l, r) => {
     const y = ROW0 + r * ROW_H;
-    text(ctx, l, 14, y + FH / 2 + 1, 10, '#efe6cf', 'left');
+    text(ctx, l, 14, y + FH / 2 + 1, 11, '#efe6cf', 'left');
     ctx.fillStyle = '#0a1513'; ctx.fillRect(FX0 - 3, y - 2, N * FW + 4.8, FH + 4);
   });
   // Wear: rust along the bottom edge and round the screws, scuffs on the paint.
@@ -168,7 +169,7 @@ export class CompanyBoard {
     this.base = s.c; this.face = paintFace(rand);
     this.lamp = s.lamp;
     this.tex = scene.textures.createCanvas('lobbyBoard', s.c.width, s.c.height)!;
-    // Cut along its length, each slice sorted on its own, like the map board.
+    // Cut along its length, each slice sorted on its own.
     const w = s.c.width, h = s.c.height;
     this.ox = b.D * HW + b.pad; this.oy = h - b.pad - (b.L + b.D) * HH;
     const at = iso(b.gx, b.gy), n = Math.ceil(b.L / 0.5);
@@ -266,7 +267,7 @@ export class CompanyBoard {
     const t = this.tex.getContext();
     t.setTransform(1, 0, 0, 1, 0, 0); t.clearRect(0, 0, this.tex.width, this.tex.height);
     t.drawImage(this.base, 0, 0);
-    // The face onto the plane v = const, as the map board's.
+    // The face onto the plane v = const.
     const P = (u: number, v: number, z: number) => [this.ox + (u - v) * HW, this.oy + (u + v) * HH - z] as const;
     const [x0, y0] = P(0, FACE.v, FACE.z);
     t.setTransform(SX, SX * K, 0, 1, x0, y0); t.drawImage(flat.c, 0, 0);
@@ -316,7 +317,7 @@ export class CompanyBoard {
     }
     lines.forEach((line, r) => {
       const val = rows.children[r].querySelector('.val')!;
-      const want = line.slice(0, N);
+      const want = line.slice(0, VIEW_N);
       if (val.getAttribute('data-v') === want) return;
       val.setAttribute('data-v', want);
       val.replaceChildren(...[...want].map((ch) => { const s = document.createElement('span'); s.className = 'flap'; s.textContent = ch === ' ' ? ' ' : ch; return s; }));

@@ -96,6 +96,11 @@ export class BunkerScene extends Phaser.Scene {
     this.load.on('filecomplete-json-posterManifest', (_k: string, _t: string, data: Manifest) => {
       for (const p of data?.posters ?? []) this.load.image(posterKey(p), p.wall);
     });
+    // The papers (Doris's weather, shift reports, notices...) for The Daily Glow's box.
+    this.load.json('newsManifest', 'news/manifest.json');
+    this.load.on('filecomplete-json-newsManifest', (_k: string, _t: string, data: Manifest) => {
+      for (const p of data?.posters ?? []) this.load.image('paper:' + p.id, p.wall);
+    });
   }
 
   create() {
@@ -166,6 +171,12 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   /** Our posters (posters/manifest.json) that loaded, newest first. */
+  posters(): Poster[] { return this.allPosters(); }
+  /** The papers (public/news/manifest.json) that loaded, newest first. */
+  papers(): Poster[] {
+    const manifest = this.cache.json.get('newsManifest') as Manifest | undefined;
+    return (manifest?.posters ?? []).filter((p) => this.textures.exists('paper:' + p.id)).sort((a, b) => b.date.localeCompare(a.date));
+  }
   private allPosters(): Poster[] {
     const manifest = this.cache.json.get('posterManifest') as Manifest | undefined;
     return (manifest?.posters ?? []).filter((p) => this.textures.exists(posterKey(p))).sort((a, b) => b.date.localeCompare(a.date));

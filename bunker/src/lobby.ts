@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CompanyBoard } from './board';
+import { Newsstand } from './newsstand';
 import { openSheet } from './posters';
 import logoUrl from '../../website/assets/logo.webp';
 import { C, decal, recolourCopy, text } from './decor';
@@ -451,18 +452,18 @@ function paintFloor(scene: Phaser.Scene, W: number, H: number) {
   hazard(ctx, 0.24, y0, 0.42, y1, false);
   hazard(ctx, W - 0.3, y0, W, y1, false);
   ctx.globalAlpha = 0.78;
-  for (const cx of [W - 1.55, W - 1.0]) {
+  for (const cx of [W - 1.3, W - 0.8]) {
     ctx.fillStyle = C.gold; ctx.beginPath();
     ctx.moveTo((cx - 0.2) * U, (SIDE.gy - 0.55) * U); ctx.lineTo(cx * U, (SIDE.gy - 0.55) * U); ctx.lineTo((cx + 0.3) * U, SIDE.gy * U);
     ctx.lineTo(cx * U, (SIDE.gy + 0.55) * U); ctx.lineTo((cx - 0.2) * U, (SIDE.gy + 0.55) * U); ctx.lineTo((cx + 0.1) * U, SIDE.gy * U); ctx.closePath(); ctx.fill();
   }
-  ctx.save(); ctx.translate((W - 2.25) * U, SIDE.gy * U); ctx.rotate(-Math.PI / 2);
+  ctx.save(); ctx.translate((W - 1.95) * U, SIDE.gy * U); ctx.rotate(-Math.PI / 2);
   text(ctx, 'MESS HALL · STORES', 0, 0, 22, C.gold);
   ctx.restore();
   ctx.globalAlpha = 1;
   // The paint's been walked on: knock a little out of the chevrons and stencil.
   ctx.globalCompositeOperation = 'destination-out';
-  for (let n = 0; n < 220; n++) { ctx.fillStyle = `rgba(0,0,0,${0.15 + rand() * 0.4})`; ctx.fillRect((W - 2.6 + rand() * 2.2) * U, (SIDE.gy - 1.1 + rand() * 2.2) * U, 2 + rand() * 4, 2 + rand() * 3); }
+  for (let n = 0; n < 220; n++) { ctx.fillStyle = `rgba(0,0,0,${0.15 + rand() * 0.4})`; ctx.fillRect((W - 2.3 + rand() * 2.0) * U, (SIDE.gy - 1.1 + rand() * 2.2) * U, 2 + rand() * 4, 2 + rand() * 3); }
   ctx.globalCompositeOperation = 'source-over';
   // ...and the floor shows through where it's gone.
   put(scene, 'lobbyFloor', c);
@@ -556,25 +557,36 @@ function paintPlant(rand: () => number) {
   return s;
 }
 
-/** The standing bunker map: a framed board on two iron legs, facing +v. */
-function paintMapBoard(rand: () => number) {
-  const L = 1.7, D = 0.24, pad = 8, s = standing(L, D, 150, pad), { ctx, P } = s;
-  const iron: [string, string, string] = ['#3d6c63', '#2f5f57', '#1f413b'];
-  for (const u of [0.16, L - 0.26]) {
-    box(ctx, P, u - 0.06, 0, u + 0.16, D, 0, 5, iron);          // foot
-    box(ctx, P, u, 0.08, u + 0.1, 0.16, 5, 60, iron);          // post
-  }
-  const bw = Math.round(L * FT), bh = 92, z1 = 148, v = 0.16;
-  const flat = canvas(bw, bh);
-  paintMapFace(flat.ctx, bw, bh, rand);
-  // Board edge (its thickness), then the face, sheared onto the plane v = const.
-  box(ctx, P, 0, v - 0.05, L, v, z1 - bh, z1, ['#3a2a1a', '#2a1e12', '#1d150c']);
-  const [ox, oy] = P(0, v, z1);
-  ctx.save(); ctx.setTransform(SX, SX * K, 0, 1, ox, oy); ctx.drawImage(flat.c, 0, 0); ctx.restore();
-  return s;
+/** The map on the wall: a dark wood frame with a gold rule, the map behind glass, and a
+ *  small brass picture lamp over it. Flat; `decal` hangs it on the wall. */
+function paintWallMap(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number) {
+  const plate = 22, top = 22 + plate, bw = Math.round(1.7 * FT), bh = 92, k = (w - 14) / bw;
+  // Its name plate over the frame, so it's seen from across the room.
+  ctx.fillStyle = '#2a1e12'; ctx.fillRect(6, 23, w - 12, plate - 2);
+  ctx.fillStyle = C.teal; ctx.fillRect(8, 25, w - 16, plate - 6);
+  ctx.strokeStyle = C.gold; ctx.lineWidth = 1; ctx.strokeRect(10.5, 27.5, w - 21, plate - 11);
+  text(ctx, 'SHELTER MAP · YOU ARE HERE', w / 2, 23 + plate / 2, 8.5, '#ffd890');
+  // The frame and its gold rule.
+  ctx.fillStyle = '#2a1a0e'; ctx.fillRect(0, top, w, h - top);
+  ctx.fillStyle = '#4a2e18'; ctx.fillRect(2, top + 2, w - 4, h - top - 4);
+  ctx.strokeStyle = C.gold; ctx.lineWidth = 1; ctx.strokeRect(5.5, top + 5.5, w - 11, h - top - 11);
+  ctx.save(); ctx.translate(7, top + 7); ctx.scale(k, k);
+  paintMapFace(ctx, bw, bh, rand);
+  ctx.restore();
+  // Glass: a faint sheen across a corner.
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.beginPath(); ctx.moveTo(7, top + 7); ctx.lineTo(w * 0.45, top + 7); ctx.lineTo(7, top + 40); ctx.closePath(); ctx.fill();
+  // The picture lamp: a brass arm from the top of the frame and a long brass shade.
+  const cx = w / 2;
+  ctx.fillStyle = '#7a5a22'; ctx.fillRect(cx - 1.5, 8, 3, 16);
+  ctx.fillRect(cx - 6, 22, 12, 3);
+  const g = ctx.createLinearGradient(0, 2, 0, 11);
+  g.addColorStop(0, '#f2d58a'); g.addColorStop(0.6, '#c99a3c'); g.addColorStop(1, '#7a5418');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - 20, 2); ctx.lineTo(cx + 20, 2); ctx.lineTo(cx + 24, 11); ctx.lineTo(cx - 24, 11); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff2c8'; ctx.fillRect(cx - 22, 11, 44, 1.5);   // the bulb's edge showing under it
+  for (let n = 0; n < 8; n++) { ctx.fillStyle = `rgba(140,70,24,${0.2 + rand() * 0.3})`; ctx.fillRect(rand() * w, top + (rand() < 0.5 ? 1 : h - top - 4), 2 + rand() * 4, 2); }
 }
 
-/** The map itself, flat: drawn on the board, and large for reading. */
+/** The map itself, flat: drawn in the frame on the wall, and large for reading. */
 function paintMapFace(f: CanvasRenderingContext2D, bw: number, bh: number, rand: () => number) {
   f.fillStyle = '#2a1e12'; f.fillRect(0, 0, bw, bh);
   f.fillStyle = C.teal; f.fillRect(3, 3, bw - 6, bh - 6);
@@ -971,6 +983,7 @@ export class Lobby implements RoomContent {
     this.reception = new Reception(scene);
     this.corner = new WaitingCorner(scene, logo);
     this.board.onNewShift = (line) => this.reception.queueLine(line);
+    new Newsstand(scene);
 
     // What can be used here (and so lights up): the door, Doris (src/reception.ts), the
     // TV (src/waiting.ts), the posters and notice board (the scene), and these.
@@ -1018,7 +1031,6 @@ export class Lobby implements RoomContent {
     recolourCopy(scene, 'bin', 'lobbyBin', ['#22302d', '#3f5753', '#6d8a84', '#a9c1ba']);
     const bin = scene.prop('lobbyBin', 5.35, 0.12, 0.42, 0.42, { depth: back(5.35) });
     bin.setScale(44 / bin.width);
-    scene.hangPoster('ne', 6.75, 192, 0.95, { fallback: 'posterGlowCola', want: 'glowcola' });
 
     // Back wall, right of the door, past where it rolls to: Employee of the Week, a
     // poster, the Company Notice Board.
@@ -1027,10 +1039,10 @@ export class Lobby implements RoomContent {
     scene.hangPoster('ne', 17.05, 192, 0.95, { fallback: 'posterDug' });
     scene.hangNoticeBoard('ne', 18.45, 188);
 
-    // Free-standing: the Production Office board right of the rug (src/board.ts), and the
-    // map by the floor exit, where you'd look for directions; the space round the rug and
-    // the way to both exits stay open. Long things are cut into slices along their length,
-    // each sorted on its own, so he can walk behind one end and in front of the other.
+    // Free-standing: the Production Office board right of the rug (src/board.ts) and The
+    // Daily Glow at the front right (src/newsstand.ts); the space round the rug and the way
+    // to both exits stay open. Long things are cut into slices along their length, each
+    // sorted on its own, so he can walk behind one end and in front of the other.
     this.board = new CompanyBoard(scene);
     scene.interact.add({
       name: 'Shift board', kind: 'object', shapes: this.board.slices, reach: 1.5,
@@ -1038,11 +1050,19 @@ export class Lobby implements RoomContent {
       prompt: () => 'E · Read the board',
       use: () => this.board.open(),
     });
-    const MAP = { gx: 17.4, gy: 8.0 };
-    const map = this.sliced('lobbyMap', paintMapBoard(rand), 8, MAP.gx, MAP.gy, 1.7, 0.24);
+    // The map, big and framed on the back wall just left of the door, under its name
+    // plate and a brass picture lamp (a glow, not a light: the room has as many lights as
+    // it can take). A Glow-Cola poster hangs on the left wall by the doorway instead.
+    const MAP = { gx: 7.0, up: 170, tiles: 1.75, h: 160 };
+    decal(scene, 'lobbyMap', 'ne', MAP.tiles, MAP.h, (ctx, w, h) => paintWallMap(ctx, w, h, rand));
+    const map = scene.onWall('lobbyMap', 'ne', MAP.gx, MAP.up);
+    const lampAt = neWall(MAP.gx, MAP.up + MAP.h / 2 - 11);
+    scene.add.image(lampAt.x, lampAt.y + 40, 'glow').setTint(0xffd890).setBlendMode(Phaser.BlendModes.ADD).setScale(0.7, 0.55).setAlpha(0.4).setDepth(-4940);
+    scene.add.image(lampAt.x, lampAt.y, 'glow').setTint(0xfff0c0).setBlendMode(Phaser.BlendModes.ADD).setScale(0.26, 0.09).setAlpha(0.7).setDepth(-4939);
+    scene.hangPoster('nw', 8.6, 172, 0.95, { fallback: 'posterGlowCola', want: 'glowcola' });
     scene.interact.add({
-      name: 'Map', kind: 'object', shapes: map, reach: 1.4,
-      spot: () => ({ x: MAP.gx + 0.85, y: MAP.gy + 1.1 }),
+      name: 'Map', kind: 'object', shapes: [map], reach: 1.3,
+      spot: () => ({ x: MAP.gx, y: 0.85 }),
       prompt: () => 'E · Read the map',
       use: () => openSheet({ cat: 'Directory', title: 'Shelter Block C', src: mapSheet(), alt: 'The map of Shelter Block C',
         foot: 'YOU ARE HERE: THE LOBBY · FOR ANYTHING ELSE, ASK AT RECEPTION' }),

@@ -9,7 +9,7 @@
 const RPC = 'https://rpc.mainnet.chain.robinhood.com';
 const MINE = '0x01AFa96Afccde2039073039B00A9631b74aE7465';
 const CAPS = '0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9';
-const TREASURY = '0xc1Ef638D273dA79F3C2A51652eE0Fe3b9F490FEE';   // the fund's treasury: CAPS it holds are retired
+const VAULT = '0xc1Ef638D273dA79F3C2A51652eE0Fe3b9F490FEE';      // the vault, the fund's treasury: CAPS it holds are retired
 const JACKPOT = '0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8';
 const SPLITTER = '0xF0B86628962695C6cb2d8c4f01e711E3fef3A264';   // the jackpot's share waits here until distributed
 const NAMES = '0x0cB8e2872974a8472C138a203F82e6A88A8FC70b';      // Shift Names
@@ -26,7 +26,7 @@ export type Company = {
   epoch: number;
   /** The jackpot pot, in dollars (what a hit would pay now). */
   pot: number;
-  /** CAPS retired: burned, plus held by the fund's treasury for good. */
+  /** CAPS retired: burned, plus held by the vault for good. */
   retired: number;
   /** When these were read (ms). */
   at: number;
@@ -75,7 +75,7 @@ export async function readCompany(): Promise<Company | null> {
   const b = [
     call('slot', MINE, '0x1a88bc66'),                       // the shift: epoch, prices, start, worker, message
     call('burn', CAPS, '0x1eedc93c'),                       // CAPS burned
-    call('vc', CAPS, '0x70a08231' + pad(TREASURY)),         // CAPS held by the treasury
+    call('vc', CAPS, '0x70a08231' + pad(VAULT)),            // CAPS held by the vault
     call('pot', JACKPOT, '0x4ba2363a'),                     // the pot
     call('spMine', MINE, '0xe7452fbe' + pad(SPLITTER)),     // the splitter's fees waiting at the mine
     call('spOwed', SPLITTER, '0xe2016d20'),                 // owed to the jackpot already

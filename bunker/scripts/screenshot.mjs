@@ -12,6 +12,11 @@
 //   shots/lobby-cola.png     him at the Glow-Cola machine: lit, its tag and prompt up
 //   shots/lobby-board.png    the Production Office board up close, him in front (live figures)
 //   shots/lobby-board-view.png  its full-size view (E)
+//   shots/lobby-news.png     The Daily Glow newsstand up close, him at it
+//   shots/lobby-news-view.png  its reading view (E)
+//   shots/lobby-papers.png   the newspaper box beside it, him at it, lit
+//   shots/lobby-papers-view.png  the papers full size (E), newest first
+//   shots/lobby-map.png      the map on the wall left of the door, him reading it
 //   shots/lobby-noart.png    the whole Lobby without the PVGames pack
 // The rest are of the old test room, the Dormitory (?room=dormitory), and the character
 // experiments in it:
@@ -249,6 +254,9 @@ if (existsSync(PACK + 'dweller-13.json')) {
 // close with him beside it, and mid-roll.
 await page.goto(url + '?whole');
 await page.waitForTimeout(2500);
+// Once the board has its figures and its flaps have settled.
+for (let i = 0; i < 20 && !(await page.evaluate(() => !!window.__bunker.content.board.data)); i++) await page.waitForTimeout(500);
+await page.waitForTimeout(3000);
 await page.screenshot({ path: 'shots/lobby-closed.png' });
 await page.evaluate(() => window.__bunker.content.door.toggle());
 await page.waitForTimeout(3300);
@@ -311,6 +319,33 @@ await page.keyboard.press('KeyE');
 await page.waitForTimeout(500);
 await page.screenshot({ path: 'shots/lobby-board-view.png' });
 await page.keyboard.press('Escape');
+// The Daily Glow, then its reading view; the map on the wall.
+await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 18.4, y: 10.4 }; s.face = 'NE'; });
+await page.waitForTimeout(1500);
+const newsClip = await page.evaluate(() => {
+  const s = window.__bunker, c = s.cameras.main, x = ((18.8 - 9.2) * 55.25 - c.worldView.x) * c.zoom, y = ((18.8 + 9.2) * 39.25 - c.worldView.y) * c.zoom;
+  return { x: Math.max(0, Math.round(x - 330)), y: Math.max(0, Math.round(y - 300)), width: 660, height: 430 };
+});
+await page.screenshot({ path: 'shots/lobby-news.png', clip: newsClip });
+await page.keyboard.press('KeyE');
+await page.waitForTimeout(500);
+await page.screenshot({ path: 'shots/lobby-news-view.png' });
+await page.keyboard.press('Escape');
+await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 17.55, y: 10.0 }; s.face = 'NE'; });
+await page.waitForTimeout(1500);
+await page.screenshot({ path: 'shots/lobby-papers.png', clip: newsClip });
+await page.keyboard.press('KeyE');
+await page.waitForTimeout(800);
+await page.screenshot({ path: 'shots/lobby-papers-view.png' });
+await page.keyboard.press('Escape');   // back to the stand
+await page.keyboard.press('Escape');   // and closed
+await page.evaluate(() => { const s = window.__bunker; s.pos = { x: 7.3, y: 1.3 }; s.face = 'NE'; });
+await page.waitForTimeout(1500);
+const mapClip = await page.evaluate(() => {
+  const s = window.__bunker, c = s.cameras.main, x = (7.0 * 55.25 - c.worldView.x) * c.zoom, y = (7.0 * 39.25 - 170 - c.worldView.y) * c.zoom;
+  return { x: Math.max(0, Math.round(x - 300)), y: Math.max(0, Math.round(y - 190)), width: 640, height: 430 };
+});
+await page.screenshot({ path: 'shots/lobby-map.png', clip: mapClip });
 await page.goto(url + '?whole&noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/lobby-noart.png' });
@@ -319,6 +354,6 @@ await page.goto(url + '?room=dormitory&noart');
 await page.waitForTimeout(2500);
 await page.screenshot({ path: 'shots/bunker-noart.png' });
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-noart');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-news/-news-view/-papers/-papers-view/-map/-noart');
 await browser.close();
 await server.close();

@@ -32,19 +32,19 @@ whole room.
 
 Everything you can use follows one rule, built once in `src/interact.ts` (a room only
 registers what can be used, with `scene.interact.add`):
-- characters always show their name tag, placed so it never covers them, and nothing is
-  drawn over it; objects show a small tag with their name, in the same style, only while
-  they're lit;
+- nothing shows a name tag until it's lit; then a small tag with its name (a character's
+  is placed so it never covers them, and nothing is drawn over it);
 - lit means the cursor is on it (the cursor becomes a pointer), or he stands close enough
   to use it (for phones); of those in reach only the nearest lights up, and only that one
   shows its "E · …" prompt;
-- a lit thing gets a soft green (#c8ff7a) glow round its real outline, fading in and out
-  quickly;
+- a lit thing gets a thin, soft green (#c8ff7a) glow round its real outline (not its
+  floor shadow), fading in and out quickly;
 - clicking one from across the room walks him there, then uses it.
 
 Only things with an action are registered, so only they glow. In the Lobby: the door,
 Doris, the Glow-Cola machine (a bottle drops, the window flashes, it says so), the shift
-board, the map, the TV (changes channel), the posters and the notice board.
+board, the map, The Daily Glow and its newspaper box, the TV (changes channel), the
+posters and the notice board.
 
 Every sign and bit of lettering painted in the world (RECEPTION, WELCOME HOME, the door
 sign, GLOW-COLA, the notices) is in Bebas Neue, the website's headline face; the pixel
@@ -83,9 +83,10 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     anywhere yet.
   - *Along the walls:* left of the door, the lounge's lamp in the corner and its sofa, the
     Glow-Cola machine, a bin (the pack's, recoloured) and a poster; right of the door, past where it rolls to, Employee of the
-    Week, a poster, the notice board, and a plant in the far corner. The standing bunker
-    map by the floor exit at the front right, where you'd look for directions (E opens it
-    full size); otherwise the space round the rug stays open. Long free-standing
+    Week, a poster, the notice board, and a plant in the far corner. Just left of the
+    door, the map of the shelter, big and framed under a "SHELTER MAP · YOU ARE HERE"
+    plate and a brass picture lamp (E opens it full size); a Glow-Cola poster on the left
+    wall beside the doorway, near Reception. The space round the rug stays open. Long free-standing
     things are sorted in slices along their length so he can walk behind one end and in
     front of the other.
   - *The Production Office board* (`src/board.ts`, figures from `src/company.ts`): right
@@ -93,7 +94,7 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     stripe, cream letters (Bebas Neue) on black flaps, a little rust, a brass plate saying
     PRODUCTION OFFICE and a lamp on top. It shows who is on shift at the mine (their Shift
     Name, or the short address), how many minutes they've held it (counting), the jackpot
-    pot and the CAPS retired (burned, plus held by the fund's treasury). A flap turns only when its
+    pot and the CAPS retired (burned, plus held by the vault, the fund's treasury). A flap turns only when its
     letter changes, rippling left to right, with a soft clatter if the sound is on (off by
     default; the switch is in the HUD's status panel). When a new worker takes the shift
     the flaps ripple, the lamp on top turns for a few seconds, and Doris has a line ready
@@ -105,6 +106,18 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     and simple punctuation show, 20 at most, and the address instead if the name is empty
     or rude; shift messages are never shown. If the chain doesn't answer the board keeps
     what it had, or says LINE DOWN if it never had anything; nothing waits on it.
+  - *The Daily Glow* (`src/newsstand.ts`): at the front right, between the floor exit and
+    the front corner, a small 1950s street kiosk with its open side to the camera: teal
+    wood, a striped cream and orange awning, papers on racks, magazines pegged on a
+    string, yesterday's papers in a stack tied with twine, an honesty tin with a slot
+    marked "1 CAP", a patch or two and some rust. Nobody behind it, just a card: "BACK IN
+    5 MINUTES. SINCE 1957." E or a click opens its reading view: the Company Bulletin and
+    the Whitepaper (each opens on the website in a new tab), and the poster collection,
+    every poster in the game full size, previous and next (the arrow keys too), and the
+    latest papers. Beside it, a mustard coin-op newspaper box with the newest paper
+    behind its glass; E or a click there opens the papers straight away, newest first:
+    Doris's Wasteland Weather, shift reports, notices, memos, investor notes and the
+    Bunker Gazette.
   - *Reception* (`src/reception.ts`): on the left, between the left doorway and the rug
     but clear of the walk between them, a curved 1950s desk facing the rug: teal front,
     worn wood top, chrome trim, gold stripe, rust at the base, and a RECEPTION sign on
@@ -117,8 +130,8 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     smaller eyes with lashes, defined brows and red lips. Deep auburn hair in two victory
     rolls, with dark lines between the curls, above a teal headscarf worn as a band across
     the front of her hair and tied in a bow on her right side. She breathes, blinks, now
-    and then taps her papers straight, and turns her head to him when he comes near. Her
-    name is on the floor below the desk front. At the desk, E (or a click on her)
+    and then taps her papers straight, and turns her head to him when he comes near. When
+    she's lit, her name shows on the floor below the desk front. At the desk, E (or a click on her)
     and she says one line in a speech bubble to the left of her head, clear of the sign;
     the prompt hides while it's open (E brings the next line). The lines come in random
     order and none comes again until she has said them all, except the news from the
@@ -150,7 +163,7 @@ at load.
 
 The posters on the walls are our own published visuals: every `propaganda-*`,
 `glowcola-*` and `poster-*` image. Each visit picks a different set at random, never the
-same poster twice, a Glow-Cola poster by the vending machine, and where it can, each from
+same poster twice, a Glow-Cola poster by the left doorway, and where it can, each from
 a different group. The Company Notice Board shows the newest one. Stand in front of a poster and press E, or
 click it, to read it full size. Esc or a click closes it.
 
@@ -162,7 +175,11 @@ npm run posters -- /path/to/folder   # or any other folder
 ```
 
 This writes a small wall copy and a larger viewing copy of each poster (WebP) to
-`public/posters/`, plus `manifest.json` (id, title, date, paths). Those copies are
+`public/posters/`, plus `manifest.json` (id, title, date, paths). The same command copies
+the papers for The Daily Glow's newspaper box the same way into `public/news/`: every
+`weather-*` (Doris's Wasteland Weather), `shift-report-*`, `report-*`, `notice-*`,
+`memo-*`, `ceo-memo-*`, `investor-note-*` and `decommissioned-*` image and the Gazette
+(`meme-gazette`); new ones with those names are picked up when it's run again. Those copies are
 committed. The source folder is only read, never changed or committed. Without
 `public/posters/`, the room falls back to code-drawn posters.
 

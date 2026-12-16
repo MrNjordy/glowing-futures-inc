@@ -1,0 +1,159 @@
+{
+  "generated": "2026-12-16T08:33:01.754Z",
+  "posters": [
+    {
+      "id": "notice-burn-v2",
+      "group": "notice",
+      "category": "Notice",
+      "title": "Burn",
+      "date": "2026-12-15T18:55:05.079Z",
+      "wall": "news/wall/notice-burn-v2.webp",
+      "full": "news/full/notice-burn-v2.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "report-week2",
+      "group": "report",
+      "category": "Report",
+      "title": "Week 2",
+      "date": "2026-12-02T20:40:38.141Z",
+      "wall": "news/wall/report-week2.webp",
+      "full": "news/full/report-week2.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "meme-gazette",
+      "group": "meme-gazette",
+      "category": "The Bunker Gazette",
+      "title": "The Bunker Gazette",
+      "date": "2026-12-02T09:32:53.887Z",
+      "wall": "news/wall/meme-gazette.webp",
+      "full": "news/full/meme-gazette.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "notice-schedule-v3",
+      "group": "notice",
+      "category": "Notice",
+      "title": "Schedule",
+      "date": "2026-12-01T04:15:03.618Z",
+      "wall": "news/wall/notice-schedule-v3.webp",
+      "full": "news/full/notice-schedule-v3.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "notice-terminal",
+      "group": "notice",
+      "category": "Notice",
+      "title": "Terminal",
+      "date": "2026-11-30T22:34:46.663Z",
+      "wall": "news/wall/notice-terminal.webp",
+      "full": "news/full/notice-terminal.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "memo-contest",
+      "group": "memo",
+      "category": "Memo",
+      "title": "Contest",
+      "date": "2026-11-30T04:14:18.773Z",
+      "wall": "news/wall/memo-contest.webp",
+      "full": "news/full/memo-contest.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "shift-report-weekly",
+      "group": "shift-report",
+      "category": "Shift Report",
+      "title": "Weekly",
+      "date": "2026-11-25T21:47:45.016Z",
+      "wall": "news/wall/shift-report-weekly.webp",
+      "full": "news/full/shift-report-weekly.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "investor-note-1",
+      "group": "investor-note",
+      "category": "Investor Note",
+      "title": "No. 1",
+      "date": "2026-11-22T20:44:14.654Z",
+      "wall": "news/wall/investor-note-1.webp",
+      "full": "news/full/investor-note-1.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "decommissioned-weekend",
+      "group": "decommissioned",
+      "category": "Decommissioned",
+      "title": "Weekend",
+      "date": "2026-11-22T01:11:55.073Z",
+      "wall": "news/wall/decommissioned-weekend.webp",
+      "full": "news/full/decommissioned-weekend.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "weather-sunday",
+      "group": "weather",
+      "category": "Wasteland Weather",
+      "title": "Sunday",
+      "date": "2026-11-22T01:06:22.540Z",
+      "wall": "news/wall/weather-sunday.webp",
+      "full": "news/full/weather-sunday.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "decommissioned-1",
+      "group": "decommissioned",
+      "category": "Decommissioned",
+      "title": "No. 1",
+      "date": "2026-11-19T20:27:56.293Z",
+      "wall": "news/wall/decommissioned-1.webp",
+      "full": "news/full/decommissioned-1.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "ceo-memo-caps-support",
+      "group": "ceo-memo",
+      "category": "Memo from the CEO",
+      "title": "Caps Support",
+      "date": "2026-11-19T05:41:16.830Z",
+      "wall": "news/wall/ceo-memo-caps-support.webp",
+      "full": "news/full/ceo-memo-caps-support.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "weather-evening",
+      "group": "weather",
+      "category": "Wasteland Weather",
+      "title": "Evening",
+      "date": "2026-11-19T04:51:59.562Z",
+      "wall": "news/wall/weather-evening.webp",
+      "full": "news/full/weather-evening.webp",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "id": "shift-report-1",
+      "group": "shift-report",
+      "category": "Shift Report",
+      "title": "No. 1",
+      "date": "2026-11-19T03:28:12.033Z",
+      "wall": "news/wall/shift-report-1.webp",
+      "full": "news/full/shift-report-1.webp",
+      "width": 1080,
+      "height": 1080
+    }
+  ]
+}

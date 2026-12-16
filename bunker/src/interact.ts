@@ -2,10 +2,8 @@ import Phaser from 'phaser';
 
 // One rule for everything you can use, in every room:
 //
-// - Characters always show their name tag, placed so it never covers them; nothing else
-//   is drawn over it.
-// - Objects show no tag until they're lit; then a small tag with their name, in the same
-//   style.
+// - Nothing shows a name tag until it's lit; then a small tag with its name. A
+//   character's tag is placed so it never covers them, and nothing is drawn over it.
 // - Lit means the cursor is on it, or he stands close enough to use it (phones have no
 //   cursor). Of the ones close enough, only the nearest lights up, and only that one shows
 //   its "E · …" prompt.
@@ -22,7 +20,7 @@ type Pt = { x: number; y: number };
 export type Usable = {
   /** What its tag says. */
   name: string;
-  /** Characters keep their tag up; objects show it only when lit. */
+  /** Characters and objects light the same way; a character's tag sits on top of everything. */
   kind: 'character' | 'object';
   /** What glows and what the cursor finds (their drawn shapes, not boxes). */
   shapes: Shape[];
@@ -69,11 +67,11 @@ export class Interact {
     const tag = document.createElement('div');
     tag.className = `nametag ${u.kind}`;
     tag.textContent = u.name;
-    tag.hidden = u.kind === 'object';
+    tag.hidden = true;
     this.layer.append(tag);
     const e: Entry = { ...u, tag, lit: 0, glows: new Map() };
     for (const s of u.shapes) {
-      s.setInteractive({ pixelPerfect: true, alphaTolerance: 8, useHandCursor: true });
+      s.setInteractive({ pixelPerfect: true, alphaTolerance: 140, useHandCursor: true }); // not its faint floor shadow
       s.on('pointerover', () => { this.hovered = e; });
       s.on('pointerout', () => { if (this.hovered === e) this.hovered = null; });
       s.on('pointerdown', () => this.activate(e));
@@ -118,13 +116,13 @@ export class Interact {
       e.lit += (want - e.lit) * k;
       if (Math.abs(want - e.lit) < 0.01) e.lit = want;
       for (const s of e.shapes) this.glow(e, s);
-      // Its tag: characters always, objects while lit.
-      const show = e.kind === 'character' ? s0(e) : e.lit > 0.02;
+      // Its tag, while lit.
+      const show = e.lit > 0.02 && e.shapes.some((s) => s.visible);
       e.tag.hidden = !show;
       if (show) {
         const t = screen(e.tagAt?.() ?? this.above(e, 14));
         e.tag.style.left = `${t.x}px`; e.tag.style.top = `${t.y}px`;
-        e.tag.style.opacity = e.kind === 'character' ? '1' : String(Math.min(1, e.lit * 1.4));
+        e.tag.style.opacity = String(Math.min(1, e.lit * 1.4));
         e.tag.classList.toggle('lit', e.lit > 0.5);
       }
     }
@@ -136,7 +134,6 @@ export class Interact {
       const p = screen(near.promptAt?.() ?? this.above(near, near.kind === 'object' ? 36 : 14));
       this.promptEl.style.left = `${p.x}px`; this.promptEl.style.top = `${p.y}px`;
     }
-    function s0(e: Entry) { return e.shapes.some((s) => s.visible); }
   }
 
   /** A point `up` px above the top middle of its shapes. */
@@ -171,6 +168,10 @@ export class Interact {
     c.width = f.cutWidth + pad * 2; c.height = f.cutHeight + pad * 2;
     const ctx = c.getContext('2d', { willReadFrequently: true })!;
     ctx.drawImage(src, f.cutX, f.cutY, f.cutWidth, f.cutHeight, pad, pad, f.cutWidth, f.cutHeight);
+    // Only what's solid: a faint shadow drawn on the floor round it isn't its outline.
+    const d = ctx.getImageData(0, 0, c.width, c.height), a = d.data;
+    for (let i = 3; i < a.length; i += 4) a[i] = a[i] > 140 ? 255 : 0;
+    ctx.putImageData(d, 0, 0);
     return { c, ctx };
   }
 
@@ -180,21 +181,20 @@ export class Interact {
     if (e.lit <= 0) { g?.img.setVisible(false); return; }
     const key = `glow:${s.texture.key}:${s.frame.name}:${e.version?.() ?? 0}`;
     if (!this.made.has(key)) {
-      // A crisp green rim just outside the outline, and a soft haze beyond it.
+      // A fine green rim just outside the outline, and a soft haze beyond it.
       const { c: sil, ctx: sc } = this.silhouette(s, PAD);
       const solid = document.createElement('canvas'); solid.width = sil.width; solid.height = sil.height;
       const so = solid.getContext('2d')!;
       so.drawImage(sil, 0, 0); so.globalCompositeOperation = 'source-in'; so.fillStyle = GREEN; so.fillRect(0, 0, sil.width, sil.height);
       sc.clearRect(0, 0, sil.width, sil.height);
-      sc.shadowColor = GREEN; sc.shadowBlur = 7;
-      for (let i = 0; i < 2; i++) sc.drawImage(solid, 0, 0);
-      sc.shadowBlur = 0; sc.globalAlpha = 0.9;
-      for (let a = 0; a < 8; a++) sc.drawImage(solid, Math.round(Math.cos(a * Math.PI / 4) * 2), Math.round(Math.sin(a * Math.PI / 4) * 2));
+      sc.shadowColor = GREEN; sc.shadowBlur = 6;
+      sc.globalAlpha = 0.75; sc.drawImage(solid, 0, 0);
+      sc.shadowBlur = 0; sc.globalAlpha = 0.55;
+      for (let a = 0; a < 8; a++) sc.drawImage(solid, Math.cos(a * Math.PI / 4) * 1.2, Math.sin(a * Math.PI / 4) * 1.2);
       sc.globalAlpha = 1;
       // Not over the thing itself: only round it.
       sc.globalCompositeOperation = 'destination-out';
-      const f = s.frame;
-      sc.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, f.cutWidth, f.cutHeight, PAD, PAD, f.cutWidth, f.cutHeight);
+      sc.drawImage(this.silhouette(s, PAD).c, 0, 0);
       if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
       this.scene.textures.addCanvas(key, sil);
       this.made.add(key);

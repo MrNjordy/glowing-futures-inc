@@ -29,7 +29,7 @@ export function openNotice(p: Poster) {
     foot: 'POSTED ' + new Date(p.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase() + ' · MANAGEMENT THANKS YOU FOR READING' });
 }
 
-/** The same sheet for anything else worth reading full size (the map board). */
+/** The same sheet for anything else worth reading full size (the map). */
 export function openSheet(o: { cat: string; title: string; src: string; alt: string; foot: string }) {
   cat.textContent = o.cat.toUpperCase();
   title.textContent = o.title;
