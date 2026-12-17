@@ -1,5 +1,5 @@
 // Serves the site, a read-only RPC proxy at /rpc, the vault's stock prices at /prices and the fund's strategies at /fund.
-// The private RPC URL lives in the Cloudflare secret RPC_URL and never reaches the browser.
+// The private RPC URLs live in the Cloudflare secrets RPC_URL and RPC_URL_2 (backup) and never reach the browser.
 const ALLOWED = new Set([
   "eth_call", "eth_blockNumber", "eth_chainId", "eth_getLogs",
   // read-only calls the wallet library makes around a transaction (balances, gas, receipts)
@@ -85,7 +85,7 @@ const SEED = { block: 139348166, strategies: {
 } };
 const FUND_TTL = 600, LOG_STEP = 400000, MAX_STEPS = 10, BEHIND = 20000;   // ~36 min of blocks
 async function chainCall(env, method, params) {
-  for (const url of [env.RPC_URL, "https://rpc.mainnet.chain.robinhood.com"].filter(Boolean)) {
+  for (const url of [env.RPC_URL, env.RPC_URL_2, "https://rpc.mainnet.chain.robinhood.com"].filter(Boolean)) {
     try {
       const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
       const j = r.ok ? await r.json() : null;
@@ -144,7 +144,8 @@ export default {
     if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
     const origin = req.headers.get("origin");
     if (origin && new URL(origin).host !== url.host) return new Response("Forbidden", { status: 403 });
-    if (!env.RPC_URL) return new Response("RPC not configured", { status: 503 });
+    const urls = [env.RPC_URL, env.RPC_URL_2].filter(Boolean);   // private endpoints in order; the browser falls back to the public one
+    if (!urls.length) return new Response("RPC not configured", { status: 503 });
 
     const text = await req.text();
     if (text.length > MAX_BODY) return new Response("Too large", { status: 413 });
@@ -154,7 +155,17 @@ export default {
     if (!calls.length || calls.length > MAX_BATCH || !calls.every(okCall))
       return new Response("Method not allowed", { status: 400 });
 
-    const up = await fetch(env.RPC_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    return new Response(up.body, { status: up.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    // Next endpoint when one fails or is out of quota (HTTP error, or a JSON-RPC error with no results)
+    for (const u of urls) {
+      try {
+        const up = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        if (!up.ok) continue;
+        const out = await up.text();
+        let j; try { j = JSON.parse(out); } catch { continue; }
+        if (!Array.isArray(j) && j && j.error && j.result === undefined && [429, -32005].includes(j.error.code)) continue;
+        return new Response(out, { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      } catch { /* next endpoint */ }
+    }
+    return new Response("Upstream RPC unavailable", { status: 502 });
   }
 };
