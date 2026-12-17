@@ -31,7 +31,8 @@ STATUS_EVERY = 30  # seconds between status writes
 FAIL_ALERT_EVERY = 15 * 60  # at most one alert per order about failed takes in this time
 GAS_ALERT_EVERY = 6 * 3600
 DOWN_ALERT_AFTER = 5 * 60  # loop errors for this long before saying so
-ORDERS_EVERY = 60  # seconds between full re-reads of the orders
+ORDERS_EVERY = 60  # seconds between checks for new orders
+FULL_READ_EVERY = 10 * 60  # seconds between full re-reads of the open orders; ready() guards every take in between
 
 ORDER_TUPLE = {
     "type": "tuple",
@@ -102,6 +103,8 @@ class ShiftsKeeper:
         self.orders: dict[int, dict] = {}  # open orders only
         self.closed: set[int] = set()  # cancelled or expired: never read again
         self.last_read = 0.0
+        self.last_full_read = 0.0
+        self.known_count = 0  # orders read so far: the quick read only looks at newer ones
         self.last_reason: dict[int, str] = {}
 
         self.telegram = self.load_telegram()
@@ -149,11 +152,12 @@ class ShiftsKeeper:
     def save_state(self) -> None:
         STATE_FILE.write_text(json.dumps(self.state, indent=2))
 
-    def read_orders(self) -> None:
+    def read_orders(self, full: bool = True) -> None:
+        """Every open order when full; otherwise only orders placed since the last read (saves RPC quota)."""
         functions = self.scheduler.functions
         count = functions.orderCount().call()
         now = time.time()
-        for order_id in range(count):
+        for order_id in range(0 if full else self.known_count, count):
             if order_id in self.closed:
                 continue
             owner, expires_at, cancelled, max_price, budget, shifts, message = functions.getOrder(order_id).call()
@@ -169,11 +173,16 @@ class ShiftsKeeper:
                 "budget": budget,
                 "shifts": shifts,
             }
+        self.known_count = count
         self.last_read = now
+        if full:
+            self.last_full_read = now
 
     def check(self) -> None:
-        if time.time() - self.last_read >= ORDERS_EVERY:
+        if time.time() - self.last_full_read >= FULL_READ_EVERY:
             self.read_orders()
+        elif time.time() - self.last_read >= ORDERS_EVERY:
+            self.read_orders(full=False)
         if not self.orders:
             return
         price = self.mine.functions.currentPrice().call()
@@ -229,12 +238,12 @@ class ShiftsKeeper:
                     f"Shift taken for order {order['id']} ({order['owner'][:6]}\u2026{order['owner'][-4:]}) at ${price / 1e6:.2f}"
                     f" (limit ${order['max_price'] / 1e6:.2f}). https://robin.etherscan.io/tx/0x{receipt.transactionHash.hex().removeprefix('0x')}"
                 )
-            self.read_orders()  # budgets changed and the shift moved on
+            self.read_orders(full=bool(receipt))  # after a take, budgets changed: read them all again
             return  # one shift at a time: the price has just doubled
 
     def snapshot(self) -> dict:
         if time.time() - self.last_read >= ORDERS_EVERY:
-            self.read_orders()
+            self.read_orders(full=False)
         price = self.mine.functions.currentPrice().call()
         snapshot = {
             "scheduler": self.scheduler.address,

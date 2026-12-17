@@ -93,8 +93,8 @@ class FallbackProvider(HTTPProvider):
 
 
 def connect(config: dict, env: dict[str, str]) -> Web3:
-    """Private RPC from .env (RPC_URL) when set, with the public endpoint in config.json as fallback."""
-    urls = [url for url in (env.get("RPC_URL"), config.get("rpc_url")) if url]
+    """Private RPCs from .env (RPC_URL, then the backup RPC_URL_2) when set, with the public endpoint in config.json as fallback."""
+    urls = [url for url in (env.get("RPC_URL"), env.get("RPC_URL_2"), config.get("rpc_url")) if url]
     return Web3(FallbackProvider(urls))
 
 
