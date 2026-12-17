@@ -25,6 +25,7 @@ function okCall(c) {
   return span >= 0 && span < MAX_SPAN;
 }
 const MAX_BATCH = 20, MAX_BODY = 16384;
+const json = j => new Response(JSON.stringify(j), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 // The vault's holdings. Prices come from the Robinhood Chain explorer, fetched here so the browser never calls it directly.
 const HOLDINGS = [
@@ -155,16 +156,23 @@ export default {
     if (!calls.length || calls.length > MAX_BATCH || !calls.every(okCall))
       return new Response("Method not allowed", { status: 400 });
 
-    // Next endpoint when one fails or is out of quota (HTTP error, or a JSON-RPC error with no results)
-    for (const u of urls) {
+    // Next endpoint when one fails or is out of quota. Batches go up in parts of 3 (dRPC's free plan refuses larger ones), in parallel.
+    const post = async (u, payload) => {
       try {
-        const up = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-        if (!up.ok) continue;
-        const out = await up.text();
-        let j; try { j = JSON.parse(out); } catch { continue; }
-        if (!Array.isArray(j) && j && j.error && j.result === undefined && [429, -32005].includes(j.error.code)) continue;
-        return new Response(out, { headers: { "content-type": "application/json", "cache-control": "no-store" } });
-      } catch { /* next endpoint */ }
+        const up = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+        if (!up.ok) return null;
+        const j = JSON.parse(await up.text());
+        const items = Array.isArray(j) ? j : [j];
+        if (items.some(x => x && x.error && x.result === undefined && [429, -32005].includes(x.error.code))) return null;
+        return j;
+      } catch { return null; }
+    };
+    for (const u of urls) {
+      if (!Array.isArray(body)) { const j = await post(u, body); if (j) return json(j); continue; }
+      const parts = [];
+      for (let i = 0; i < body.length; i += 3) parts.push(body.slice(i, i + 3));
+      const got = await Promise.all(parts.map(p => post(u, p)));
+      if (got.every(Array.isArray)) return json(got.flat());
     }
     return new Response("Upstream RPC unavailable", { status: 502 });
   }
