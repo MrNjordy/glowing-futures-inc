@@ -54,9 +54,15 @@ and its tunnel. Elsewhere: the doorways.
 
 Where everything is lives in one place, at the bottom of `src/rooms.ts`: `FLOORS`, the
 elevator's stops, and `PLACES`, every room and corridor, built or not, floor by floor,
-west to east, each with where its doorways lead. The elevator, the doorways (their signs
-and tags, open or closed) and the wall map all read from it: moving or reconnecting a
-room is editing that list, and building a room that's on it opens every way to it.
+west to east, each with where its back corner stands on its floor's plan (`at`, in tiles)
+and its doorways (`doors`: any of the four sides, as many as it needs, each with where it
+leads, its size, its sign and how its door looks). Rooms stand side by side on the plan,
+and a doorway in one lines up exactly with the doorway that faces it; where two walls
+don't quite touch, as between the Pension Office and the Vault, a short passage is drawn
+between them. `planProblems` checks all that when the game starts and says in the console
+what doesn't fit. The elevator, the doors (their signs and tags, open or closed) and the
+wall map all read from the list: moving or reconnecting a room is editing it, and building
+a room that's on it opens every way to it.
 
 - LEVEL 0 · MAIN FLOOR: The Vault · Pension Office · West Corridor · **Lobby** · East
   Corridor · Break Room · Residential Wing.
@@ -69,18 +75,35 @@ Shaft. Every built room opens directly with `?room=<id>` (`?room=west`, `?room=p
 
 ### Doorways
 
-Rooms on the same floor are joined by doorways you walk through (`src/doors.ts`). A room
-has at most two: one in its back-left wall, one on its open front-right side, so going
-west is always up and left on the screen and he comes in at the doorway that leads back.
-A room says where its doorways are; the layout says where they go. A doorway follows the
-same rule as everything else: lit when he's near it or the cursor is on it, tagged with
-where it goes. Walk out through it (or press E, or click it): the room fades out and the
-next one in, about half a second, no reload. One that leads somewhere not built yet has a
-striped trestle across it: "UNDER CONSTRUCTION. MIND THE PAINT." (and a pot of it).
+A floor is one continuous place: rooms are joined by real doors (`src/doors.ts`) that
+open as he gets close and close behind him, each in the style of the wall it's in: two
+steel plates that slide apart between the Lobby and the corridor, a wooden door with
+frosted glass to the Pension Office, the thick square bank door, wheel and all, to the
+Vault. A door belongs to the room whose back wall it's in; from the other side it's cut
+low, with the wall. A doorway follows the same rule as everything else: lit when he's near
+it or the cursor is on it, tagged with where it goes. Walk through it, press E, click it,
+or click a spot he can see in the next room: he walks there. One that leads somewhere not
+built yet has a striped trestle across it: "UNDER CONSTRUCTION. MIND THE PAINT." (and a
+pot of it).
+
+### Seeing the next room
+
+The room he's in is fully lit. The rooms it opens onto are there beside it, dimmed and a
+little blue, with no tags or prompts; anything further is dark (`src/neighbours.ts`).
+
+- *Still pictures:* only his own room is alive. A room next door is a picture of itself,
+  taken once by the graphics card when it's ready.
+- *Walls:* a wall of the next room that would hide him or his room drops to a low edge,
+  and rises again as he walks in; the one he leaves behind sinks if it's in the way.
+- *Walking through:* half way through the doorway the two rooms swap. Over half a second
+  the new one lights up, the old one dims and the camera glides across; the room's name
+  and the address follow.
+- *Nothing hides him:* anything tall that comes between him and the camera goes
+  see-through while he's behind it (`src/cover.ts`).
 
 The wall map in the Lobby is drawn from the layout, and E opens it large: rooms that are
 open are lit, the others say UNDER CONSTRUCTION, the elevator's stops are marked, and a
-click on an open room takes him straight there.
+click on an open room takes him straight there, with a quick fade.
 
 ### The elevator
 
@@ -100,17 +123,20 @@ HUD's switch.
 
 Rooms change inside the running game, never by reloading the page (`src/world.ts`), so
 whatever lives on the page carries on from room to room (later, a connected wallet and
-any transaction it's in the middle of). The next room is built behind the ride. Each room
-is its own scene: when he leaves, it is shut down and removed with everything it made:
+any transaction it's in the middle of). Each room is its own scene. The one he's in runs;
+the ones next to it are made ready a few milliseconds a frame (a room's builder stops,
+`yield`, between pieces) and then sleep until he walks in. Two rooms away, a room is freed:
+it is shut down and removed with everything it made:
 its objects, timers, tweens, lights, the textures and animations it drew, the page
-listeners it added (added with `{ signal: scene.life }`, which is aborted on leaving),
-its tags and speech bubbles. What was loaded from files stays, for the next visit, as do
+listeners it added (added with `{ signal: scene.life }`, which is aborted then),
+its tags and speech bubbles (added to `scene.hud`, shown only while he's there). What was loaded from files stays, for the next visit, as do
 the few things made once for the whole game (`KEEP` in `src/draw.ts`). Shared for as
 long as the page is open: one company feed (`companyFeed` in `src/company.ts`, which a
 room listens to while it's up and gets the last reading from at once) and one sound
 switch with one audio context (`src/sound.ts`). The address follows him (`?room=mine`),
 so a room's link can be shared, and the browser's back and forward buttons take him
-between the rooms he's been in, through the doorway or by the elevator.
+between the rooms he's been in, with a quick fade or by the elevator. An elevator ride
+still hides the next floor being built.
 
 Every sign and bit of lettering painted in the world (RECEPTION, WELCOME HOME, the door
 sign, GLOW-COLA, the notices) is in Bebas Neue, the website's headline face; the pixel
@@ -265,8 +291,8 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
   - *Light:* warm, from green-shaded wall lamps and a bank lamp on the writing desk; a
     warm light on the clock.
   - *The way to the vault:* in the left wall, a thick square steel frame, bolted, and the
-    vault's door standing open against it: a heavy square slab, rivets round its face, a
-    six-spoked wheel, its locking bolts standing out of an edge as thick as a wall.
+    vault's door in it: a heavy square slab, rivets round its face, a six-spoked wheel,
+    an edge nearly as thick as a wall. It swings open as he comes up to it.
 - **The Vault** (`?room=vault`, `src/vault.ts`): 16×12, its walls about a third taller
   than the other rooms' (390 px), so he feels small in there: the company's treasure room.
   Grand, silent and proud. Empty for now.
@@ -296,7 +322,18 @@ player's head (`src/toon.ts`) and can paint onto a surface another layer made (t
 on the head, a dress on the torso, a scarf over the hair), so a new character is mostly a
 new outfit, hair and accessories on the same body and head. Each is two sprites, the
 body in a few poses and the head at several turns with eyes open and shut, rendered once
-at load.
+and kept.
+
+### Later, room by room
+
+For when each room is personalised:
+- **The Vault:** the walls and floor are too dark to read, especially on a phone. Lift
+  them enough to see the safe-deposit boxes, the gold stripe and the steel floor; keep the
+  dark gradient at the top and the gold spotlights as the strongest light.
+- **West Corridor:** brighter and cleaner, so the cream, the teal and the green lino read
+  clearly. The flickering tube looks as if it lies across the window: hang it from the
+  ceiling.
+- **Pension Office:** leave the floor bare until the counter is in.
 
 ## Posters
 

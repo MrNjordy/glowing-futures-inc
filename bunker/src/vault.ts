@@ -4,7 +4,7 @@ import { HH, HW, iso } from './iso';
 import { type Pt, box, canvas, poly, put, rng, standing } from './draw';
 import { bottleCap, paintHeap } from './mine';
 import type { BunkerScene } from './BunkerScene';
-import type { RoomContent } from './rooms';
+import { type RoomContent, doorOn } from './rooms';
 
 // The Vault: the company's treasure room. Grand, silent and proud. Dark polished steel
 // underfoot, softly reflecting, the company seal inlaid in brass at the centre; dark teal
@@ -38,15 +38,18 @@ export class Vault implements RoomContent {
   private lensIris?: Phaser.GameObjects.Image;
   private lensAt = { x: 0, y: 0 };
 
-  constructor(scene: BunkerScene) {
+  *build(scene: BunkerScene): Generator<void, void> {
     const rand = rng(97);
     put(scene, 'vaultFloor', paintFloor(rng(13)));
     scene.add.image(iso(0, H).x, 0, 'vaultFloor').setOrigin(0, 0).setDepth(-10000).setPipeline('Light2D');
 
+    yield;
     decal(scene, 'vaultWallNE', 'ne', W, WALL_H, (ctx, w, h) => paintWall(ctx, w, h, rand, 1));
+    yield;
     decal(scene, 'vaultWallNW', 'nw', H, WALL_H, (ctx, w, h) => paintWall(ctx, w, h, rand, 5001));
     scene.add.image(0, -WALL_H, 'vaultWallNE').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
     scene.add.image(iso(0, H).x, -WALL_H, 'vaultWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
+    yield;
 
     // The caps: neat stacks along the back walls, a few spilled heaps.
     const stacks = (key: string, gx: number, gy: number, n: number, seed: number) => {
@@ -63,6 +66,7 @@ export class Vault implements RoomContent {
       scene.solids.push({ x0: gx - 0.6 * sc, y0: gy - 0.4 * sc, x1: gx + 0.6 * sc, y1: gy + 0.4 * sc });
     };
     heap('vaultHeapA', 4.85, 1.4, 41, 1.1); heap('vaultHeapB', 1.5, 9.3, 43, 1.0); heap('vaultHeapC', 13.3, 1.5, 47, 0.8);
+    yield;
 
     // The five columns, in a half circle behind the seal.
     if (!scene.textures.exists('vaultCone')) put(scene, 'vaultCone', paintCone());
@@ -85,9 +89,10 @@ export class Vault implements RoomContent {
       scene.lights.addLight(c.x, c.y - COL.obj, 190, ex.color, 0.6);
       if (i === 2) { this.lens = img; this.lensAt = { x: c.x, y: c.y - COL.obj }; this.lensIris = scene.add.image(c.x, c.y - COL.obj, 'glow').setTint(0xff6a3a).setBlendMode(Phaser.BlendModes.ADD).setScale(0.09).setAlpha(0.9).setDepth(d + 0.016); }
     });
+    yield;
 
     // The way in: the bank door's frame, as thick as a wall, at the front right.
-    const dd = scene.room.doors!.east!;
+    const dd = doorOn(scene.room.id, 'east')!;
     // (The near side is cut away low, like the room's front, so he's never hidden behind it.)
     put(scene, 'vaultJamb', paintJamb(222, true).c);
     put(scene, 'vaultJambCut', paintJamb(34, false).c);

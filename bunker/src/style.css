@@ -12,6 +12,9 @@ html, body { margin: 0; height: 100%; background: #0b100e; overflow: hidden; }
   position: fixed; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse at 50% 48%, transparent 55%, rgba(0,0,0,.35) 82%, rgba(0,0,0,.7) 100%);
 }
+#vignette { transition: opacity .5s ease; }
+/* What a room puts on the page (tags, speech): shown only while he's in it. */
+.room-hud[hidden] { display: none; }
 #hud { position: fixed; inset: 0; pointer-events: none; font-family: 'Pixelify Sans', monospace; color: var(--cream); }
 .panel {
   position: absolute; background: color-mix(in srgb, var(--teal) 88%, transparent);

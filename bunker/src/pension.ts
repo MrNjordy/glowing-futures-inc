@@ -2,10 +2,10 @@ import Phaser from 'phaser';
 import { C, decal, text } from './decor';
 import { HH, HW, iso } from './iso';
 import { type Pt, box, canvas, poly, put, rng, standing } from './draw';
-import { cutWest, westBeyond } from './doors';
+import { cutWest } from './doors';
 import { audio, soundOn } from './sound';
 import type { BunkerScene } from './BunkerScene';
-import type { RoomContent } from './rooms';
+import { type RoomContent, doorOn } from './rooms';
 
 // The Pension Office: a quiet, cosy old savings office, warm and a little sleepy. Worn
 // herringbone wood under a long faded green runner; dark wood panelling below, faded
@@ -18,7 +18,7 @@ import type { RoomContent } from './rooms';
 // DAY 0 · 1x to DAY 28 · 3x, its pendulum swinging slowly (a soft tick with the sound on):
 // PATIENCE IS PAID. Walls of small numbered brass drawers either side, one a little open
 // with a bottle cap showing. The floor in front of the clock is kept clear for the counter
-// to come. The vault's door, a heavy square bank door, stands open in the left wall.
+// to come. The vault's door, a heavy square bank door (src/doors.ts), is in the left wall.
 
 const FT = 70, U = 100;
 const W = 11, H = 9, WALL_H = 280; // snug
@@ -29,28 +29,29 @@ const DRAWERS = [[0.55, 4.0], [7.0, 10.45]] as const;
 const SCONCES = { ne: [3.55, 7.45], nw: [7.75], up: 196, crown: 256 };
 const WINDOW = { gy: 1.9, tiles: 2.3, lo: 96, hi: 222 };
 const RUNNER = { gy: 5.6, half: 0.62 };
-/** The vault's door, standing open against the back of its doorway. */
-const VDOOR = { len: 1.95, thick: 0.42, h: 188 };
 
 export class Pension implements RoomContent {
-  private pendulum: Phaser.GameObjects.Image;
+  private pendulum!: Phaser.GameObjects.Image;
   private lastSide = 0;
 
-  constructor(scene: BunkerScene) {
-    const rand = rng(83), room = scene.room, vd = room.doors!.west!;
+  *build(scene: BunkerScene): Generator<void, void> {
+    const rand = rng(83), room = scene.room, vd = doorOn(room.id, 'west')!;
     put(scene, 'penFloor', paintFloor(rng(5)));
     scene.add.image(iso(0, H).x, 0, 'penFloor').setOrigin(0, 0).setDepth(-10000).setPipeline('Light2D');
+    yield;
 
     // The false window's painting, lit from behind (unlit: it glows).
     decal(scene, 'penView', 'nw', WINDOW.tiles, WINDOW.hi - WINDOW.lo, (ctx, w, h) => paintView(ctx, w, h, rng(29)));
     scene.onWall('penView', 'nw', WINDOW.gy, (WINDOW.lo + WINDOW.hi) / 2).setDepth(-4999).resetPipeline();
 
+    yield;
     decal(scene, 'penWallNE', 'ne', W, WALL_H, (ctx, w, h) => {
       paintWall(ctx, w, h, rand, []);
       for (const [a, b] of DRAWERS) drawerBank(ctx, a * FT, b * FT, h, rand, a > 5);
       paintClock(ctx, CLOCK.gx * FT, h, rand);
       for (const gx of SCONCES.ne) pictureLamp(ctx, gx * FT, h - SCONCES.crown);
     });
+    yield;
     decal(scene, 'penWallNW', 'nw', H, WALL_H, (ctx, w, h) => {
       paintWall(ctx, w, h, rand, [H - 3.4]); // (flat x, in tiles: a panel missing at gy 3.4)
       // The false window's frame: it's a window, honestly.
@@ -66,7 +67,7 @@ export class Pension implements RoomContent {
       vaultFrame(ctx, (H - vd.at) * FT, vd.half * FT, h, vd.h!, rand);
       for (const gy of SCONCES.nw) sconce(ctx, (H - gy) * FT, h - SCONCES.up);
     });
-    westBeyond(scene, { floor: '#2a3332', wall: '#1d3a38', h: vd.h, stripe: 'rgba(240,168,58,0.7)' });
+    yield;
     scene.add.image(0, -WALL_H, 'penWallNE').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
     scene.add.image(iso(0, H).x, -WALL_H, 'penWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
 
@@ -75,12 +76,7 @@ export class Pension implements RoomContent {
     const pv = iso(CLOCK.gx, 0);
     this.pendulum = scene.add.image(pv.x, pv.y - CLOCK.pivot, 'penPendulum').setOrigin(0.5, 0.03).setDepth(-4949).setPipeline('Light2D');
 
-    // The vault's door, open, standing back against its doorway's far side.
-    const door = paintVaultDoor(rng(11));
-    put(scene, 'penVaultDoor', door.c);
-    const dy0 = vd.at - vd.half - 0.14 - VDOOR.thick;
-    scene.prop('penVaultDoor', 0.05, dy0, VDOOR.len, VDOOR.thick, { dy: 12 });
-
+    yield;
     // A writing desk with a green bank lamp, at the front of the left wall.
     const desk = paintDesk(rng(2));
     put(scene, 'penDesk', desk.c);
@@ -354,46 +350,6 @@ function vaultFrame(ctx: CanvasRenderingContext2D, cx: number, half: number, flo
   text(ctx, 'THE VAULT', cx, y0 - 15.5, 8, C.gold);
   // The hinge side's welded patch.
   ctx.fillStyle = 'rgba(160,120,60,0.3)'; ctx.fillRect(x0 + 4, floor - 60 - rand() * 40, t - 8, 24);
-}
-
-/** The vault's door, open: a thick square steel slab; the face we see has the spoked wheel. */
-function paintVaultDoor(rand: () => number) {
-  const { len, thick, h } = VDOOR, s = standing(len, thick, h, 12), { ctx, P } = s;
-  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.moveTo(...P(0, 0)); ctx.lineTo(...P(len, 0)); ctx.lineTo(...P(len + 0.3, thick + 0.25)); ctx.lineTo(...P(0, thick + 0.25)); ctx.fill();
-  box(ctx, P, 0, 0, len, thick, 0, h, ['#4c5a56', '#3e4c48', '#2c3634']);
-  // The face: a raised square, rivets round it, the wheel.
-  const F = (u: number, z: number): Pt => P(u, thick, z);
-  poly(ctx, [F(0.12, 14), F(len - 0.12, 14), F(len - 0.12, h - 14), F(0.12, h - 14)], '#46544f');
-  ctx.strokeStyle = '#5e6e68'; ctx.lineWidth = 2; ctx.beginPath(); for (const p of [F(0.12, h - 14), F(len - 0.12, h - 14)]) ctx.lineTo(...p); ctx.stroke();
-  for (let k = 0; k <= 10; k++) for (const z of [8, h - 8]) { const [x, y] = F(0.06 + (k / 10) * (len - 0.12), z); ctx.fillStyle = '#1e2624'; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill(); }
-  for (let k = 0; k <= 8; k++) for (const u of [0.06, len - 0.06]) { const [x, y] = F(u, 8 + (k / 8) * (h - 16)); ctx.fillStyle = '#1e2624'; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill(); }
-  // The wheel: a hub and six spokes with knobs, on the door's face (sheared with it).
-  const [wx, wy] = F(len / 2, h * 0.52), R = 34, sx = 0.78, k = HH / HW;
-  const at = (a: number, r: number): Pt => [wx + Math.cos(a) * r * sx, wy + Math.sin(a) * r + Math.cos(a) * r * sx * k];
-  ctx.strokeStyle = '#8a6a2a'; ctx.lineWidth = 6; ctx.beginPath(); for (let i = 0; i <= 40; i++) ctx.lineTo(...at((i / 40) * Math.PI * 2, R)); ctx.stroke();
-  ctx.strokeStyle = '#e0b860'; ctx.lineWidth = 2; ctx.beginPath(); for (let i = 0; i <= 40; i++) ctx.lineTo(...at((i / 40) * Math.PI * 2, R - 1.5)); ctx.stroke();
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.3;
-    ctx.strokeStyle = '#a07a30'; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(...at(a, R + 12)); ctx.stroke();
-    const [kx, ky] = at(a, R + 13); ctx.fillStyle = '#d8b050'; ctx.beginPath(); ctx.arc(kx, ky, 4, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.fillStyle = '#d8b050'; ctx.beginPath(); ctx.arc(wx, wy, 10, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#6a4a18'; ctx.beginPath(); ctx.arc(wx, wy, 4, 0, Math.PI * 2); ctx.fill();
-  // The end: as thick as a wall, the locking bolts standing out of it.
-  for (let i = 0; i < 4; i++) {
-    const z = 30 + i * ((h - 60) / 3);
-    for (const v of [thick * 0.32, thick * 0.68]) {
-      const [bx, by] = P(len, v, z), [ex, ey] = P(len + 0.22, v, z);
-      ctx.strokeStyle = '#1a201e'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(bx, by + 1); ctx.lineTo(ex, ey + 1); ctx.stroke();
-      ctx.strokeStyle = '#a8b4ae'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
-      ctx.fillStyle = '#d8e0da'; ctx.beginPath(); ctx.arc(ex, ey, 3, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  // Hinges on the far edge, a maker's plate.
-  for (const z of [30, h - 40]) { const [x, y] = P(0, thick, z); ctx.fillStyle = '#2a3230'; ctx.fillRect(x - 6, y - 14, 8, 28); }
-  const [mx, my] = F(len / 2, 34);
-  ctx.save(); ctx.setTransform(1, k, 0, 1, mx, my); ctx.fillStyle = '#b8892e'; ctx.fillRect(-30, -6, 60, 12); text(ctx, 'GLOWING FUTURES INC.', 0, 0.5, 4, '#2a1a08'); ctx.restore();
-  for (let n = 0; n < 30; n++) { const [x, y] = F(0.15 + rand() * (len - 0.3), 20 + rand() * (h - 40)); ctx.fillStyle = `rgba(120,70,30,${rand() * 0.25})`; ctx.fillRect(x, y, 2 + rand() * 5, 1 + rand() * 3); }
-  return s;
 }
 
 /** A small writing desk, its green bank lamp and a blotter. */

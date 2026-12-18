@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, grid, iso } from './iso';
-import { type DoorSpot, ROOMS, type RoomContent, type RoomSpec, type Side, doorFrom, doorTo } from './rooms';
-import { type Arrival, type RoomStart, goTo, roomReady } from './world';
-import { setupDoors } from './doors';
+import { type Link, ROOMS, type RoomContent, type RoomId, type RoomSpec, atDoor, linksOf } from './rooms';
+import { type Arrival, type RoomStart, cross, isReady, roomReady } from './world';
+import { type Door, inDoorway, setupDoors } from './doors';
+import { Neighbours, type Still, behindWall, buildLowWalls, droppedWalls } from './neighbours';
+import { Cover } from './cover';
 import { fallbackPoster, makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 import { Interact } from './interact';
@@ -90,12 +92,31 @@ export class BunkerScene extends Phaser.Scene {
   interact!: Interact;
   /** While true (riding the elevator) he's moved by whoever set it, not by the keys or clicks. */
   hold = false;
-  private follow?: Phaser.GameObjects.Light;   // the room's light that goes where he goes
+  follow?: Phaser.GameObjects.Light;   // the room's light that goes where he goes
   private postersUsed = new Set<string>();
   private groupsShown = new Set<string>();
-  /** The open doorways' ways through the walls: he may step out of the room there. */
-  private passages: { side: Side; d: DoorSpot }[] = [];
-  private leaving = false;
+  /** The doors to the rooms next door, and how he gets through them. */
+  private doors: Door[] = [];
+  /** What stands between this room and a neighbour (doors, passages): drawn by whichever room he's in. */
+  readonly between: { to: RoomId; obj: Phaser.GameObjects.Image }[] = [];
+  /** The low edges that stand in for its back walls when they're dropped. */
+  low!: { nw: Phaser.GameObjects.Graphics; ne: Phaser.GameObjects.Graphics };
+  /** The rooms next door showing now. */
+  beside: { id: RoomId; still: Still }[] = [];
+  /** The last picture taken of this room, for when he walks in. */
+  lastStill?: Still;
+  /** Where he was headed as he walked out. */
+  heading?: { link: Link; at: { x: number; y: number } };
+  private neighbours = new Neighbours(this);
+  private cover!: Cover;
+  /** Where he's headed in the next room, once through the doorway (that room's tiles). */
+  private onward?: { link: Link; at: { x: number; y: number } };
+  private entering = 0;     // seconds since he walked in, while the room lights up
+  private standby = false;
+  private making?: Generator<void, RoomContent>;
+  /** This room's own tags and bubbles on the page, shown only while he's in it. */
+  readonly hud = document.createElement('div');
+  private made = { tex: new Set<string>(), anim: new Set<string>() };
 
   constructor(key = 'bunker') { super(key); this.life = this.ending.signal; }
 
@@ -103,26 +124,76 @@ export class BunkerScene extends Phaser.Scene {
     this.room = ROOMS[data.room] ?? ROOMS.lobby;
     this.arrival = data.arrival;
     this.W = this.room.w; this.H = this.room.h;
+    this.standby = !!data.standby;
     this.pos = { ...this.room.spawn };
-    // Through a doorway: in at the one that leads back, a step inside, facing in.
-    const side = data.arrival?.kind === 'door' ? doorFrom(this.room.id, data.arrival.from) : undefined, d = side && this.room.doors?.[side];
-    if (side && d) {
-      this.pos = side === 'west' ? { x: 0.35, y: d.at } : { x: this.W - 0.35, y: d.at };
-      this.face = side === 'west' ? 'SE' : 'NW';
-      this.path = [side === 'west' ? { x: 1.8, y: d.at } : { x: this.W - 1.8, y: d.at }];
-    }
+    // By the back button, through a doorway: in at the one that leads back, a step inside.
+    const from = data.arrival?.kind === 'door' ? data.arrival.from : undefined, l = from && linksOf(this.room.id).find((k) => k.to === from);
+    if (l) { this.pos = atDoor(this.room, l.door, -0.35); this.path = [atDoor(this.room, l.door, -1.8)]; }
+    this.hud.className = 'room-hud'; this.hud.hidden = this.standby;
+    document.getElementById('hud')!.append(this.hud);
   }
 
-  /** An open doorway: he can walk out of the room through it (src/doors.ts). */
-  passage(side: Side, d: DoorSpot) { this.passages.push({ side, d }); }
-  /** Walk him along these points (through a doorway, out of the room). */
-  walkThrough(pts: { x: number; y: number }[]) {
-    const first = pts[0];
-    if (!this.walkTo(first)) return;
-    this.path.push(...pts.slice(1));
+  /** Walk him through a doorway and on to a spot in the room there (or just inside it). */
+  goThrough(l: Link, at = atDoor(l.place.room!, l.back, -1.8)) {
+    if (!this.walkTo(atDoor(this.room, l.door, -0.6))) return false;
+    this.path.push(atDoor(this.room, l.door, l.gap / 2 + 0.6));
+    this.onward = { link: l, at };
+    return true;
   }
-  private inPassage(x: number, y: number) {
-    return this.passages.some(({ side, d }) => Math.abs(y - d.at) <= d.half - R * 0.7 && (side === 'west' ? x < 1 : x > this.W - 1));
+  /** The doorway he's in, and how far out through it he is. */
+  private doorway(x: number, y: number) {
+    for (const door of this.doors) { const out = inDoorway(this.room, door.link, { x, y }, R); if (out !== undefined) return { door, out }; }
+    return undefined;
+  }
+
+  /** Everything of him, for pictures of the room without him in it. */
+  himself(): Phaser.GameObjects.GameObject[] {
+    return [this.player, this.shadow, this.contact, this.rim, this.marker, ...(AS_DWELLER ? this.dwellers.flatMap((d) => [...d.sprites, d.shadow, d.bubble]) : [])];
+  }
+  /** The usual zoom for this screen (for a room that isn't showing yet too). */
+  zoomNow() { return Math.min(this.scale.width / 1240, this.scale.height / 1060) * CAM_ZOOM; }
+  /** Something added after the room was set up: with the pixel filter on, only the filtered camera draws it. */
+  flat(o: Phaser.GameObjects.GameObject) { this.topCam?.ignore(o); }
+
+  showBeside(id: RoomId, still: Still, o: { lit?: number; alpha?: number } = {}) { this.neighbours.show(id, still, o); this.beside.push({ id, still }); }
+
+  /** He's walking out: hush the room for its picture. */
+  leave() {
+    this.interact.rest(); this.neighbours.clear();
+    this.hud.hidden = true; this.path = [];
+    this.heading = this.onward; this.onward = undefined;
+  }
+
+  /**
+   * He walks in from the room next door, `from`, this frame: he carries on where he was,
+   * and over half a second this room lights up, that one dims, walls rise and sink, and
+   * the camera glides over.
+   */
+  enter(from: BunkerScene, l: Link, still: Still, sinks: { wall: 'nw' | 'ne'; still: Still }[], props?: Still) {
+    const { x, y } = l.offset, off = iso(x, y), mine = this.lastStill;
+    this.pos = { x: from.pos.x - x, y: from.pos.y - y };
+    this.face = from.face; this.walkT = from.walkT;
+    if (from.roomDweller && this.roomDweller) this.roomDweller.like(from.roomDweller);
+    for (const k in this.keys) { this.keys[k].isDown = from.keys[k].isDown; from.keys[k].reset(); }
+    this.goLive();
+    this.camAt = { x: from.camAt.x - off.x, y: from.camAt.y - off.y };
+    this.followCamera(1e-6);
+    // Where he was headed: first clear of the doorway, then there.
+    const next = from.heading; from.heading = undefined;
+    this.path = []; this.onward = undefined;
+    if (next?.link.to === this.room.id) this.route(next.at, atDoor(this.room, l.back, -0.9));
+    this.entering = 1e-6;
+    this.neighbours.clear(); this.beside = [];
+    this.showBeside(from.room.id, still, { lit: 1, alpha: 1 });
+    for (const b of from.beside) if (b.id !== this.room.id && b.still) this.neighbours.show(b.id, b.still, { alpha: 1, gone: true });
+    if (mine) this.neighbours.lightUp(mine);
+    const rose = droppedWalls(this.room.id, from.room.id);
+    for (const w of ['nw', 'ne'] as const) if (rose[w]) this.neighbours.rise(w);
+    for (const s of sinks) this.neighbours.sink(from.room.id, s.wall, s.still);
+    if (props) this.neighbours.standing(from.room.id, props);
+    this.doors.find((d) => d.link.to === from.room.id)?.settle();
+    // Drawn this very frame, before the room's next step.
+    this.updateDwellers(1e-6, true);
   }
 
   preload() {
@@ -143,44 +214,77 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   create() {
-    // What this room draws and animates is its own: dropped when he leaves (what was
+    // What this room draws and animates is its own: dropped when the room is freed (what was
     // loaded from files stays, for the next visit).
-    const hadTex = new Set(this.textures.getTextureKeys()), hadAnim = new Set(this.anims.toJSON().anims.map((a) => a.key));
     this.events.once('shutdown', () => {
       this.ending.abort();
+      this.hud.remove();
       this.scale.off('resize', this.fitCamera, this);
-      for (const k of this.textures.getTextureKeys()) if (!hadTex.has(k) && !KEEP.has(k)) this.textures.remove(k);
-      for (const a of this.anims.toJSON().anims) if (!hadAnim.has(a.key)) this.anims.remove(a.key)?.destroy(); // (destroy: else the manager keeps it)
+      for (const k of this.made.tex) if (!KEEP.has(k)) this.textures.remove(k);
+      for (const k of this.made.anim) this.anims.remove(k)?.destroy(); // (destroy: else the manager keeps it)
     });
-    const realArt = ensurePlaceholders(this);
-    if (!realArt) console.info('[bunker] PVGames art not found, using placeholder shapes.');
-    this.makeFxTextures();
-    recolour(this);
-    makeDecals(this);
-    makeProps(this);
-    makePlayer(this);
+    // Made once, for every room: the shared pictures, and him.
+    if (!this.textures.exists('glow')) this.shared(() => {
+      if (!ensurePlaceholders(this)) console.info('[bunker] PVGames art not found, using placeholder shapes.');
+      this.makeFxTextures(); recolour(this); makeDecals(this); makeProps(this); makePlayer(this);
+    });
 
     // Bright, readable room: the lamps add warmth on top rather than carving it out of the dark.
     this.lights.enable().setAmbientColor(this.room.look.ambient);
-    const vignette = document.getElementById('vignette');
-    if (vignette) vignette.style.opacity = String(this.room.look.vignette);
-    const roomName = document.querySelector('#hud .room');
-    if (roomName) roomName.textContent = this.room.name;
+    this.interact = new Interact(this, (p) => { this.onward = undefined; return this.walkTo(p); }, () => isNoticeOpen() || this.hold || this.entering > 0, this.hud);
+    this.cover = new Cover(this, () => this.mine);
+    this.making = this.room.build(this);
+    if (this.standby) {
+      // Asleep beside the room he's in: built a piece at a time (buildMore), shown as a picture.
+      this.events.once('create', () => this.sys.sleep());
+    } else { while (!this.buildMore()); this.goLive(); }
+    roomReady(this, this.standby);
+  }
 
-    this.buildFloor();
-    this.interact = new Interact(this, (p) => this.walkTo(p), () => isNoticeOpen() || this.hold);
-    this.content = this.room.build(this);
-    setupDoors(this, { eastFloor: this.room.look.passage });
-    this.buildPlayer();
+  /** Build the next piece of the room; true once it's all there. */
+  buildMore(): boolean {
+    const tex = new Set(this.textures.getTextureKeys()), anim = new Set(this.anims.toJSON().anims.map((a) => a.key));
+    const step = this.making!.next();
+    if (step.done) {
+      this.content = step.value;
+      this.buildFloor();
+      this.doors = setupDoors(this, { eastFloor: this.room.look.passage });
+      this.low = buildLowWalls(this);
+    }
+    for (const k of this.textures.getTextureKeys()) if (!tex.has(k)) this.made.tex.add(k);
+    for (const a of this.anims.toJSON().anims) if (!anim.has(a.key)) this.made.anim.add(a.key);
+    if (!step.done) return false;
+    this.making = undefined;
+    this.shared(() => this.buildPlayer());
+    this.mine = new Set(this.himself());
     const pl = this.room.look.playerLight;
     if (pl) this.follow = this.lights.addLight(0, 0, pl.radius, pl.color, pl.intensity);
     this.setupInput();
     this.setupPixelFilter();
     this.fitCamera();
     this.scale.on('resize', this.fitCamera, this);
+    this.content.update?.(0.001, 1, this.pos); // settle it, for its picture
+    return true;
+  }
+  private mine = new Set<unknown>();
+
+  /** Draw something every room uses: kept for as long as the page is open. */
+  private shared(draw: () => void) {
+    const had = new Set(this.textures.getTextureKeys());
+    draw();
+    for (const k of this.textures.getTextureKeys()) if (!had.has(k)) KEEP.add(k);
+  }
+
+  /** He's in this room now: its name, its light on the screen's edges, its tags. */
+  private goLive() {
+    const vignette = document.getElementById('vignette');
+    if (vignette) vignette.style.opacity = String(this.room.look.vignette);
+    const roomName = document.querySelector('#hud .room');
+    if (roomName) roomName.textContent = this.room.name;
+    this.hud.hidden = false;
+    this.fitCamera();
     if (!this.room.elevator) document.getElementById('ride')!.hidden = true; // (came back here by the back button)
     (window as unknown as { __bunker: unknown }).__bunker = this; // handy in the devtools console
-    roomReady();
   }
 
   // ---------- room ----------
@@ -275,7 +379,7 @@ export class BunkerScene extends Phaser.Scene {
     const p = (o.want && pool.find((q) => q.group === o.want)) || pool.find((q) => !this.groupsShown.has(q.group)) || pool[0];
     if (!p) return this.onWall(fallbackPoster(o.fallback, wall), wall, at, up);
     this.postersUsed.add(p.id); this.groupsShown.add(p.group);
-    const key = 'wall:' + p.id;
+    const key = `wall:${this.room.id}:${p.id}`;
     makePosterDecal(this, key, posterKey(p), wall, tiles);
     const img = this.onWall(key, wall, at, up);
     this.addNotice(img, wall, at, p, 'Poster');
@@ -306,12 +410,21 @@ export class BunkerScene extends Phaser.Scene {
     return false;
   }
 
+  /** Set off for a point from a doorway: first to `via`, clear of it, then on. */
+  private route(p: { x: number; y: number }, via: { x: number; y: number }) {
+    const was = this.pos;
+    this.pos = via;
+    const ok = this.walkTo(p);
+    this.pos = was;
+    this.path = ok ? [via, ...this.path] : [via];
+  }
+
   // ---------- player ----------
 
   private buildPlayer() {
     this.shadow = this.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(0.55).setScale(0.22, 0.13).setDepth(-8400);
     // Our pixel player; the code-drawn placeholder if the sprites didn't load.
-    const meta = buildPlayer(this, 'hero', lookFromUrl());
+    const meta = buildPlayer(this, 'hero', lookFromUrl(), true);
     this.pixel = !!meta;
     this.player = meta
       ? this.add.sprite(0, 0, 'hero', 0).setOrigin(meta.anchor.x / meta.frameWidth, (meta.anchor.y + 1) / meta.frameHeight)
@@ -448,7 +561,8 @@ export class BunkerScene extends Phaser.Scene {
     if (d && AS_DWELLER) {
       const s = iso(this.pos.x, this.pos.y);
       d.walking = moving; d.facing = this.face as Dir;
-      d.place(s.x, s.y, this.pos.x + this.pos.y);
+      // (Over the picture that fades as the room lights up.)
+      d.place(s.x, s.y, this.pos.x + this.pos.y + (this.entering && this.entering < 0.6 ? 8100 : 0));
     } else if (d && this.room.dwellerSpot) {
       const spot = this.room.dwellerSpot;
       // He turns to watch you when you come close, and says hello once per visit.
@@ -522,7 +636,9 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   private collides(x: number, y: number) {
-    if (this.inPassage(x, y)) return false;
+    // In a doorway: free, unless its door is shut in front of him.
+    const way = this.doorway(x, y);
+    if (way) return !way.door.clear && way.out > way.door.plane - R - 0.1 && way.out < way.door.plane + R + 0.1;
     if (x < R || y < R || x > this.W - R || y > this.H - R) return true;
     if (this.room.look.outline && !insideBy(this.room.look.outline, x, y, R)) return true;
     return this.solids.some((r) => {
@@ -566,13 +682,19 @@ export class BunkerScene extends Phaser.Scene {
     kb.on('keydown-E', () => { if (!this.hold) this.interact.useNear(); });
     // Dweller emotes, for testing: 1 radiation, 2 surprise, 3 love.
     EMOTES.forEach((e, i) => kb.on(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => this.dwellers.forEach((d) => d.emote(e))));
-    document.getElementById('prompt')!.addEventListener('click', () => this.interact.useNear(), { signal: this.life });
+    document.getElementById('prompt')!.addEventListener('click', () => { if (!this.hud.hidden) this.interact.useNear(); }, { signal: this.life });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length || isNoticeOpen() || this.hold) return; // clicked something usable, closing an overlay, or riding
-      this.interact.cancel();
+      this.interact.cancel(); this.onward = undefined;
       const g = grid(p.worldX, p.worldY);
-      if (g.gx < 0 || g.gy < 0 || g.gx > this.W || g.gy > this.H) return;
-      this.path = this.findPath(g.gx, g.gy);
+      const way = this.doorway(this.pos.x, this.pos.y);
+      if (g.gx < 0 || g.gy < 0 || g.gx > this.W || g.gy > this.H) {
+        // A spot he can see in a room next door: through the doorway, and on to it.
+        if (behindWall(this, g)) return;
+        const l = linksOf(this.room.id).find(({ to, offset: o, place: { room: r } }) => isReady(to) && g.gx >= o.x && g.gy >= o.y && g.gx <= o.x + r!.w && g.gy <= o.y + r!.h);
+        if (!l || !this.goThrough(l, { x: g.gx - l.offset.x, y: g.gy - l.offset.y })) return;
+      } else if (way && way.out > -0.3) this.route({ x: g.gx, y: g.gy }, atDoor(this.room, way.door.link.door, -0.9));
+      else this.path = this.findPath(g.gx, g.gy);
       if (!this.path.length) return;
       const s = iso(g.gx, g.gy);
       this.marker.setPosition(s.x, s.y).setAlpha(0.9).setScale(0.5, 0.35);
@@ -670,6 +792,7 @@ export class BunkerScene extends Phaser.Scene {
     // The same scale in every room (the Dormitory's frame sets it), so he's always the same
     // size; ?compare=1 needs the whole Dormitory, ?whole shows the whole room.
     const f = this.room.frame;
+    if (!this.player) return;
     cam.setZoom(WHOLE ? Math.min(w / f.w, h / f.h) : Math.min(w / 1240, h / 1060) * (COMPARE ? 1 : CAM_ZOOM));
     if (this.topCam) this.topCam.setSize(w, h).setZoom(cam.zoom);
     this.followCamera(0);
@@ -685,8 +808,9 @@ export class BunkerScene extends Phaser.Scene {
     const cam = this.cameras.main, z = cam.zoom, f = this.room.frame;
     const vw = this.scale.width / z, vh = this.scale.height / z;
     const p = iso(this.pos.x, this.pos.y);
+    const more = linksOf(this.room.id).length ? 440 : 0; // room to see the rooms next door
     const keep = (v: number, c: number, frame: number, view: number) => view >= frame ? c : Phaser.Math.Clamp(v, c - (frame - view) / 2, c + (frame - view) / 2);
-    const tx = keep(p.x, f.cx, f.w, vw), ty = keep(p.y - 60, f.cy, f.h, vh);
+    const tx = keep(p.x, f.cx, f.w + more, vw), ty = keep(p.y - 60, f.cy, f.h + more * 0.5, vh);
     const k = dt ? 1 - Math.exp(-dt * 4) : 1;
     this.camAt.x += (tx - this.camAt.x) * k; this.camAt.y += (ty - this.camAt.y) * k;
     cam.centerOn(this.camAt.x, this.camAt.y);
@@ -703,7 +827,7 @@ export class BunkerScene extends Phaser.Scene {
     if (k.A.isDown || k.LEFT.isDown) { mx -= 1; my += 1; }
     if (k.D.isDown || k.RIGHT.isDown) { mx += 1; my -= 1; }
     if (isNoticeOpen() || this.hold) { mx = my = 0; /* reading, or riding: the keys do nothing */ }
-    else if (mx || my) { this.path = []; this.interact.cancel(); }
+    else if (mx || my) { this.path = []; this.onward = undefined; this.interact.cancel(); }
     else if (this.path.length) {
       const t = this.path[0], dx = t.x - this.pos.x, dy = t.y - this.pos.y, d = Math.hypot(dx, dy);
       if (d < 0.06) this.path.shift(); else { mx = dx / d; my = dy / d; }
@@ -724,16 +848,18 @@ export class BunkerScene extends Phaser.Scene {
       this.face = faceToward(sx, sy);
       if (!this.pixel && Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
     } else this.walkT = 0;
-    // Out through a doorway: the next room fades in.
-    if (!this.leaving && (this.pos.x < -0.2 || this.pos.x > this.W + 0.2)) {
-      const side: Side = this.pos.x < 0 ? 'west' : 'east', to = doorTo(this.room.id, side);
-      if (to?.open) { this.leaving = true; this.hold = true; goTo(to.place.id, { kind: 'door', from: this.room.id }); }
-    }
+    // The doors open as he comes close. Half way through one, he's in the next room.
+    for (const d of this.doors) d.update(dt, isReady(d.link.to) && (d.isNear(this.pos) || this.doorway(this.pos.x, this.pos.y)?.door === d));
+    const way = this.hold ? undefined : this.doorway(this.pos.x, this.pos.y);
+    if (way && way.out > way.door.link.gap / 2 + 0.12 && isReady(way.door.link.to)) cross(way.door.link);
+    this.neighbours.update(dt);
+    if (this.entering) { this.entering += dt; if (this.entering > 0.9) this.entering = 0; }
     if (this.pixel) show(this.player, 'hero', this.face, !!len);
     this.placePlayer();
     if (this.follow) { const s = iso(this.pos.x, this.pos.y); this.follow.setPosition(s.x, s.y - 70); }
     this.updateDwellers(dt, !!len);
     this.content.update?.(dt, time, this.pos);
+    this.cover.update(dt, this.pos, this.hold);
     this.followCamera(dt);
     this.updateOccluders();
 

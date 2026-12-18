@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { C, decal, text } from './decor';
 import { HH, HW, iso } from './iso';
 import { canvas, put, rng, standing } from './draw';
-import { DOOR_H, cutWest, paintDoorFrame, westBeyond } from './doors';
+import { cutWest, paintDoorFrame } from './doors';
 import type { BunkerScene, Lamp } from './BunkerScene';
 import type { RoomContent } from './rooms';
 
@@ -23,17 +23,18 @@ const WIN = { a: 3.0, b: 8.3, lo: 92, hi: 160 };
 const LIGHT = { gx: 6.0, gy: 1.2, z: 168 };
 
 export class Corridor implements RoomContent {
-  private lamp: Lamp;
-  private tube: Phaser.GameObjects.Image;
+  private lamp!: Lamp;
+  private tube!: Phaser.GameObjects.Image;
   private stutter = 0;
   private next = 2;
-  private shaftGlow: Phaser.GameObjects.Image;
+  private shaftGlow!: Phaser.GameObjects.Image;
   private twinkles: Phaser.GameObjects.Image[] = [];
 
-  constructor(scene: BunkerScene) {
+  *build(scene: BunkerScene): Generator<void, void> {
     const rand = rng(61);
     put(scene, 'westFloor', paintFloor(rng(7)));
     scene.add.image(iso(0, H).x, 0, 'westFloor').setOrigin(0, 0).setDepth(-10000).setPipeline('Light2D');
+    yield;
 
     // What the window looks down on: the shaft, far below, dark.
     decal(scene, 'westShaft', 'ne', WIN.b - WIN.a, WIN.hi - WIN.lo, (ctx, w, h) => paintShaft(ctx, w, h, rng(19)));
@@ -46,6 +47,7 @@ export class Corridor implements RoomContent {
       const at = WIN.a + 0.4 + rand() * (WIN.b - WIN.a - 0.8), p = iso(at, 0), z = WIN.lo + 10 + rand() * 60;
       this.twinkles.push(scene.add.image(p.x, p.y - z, 'glow').setTint(0xffc070).setBlendMode(Phaser.BlendModes.ADD).setScale(0.03 + rand() * 0.03).setAlpha(0.8).setDepth(-5000.4));
     }
+    yield;
 
     // The walls.
     const pal = { upper: '#e4dcc4', lower: '#2f5f57', trim: '#22433c' };
@@ -67,19 +69,21 @@ export class Corridor implements RoomContent {
       arrow(ctx, 10.6 * FT, h - 46);
       pipes(ctx, w, h, rand);
     });
+    yield;
     decal(scene, 'westWallNW', 'nw', H, WALL_H, (ctx, w, h) => {
       paintWall(ctx, w, h, rand, pal);
       cutWest(ctx, scene.room, h);
       paintDoorFrame(ctx, scene.room, h, { jamb: '#244a43', lintel: '#1d3a34', ink: C.gold, trim: C.gold });
       pipes(ctx, w, h, rand);
     });
-    westBeyond(scene, { floor: '#4a3e2c', wall: '#6a5a36', stripe: 'rgba(240,168,58,0.4)' });
+    yield;
     scene.add.image(0, -WALL_H, 'westWallNE').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
     scene.add.image(iso(0, H).x, -WALL_H, 'westWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
 
     // The row of framed posters (ours, or code-drawn ones without them).
     scene.hangPoster('ne', 0.85, 132, 0.8, { fallback: 'posterShareholder' });
     scene.hangPoster('ne', 2.05, 132, 0.8, { fallback: 'posterShift' });
+    yield;
 
     // The water cooler, under the clock, glowing faintly green.
     const cool = paintCooler(rng(3));
@@ -229,6 +233,5 @@ function paintFixture() {
   ctx.fillStyle = '#2f5f57'; ctx.beginPath(); for (const p of [pt(14, -12), pt(136, -12), pt(140, 0), pt(10, 0)]) ctx.lineTo(...p); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#e6dcc0'; ctx.beginPath(); for (const p of [pt(18, -11), pt(132, -11), pt(132, -9), pt(18, -9)]) ctx.lineTo(...p); ctx.fill();
   ctx.fillStyle = '#f2fff6'; ctx.beginPath(); for (const p of [pt(14, 0), pt(136, 0), pt(134, 3), pt(16, 3)]) ctx.lineTo(...p); ctx.fill();
-  void DOOR_H;
   return c;
 }

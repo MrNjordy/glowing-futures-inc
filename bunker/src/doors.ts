@@ -1,33 +1,40 @@
 import Phaser from 'phaser';
 import { C, decal, text } from './decor';
 import { HH, HW, iso } from './iso';
-import { type Pt, canvas, poly, put, standing } from './draw';
-import { type DoorSpot, type RoomSpec, type Side, doorTo } from './rooms';
+import { KEEP, type Pt, canvas, poly, put, standing } from './draw';
+import { type DoorSpot, type Link, type RoomSpec, type Side, atDoor, doorOn, doorsOf, linksOf, pastDoor, placeOf } from './rooms';
 import type { BunkerScene } from './BunkerScene';
 
-// The doorways between rooms on the same floor, the same in every room. A room has at
-// most two: `west`, in its back-left wall, and `east`, on its open front-right side.
-// Where each leads is the layout's business (PLACES in src/rooms.ts); a room only says
-// where its doorways are, paints its own frame round a west one (with `doorSign`), and
-// calls `cutWest` on its back-left wall. The rest is here: the passage seen through a
-// west doorway, the floor going on past an east one, the sign across a closed one, and
-// the doorway itself as something usable: lit and tagged with where it goes like
-// everything else, E or a click walks him through. Walking through fades the room out
-// and the next one in (src/world.ts), and he comes in at the doorway that leads back.
+// The doorways, the same in every room. Where they are and where they lead is the layout's
+// business (PLACES in src/rooms.ts); a room only paints its own frame round the ones in its
+// back walls (with `doorSign` and `cutWest`). The rest is here.
+//
+// Where two rooms meet there is one real door, in the wall of the room on the east or south
+// side of it, in its own style (`look`): it opens as he gets close and closes behind him.
+// From that room it's seen whole, set in its wall. From the other side that wall has
+// dropped to a low edge so it can't hide him, and the door is cut low with it. Where the two
+// walls don't touch, a short passage joins them.
+//
+// A doorway is usable like everything else: lit and tagged with where it goes; E or a click
+// walks him through. One to somewhere not built yet has a trestle across it.
 
-const FT = 70, K = HH / HW, SX = HW / FT;
-/** A west doorway's opening height, px, unless the room says otherwise. */
+const FT = 70, K = HH / HW;
+/** A back-left doorway's opening height, px, unless the layout says otherwise. */
 export const DOOR_H = 150;
+/** How high a wall that's dropped out of the way still stands, px, and a door cut with it. */
+export const LOW = 14, LOW_DOOR = 30;
+/** How long it takes for everything that changes as he walks from one room into the next, s. */
+export const SWAP = 0.5;
 
 /** What's painted over a doorway: the layout's sign, else the name of where it leads. */
 export function doorSign(id: string, side: Side) {
-  const d = doorTo(id, side);
-  return d ? (d.sign ?? d.place.name).toUpperCase() : '';
+  const d = doorOn(id, side);
+  return d ? (d.sign ?? placeOf(d.to)?.name ?? '').toUpperCase() : '';
 }
 
 /** Cut a west doorway's opening out of the back-left wall's flat canvas (`floor`: its height). */
 export function cutWest(ctx: CanvasRenderingContext2D, room: RoomSpec, floor: number, height?: number) {
-  const d = room.doors?.west; if (!d) return;
+  const d = doorOn(room.id, 'west'); if (!d) return;
   const h = height ?? d.h ?? DOOR_H;
   const cx = (room.h - d.at) * FT;
   ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000';
@@ -37,7 +44,7 @@ export function cutWest(ctx: CanvasRenderingContext2D, room: RoomSpec, floor: nu
 /** A plain doorway frame: two jambs and a lintel carrying the sign (flat, on the back-left wall). */
 export function paintDoorFrame(ctx: CanvasRenderingContext2D, room: RoomSpec, floor: number,
   o: { jamb: string; lintel: string; ink: string; trim?: string; h?: number }) {
-  const d = room.doors?.west; if (!d) return;
+  const d = doorOn(room.id, 'west'); if (!d) return;
   const cx = (room.h - d.at) * FT, half = d.half * FT, top = floor - (o.h ?? d.h ?? DOOR_H);
   for (const s of [-1, 1]) {
     const x = cx + s * (half + 8);
@@ -51,28 +58,194 @@ export function paintDoorFrame(ctx: CanvasRenderingContext2D, room: RoomSpec, fl
   text(ctx, doorSign(room.id, 'west'), cx, top - 15, 7, o.ink);
 }
 
-/** Behind a west doorway: the passage going off into the dark, seen only through the opening. */
-export function westBeyond(scene: BunkerScene, o: { floor: string; wall: string; h?: number; stripe?: string }) {
-  const room = scene.room, d = room.doors?.west; if (!d) return;
-  const H = room.h, WALL = room.wallH, h = o.h ?? d.h ?? DOOR_H, u = (H - d.at) * FT, origin = { x: iso(0, H).x, y: -WALL };
-  const cor = canvas(H * HW, WALL + H * HH), cc = cor.ctx;
-  cc.setTransform(SX, -SX * K, 0, 1, 0, H * HH);
-  cc.beginPath(); cc.rect(u - d.half * FT, WALL - h, d.half * FT * 2, h); cc.clip();
-  cc.setTransform(1, 0, 0, 1, 0, 0);
-  const Q = (gx: number, gy: number, z = 0): Pt => { const p = iso(gx, gy); return [p.x - origin.x, p.y - z - origin.y]; };
-  const depth = 3.2, a = d.at - d.half, b = d.at + d.half;
-  const fade = (from: Pt, to: Pt, near: string) => { const g = cc.createLinearGradient(from[0], from[1], to[0], to[1]); g.addColorStop(0, near); g.addColorStop(1, '#050706'); return g; };
-  poly(cc, [Q(0, a), Q(0, b), Q(-depth, b), Q(-depth, a)], '#000');
-  cc.fillStyle = fade(Q(0, d.at), Q(-depth, d.at), o.floor); cc.beginPath(); for (const p of [Q(0, a), Q(0, b), Q(-depth, b), Q(-depth, a)]) cc.lineTo(...p); cc.fill();
-  cc.fillStyle = fade(Q(0, a, 60), Q(-depth, a, 60), o.wall); cc.beginPath(); for (const p of [Q(0, a), Q(-depth, a), Q(-depth, a, h + 40), Q(0, a, h + 40)]) cc.lineTo(...p); cc.fill();
-  if (o.stripe) { cc.strokeStyle = o.stripe; cc.lineWidth = 3; cc.beginPath(); cc.moveTo(...Q(0, a, 64)); cc.lineTo(...Q(-depth, a, 64)); cc.stroke(); }
-  const lamp = Q(-2.1, a, h - 30), lg = cc.createRadialGradient(lamp[0], lamp[1], 0, lamp[0], lamp[1], 60);
-  lg.addColorStop(0, 'rgba(230,235,220,0.3)'); lg.addColorStop(1, 'rgba(230,235,220,0)'); cc.fillStyle = lg; cc.fillRect(lamp[0] - 60, lamp[1] - 60, 120, 120);
-  put(scene, `${room.id}Beyond`, cor.c);
-  scene.add.image(origin.x, origin.y, `${room.id}Beyond`).setOrigin(0, 0).setDepth(-5001);
+// ---------- the doors ----------
+
+/** steel: two plates that slide into the wall. office: a panelled door with frosted glass.
+ * vault: the thick square bank door. The last two swing back against the wall. */
+export type DoorLook = 'steel' | 'office' | 'vault';
+type Leaf = { face: HTMLCanvasElement; edge: string; thick: number; swings: boolean; near: number; time: number };
+
+/** A door's art, flat: `w` × `h` px. */
+function paintLeaf(look: DoorLook, w: number, h: number): Leaf {
+  const { c, ctx } = canvas(w, h);
+  if (look === 'steel') {
+    // Half of the pair: grey-teal plate, a gold band, hazard stripes at the foot, a porthole.
+    ctx.fillStyle = '#4f7a72'; ctx.fillRect(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,255,255,0.14)'); g.addColorStop(1, 'rgba(0,20,16,0.2)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#22433c'; ctx.lineWidth = 3; ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
+    for (let y = 8; y < h - 4; y += 16) for (const x of [6, w - 6]) { ctx.fillStyle = '#2a423d'; ctx.beginPath(); ctx.arc(x, y, 1.7, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = C.gold; ctx.fillRect(3, h - 74, w - 6, 8);
+    for (let x = -24; x < w; x += 16) { ctx.save(); ctx.beginPath(); ctx.rect(3, h - 20, w - 6, 16); ctx.clip(); poly(ctx, [[x, h - 4], [x + 8, h - 4], [x + 24, h - 20], [x + 16, h - 20]], C.gold); ctx.restore(); }
+    ctx.fillStyle = '#22433c'; ctx.beginPath(); ctx.arc(w / 2, h - 104, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#9fc4b4'; ctx.beginPath(); ctx.arc(w / 2, h - 104, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(w / 2 - 5, h - 110, 5, 3);
+    ctx.fillStyle = 'rgba(130,62,22,0.4)'; ctx.fillRect(w * 0.3, h - 36, 4, 14); ctx.fillRect(w * 0.7, h - 60, 3, 20);
+    return { face: c, edge: '#35564f', thick: 0.12, swings: false, near: 2.3, time: 0.4 };
+  }
+  if (look === 'office') {
+    // Dark wood, a brass kick plate and handle, frosted glass with its lettering.
+    ctx.fillStyle = '#5a341a'; ctx.fillRect(0, 0, w, h);
+    for (let n = 0; n < 40; n++) { ctx.fillStyle = `rgba(30,14,6,${0.1 + (n % 5) * 0.04})`; ctx.fillRect((n * 37) % w, (n * 53) % h, 1, 24); }
+    ctx.fillStyle = 'rgba(255,210,150,0.2)'; ctx.fillRect(0, 0, w, 2); ctx.fillRect(0, 0, 2, h);
+    ctx.fillStyle = '#3a1e0e'; ctx.fillRect(11, 10, w - 22, h * 0.48);
+    const g = ctx.createLinearGradient(0, 10, w, h * 0.5); g.addColorStop(0, '#e6e8cc'); g.addColorStop(0.5, '#c4ccae'); g.addColorStop(1, '#dde0c0');
+    ctx.fillStyle = g; ctx.fillRect(14, 13, w - 28, h * 0.48 - 6);
+    text(ctx, 'PENSION', w / 2, h * 0.22, 13, '#5a3a14'); text(ctx, 'OFFICE', w / 2, h * 0.33, 13, '#5a3a14');
+    text(ctx, 'PLEASE BE SEATED', w / 2, h * 0.43, 6, '#7a5a2a');
+    ctx.fillStyle = '#4a2812'; ctx.fillRect(14, h * 0.6, w - 28, h * 0.22); ctx.fillStyle = 'rgba(255,210,150,0.15)'; ctx.fillRect(14, h * 0.6, w - 28, 2);
+    ctx.fillStyle = '#b8892e'; ctx.fillRect(4, h - 14, w - 8, 11);
+    ctx.fillStyle = '#e8c870'; ctx.beginPath(); ctx.arc(12, h * 0.56, 4.5, 0, Math.PI * 2); ctx.fill();
+    return { face: c, edge: '#3a2010', thick: 0.1, swings: true, near: 2.4, time: 0.38 };
+  }
+  // The vault's: a steel slab, a raised square, rivets, the six-spoked wheel, a maker's plate.
+  ctx.fillStyle = '#3e4c48'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#4a5853'; ctx.fillRect(13, 13, w - 26, h - 26);
+  ctx.strokeStyle = '#687872'; ctx.lineWidth = 2; ctx.strokeRect(13, 13, w - 26, h - 26);
+  const rivet = (x: number, y: number) => { ctx.fillStyle = '#1e2624'; ctx.beginPath(); ctx.arc(x, y, 2.3, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#8a9a94'; ctx.fillRect(x - 1, y - 1.5, 1.3, 1.1); };
+  for (let k = 0; k <= 8; k++) { const x = 7 + (k / 8) * (w - 14), y = 7 + (k / 8) * (h - 14); rivet(x, 7); rivet(x, h - 7); rivet(7, y); rivet(w - 7, y); }
+  const wx = w / 2, wy = h * 0.46, r = 34;
+  ctx.strokeStyle = '#8a6a2a'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(wx, wy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#e0b860'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(wx, wy, r - 1.5, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.3, at = (q: number): Pt => [wx + Math.cos(a) * q, wy + Math.sin(a) * q];
+    ctx.strokeStyle = '#a07a30'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(...at(r + 12)); ctx.stroke();
+    ctx.fillStyle = '#d8b050'; ctx.beginPath(); ctx.arc(...at(r + 13), 4.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#d8b050'; ctx.beginPath(); ctx.arc(wx, wy, 10, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#6a4a18'; ctx.beginPath(); ctx.arc(wx, wy, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#b8892e'; ctx.fillRect(wx - 40, h - 36, 80, 14); text(ctx, 'GLOWING FUTURES INC.', wx, h - 28.5, 5.4, '#2a1a08');
+  return { face: c, edge: '#2c3634', thick: 0.34, swings: true, near: 3.1, time: 0.55 };
 }
 
-/** Past an east doorway, the floor going on out of the room into the dark. */
+/** How far open each door is, whichever side he sees it from: 0 shut .. 1 open. */
+const opened = new Map<string, number>();
+
+/** The door on the way to a room next door, as seen from this one. */
+export class Door {
+  readonly img: Phaser.GameObjects.Image;
+  /** Whole, in this room's own wall; else it's in the next room's wall, cut low. */
+  readonly whole: boolean;
+  /** Where its wall stands: tiles out from this room's side. */
+  readonly plane: number;
+  private tex: Phaser.Textures.CanvasTexture;
+  private leaf: Leaf;
+  private key: string;
+  private ox: number; private oy: number;
+  private h: number; private half: number; private hung: 'west' | 'north';
+  private drawn = -1;
+  /** Its height, from how it stood in the room he's come from (0) to how it stands here (1). */
+  private settled = 1;
+  private hinge: { x: number; y: number };
+
+  constructor(scene: BunkerScene, readonly link: Link) {
+    const { door, back, gap } = link;
+    this.whole = door.side === 'west' || door.side === 'north';
+    this.hung = this.whole ? (door.side as 'west' | 'north') : (back.side as 'west' | 'north');
+    const owner: DoorSpot = this.whole ? door : back, look = owner.look ?? 'steel';
+    this.key = `${this.whole ? scene.room.id : link.to}:${owner.side}:${owner.at}`;
+    this.plane = this.whole ? 0 : gap;
+    this.half = owner.half; this.h = owner.h ?? DOOR_H;
+    const len = look === 'steel' ? owner.half : owner.half * 2;
+    this.leaf = paintLeaf(look, Math.round(len * FT), this.h);
+    // Hinged on the side away from the camera, so the open door is never between it and him.
+    this.hinge = atDoor(scene.room, door, this.plane, -owner.half);
+    const r = (owner.half * 2 + 0.5), w = Math.ceil(r * 2 * HW), tall = Math.ceil(this.h + r * 2 * HH + 4);
+    this.ox = w / 2; this.oy = this.h + Math.ceil(r * HH) + 2;
+    const name = `door:${scene.room.id}:${this.key}`, p = iso(this.hinge.x, this.hinge.y);
+    this.tex = scene.textures.createCanvas(name, w, tall)!;
+    this.img = scene.add.image(p.x, p.y, name).setOrigin(this.ox / w, this.oy / tall).setPipeline('Light2D');
+    this.place();
+  }
+
+  get open() { return opened.get(this.key) ?? 0; }
+  /** Open enough to walk through. */
+  get clear() { return this.open > 0.55; }
+
+  /** He's just come through it: it rises, or sinks, with its wall. */
+  settle() { this.settled = 0; this.drawn = -1; this.place(); }
+  /** `near`: he's close, and the room behind it is ready. */
+  update(dt: number, near: boolean) {
+    if (this.settled < 1) { this.settled = Math.min(1, this.settled + dt / SWAP); this.drawn = -1; }
+    const k = this.open, to = Phaser.Math.Clamp(k + (near ? dt : -dt) / this.leaf.time, 0, 1);
+    if (to !== k) opened.set(this.key, to);
+    this.place();
+  }
+  /** Whether `p` (tiles) is close enough for it to open. */
+  isNear(p: { x: number; y: number }) { return Math.hypot(p.x - this.mid.x, p.y - this.mid.y) < this.leaf.near; }
+  private get mid() { const a = this.hung === 'west' ? { x: 0, y: this.half } : { x: this.half, y: 0 }; return { x: this.hinge.x + a.x, y: this.hinge.y + a.y }; }
+
+  /** Draw it as it stands now (only when it has moved). */
+  private place() {
+    const k = this.open;
+    if (k === this.drawn) return;
+    this.drawn = k;
+    const e = k * k * (3 - 2 * k), { leaf, h } = this, ctx = this.tex.getContext();
+    const s = Phaser.Math.Easing.Sine.InOut(this.settled), cut = LOW_DOOR + (h - LOW_DOOR) * (this.whole ? s : 1 - s), along = this.hung === 'west' ? { x: 0, y: 1 } : { x: 1, y: 0 }, into = { x: along.y, y: along.x };
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.tex.width, this.tex.height);
+    /** Draw on a standing plane through `at`, running left to right on the screen along `d` (tiles from the hinge). */
+    const plane = (at: { x: number; y: number }, d: { x: number; y: number }) => {
+      const a = iso(at.x, at.y), u = iso(d.x, d.y);
+      ctx.setTransform(u.x / FT, u.y / FT, 0, 1, this.ox + a.x, this.oy + a.y - h);
+    };
+    const layers = 7;
+    const slab = (at: { x: number; y: number }, d: { x: number; y: number }, n: { x: number; y: number }, w: number, clip?: [number, number]) => {
+      for (let i = 0; i <= layers; i++) {
+        const t = (i / layers - 0.5) * leaf.thick;
+        ctx.save();
+        plane({ x: at.x + n.x * t, y: at.y + n.y * t }, d);
+        ctx.beginPath(); ctx.rect(clip ? clip[0] : 0, h - cut, clip ? clip[1] - clip[0] : w, cut); ctx.clip();
+        if (i < layers) { ctx.fillStyle = leaf.edge; ctx.fillRect(0, 0, w, h); ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(0, h - cut, w, 2); }
+        else { ctx.drawImage(leaf.face, 0, 0); ctx.fillStyle = 'rgba(255,240,200,0.35)'; ctx.fillRect(0, h - cut, w, 1.5); }
+        ctx.restore();
+      }
+    };
+    if (leaf.swings) {
+      const a = e * 1.5, dir = { x: along.x * Math.cos(a) + into.x * Math.sin(a), y: along.y * Math.cos(a) + into.y * Math.sin(a) };
+      const L = leaf.face.width / FT, flip = iso(dir.x, dir.y).x < 0, n = { x: -dir.y, y: dir.x };
+      const s = n.x + n.y > 0 ? 1 : -1;
+      slab(flip ? { x: dir.x * L, y: dir.y * L } : { x: 0, y: 0 }, flip ? { x: -dir.x, y: -dir.y } : dir, { x: n.x * s, y: n.y * s }, leaf.face.width);
+    } else {
+      // Two plates sliding apart into the wall, seen only through the opening.
+      const w = leaf.face.width, full = w * 2, off = e * w * 0.93;
+      const left = this.hung === 'west' ? { x: 0, y: full / FT } : { x: 0, y: 0 }, d = this.hung === 'west' ? { x: 0, y: -1 } : { x: 1, y: 0 };
+      for (const s of [-1, 1]) {
+        const x = s < 0 ? -off : w + off, at = { x: left.x + (d.x * x) / FT, y: left.y + (d.y * x) / FT };
+        slab(at, d, into, w, [Math.max(0, -x), Math.min(w, full - x)]);
+      }
+    }
+    this.tex.refresh();
+    // In the wall while it's shut (or slides); standing out from it as it swings.
+    // (While the rooms swap, over the pictures that fade, under him.)
+    this.img.setDepth(this.settled < 1 ? 8060 : !this.whole ? -2900 : leaf.swings && k > 0 ? this.hinge.x + this.hinge.y : -4945);
+  }
+}
+
+// ---------- passages and closed ways ----------
+
+/** The short passage between two walls that don't touch: a floor, the wall on its far side, a low edge on the near one. */
+function paintPassage(scene: BunkerScene, l: Link, whole: boolean) {
+  const { door: d, back, gap } = l, room = scene.room, half = Math.min(d.half, back.half), h = (whole ? d.h : back.h) ?? DOOR_H;
+  const corners = [atDoor(room, d, 0, -half), atDoor(room, d, gap, -half), atDoor(room, d, gap, half), atDoor(room, d, 0, half)];
+  const at = corners.map((q) => iso(q.x, q.y)), x0 = Math.min(...at.map((q) => q.x)) - 4, y0 = Math.min(...at.map((q) => q.y)) - h - 4;
+  const { c, ctx } = canvas(Math.max(...at.map((q) => q.x)) + 4 - x0, Math.max(...at.map((q) => q.y)) + 26 - y0);
+  const P = (i: number, z = 0): Pt => [at[i].x - x0, at[i].y - z - y0];
+  poly(ctx, [P(0), P(1), P(2), P(3)], '#2c3634');
+  ctx.save(); ctx.beginPath(); for (const i of [0, 1, 2, 3]) ctx.lineTo(...P(i)); ctx.clip();
+  for (let k = 1; k < 6; k++) { // ribs across it
+    const f = k / 6, m = (a: Pt, b: Pt): Pt => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    ctx.strokeStyle = k % 2 ? 'rgba(0,0,0,0.35)' : 'rgba(184,137,46,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(...m(P(0), P(1))); ctx.lineTo(...m(P(3), P(2))); ctx.stroke();
+  }
+  ctx.restore();
+  poly(ctx, [P(0), P(1), P(1, h), P(0, h)], '#26312f');
+  for (let z = 14; z < h; z += 22) { const a = P(0, z), b = P(1, z); ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
+  poly(ctx, [P(0, 78), P(1, 78), P(1, 86), P(0, 86)], C.gold);
+  poly(ctx, [P(3, 0), P(2, 0), P(2, -20), P(3, -20)], '#101414');
+  ctx.strokeStyle = 'rgba(224,122,38,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(...P(3)); ctx.lineTo(...P(2)); ctx.stroke();
+  const key = `pass:${room.id}:${d.side}:${d.at}`;
+  put(scene, key, c);
+  return scene.add.image(x0, y0, key).setOrigin(0, 0).setDepth(whole ? -5002 : -2950).setPipeline('Light2D');
+}
+
+/** Past an open-side doorway that leads nowhere yet, the floor going on out of the room into the dark. */
 function eastStub(scene: BunkerScene, d: DoorSpot, floor: string) {
   const room = scene.room, W = room.w, len = 1.4, a = d.at - d.half, b = d.at + d.half;
   const o = iso(W, a), c = canvas((len + b - a) * HW + 4, (len + b - a) * HH + 30);
@@ -110,38 +283,51 @@ function paintClosed() {
   return s;
 }
 
-/** A doorway as a place to go: lit and tagged with where it leads; walks him through when used. */
-export function setupDoors(scene: BunkerScene, o: { eastFloor?: string } = {}) {
-  const room = scene.room;
-  for (const side of ['west', 'east'] as const) {
-    const d = room.doors?.[side], to = doorTo(room.id, side);
-    if (!d || !to) continue;
-    const inside = side === 'west' ? { x: 0.6, y: d.at } : { x: room.w - 0.6, y: d.at };
-    const out = side === 'west' ? { x: -0.6, y: d.at } : { x: room.w + 0.6, y: d.at };
-    // What lights up: the whole doorway, frame and all (an outline only, drawn by nobody).
-    let shape: Phaser.GameObjects.Image;
-    if (side === 'west') {
-      const h = (d.h ?? DOOR_H) + 32, key = `${room.id}DoorWestSil`;
-      decal(scene, key, 'nw', d.half * 2 + 0.55, h, (ctx, w) => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); });
-      shape = scene.onWall(key, 'nw', d.at, h / 2).setAlpha(0.001).setDepth(-4949);
-    } else shape = eastStub(scene, d, o.eastFloor ?? '#3a3f3c');
-    if (!to.open) {
+// ---------- setting them up ----------
+
+/** A doorway's outline, for its glow and the cursor: the whole frame on a back wall, a low strip on an open side. */
+function outlineOf(scene: BunkerScene, d: DoorSpot) {
+  const back = d.side === 'west' || d.side === 'north', wall = d.side === 'west' || d.side === 'east' ? 'nw' : 'ne';
+  const h = back ? (d.h ?? DOOR_H) + 32 : 44, key = `sil:${scene.room.id}:${d.side}:${d.at}`;
+  decal(scene, key, wall, d.half * 2 + (back ? 0.55 : 0), h, (ctx, w) => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); });
+  const p = atDoor(scene.room, d, 0), s = iso(p.x, p.y);
+  return scene.add.image(s.x, s.y - h / 2, key).setAlpha(0.001).setDepth(back ? -4949 : -2890);
+}
+
+/** The room's doorways: doors, passages, and each as a place to go, lit and tagged. */
+export function setupDoors(scene: BunkerScene, o: { eastFloor?: string } = {}): Door[] {
+  const room = scene.room, links = linksOf(room.id), doors: Door[] = [];
+  for (const d of doorsOf(room.id)) {
+    const place = placeOf(d.to), link = links.find((l) => l.door === d), inside = atDoor(room, d, -0.6);
+    if (!place) continue;
+    const shape = !link && d.side === 'east' ? eastStub(scene, d, o.eastFloor ?? '#3a3f3c') : outlineOf(scene, d);
+    if (!link) {
       // Closed: the sign across it (and it's solid).
-      if (!scene.textures.exists('closedSign')) put(scene, 'closedSign', paintClosed().c);
-      const at = side === 'west' ? { x: 0.2, y: d.at - 0.5 } : { x: room.w - 0.7, y: d.at - 0.5 };
-      const sign = scene.prop('closedSign', at.x, at.y, 0.3, 1.0, { dy: 10, solid: false });
-      scene.solids.push(side === 'west' ? { x0: 0, y0: d.at - d.half, x1: 0.62, y1: d.at + d.half } : { x0: room.w - 0.62, y0: d.at - d.half, x1: room.w, y1: d.at + d.half });
+      if (!scene.textures.exists('closedSign')) { put(scene, 'closedSign', paintClosed().c); KEEP.add('closedSign'); }
+      const a = atDoor(room, d, -0.35), sign = scene.prop('closedSign', a.x - 0.15, a.y - 0.5, 0.3, 1.0, { dy: 10, solid: false });
+      const c1 = atDoor(room, d, 0, -d.half), c2 = atDoor(room, d, -0.62, d.half);
+      scene.solids.push({ x0: Math.min(c1.x, c2.x), y0: Math.min(c1.y, c2.y), x1: Math.max(c1.x, c2.x), y1: Math.max(c1.y, c2.y) });
       scene.interact.add({
-        name: to.place.name, kind: 'object', shapes: [shape, sign], outline: [shape, sign], reach: 1.0,
+        name: place.name, kind: 'object', shapes: [shape, sign], outline: [shape, sign], reach: 1.0,
         spot: () => inside, prompt: () => 'UNDER CONSTRUCTION · MIND THE PAINT', use: () => {},
       });
       continue;
     }
-    scene.passage(side, d);
+    const door = new Door(scene, link);
+    doors.push(door);
+    if (link.gap > 0.05) scene.between.push({ to: link.to, obj: paintPassage(scene, link, door.whole) });
+    scene.between.push({ to: link.to, obj: door.img });
     scene.interact.add({
-      name: to.place.name, kind: 'object', shapes: [shape], outline: [shape], reach: 0.85,
-      spot: () => inside, prompt: () => `E · To the ${to.place.name}`.replace('the The', 'The'),
-      use: () => scene.walkThrough([inside, out]),
+      name: place.name, kind: 'object', shapes: [shape], outline: [shape], reach: 0.85,
+      spot: () => inside, prompt: () => `E · To the ${place.name}`.replace('the The', 'The'),
+      use: () => scene.goThrough(link),
     });
   }
+  return doors;
+}
+
+/** In a doorway's way through: how far out he is there, if `p` is in it. */
+export function inDoorway(room: RoomSpec, l: Link, p: { x: number; y: number }, r: number) {
+  const { out, along } = pastDoor(room, l.door, p);
+  return Math.abs(along) <= Math.min(l.door.half, l.back.half) - r * 0.7 && out > -1 && out < l.gap + 1 ? out : undefined;
 }

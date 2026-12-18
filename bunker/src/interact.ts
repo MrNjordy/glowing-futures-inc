@@ -51,7 +51,6 @@ export class Interact {
   private hovered: Entry | null = null;
   private near: Entry | null = null;
   private pending: Entry | null = null;
-  private layer = document.getElementById('hud')!;
   private promptEl = document.getElementById('prompt') as HTMLButtonElement;
   private made = new Set<string>();
 
@@ -61,8 +60,16 @@ export class Interact {
     private walkTo: (p: Pt) => boolean,
     /** Whether an overlay (a notice, the board's view) is open: then nothing is lit. */
     private busy: () => boolean,
+    /** Where its tags go on the page. */
+    private layer: HTMLElement,
   ) {
-    scene.events.once('shutdown', () => { this.list.forEach((e) => e.tag.remove()); this.promptEl.hidden = true; });
+    scene.events.once('shutdown', () => { for (const k of this.made) this.scene.textures.remove(k); });
+  }
+
+  /** He's leaving the room: nothing lit, no prompt, whatever he was heading for forgotten. */
+  rest() {
+    this.pending = this.hovered = this.near = null; this.promptEl.hidden = true;
+    for (const e of this.list) { e.lit = 0; e.tag.hidden = true; for (const g of e.glows.values()) g.img.setVisible(false); }
   }
 
   add(u: Usable) {
@@ -181,7 +188,7 @@ export class Interact {
   private glow(e: Entry, s: Shape) {
     let g = e.glows.get(s);
     if (e.lit <= 0) { g?.img.setVisible(false); return; }
-    const key = `glow:${s.texture.key}:${s.frame.name}:${e.version?.() ?? 0}`;
+    const key = `glow:${this.scene.sys.settings.key}:${s.texture.key}:${s.frame.name}:${e.version?.() ?? 0}`;
     if (!this.made.has(key)) {
       // A fine green rim just outside the outline, and a soft haze beyond it.
       const { c: sil, ctx: sc } = this.silhouette(s, PAD);

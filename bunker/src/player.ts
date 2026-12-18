@@ -62,11 +62,12 @@ function shift(tones: string[], mid: string, target: string): Map<number, [numbe
 /**
  * Bakes one look into a texture `key` (body + chosen hair, recoloured) and makes its
  * animations `${key}-idle-${view}` and `${key}-walk-${view}` for each drawn view.
- * Returns null if the sprites didn't load.
+ * `once`: keep the one there is, if it's been made. Returns null if the sprites didn't load.
  */
-export function buildPlayer(scene: Phaser.Scene, key: string, look: Look = {}): Meta | null {
+export function buildPlayer(scene: Phaser.Scene, key: string, look: Look = {}, once = false): Meta | null {
   const meta = scene.cache.json.get('playerMeta') as Meta | undefined;
   if (!meta || !scene.textures.exists('playerBody') || !scene.textures.exists('playerHair')) return null;
+  if (once && scene.textures.exists(key)) return meta; // (made for an earlier room)
   const body = scene.textures.get('playerBody').getSourceImage() as HTMLImageElement;
   const hair = scene.textures.get('playerHair').getSourceImage() as HTMLImageElement;
   const row = Math.max(0, meta.hairdos.indexOf(look.hairdo ?? meta.defaultHair));

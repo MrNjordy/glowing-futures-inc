@@ -272,6 +272,13 @@ export class Dweller {
     this.shadow.setPosition(x, y).setDepth(-8400);
   }
 
+  /** Carry on as another one was: mid-step, the same way round (he's walked into the next room). */
+  like(o: Dweller) {
+    const a = o.body.anims, b = this.body.anims;
+    this.facing = o.facing; this.walking = o.walking; this.walkT = o.walkT; this.idleT = 0; this.fidget = null; this.blinkT = o.blinkT;
+    if (a.currentAnim) { this.body.play(a.currentAnim.key); b.setProgress(a.getProgress()); }
+  }
+
   emote(e: Emote) {
     this.bubble.setTexture('emote-' + e).setVisible(true);
     this.emoteT = 1.8;

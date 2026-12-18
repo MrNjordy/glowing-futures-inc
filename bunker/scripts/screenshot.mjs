@@ -28,6 +28,7 @@
 //   shots/mine-borer.png     the deep borer up close, him beside it
 //   shots/mine-noart.png     the whole mine without the PVGames pack
 // West of the Lobby, through its left doorway:
+//   shots/floor-lobby.png (-west, -pension, -vault) each room with the rooms next door
 //   shots/west-whole.png     the whole West Corridor (?room=west&whole)
 //   shots/west-window.png    its long window down into the mine shaft
 //   shots/pension-whole.png  the whole Pension Office (?room=pension&whole)
@@ -422,6 +423,14 @@ const look = async (q, path, at) => {
   }
   await page.screenshot({ path });
 };
+// Each room of the Main Floor with the rooms next door in sight.
+for (const [r, n, pos] of [['lobby', 1, { x: 1.9, y: 6 }], ['west', 2, { x: 6, y: 1.6 }], ['pension', 2, { x: 5.4, y: 5.8 }], ['vault', 1, { x: 12.6, y: 6.6 }]]) {
+  await page.goto(`${url}?room=${r}`);
+  await page.waitForFunction((n) => window.__bunker?.beside.length === n, n, { timeout: 30000 });
+  await page.evaluate((p) => window.__bunker.place(p, 'S'), pos);
+  await page.waitForTimeout(1800);
+  await page.screenshot({ path: `shots/floor-${r}.png` });
+}
 await look('?room=west&whole', 'shots/west-whole.png');
 await look('?room=west', 'shots/west-window.png', { gx: 5.6, gy: 0, up: 110, zoom: 1.8, pos: { x: 5.2, y: 1.7 } });
 await look('?room=pension&whole', 'shots/pension-whole.png');
@@ -445,6 +454,6 @@ const small = await Promise.all(sizes.map((f) => sharp(f).resize({ width: 720 })
 await sharp({ create: { width: 1444, height: 904, channels: 3, background: '#0b100e' } })
   .composite(small.map((input, i) => ({ input, left: (i % 2) * 724, top: Math.floor(i / 2) * 454 }))).png().toFile('shots/size-compare.png');
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-news/-news-view/-papers/-papers-view/-map/-noart/-lift-lit/-lift/-ride, mine-arrive/-whole/-borer/-noart, west-whole/-window, pension-whole/-clock, vault-whole/-columns/-columns-2, rooms-noart, size-lobby/-west/-pension/-vault/-compare');
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-news/-news-view/-papers/-papers-view/-map/-noart/-lift-lit/-lift/-ride, mine-arrive/-whole/-borer/-noart, west-whole/-window, pension-whole/-clock, vault-whole/-columns/-columns-2, rooms-noart, floor-lobby/-west/-pension/-vault, size-lobby/-west/-pension/-vault/-compare');
 await browser.close();
 await server.close();

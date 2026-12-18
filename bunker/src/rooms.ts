@@ -6,6 +6,7 @@ import { Mine } from './mine';
 import { Corridor } from './corridor';
 import { Pension } from './pension';
 import { Vault } from './vault';
+import type { DoorLook } from './doors';
 
 // Every room is a setting: its size, how tall its walls are, where you start, what the
 // HUD calls it, its own look (floor, wall colour, light) and which builder fills it with
@@ -18,15 +19,21 @@ import { Vault } from './vault';
 // src/dormitory.ts and its entry here depends on it.
 //
 // THE LAYOUT is in one place, at the bottom: FLOORS (what the elevator's panel and dial
-// show) and PLACES (every room and corridor, built or not, its floor, and where each of
-// its doorways leads). The elevator, the doorways' signs and tags, and the wall map all
-// read from it: moving or reconnecting a room is editing that list.
+// show) and PLACES (every room and corridor, built or not: its floor, where it stands on
+// that floor's plan, and its doorways). Rooms on a floor are one continuous place: they
+// stand side by side on the plan, and a doorway in one lines up with a doorway in the
+// next. The elevator, the doors, their signs and the wall map all read from it: moving or
+// reconnecting a room is editing that list.
 
 export type RoomId = string;
-/** A room's two doorways: `west` in its back-left wall (gx = 0), `east` on its open
- * front-right side (gx = w), each centred `at` tiles along it (gy), `half` tiles each way. */
-export type Side = 'west' | 'east';
-export type DoorSpot = { at: number; half: number; h?: number };
+/** A room's four sides: north is its back-right wall (gy = 0), west its back-left wall
+ * (gx = 0); south (gy = h) and east (gx = w) are its open front sides. */
+export type Side = 'north' | 'west' | 'south' | 'east';
+/** A doorway: centred `at` tiles along its side, `half` tiles each way, its opening `h` px
+ * high, the place it leads to (`to`), what its sign says if not that place's name, and how
+ * its door looks. Where two rooms meet, the door belongs to the one whose wall it's in (its
+ * north or west side): that's the one whose `look` counts. */
+export type DoorSpot = { side: Side; at: number; half: number; h?: number; to: string; sign?: string; look?: DoorLook };
 
 /** What fills a room, and what it answers when the scene asks. (What can be used is
  * registered with `scene.interact`, src/interact.ts.) */
@@ -72,11 +79,17 @@ export type RoomSpec = {
   dwellerSpot?: { x: number; y: number };
   /** Where the elevator stands: along the back-right wall (gy = 0), its middle at `at`. */
   elevator?: { at: number };
-  /** Where its doorways are (where they lead is in PLACES). */
-  doors?: Partial<Record<Side, DoorSpot>>;
   preload?(scene: BunkerScene): void;
-  build(scene: BunkerScene): RoomContent;
+  /** Fills the room, a piece at a time: it stops (`yield`) between pieces, so a room can be
+   * made ready next door without holding up the one he's in. */
+  build(scene: BunkerScene): Generator<void, RoomContent>;
 };
+
+/** A builder class's room: made empty, then filled piece by piece. */
+function* fill<T extends RoomContent & { build(scene: BunkerScene): Generator<void, void> }>(room: T, scene: BunkerScene) {
+  yield* room.build(scene);
+  return room;
+}
 
 /** The frame round a room: its floor and walls, with a margin. */
 function frameOf(w: number, h: number, wallH: number, margin = 60) {
@@ -93,7 +106,6 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     id: 'lobby', name: 'SHELTER BLOCK C · MAIN LOBBY', w: 20, h: 12, wallH: 300,
     spawn: { x: 10, y: 9.1 },
     elevator: { at: 18.0 },
-    doors: { west: { at: 6, half: 0.85 }, east: { at: 6, half: 0.85 } },
     look: {
       floor: 'own',
       walls: { upper: '#6c918b', lower: '#2f5f57', trim: '#22433c', band: '#e2dcc6', panel: '#5b817b' },
@@ -102,7 +114,7 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     },
     frame: frameOf(20, 12, 300),
     preload: (scene) => Lobby.preload(scene),
-    build: (scene) => new Lobby(scene),
+    build: (scene) => fill(new Lobby(), scene),
   },
   // Down the shaft: a cave cut into the rock, uneven all round, held up with timber and
   // steel. Packed earth and plank walkways, a rail track across the front, dark but for
@@ -111,7 +123,6 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     id: 'mine', name: 'SHELTER BLOCK C · MINE SHAFT No. 1', w: 18, h: 13, wallH: 280,
     spawn: { x: 14.5, y: 1.6 },
     elevator: { at: 14.5 },
-    doors: { west: { at: 9.95, half: 0.8 } }, // the rail tunnel
     look: {
       floor: 'own', outline: Mine.OUTLINE, lip: { left: 0x1e1712, right: 0x140f0b },
       ambient: 0x4a4038, vignette: 0.8,
@@ -120,48 +131,45 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     },
     frame: frameOf(18, 13, 280),
     preload: (scene) => Mine.preload(scene),
-    build: (scene) => new Mine(scene),
+    *build(scene) { return new Mine(scene); },
   },
   // West of the Lobby: a long, tidy, official corridor, old: cream and teal, polished green
   // lino, pipes overhead, a long window down into the mine shaft.
   west: {
     id: 'west', name: 'SHELTER BLOCK C · WEST CORRIDOR', w: 12, h: 3, wallH: 200,
     spawn: { x: 9.6, y: 1.9 },
-    doors: { west: { at: 1.5, half: 0.75, h: 128 }, east: { at: 1.5, half: 0.75 } },
     look: {
       floor: 'own', ambient: 0x8a8678, vignette: 0.55, lip: { left: 0x141a17, right: 0x0c100e },
       landmark: 'the long window down into the mine shaft',
     },
     frame: frameOf(12, 3, 200, 140),
-    build: (scene) => new Corridor(scene),
+    build: (scene) => fill(new Corridor(), scene),
   },
   // The savings office: herringbone wood, panelling, mustard wallpaper, green bank lamps;
   // the seniority clock on the back wall; the vault's door in the left wall.
   pension: {
     id: 'pension', name: 'SHELTER BLOCK C · PENSION OFFICE', w: 11, h: 9, wallH: 280,
     spawn: { x: 8.4, y: 6.6 },
-    doors: { west: { at: 5.6, half: 1.05, h: 172 }, east: { at: 5.6, half: 0.85 } },
     look: {
       floor: 'own', ambient: 0x6e6250, vignette: 0.6, lip: { left: 0x1e140c, right: 0x140d08 },
       playerLight: { color: 0xffe6c0, radius: 200, intensity: 0.45 },
       landmark: 'the brass seniority clock: PATIENCE IS PAID',
     },
     frame: frameOf(11, 9, 280),
-    build: (scene) => new Pension(scene),
+    build: (scene) => fill(new Pension(), scene),
   },
   // The treasure room: dark polished steel, safe-deposit boxes, gold spotlights, the five
   // display columns round the company seal.
   vault: {
     id: 'vault', name: 'SHELTER BLOCK C · THE VAULT', w: 16, h: 12, wallH: 390,
     spawn: { x: 12.6, y: 7.6 },
-    doors: { east: { at: 6, half: 1.1 } },
     look: {
       floor: 'own', ambient: 0x3a4444, vignette: 0.7, lip: { left: 0x101414, right: 0x080a0a },
       playerLight: { color: 0xfff0d0, radius: 220, intensity: 0.85 },
       landmark: 'the five display columns round the company seal',
     },
     frame: frameOf(16, 12, 390),
-    build: (scene) => new Vault(scene),
+    build: (scene) => fill(new Vault(), scene),
   },
   // The first test room, as it was: 10×10, the pack's walls, the camera frame it has
   // always had (1240×1060 round the room's middle).
@@ -171,7 +179,7 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     look: { floor: 'checker', ambient: 0x7e7c78, vignette: 1, landmark: 'the leaking machine' },
     frame: { cx: 0, cy: iso(5, 5).y - 70, w: 1240, h: 1060 },
     dwellerSpot: { x: 6.35, y: 7.75 },
-    build: (scene) => new Dormitory(scene),
+    *build(scene) { return new Dormitory(scene); },
   },
 };
 
@@ -184,42 +192,99 @@ export const FLOORS: Level[] = [
   { n: 2, name: 'LOWER LEVELS', closed: 'SEALED. DO NOT ASK.' },
 ];
 
-/** A place on a floor, built (`room`) or not yet; `doors`: where each of its doorways leads. */
+/** A place on a floor, built (`room`) or not yet. `at`: where its back corner stands on the
+ * floor's plan, in tiles (gx east, gy south). Its doorways: any side, as many as it needs. */
 export type Place = {
   id: string; name: string; floor: number; room?: RoomSpec;
-  doors?: Partial<Record<Side, { to: string; sign?: string }>>;
+  at?: { x: number; y: number };
+  doors?: DoorSpot[];
 };
 
-/** Every place, floor by floor, west to east. A doorway leads to a place; you arrive at that
- * place's doorway leading back. A doorway to a place that isn't built shows it's closed. */
+/** Every place, floor by floor, west to east. A doorway to a place that isn't built shows
+ * it's closed. Rooms either touch or leave a gap of a tile or two between their doorways,
+ * which is drawn as a short passage. (`planProblems` says what doesn't line up.) */
 export const PLACES: Place[] = [
   // Floor 0 · MAIN FLOOR
-  { id: 'vault', name: 'The Vault', floor: 0, room: ROOM_LIST.vault, doors: { east: { to: 'pension' } } },
-  { id: 'pension', name: 'Pension Office', floor: 0, room: ROOM_LIST.pension, doors: { west: { to: 'vault', sign: 'THE VAULT' }, east: { to: 'west' } } },
-  { id: 'west', name: 'West Corridor', floor: 0, room: ROOM_LIST.west, doors: { west: { to: 'pension', sign: 'PENSION OFFICE' }, east: { to: 'lobby' } } },
-  { id: 'lobby', name: 'Lobby', floor: 0, room: ROOM_LIST.lobby, doors: { west: { to: 'west', sign: 'OFFICES · VAULT' }, east: { to: 'east', sign: 'BREAK ROOM · RESIDENTIAL' } } },
+  { id: 'vault', name: 'The Vault', floor: 0, room: ROOM_LIST.vault, at: { x: -40, y: 0 }, doors: [
+    { side: 'east', at: 6, half: 1.1, to: 'pension' },
+  ] },
+  { id: 'pension', name: 'Pension Office', floor: 0, room: ROOM_LIST.pension, at: { x: -23, y: 0.4 }, doors: [
+    { side: 'west', at: 5.6, half: 1.05, h: 172, to: 'vault', sign: 'THE VAULT', look: 'vault' },
+    { side: 'east', at: 5.6, half: 0.85, to: 'west' },
+  ] },
+  { id: 'west', name: 'West Corridor', floor: 0, room: ROOM_LIST.west, at: { x: -12, y: 4.5 }, doors: [
+    { side: 'west', at: 1.5, half: 0.75, h: 128, to: 'pension', sign: 'PENSION OFFICE', look: 'office' },
+    { side: 'east', at: 1.5, half: 0.75, to: 'lobby' },
+  ] },
+  { id: 'lobby', name: 'Lobby', floor: 0, room: ROOM_LIST.lobby, at: { x: 0, y: 0 }, doors: [
+    { side: 'west', at: 6, half: 0.85, to: 'west', sign: 'OFFICES · VAULT', look: 'steel' },
+    { side: 'east', at: 6, half: 0.85, to: 'east', sign: 'BREAK ROOM · RESIDENTIAL' },
+  ] },
   { id: 'east', name: 'East Corridor', floor: 0 },
   { id: 'breakroom', name: 'Break Room', floor: 0 },
   { id: 'residential', name: 'Residential Wing', floor: 0 },
   // Floor 1 · THE WORKS
   { id: 'hydroponics', name: 'Hydroponics', floor: 1 },
   { id: 'tunnel-w', name: 'Tunnel', floor: 1 },
-  { id: 'mine', name: 'Mine Shaft', floor: 1, room: ROOM_LIST.mine, doors: { west: { to: 'tunnel-w', sign: 'HYDROPONICS' } } },
+  { id: 'mine', name: 'Mine Shaft', floor: 1, room: ROOM_LIST.mine, at: { x: 0, y: 0 }, doors: [
+    { side: 'west', at: 9.95, half: 0.8, to: 'tunnel-w', sign: 'HYDROPONICS' }, // the rail tunnel
+  ] },
   { id: 'tunnel-e', name: 'Tunnel', floor: 1 },
   { id: 'reactor', name: 'Reactor Room', floor: 1 },
   // Floor 2 · LOWER LEVELS: sealed (FLOORS says so).
 ];
 
-/** Where a place's doorway leads: the place there, and whether it's built. */
-export function doorTo(id: RoomId, side: Side) {
-  const d = placeOf(id)?.doors?.[side];
-  const to = d && placeOf(d.to);
-  return d && to ? { ...d, place: to, open: !!to.room } : undefined;
+export const OPPOSITE: Record<Side, Side> = { north: 'south', south: 'north', west: 'east', east: 'west' };
+type Size = { w: number; h: number };
+type Spot = Pick<DoorSpot, 'side' | 'at'>;
+/** A point at a doorway, in its room's tiles: `out` past the wall's line (negative: inside), `along` from its middle. */
+export function atDoor(r: Size, d: Spot, out: number, along = 0) {
+  const a = d.at + along;
+  return d.side === 'west' ? { x: -out, y: a } : d.side === 'east' ? { x: r.w + out, y: a }
+    : d.side === 'north' ? { x: a, y: -out } : { x: a, y: r.h + out };
 }
-/** The doorway in `id` that leads back to `from` (where he comes in). */
-export function doorFrom(id: RoomId, from: RoomId): Side | undefined {
-  const p = placeOf(id);
-  return (['west', 'east'] as const).find((s) => p?.doors?.[s]?.to === from);
+/** The other way round: how far out through a doorway a point is, and how far from its middle. */
+export function pastDoor(r: Size, d: Spot, p: { x: number; y: number }) {
+  return d.side === 'west' ? { out: -p.x, along: p.y - d.at } : d.side === 'east' ? { out: p.x - r.w, along: p.y - d.at }
+    : d.side === 'north' ? { out: -p.y, along: p.x - d.at } : { out: p.y - r.h, along: p.x - d.at };
+}
+
+/** An open way from one built room into another: its doorway, the matching one over there,
+ * the gap between the two walls, and where that room's corner is in this room's tiles. */
+export type Link = { to: RoomId; place: Place; door: DoorSpot; back: DoorSpot; gap: number; offset: { x: number; y: number } };
+function linkAt(p: Place, door: DoorSpot): Link | undefined {
+  const q = placeOf(door.to);
+  if (!p.room || !q?.room || !p.at || !q.at) return undefined;
+  const offset = { x: q.at.x - p.at.x, y: q.at.y - p.at.y };
+  // The doorway over there that faces this one (the nearest, if several lead back).
+  const back = (q.doors ?? []).filter((d) => d.to === p.id && d.side === OPPOSITE[door.side])
+    .map((d) => { const o = pastDoor(p.room!, door, add(atDoor(q.room!, d, 0), offset)); return { d, o }; })
+    .sort((a, b) => Math.abs(a.o.along) - Math.abs(b.o.along))[0];
+  return back && { to: q.id, place: q, door, back: back.d, gap: back.o.out, offset };
+}
+const add = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: a.x + b.x, y: a.y + b.y });
+/** Every open way out of a room on foot. */
+export const linksOf = (id: RoomId): Link[] => { const p = placeOf(id); return (p?.doors ?? []).flatMap((d) => (p && linkAt(p, d)) || []); };
+/** A room's doorways. */
+export const doorsOf = (id: RoomId) => placeOf(id)?.doors ?? [];
+/** A room's (first) doorway on a side. */
+export const doorOn = (id: RoomId, side: Side) => doorsOf(id).find((d) => d.side === side);
+
+/** What's wrong with the plan, in words: doorways that don't line up, rooms that overlap. */
+export function planProblems(): string[] {
+  const out: string[] = [], built = PLACES.filter((p) => p.room && p.at);
+  for (const p of built) for (const d of p.doors ?? []) {
+    if (!placeOf(d.to)?.room) continue;
+    const l = linkAt(p, d);
+    if (!l) { out.push(`${p.id}: no doorway in ${d.to} leads back from its ${d.side} side`); continue; }
+    const off = pastDoor(p.room!, d, add(atDoor(l.place.room!, l.back, 0), l.offset)).along;
+    if (Math.abs(off) > 0.001) out.push(`${p.id} and ${d.to}: their doorways are ${off.toFixed(2)} tiles out of line`);
+    if (l.gap < -0.001 || l.gap > 3) out.push(`${p.id} and ${d.to}: a gap of ${l.gap.toFixed(2)} tiles`);
+  }
+  built.forEach((p, i) => built.slice(i + 1).forEach((q) => {
+    if (p.floor === q.floor && p.at!.x < q.at!.x + q.room!.w && q.at!.x < p.at!.x + p.room!.w && p.at!.y < q.at!.y + q.room!.h && q.at!.y < p.at!.y + p.room!.h) out.push(`${p.id} and ${q.id} overlap`);
+  }));
+  return out;
 }
 export const placeOf = (id: string) => PLACES.find((p) => p.id === id);
 

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { C, text } from './decor';
 import { type Pt, box, poly, put, rng, standing } from './draw';
 import { HH, HW, iso } from './iso';
-import { Castmember, DORIS, buildCast } from './cast';
+import { type Built, Castmember, DORIS } from './cast';
 import type { BunkerScene } from './BunkerScene';
 
 // The Lobby's reception: a curved 1950s desk on the left of the room, between the left
@@ -227,7 +227,7 @@ export class Reception {
   private shown = 0;      // seconds left on the bubble
   private feet = iso(DORIS_AT.x, DORIS_AT.y);
 
-  constructor(private scene: BunkerScene) {
+  constructor(private scene: BunkerScene, built: Built) {
     const rand = rng(31);
     const desk = paintDesk(rand);
     put(scene, 'lobbyDesk', desk.c);
@@ -249,13 +249,11 @@ export class Reception {
     scene.prop('lobbyKevin', KEVIN.gx, KEVIN.gy, KEVIN.f, KEVIN.f, { dy: KEVIN.pad });
 
     // Doris: drawn just behind every piece of the desk, so only her upper half shows.
-    const built = buildCast(scene, DORIS);
     this.doris = new Castmember(scene, built, this.feet.x, this.feet.y, DESK.gx + DESK.gy + 0.1, 0.42);
 
     // Her speech bubble: a page element, like the prompt.
     this.bubble.className = 'speech left'; this.bubble.hidden = true;
-    document.getElementById('hud')!.append(this.bubble);
-    scene.events.once('shutdown', () => this.bubble.remove());
+    scene.hud.append(this.bubble);
 
     // She's someone to talk to: her name always up, on the floor below the desk front
     // (never over her); lit when he comes to the desk or the cursor finds her.

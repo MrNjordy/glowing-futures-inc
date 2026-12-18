@@ -143,7 +143,13 @@ const PITCH = 0.32;           // how far the camera looks down
 const LIGHT: V = norm([-0.45, 0.7, 0.55]);
 function norm(v: V): V { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }
 
-export function render(shapes: Shape[], yaw: number, fw: number, fh: number, feetY: number, pitch = PITCH): Uint8ClampedArray {
+export function render(...a: Parameters<typeof renderBy>): Uint8ClampedArray {
+  const g = renderBy(...a);
+  for (;;) { const s = g.next(); if (s.done) return s.value; }
+}
+
+/** The same, stopping (`yield`) after every few ms of work, to be spread over frames. */
+export function* renderBy(shapes: Shape[], yaw: number, fw: number, fh: number, feetY: number, pitch = PITCH): Generator<void, Uint8ClampedArray> {
   const out = new Uint8ClampedArray(fw * fh * 4);
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   // camera -> model: undo the pitch (about x), then the yaw (about y)
@@ -159,7 +165,9 @@ export function render(shapes: Shape[], yaw: number, fw: number, fh: number, fee
   // Screen-space bounds of each shape, to skip most rays.
   const boxes = shapes.map((s) => { const c = toCam(s.c), R = Math.max(...s.r) + 1; return { x: c[0], y: c[1], R }; });
   const SS = 3; // 3×3 samples a pixel: smooth edges
+  let since = performance.now();
   for (let py = 0; py < fh; py++) for (let px = 0; px < fw; px++) {
+    if (!px && performance.now() - since > 7) { yield; since = performance.now(); }
     let r = 0, g = 0, b = 0, a = 0;
     for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) {
       const X = px + (i + 0.5) / SS - fw / 2, Y = feetY - (py + (j + 0.5) / SS);

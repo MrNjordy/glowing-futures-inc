@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { type Shader, type Shape, type V, hex, lonlat, mix, render, sq } from './toon';
+import { KEEP } from './draw';
+import { type Shader, type Shape, type V, hex, lonlat, mix, renderBy, sq } from './toon';
 
 // The cast: people who live in the rooms, in the player's style (the round toon head, the
 // same eyes and shading), each built from layers: body, outfit, head, hair, accessories.
@@ -10,7 +11,8 @@ import { type Shader, type Shape, type V, hex, lonlat, mix, render, sq } from '.
 //
 // Each character is two sprites: the body (rendered in a few poses) and the head on its
 // neck (rendered at several turns, eyes open and shut), so the head can turn on its own.
-// Everything is rendered once at load; nothing comes from the art pack.
+// Everything is rendered once, the first time it's needed (a few ms a frame if that's for a
+// room next door), and kept; nothing comes from the art pack.
 
 export type Arms = 'rest' | 'lift' | 'tap';
 export type Pose = { arms: Arms; blink: boolean };
@@ -65,7 +67,7 @@ function outline(px: Uint8ClampedArray, w: number, h: number) {
 export type Built = { name: string; bw: number; bh: number; feetY: number; neck: { x: number; y: number }; hw: number; hh: number; neckY: number };
 
 /** Renders a character's body poses and head turns into two textures (once per name). */
-export function buildCast(scene: Phaser.Scene, spec: CastSpec): Built {
+export function* buildCast(scene: Phaser.Scene, spec: CastSpec): Generator<void, Built> {
   const bw = 64 * RES, bh = 120 * RES, feetY = bh - 4 * RES, hw = 80 * RES, hh = 82 * RES, neckY = hh - 14 * RES;
   const neck = { x: bw / 2, y: feetY - spec.neckY * RES * Math.cos(PITCH) };
   const built = { name: spec.name, bw, bh, feetY, neck, hw, hh, neckY };
@@ -74,11 +76,15 @@ export function buildCast(scene: Phaser.Scene, spec: CastSpec): Built {
     const c = document.createElement('canvas'); c.width = fw * frames.length; c.height = fh;
     const ctx = c.getContext('2d')!;
     frames.forEach((px, i) => ctx.putImageData(new ImageData(px, fw, fh), i * fw, 0));
-    const tex = scene.textures.addCanvas(key, c)!;
+    if (scene.textures.exists(key)) return;
+    const tex = scene.textures.addCanvas(key, c)!; KEEP.add(key);
     frames.forEach((_, i) => tex.add(i, 0, i * fw, 0, fw, fh));
   };
-  sheet(`${spec.name}-body`, bw, bh, ARMS.map((arms) => outline(render(compose(spec, 'body', { arms, blink: false }), spec.bodyYaw, bw, bh, feetY, PITCH), bw, bh)));
-  sheet(`${spec.name}-head`, hw, hh, TURNS.flatMap((yaw) => [false, true].map((blink) => render(compose(spec, 'head', { arms: 'rest', blink }), yaw, hw, hh, neckY, PITCH))));
+  const bodies: Uint8ClampedArray[] = [], heads: Uint8ClampedArray[] = [];
+  for (const yaw of TURNS) for (const blink of [false, true]) heads.push(yield* renderBy(compose(spec, 'head', { arms: 'rest', blink }), yaw, hw, hh, neckY, PITCH));
+  for (const arms of ARMS) { bodies.push(outline(yield* renderBy(compose(spec, 'body', { arms, blink: false }), spec.bodyYaw, bw, bh, feetY, PITCH), bw, bh)); yield; }
+  sheet(`${spec.name}-head`, hw, hh, heads);
+  sheet(`${spec.name}-body`, bw, bh, bodies);
   return built;
 }
 

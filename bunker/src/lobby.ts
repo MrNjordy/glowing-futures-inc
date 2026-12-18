@@ -7,6 +7,7 @@ import logoUrl from '../../website/assets/logo.webp';
 import { C, decal, recolourCopy, text } from './decor';
 import { HH, HW, iso } from './iso';
 import { type Pt, box, canvas, poly, put, rng, standing } from './draw';
+import { DORIS, buildCast } from './cast';
 import { Reception } from './reception';
 import { Elevator, cutLift } from './elevator';
 import { WaitingCorner } from './waiting';
@@ -766,18 +767,18 @@ export class LobbyDoor {
 type Lamp = ReturnType<BunkerScene['addLamp']>;
 
 export class Lobby implements RoomContent {
-  readonly door: LobbyDoor;
-  private reception: Reception;
-  private corner: WaitingCorner;
-  private scene: BunkerScene;
+  door!: LobbyDoor;
+  private reception!: Reception;
+  private corner!: WaitingCorner;
+  private scene!: BunkerScene;
   private beams: Phaser.GameObjects.Image[] = [];
-  private beaconLight: Phaser.GameObjects.Light;
+  private beaconLight!: Phaser.GameObjects.Light;
   private spin = 0;
-  private dust: Phaser.GameObjects.Particles.ParticleEmitter;
-  private green: Phaser.GameObjects.Light;
-  private greenGlow: Phaser.GameObjects.Image;
-  private greenPool: Phaser.GameObjects.Image;
-  private sign: { glow: Phaser.GameObjects.Image; light: Phaser.GameObjects.Light; off: number; next: number };
+  private dust!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private green!: Phaser.GameObjects.Light;
+  private greenGlow!: Phaser.GameObjects.Image;
+  private greenPool!: Phaser.GameObjects.Image;
+  private sign!: { glow: Phaser.GameObjects.Image; light: Phaser.GameObjects.Light; off: number; next: number };
   private board!: CompanyBoard;
   private cola!: { glow: Phaser.GameObjects.Image; flash: number; bubble: HTMLDivElement; shown: number; n: number };
   private tube!: { light: Lamp; tube: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image; base: number; off: number; next: number };
@@ -786,7 +787,7 @@ export class Lobby implements RoomContent {
     scene.load.image('lobbyLogo', logoUrl);
   }
 
-  constructor(scene: BunkerScene) {
+  *build(scene: BunkerScene): Generator<void, void> {
     this.scene = scene;
     const { w: W, h: H } = scene.room;
     const pal = scene.room.look.walls!;
@@ -800,6 +801,7 @@ export class Lobby implements RoomContent {
     paintRug(scene, logo);
     const rugAt = iso(RUG.x, RUG.y);
     scene.add.image(rugAt.x, rugAt.y, 'lobbyRug').setDepth(-9000).setPipeline('Light2D');
+    yield;
 
     // The tunnel behind the door: a short dark tube, the surface hatch at its end letting
     // in a faint green glow. Drawn in screen space: in this view a tube going straight
@@ -825,25 +827,8 @@ export class Lobby implements RoomContent {
     const holeAt = neWall(DOOR.x, DOOR_CY);
     scene.add.image(holeAt.x, holeAt.y, 'lobbyTunnel').setOrigin(tx / 260, ty / 300).setDepth(-5001);
 
-    // The corridor beyond the left doorway: a dim floor and far wall going back into the
-    // dark, seen only through the opening.
     const sideU = (H - SIDE.gy) * FT, nwOrigin = { x: iso(0, H).x, y: -WALL_H };
-    const cor = canvas(H * HW, WALL_H + H * HH), cc = cor.ctx;
-    cc.setTransform(SX, -SX * K, 0, 1, 0, H * HH);
-    cc.beginPath(); cc.rect(sideU - SIDE.half * FT, WALL_H - SIDE.h, SIDE.half * FT * 2, SIDE.h); cc.clip();
-    cc.setTransform(1, 0, 0, 1, 0, 0);
-    const Q = (gx: number, gy: number, z = 0): Pt => { const p = iso(gx, gy); return [p.x - nwOrigin.x, p.y - z - nwOrigin.y]; };
-    const depth = 3.2, a = SIDE.gy - SIDE.half, b = SIDE.gy + SIDE.half;
-    const fade = (from: Pt, to: Pt, near: string, far: string) => { const g = cc.createLinearGradient(from[0], from[1], to[0], to[1]); g.addColorStop(0, near); g.addColorStop(1, far); return g; };
-    poly(cc, [Q(0, a), Q(0, b), Q(-depth, b), Q(-depth, a)], '#000');
-    cc.fillStyle = fade(Q(0, SIDE.gy), Q(-depth, SIDE.gy), '#4b5a56', '#0b0f0e'); cc.beginPath(); for (const p of [Q(0, a), Q(0, b), Q(-depth, b), Q(-depth, a)]) cc.lineTo(...p); cc.fill();
-    cc.fillStyle = fade(Q(0, a, 60), Q(-depth, a, 60), '#2f5550', '#080c0b'); cc.beginPath(); for (const p of [Q(0, a), Q(-depth, a), Q(-depth, a, SIDE.h + 40), Q(0, a, SIDE.h + 40)]) cc.lineTo(...p); cc.fill();
-    cc.strokeStyle = 'rgba(240,168,58,0.45)'; cc.lineWidth = 3; cc.beginPath(); cc.moveTo(...Q(0, a, 64)); cc.lineTo(...Q(-depth, a, 64)); cc.stroke();
-    for (const d of [1, 2]) { cc.strokeStyle = 'rgba(10,16,15,0.6)'; cc.lineWidth = 2; cc.beginPath(); cc.moveTo(...Q(-d, a)); cc.lineTo(...Q(-d, b)); cc.stroke(); }
-    const lamp = Q(-2.1, a, 118), lg = cc.createRadialGradient(lamp[0], lamp[1], 0, lamp[0], lamp[1], 60);
-    lg.addColorStop(0, 'rgba(230,240,235,0.35)'); lg.addColorStop(1, 'rgba(230,240,235,0)'); cc.fillStyle = lg; cc.fillRect(lamp[0] - 60, lamp[1] - 60, 120, 120);
-    put(scene, 'lobbyCorridor', cor.c);
-    scene.add.image(nwOrigin.x, nwOrigin.y, 'lobbyCorridor').setOrigin(0, 0).setDepth(-5001);
+    yield;
 
     // Walls.
     decal(scene, 'lobbyWallNE', 'ne', W, WALL_H, (ctx, w, h) => {
@@ -854,6 +839,7 @@ export class Lobby implements RoomContent {
       for (const gx of LAMPS.ne) wallLamp(ctx, gx * FT, h - LAMPS.up, rand);
       cutLift(ctx, scene.room.elevator!.at, h);
     });
+    yield;
     decal(scene, 'lobbyWallNW', 'nw', H, WALL_H, (ctx, w, h) => {
       paintWall(ctx, w, h, rand, pal);
       ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(sideU - SIDE.half * FT, h - SIDE.h, SIDE.half * FT * 2, SIDE.h); ctx.restore();
@@ -864,10 +850,11 @@ export class Lobby implements RoomContent {
     scene.add.image(0, -WALL_H, 'lobbyWallNE').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
     scene.add.image(nwOrigin.x, nwOrigin.y, 'lobbyWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
     // The tops of the walls, so they read as thick.
-    const cap = scene.add.graphics().setDepth(-4999), th = 0.12;
+    yield;
+    const th = 0.12, cap = (wall: 'nw' | 'ne') => scene.add.graphics().setDepth(-4999).setName(wall);
     const pt = (gx: number, gy: number) => { const p = iso(gx, gy); return new Phaser.Math.Vector2(p.x, p.y - WALL_H); };
-    cap.fillStyle(0x1d3a34).fillPoints([pt(0, 0), pt(W, 0), pt(W, -th), pt(-th, -th)], true);
-    cap.fillStyle(0x24463f).fillPoints([pt(0, 0), pt(-th, -th), pt(-th, H), pt(0, H)], true);
+    cap('ne').fillStyle(0x1d3a34).fillPoints([pt(0, 0), pt(W, 0), pt(W, -th), pt(-th, -th)], true);
+    cap('nw').fillStyle(0x24463f).fillPoints([pt(0, 0), pt(-th, -th), pt(-th, H), pt(0, H)], true);
 
     // The welcome sign over the doorway and its pipes, with marquee bulbs: lit, and an unlit copy under it
     // for when it stutters.
@@ -896,6 +883,7 @@ export class Lobby implements RoomContent {
     const glow = scene.add.image(sp.x, sp.y, 'lobbySignGlow').setDepth(-4949).setBlendMode(Phaser.BlendModes.ADD);
     const signFloor = iso(1.4, signGy);
     this.sign = { glow, light: scene.lights.addLight(signFloor.x, signFloor.y - 120, 330, 0xffc070, 0.55), off: 0, next: 3 + Math.random() * 5 };
+    yield;
 
     // Light: the brightest room in the bunker, warm white and even. It comes from wide,
     // soft lights near the ceiling that aren't drawn (no hot spots, no pools on the
@@ -941,12 +929,18 @@ export class Lobby implements RoomContent {
       emitting: false,
     }).setDepth(-4880);
 
+    yield;
     this.furnish(scene, rand);
+    yield;
     this.door = new LobbyDoor(scene, logo);
-    this.reception = new Reception(scene);
+    yield;
+    this.reception = new Reception(scene, yield* buildCast(scene, DORIS));
+    yield;
     this.corner = new WaitingCorner(scene, logo);
+    yield;
     this.board.onNewShift = (line) => this.reception.queueLine(line);
     new Newsstand(scene);
+    yield;
     new Elevator(scene, scene.room.elevator!.at);
 
     // What can be used here (and so lights up): the door, Doris (src/reception.ts), the
@@ -976,8 +970,7 @@ export class Lobby implements RoomContent {
     // E: a bottle drops, the window flashes, and the machine says so.
     const bubble = document.createElement('div');
     bubble.className = 'speech'; bubble.hidden = true;
-    document.getElementById('hud')!.append(bubble);
-    scene.events.once('shutdown', () => bubble.remove());
+    scene.hud.append(bubble);
     this.cola = { glow: colaGlow, flash: 0, bubble, shown: 0, n: 0 };
     scene.interact.add({
       name: 'Glow-Cola', kind: 'object', shapes: [machine], spot: () => ({ x: 4.42, y: 1.3 }), reach: 1.2,

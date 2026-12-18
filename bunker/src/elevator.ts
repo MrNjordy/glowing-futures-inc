@@ -111,7 +111,7 @@ export class Elevator {
     shear(scene, 'liftFrame', fw, fh, (ctx, w, h) => paintFrame(ctx, w, h, rand));
     const frame = scene.onWall('liftFrame', 'ne', at, fh / 2).setDepth(-4950);
     this.gateTex = scene.textures.createCanvas('liftGate', LIFT.half * 2 * HW, LIFT.h + LIFT.half * 2 * HH)!;
-    const gate = scene.add.image(o.x, o.y - LIFT.h / 2, 'liftGate').setDepth(at + 0.05).setPipeline('Light2D');
+    const gate = scene.add.image(o.x, o.y - LIFT.h / 2, 'liftGate').setDepth(at + 0.05).setPipeline('Light2D').setName('ne');
     const dw = this.dialFlat.c.width / FT;
     this.dialTex = scene.textures.createCanvas('liftDial', dw * HW, this.dialFlat.c.height + dw * HH)!;
     scene.onWall('liftDial', 'ne', at, LIFT.h + FRAME.head + this.dialFlat.c.height / 2 + 2).setDepth(-4940).setPipeline('Light2D');

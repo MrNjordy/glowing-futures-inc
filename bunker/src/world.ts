@@ -1,31 +1,44 @@
 import type Phaser from 'phaser';
-import { ROOMS, type RoomId, doorFrom, levelOf, roomFromUrl } from './rooms';
+import type { BunkerScene } from './BunkerScene';
+import { type Link, ROOMS, type RoomId, levelOf, linksOf, planProblems, roomFromUrl } from './rooms';
+import { SWAP } from './doors';
+import { droppedWalls, dropStill, takeStill } from './neighbours';
 
 // Going from room to room inside the running game: no page reload, so whatever lives on
-// the page (later, a connected wallet) carries on. Each room is a fresh scene: the old
-// one is shut down and removed (its objects, timers, tweens, lights, listeners and the
-// textures it drew go with it) and the next one is built. The address follows, so a
-// room's link can be shared, and the browser's back button goes back to the last room.
+// the page (later, a connected wallet) carries on. The address follows, so a room's link
+// can be shared, and the browser's back button goes back to the last room.
 //
-// Three ways in: by the elevator (the ride covers the change), through a doorway (a short
-// fade, and he comes in at the doorway leading back), or straight there from the map.
+// A floor is one continuous place. Each room is its own scene; the one he's in runs, and
+// the rooms it opens onto stand ready beside it, built a little at a time and then asleep,
+// shown as still pictures (src/neighbours.ts). Walking through a doorway wakes the next
+// room and puts the last one to sleep in the same frame: nothing fades, nothing loads.
+// Rooms further off are freed: their objects, timers, tweens, lights, listeners and the
+// textures they drew go with them.
+//
+// The other ways in start afresh: by the elevator (the ride covers the change), or
+// straight there from the map or the back button (a quick fade).
 
-/** How he comes into a room. */
+/** How he comes into a room, other than on foot. */
 export type Arrival =
   | { kind: 'lift'; from: number; to: number }   // by the elevator, from floor `from` to floor `to`
-  | { kind: 'door'; from: RoomId }               // through the doorway that leads back to `from`
-  | { kind: 'jump' };                            // from the map (or the back button): at its usual spot
-export type RoomStart = { room: RoomId; arrival?: Arrival };
+  | { kind: 'door'; from: RoomId }               // the back button: at the doorway that leads back to `from`
+  | { kind: 'jump' };                            // from the map: at its usual spot
+export type RoomStart = { room: RoomId; arrival?: Arrival; standby?: boolean };
 
 /** The fade's half, in ms: out, the room changes, in. About half a second in all. */
 export const FADE = 240;
 
 let game: Phaser.Game;
 let make: (key: string) => Phaser.Scene;
-let current = '';
 let count = 0;
 let roomNow: RoomId = 'lobby';
 let busy = false;
+/** The room he's in, the ones ready beside it, the one being made ready, and what to free once it's out of sight. */
+let live: BunkerScene | undefined;
+const ready = new Map<RoomId, BunkerScene>();
+let making: { id: RoomId; key: string; scene?: BunkerScene } | undefined;
+let since = 0;
+let crossing: Link | undefined;
 const fadeEl = () => document.getElementById('fade')!;
 
 function urlFor(id: RoomId) {
@@ -35,20 +48,82 @@ function urlFor(id: RoomId) {
   return location.pathname + (s ? '?' + s : '') + location.hash;
 }
 
+function add(s: RoomStart) {
+  const key = `room-${++count}`;
+  game.scene.add(key, make(key), true, s);
+  return key;
+}
+function free(key: string, id: RoomId) { game.scene.stop(key); game.scene.remove(key); dropStill(game, id); }
+
+/** Leave everything and start in a room. */
 function start(s: RoomStart) {
-  const old = current;
-  current = `room-${++count}`;
+  if (live) free(live.sys.settings.key, live.room.id);
+  ready.forEach((r, id) => free(r.sys.settings.key, id)); ready.clear();
+  if (making) free(making.key, making.id);
+  live = making = crossing = undefined;
   roomNow = s.room;
-  if (old) { game.scene.stop(old); game.scene.remove(old); }
-  game.scene.add(current, make(current), true, s);
+  add(s);
 }
 
-/** The room is built: lift the fade (the scene calls this at the end of its create). */
-export function roomReady() { fadeEl().classList.remove('on'); busy = false; }
+/** A room is built (the scene calls this at the end of its create): he's in it, or it stands by. */
+export function roomReady(scene: BunkerScene, standby: boolean) {
+  if (standby) { if (making) making.scene = scene; return; }
+  live = scene; since = 0;
+  fadeEl().classList.remove('on'); busy = false;
+}
+
+/** Whether the room through a doorway is there to walk into (its door stays shut until it is). */
+export const isReady = (id: RoomId) => ready.has(id);
+
+/** He's through a doorway: the two rooms swap at the end of this frame. */
+export function cross(l: Link) { crossing = l; }
+
+function swap(l: Link) {
+  const from = live!, to = ready.get(l.to);
+  if (!to) return;
+  const id = from.room.id, drop = droppedWalls(id, to.room.id);
+  from.leave();
+  const still = takeStill(from, to.room.id);
+  const sinks = (['nw', 'ne'] as const).filter((w) => drop[w]).map((w) => ({ wall: w, still: takeStill(from, to.room.id, w) }));
+  const lit = from.beside.map((b) => b.id);
+  to.enter(from, l, still, sinks, sinks.length ? takeStill(from, to.room.id, 'props') : undefined);
+  from.beside = [];
+  from.sys.sleep(); to.sys.wake();
+  ready.delete(l.to); ready.set(id, from);
+  // The rooms beside the last one go dark; the ones beside this one, if they're ready, show.
+  for (const b of ready.values()) {
+    if (b === from) continue;
+    const next = linksOf(l.to).some((k) => k.to === b.room.id);
+    if (next) to.showBeside(b.room.id, takeStill(b, to.room.id), { alpha: lit.includes(b.room.id) ? 1 : 0 });
+  }
+  live = to; since = 0;
+  roomNow = to.room.id;
+  history.pushState({ room: roomNow }, '', urlFor(roomNow));
+}
+
+/** Once a frame, after the game's own step: the swap, then the rooms next door, a piece at a time. */
+function tend(dt: number) {
+  if (!live) return;
+  if (crossing) { const l = crossing; crossing = undefined; swap(l); return; }
+  since += dt;
+  if (since < SWAP + 0.15 || live.hold) return; // not while he's on his way in
+  const wanted = new Set(linksOf(live.room.id).map((l) => l.to));
+  for (const [id, r] of ready) if (!wanted.has(id)) { ready.delete(id); free(r.sys.settings.key, id); return; }
+  if (making) {
+    const { scene, id, key } = making;
+    if (!scene) return; // still loading its pictures
+    if (!wanted.has(id)) { making = undefined; free(key, id); return; }
+    if (!scene.buildMore()) return;
+    making = undefined; ready.set(id, scene);
+    live.showBeside(id, takeStill(scene, live.room.id));
+    return;
+  }
+  for (const id of wanted) if (!ready.has(id)) { making = { id, key: '' }; making.key = add({ room: id, standby: true }); return; }
+}
 
 /** How to get from the room he's in to `id`, for the back button: the doorway, the elevator, or straight. */
 function arrivalFor(id: RoomId): Arrival {
-  if (doorFrom(id, roomNow)) return { kind: 'door', from: roomNow };
+  if (linksOf(id).some((l) => l.to === roomNow)) return { kind: 'door', from: roomNow };
   const a = levelOf(roomNow), b = levelOf(id);
   if (a && b && a.n !== b.n && ROOMS[id]?.elevator && ROOMS[roomNow]?.elevator) return { kind: 'lift', from: a.n, to: b.n };
   return { kind: 'jump' };
@@ -66,6 +141,8 @@ function change(id: RoomId, arrival: Arrival, push: boolean) {
 /** At boot: the room in the address (?room=mine), or the Lobby. */
 export function startWorld(g: Phaser.Game, factory: (key: string) => Phaser.Scene) {
   game = g; make = factory;
+  for (const p of planProblems()) console.error(`[bunker] floor plan: ${p}`);
+  g.events.on('poststep', (_t: number, dtMs: number) => tend(Math.min(dtMs, 50) / 1000));
   const room = roomFromUrl().id;
   history.replaceState({ room }, '', urlFor(room));
   start({ room });
@@ -76,7 +153,7 @@ export function startWorld(g: Phaser.Game, factory: (key: string) => Phaser.Scen
   });
 }
 
-/** Take him to another room: the elevator at the end of its ride, a doorway, the map. */
+/** Take him straight to another room: the elevator at the end of its ride, or the map. */
 export function goTo(id: RoomId, arrival: Arrival) {
   if (busy || !(id in ROOMS)) return;
   change(id, arrival, true);
