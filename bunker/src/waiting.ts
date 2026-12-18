@@ -307,7 +307,7 @@ export class WaitingCorner {
     // E: the next channel (the test card, please stand by, off).
     scene.interact.add({
       name: 'TV', kind: 'object', shapes: [img], spot: () => ({ x: 1.15, y: 3.15 }), reach: 1.3,
-      prompt: () => (this.tv.channel === 2 ? 'E · Turn on the TV' : 'E · Change channel'),
+      prompt: () => (this.tv.channel === 2 ? 'E · Turn on the TV' : 'E · Change channel'), verb: () => (this.tv.channel === 2 ? 'Turn on' : 'Change'),
       use: () => { const t = this.tv; t.channel = (t.channel + 1) % 3; t.next = 0; },
     });
   }

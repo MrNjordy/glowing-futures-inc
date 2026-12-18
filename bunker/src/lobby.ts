@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { CompanyBoard } from './board';
 import { Newsstand } from './newsstand';
 import { openMap, paintMapFace } from './map';
+import { placeSpeech } from './screen';
 import { doorSign } from './doors';
 import logoUrl from '../../website/assets/logo.webp';
 import { C, decal, recolourCopy, text } from './decor';
@@ -1056,7 +1057,7 @@ export class Lobby implements RoomContent {
     if (!c.bubble.hidden) {
       const cam = this.scene.cameras.main, wv = cam.worldView, z = cam.zoom, p = iso(4.95, 0.4);
       // Beside the machine, at the height of its window: clear of its tag and prompt above it.
-      c.bubble.style.left = `${(p.x + 6 - wv.x) * z}px`; c.bubble.style.top = `${(p.y - 110 - wv.y) * z}px`;
+      placeSpeech(c.bubble, (p.x + 6 - wv.x) * z, (p.y - 110 - wv.y) * z);
     }
     const d = this.door, was = d.moving;
     d.update(dt);

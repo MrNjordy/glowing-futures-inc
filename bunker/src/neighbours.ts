@@ -12,7 +12,7 @@ import type { BunkerScene } from './BunkerScene';
 // is drawn in their place. When he walks through, the two rooms swap: the new one lights
 // up and its walls rise, the old one's picture dims and its walls sink.
 
-const DIM = { r: 0x62, g: 0x72, b: 0x92 };
+const DIM = { r: 0x7c, g: 0x8c, b: 0xaa };
 const PAD = 44;
 
 /** A picture: its texture, and where its corner goes in its room's world px. */

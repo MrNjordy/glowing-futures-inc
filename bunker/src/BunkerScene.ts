@@ -9,6 +9,8 @@ import { Cover } from './cover';
 import { fallbackPoster, makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 import { Interact } from './interact';
+import { isSmall, isUpright, showRoomName } from './screen';
+import { dropStick, onTap, stick } from './touch';
 import { KEEP } from './draw';
 import { PixelFX } from './pixelfx';
 import { type Dir, Dweller, EMOTES, type Meta, type Variant, buildDweller, facing as dwFacing, preloadDweller } from './dweller';
@@ -38,6 +40,10 @@ const PX_PARAM = new URLSearchParams(location.search).get('px');
 const PX: number | null = !PX_PARAM ? 1 : PX_PARAM === 'auto' ? null : Phaser.Math.Clamp(parseInt(PX_PARAM, 10) || 1, 1, 6); // null = follow him
 // The camera, this much closer than the whole room (it follows the player, within the room).
 const CAM_ZOOM = 1.25;
+// On a phone: this many tiles across the screen, upright; at least this zoom, on its side.
+const PHONE = { across: 7.4, zoom: 0.5, low: 0.07 }; // (low: how far below the middle he stands, of the screen's height)
+/** Every room's base light, this much over what its own colours say: phones show the dark darker. */
+const LIFT = 1.25;
 // You play the bobblehead employee: a PVGames kit body with our round head (the `hybrid`
 // pack). ?player=pixel brings back our pixel player (then the employee stands in the room);
 // ?as=toon / ?as=dweller play the other experiments. ?compare=1 lines them all up.
@@ -151,7 +157,10 @@ export class BunkerScene extends Phaser.Scene {
     return [this.player, this.shadow, this.contact, this.rim, this.marker, ...(AS_DWELLER ? this.dwellers.flatMap((d) => [...d.sprites, d.shadow, d.bubble]) : [])];
   }
   /** The usual zoom for this screen (for a room that isn't showing yet too). */
-  zoomNow() { return Math.min(this.scale.width / 1240, this.scale.height / 1060) * CAM_ZOOM; }
+  zoomNow() {
+    const { width: w, height: h } = this.scale, usual = Math.min(w / 1240, h / 1060) * CAM_ZOOM;
+    return !isSmall() ? usual : isUpright() ? w / (PHONE.across * 2 * HW) : Math.max(usual, PHONE.zoom);
+  }
   /** Something added after the room was set up: with the pixel filter on, only the filtered camera draws it. */
   flat(o: Phaser.GameObjects.GameObject) { this.topCam?.ignore(o); }
 
@@ -230,7 +239,8 @@ export class BunkerScene extends Phaser.Scene {
     });
 
     // Bright, readable room: the lamps add warmth on top rather than carving it out of the dark.
-    this.lights.enable().setAmbientColor(this.room.look.ambient);
+    const base = Phaser.Display.Color.IntegerToRGB(this.room.look.ambient);
+    this.lights.enable().ambientColor.set((base.r / 255) * LIFT, (base.g / 255) * LIFT, (base.b / 255) * LIFT);
     this.interact = new Interact(this, (p) => { this.onward = undefined; return this.walkTo(p); }, () => isNoticeOpen() || this.hold || this.entering > 0, this.hud);
     this.cover = new Cover(this, () => this.mine);
     this.making = this.room.build(this);
@@ -279,8 +289,8 @@ export class BunkerScene extends Phaser.Scene {
   private goLive() {
     const vignette = document.getElementById('vignette');
     if (vignette) vignette.style.opacity = String(this.room.look.vignette);
-    const roomName = document.querySelector('#hud .room');
-    if (roomName) roomName.textContent = this.room.name;
+    showRoomName(this.room.name);
+    onTap((x, y) => this.tap(x, y));
     this.hud.hidden = false;
     this.fitCamera();
     if (!this.room.elevator) document.getElementById('ride')!.hidden = true; // (came back here by the back button)
@@ -560,7 +570,7 @@ export class BunkerScene extends Phaser.Scene {
     const d = this.roomDweller;
     if (d && AS_DWELLER) {
       const s = iso(this.pos.x, this.pos.y);
-      d.walking = moving; d.facing = this.face as Dir;
+      d.walking = moving; d.pace = stick.pace || 1; d.facing = this.face as Dir;
       // (Over the picture that fades as the room lights up.)
       d.place(s.x, s.y, this.pos.x + this.pos.y + (this.entering && this.entering < 0.6 ? 8100 : 0));
     } else if (d && this.room.dwellerSpot) {
@@ -676,6 +686,36 @@ export class BunkerScene extends Phaser.Scene {
     return out;
   }
 
+  /** A short tap (page px): on something usable, he goes there and uses it. */
+  private tap(x: number, y: number) {
+    if (this.hold || this.entering) return;
+    const cam = this.cameras.main, r = this.game.canvas.getBoundingClientRect(), wv = cam.worldView;
+    this.interact.tap(wv.x + (x - r.left) / cam.zoom, wv.y + (y - r.top) / cam.zoom);
+  }
+
+  /**
+   * One step (tiles) by joystick: that way if he can, else the nearest way to it he can,
+   * so he slides along walls and round corners; square on beside a doorway, into it.
+   */
+  private slide(dx: number, dy: number) {
+    const { x, y } = this.pos, go = (a: number, k = Math.cos(a)) => {
+      const nx = x + (dx * Math.cos(a) - dy * Math.sin(a)) * k, ny = y + (dx * Math.sin(a) + dy * Math.cos(a)) * k;
+      if (this.collides(nx, ny)) return false;
+      this.pos.x = nx; this.pos.y = ny; return true;
+    };
+    if (go(0)) return;
+    for (let a = 0.2; a < 1.45; a += 0.2) for (const s of [this.veer, -this.veer]) if (go(a * s)) { this.veer = s; return; }
+    const step = Math.hypot(dx, dy);
+    for (const d of this.doors) {
+      const to = atDoor(this.room, d.link.door, 0.6), ux = to.x - x, uy = to.y - y, far = Math.hypot(ux, uy);
+      if (far > 1.7 || dx * ux + dy * uy < 0.5 * far * step) continue;
+      const mid = atDoor(this.room, d.link.door, -0.35), mx = mid.x - x, my = mid.y - y, m = Math.hypot(mx, my);
+      if (m > 0.02 && !this.collides(x + (mx / m) * step, y + (my / m) * step)) { const k = Math.min(1, step / m); this.pos.x += mx * k; this.pos.y += my * k; }
+      return;
+    }
+  }
+  private veer = 1; // the side he last slid to: kept to, so he doesn't shiver in a corner
+
   private setupInput() {
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<string, Phaser.Input.Keyboard.Key>;
@@ -683,7 +723,12 @@ export class BunkerScene extends Phaser.Scene {
     // Dweller emotes, for testing: 1 radiation, 2 surprise, 3 love.
     EMOTES.forEach((e, i) => kb.on(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => this.dwellers.forEach((d) => d.emote(e))));
     document.getElementById('prompt')!.addEventListener('click', () => { if (!this.hud.hidden) this.interact.useNear(); }, { signal: this.life });
+    const act = document.getElementById('act')!, use = () => { if (!this.hud.hidden) this.interact.useNear(); };
+    act.addEventListener('click', use, { signal: this.life });
+    // (Each finger's own: he can be walking with the other thumb. And no click made up after it.)
+    act.addEventListener('touchend', (e) => { e.preventDefault(); use(); }, { signal: this.life, passive: false });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (p.wasTouch) return; // by thumb: src/touch.ts
       if (over.length || isNoticeOpen() || this.hold) return; // clicked something usable, closing an overlay, or riding
       this.interact.cancel(); this.onward = undefined;
       const g = grid(p.worldX, p.worldY);
@@ -793,7 +838,7 @@ export class BunkerScene extends Phaser.Scene {
     // size; ?compare=1 needs the whole Dormitory, ?whole shows the whole room.
     const f = this.room.frame;
     if (!this.player) return;
-    cam.setZoom(WHOLE ? Math.min(w / f.w, h / f.h) : Math.min(w / 1240, h / 1060) * (COMPARE ? 1 : CAM_ZOOM));
+    cam.setZoom(WHOLE ? Math.min(w / f.w, h / f.h) : COMPARE ? Math.min(w / 1240, h / 1060) : this.zoomNow());
     if (this.topCam) this.topCam.setSize(w, h).setZoom(cam.zoom);
     this.followCamera(0);
     this.pixelScale();
@@ -810,7 +855,9 @@ export class BunkerScene extends Phaser.Scene {
     const p = iso(this.pos.x, this.pos.y);
     const more = linksOf(this.room.id).length ? 440 : 0; // room to see the rooms next door
     const keep = (v: number, c: number, frame: number, view: number) => view >= frame ? c : Phaser.Math.Clamp(v, c - (frame - view) / 2, c + (frame - view) / 2);
-    const tx = keep(p.x, f.cx, f.w + more, vw), ty = keep(p.y - 60, f.cy, f.h + more * 0.5, vh);
+    // (On an upright phone he's always in the same place: a little below the middle.)
+    const own = isSmall() && isUpright() && !WHOLE;
+    const tx = own ? p.x : keep(p.x, f.cx, f.w + more, vw), ty = own ? p.y - 45 - vh * PHONE.low : keep(p.y - 60, f.cy, f.h + more * 0.5, vh);
     const k = dt ? 1 - Math.exp(-dt * 4) : 1;
     this.camAt.x += (tx - this.camAt.x) * k; this.camAt.y += (ty - this.camAt.y) * k;
     cam.centerOn(this.camAt.x, this.camAt.y);
@@ -821,24 +868,31 @@ export class BunkerScene extends Phaser.Scene {
     const dt = Math.min(dtMs, 50) / 1000;
     const k = this.keys;
     let mx = 0, my = 0;
-    if (isNoticeOpen() || this.hold) this.path = [];
+    const still = isNoticeOpen() || this.hold;
+    if (still && stick.pace) dropStick();
+    const thumb = !still && stick.pace > 0;
+    if (still) this.path = [];
     else if (k.W.isDown || k.UP.isDown) { mx -= 1; my -= 1; }
     if (k.S.isDown || k.DOWN.isDown) { mx += 1; my += 1; }
     if (k.A.isDown || k.LEFT.isDown) { mx -= 1; my += 1; }
     if (k.D.isDown || k.RIGHT.isDown) { mx += 1; my -= 1; }
     if (isNoticeOpen() || this.hold) { mx = my = 0; /* reading, or riding: the keys do nothing */ }
-    else if (mx || my) { this.path = []; this.onward = undefined; this.interact.cancel(); }
+    else if (thumb || mx || my) { this.path = []; this.onward = undefined; this.interact.cancel(); }
     else if (this.path.length) {
       const t = this.path[0], dx = t.x - this.pos.x, dy = t.y - this.pos.y, d = Math.hypot(dx, dy);
       if (d < 0.06) this.path.shift(); else { mx = dx / d; my = dy / d; }
     }
+    if (thumb) { const g = grid(stick.x, stick.y); mx = g.gx; my = g.gy; }
     const len = Math.hypot(mx, my);
     if (len) {
       const step = (SPEED * dt) / len;
       const px = this.pos.x, py = this.pos.y;
       const nx = this.pos.x + mx * step, ny = this.pos.y + my * step;
-      if (!this.collides(nx, this.pos.y)) this.pos.x = nx;
-      if (!this.collides(this.pos.x, ny)) this.pos.y = ny;
+      if (thumb) this.slide(mx * step * stick.pace, my * step * stick.pace);
+      else {
+        if (!this.collides(nx, this.pos.y)) this.pos.x = nx;
+        if (!this.collides(this.pos.x, ny)) this.pos.y = ny;
+      }
       this.walkT += dt;
       // Face the way he actually moved on screen (sliding along a wall included);
       // if he's stuck, the way he's trying to go.
@@ -883,6 +937,7 @@ export class BunkerScene extends Phaser.Scene {
     if (this.radEl) {
       const rad = this.content.rad?.(this.pos) ?? 0.12 + Math.random() * 0.03;
       this.radEl.textContent = rad.toFixed(2);
+      document.getElementById('geiger')!.style.setProperty('--rad', `${Math.round(Math.min(1, rad / 1.2) * 110 - 60)}deg`);
     }
   }
 }

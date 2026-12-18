@@ -4,6 +4,7 @@ import { type Pt, box, poly, put, rng, standing } from './draw';
 import { HH, HW, iso } from './iso';
 import { type Built, Castmember, DORIS } from './cast';
 import type { BunkerScene } from './BunkerScene';
+import { placeSpeech } from './screen';
 
 // The Lobby's reception: a curved 1950s desk on the left of the room, between the left
 // doorway and the rug, facing the rug; Doris Atwell, Director of Morale, behind it; Kevin
@@ -300,7 +301,6 @@ export class Reception {
     // Keep the bubble on her as the camera moves.
     const cam = this.scene.cameras.main, wv = cam.worldView, z = cam.zoom, t = this.doris.top;
     // The bubble to the left of her head, below the sign, its tail pointing back to her.
-    this.bubble.style.left = `${(t.x - 18 - wv.x) * z}px`;
-    this.bubble.style.top = `${(t.y + 30 - wv.y) * z}px`;
+    placeSpeech(this.bubble, (t.x - 18 - wv.x) * z, (t.y + 30 - wv.y) * z);
   }
 }

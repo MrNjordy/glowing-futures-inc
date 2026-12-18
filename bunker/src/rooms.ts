@@ -52,7 +52,7 @@ export type RoomLook = {
   floor: 'checker' | 'own';
   /** Painted walls (rooms drawn in code): upper wall, wainscot, trim, a narrow band under the cornice, panel seams. */
   walls?: { upper: string; lower: string; trim: string; band: string; panel: string };
-  ambient: number;   // Light2D ambient colour
+  ambient: number;   // Light2D ambient colour (the scene lifts every room's by a quarter)
   vignette: number;  // how dark the screen's edges go, 0..1
   landmark: string;  // the first thing you notice (for the README and whoever builds the next room)
   /** The floor's outline in tiles, if it isn't the plain w×h rectangle (he stays inside it). */
@@ -109,7 +109,7 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     look: {
       floor: 'own',
       walls: { upper: '#6c918b', lower: '#2f5f57', trim: '#22433c', band: '#e2dcc6', panel: '#5b817b' },
-      ambient: 0xd2ccc0, vignette: 0.3,
+      ambient: 0xd2ccc0, vignette: 0.25,
       landmark: 'the bottle-cap door to the surface',
     },
     frame: frameOf(20, 12, 300),
@@ -125,8 +125,8 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     elevator: { at: 14.5 },
     look: {
       floor: 'own', outline: Mine.OUTLINE, lip: { left: 0x1e1712, right: 0x140f0b },
-      ambient: 0x4a4038, vignette: 0.8,
-      playerLight: { color: 0xffe2b0, radius: 230, intensity: 0.9 },
+      ambient: 0x988a7c, vignette: 0.45,
+      playerLight: { color: 0xffe2b0, radius: 230, intensity: 0.7 },
       landmark: 'the old drilling machine, half buried in the rock',
     },
     frame: frameOf(18, 13, 280),
@@ -139,7 +139,7 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     id: 'west', name: 'SHELTER BLOCK C · WEST CORRIDOR', w: 12, h: 3, wallH: 200,
     spawn: { x: 9.6, y: 1.9 },
     look: {
-      floor: 'own', ambient: 0x8a8678, vignette: 0.55, lip: { left: 0x141a17, right: 0x0c100e },
+      floor: 'own', ambient: 0xc0bca8, vignette: 0.35, lip: { left: 0x141a17, right: 0x0c100e },
       landmark: 'the long window down into the mine shaft',
     },
     frame: frameOf(12, 3, 200, 140),
@@ -151,7 +151,7 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     id: 'pension', name: 'SHELTER BLOCK C · PENSION OFFICE', w: 11, h: 9, wallH: 280,
     spawn: { x: 8.4, y: 6.6 },
     look: {
-      floor: 'own', ambient: 0x6e6250, vignette: 0.6, lip: { left: 0x1e140c, right: 0x140d08 },
+      floor: 'own', ambient: 0x6e6250, vignette: 0.45, lip: { left: 0x1e140c, right: 0x140d08 },
       playerLight: { color: 0xffe6c0, radius: 200, intensity: 0.45 },
       landmark: 'the brass seniority clock: PATIENCE IS PAID',
     },
@@ -164,8 +164,8 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     id: 'vault', name: 'SHELTER BLOCK C · THE VAULT', w: 16, h: 12, wallH: 390,
     spawn: { x: 12.6, y: 7.6 },
     look: {
-      floor: 'own', ambient: 0x3a4444, vignette: 0.7, lip: { left: 0x101414, right: 0x080a0a },
-      playerLight: { color: 0xfff0d0, radius: 220, intensity: 0.85 },
+      floor: 'own', ambient: 0xa4b0ac, vignette: 0.35, lip: { left: 0x101414, right: 0x080a0a },
+      playerLight: { color: 0xfff0d0, radius: 220, intensity: 0.55 },
       landmark: 'the five display columns round the company seal',
     },
     frame: frameOf(16, 12, 390),
@@ -176,7 +176,7 @@ const ROOM_LIST: Record<string, RoomSpec> = {
   dormitory: {
     id: 'dormitory', name: 'SHELTER BLOCK C · DORMITORY', w: 10, h: 10, wallH: 153,
     spawn: { x: 5.5, y: 7.5 },
-    look: { floor: 'checker', ambient: 0x7e7c78, vignette: 1, landmark: 'the leaking machine' },
+    look: { floor: 'checker', ambient: 0x7e7c78, vignette: 0.7, landmark: 'the leaking machine' },
     frame: { cx: 0, cy: iso(5, 5).y - 70, w: 1240, h: 1060 },
     dwellerSpot: { x: 6.35, y: 7.75 },
     *build(scene) { return new Dormitory(scene); },

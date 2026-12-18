@@ -13,6 +13,7 @@ npm run dev
 ```
 
 Then open http://localhost:5180: the game opens in the Lobby. Walk with WASD or the arrow keys, or click a spot on the floor.
+On a phone, put a thumb anywhere and drag (see "On a phone" below).
 You play the bobblehead employee (see "The employee" below); the camera is about 25% closer
 than the whole room and follows him. `?player=pixel` brings back our pixel player.
 
@@ -324,16 +325,33 @@ new outfit, hair and accessories on the same body and head. Each is two sprites,
 body in a few poses and the head at several turns with eyes open and shut, rendered once
 and kept.
 
+### On a phone
+
+`src/touch.ts` (the thumb), `src/screen.ts` (the page) and the end of `src/style.css`.
+Two classes on `<html>` switch it all: `touch` (the last thing used was a finger) and
+`small` (a phone, or a window 640 px wide or less). With a mouse and keys nothing changes.
+- **Walking:** a thumb put down anywhere and dragged brings up a joystick under it. He
+  goes that way, slower for a small drag and faster for a big one, and stops when it
+  lifts; he slides along walls and round furniture, and into a doorway he's beside. It
+  carries on from one room into the next.
+- **Using things:** a short tap on something usable walks him there and uses it. What's in
+  reach is also a round button, bottom right, with the prompt's first word (or the
+  usable's own `verb`). A tap on bare floor does nothing.
+- **The screen:** the room's name slides in for two seconds; the readings, the sound and
+  the brightness are behind the Geiger button; whatever is opened to read fills the screen.
+  Upright, about 7 tiles show across and he stands a little below the middle.
+
+**Light:** every room's base light is lifted a quarter over its own colours (`LIFT` in
+`src/BunkerScene.ts`). The BRIGHTNESS slider, beside the sound switch, brightens the whole
+picture and is remembered on the device.
+
 ### Later, room by room
 
 For when each room is personalised:
-- **The Vault:** the walls and floor are too dark to read, especially on a phone. Lift
-  them enough to see the safe-deposit boxes, the gold stripe and the steel floor; keep the
-  dark gradient at the top and the gold spotlights as the strongest light.
-- **West Corridor:** brighter and cleaner, so the cream, the teal and the green lino read
-  clearly. The flickering tube looks as if it lies across the window: hang it from the
-  ceiling.
+- **West Corridor:** the flickering tube looks as if it lies across the window: hang it
+  from the ceiling.
 - **Pension Office:** leave the floor bare until the counter is in.
+- **Posters:** they need a cosmetic pass when opened on a phone.
 
 ## Posters
 

@@ -105,9 +105,9 @@ export class Vault implements RoomContent {
       scene.add.image(p.x, p.y - WALL_H, 'vaultCone').setOrigin(0.5, 0).setTint(0xffc860).setBlendMode(Phaser.BlendModes.ADD).setScale(sx, WALL_H / 330).setAlpha(0.55).setDepth(4000);
       scene.addLamp({ x: p.x, y: p.y - WALL_H + 10 }, p, 0xffc860, { radius, intensity, pool: 1.6 * sx, poolAlpha: 0.2, halo: false, steady: true });
     };
-    spot(SEAL.gx, SEAL.gy, 1.35, 360, 1.3);
-    spot(6.6, 1.8, 1.2, 330);
-    spot(1.8, 8.6, 1.0, 300);
+    spot(SEAL.gx, SEAL.gy, 1.6, 380, 1.3);
+    spot(6.6, 1.8, 1.4, 350);
+    spot(1.8, 8.6, 1.25, 320);
     void dd;
   }
 
@@ -129,13 +129,13 @@ export class Vault implements RoomContent {
 function paintFloor(rand: () => number) {
   const { c, ctx } = canvas((W + H) * HW, (W + H) * HH);
   ctx.setTransform(HW / U, HH / U, -HW / U, HH / U, H * HW, 0);
-  ctx.fillStyle = '#172020'; ctx.fillRect(0, 0, W * U, H * U);
+  ctx.fillStyle = '#26312f'; ctx.fillRect(0, 0, W * U, H * U);
   // Big steel plates, each a slightly different polish, seams and rivets.
   for (let x = 0; x < W * U; x += 200) for (let y = 0; y < H * U; y += 200) {
     const v = rand() * 8 - 4, g = ctx.createLinearGradient(x, y, x + 200, y + 200);
-    g.addColorStop(0, `rgb(${34 + v},${44 + v},${44 + v})`); g.addColorStop(0.5, `rgb(${26 + v},${34 + v},${35 + v})`); g.addColorStop(1, `rgb(${32 + v},${41 + v},${42 + v})`);
+    g.addColorStop(0, `rgb(${86 + v * 2},${102 + v * 2},${102 + v * 2})`); g.addColorStop(0.5, `rgb(${66 + v * 2},${80 + v * 2},${82 + v * 2})`); g.addColorStop(1, `rgb(${80 + v * 2},${95 + v * 2},${96 + v * 2})`);
     ctx.fillStyle = g; ctx.fillRect(x + 2, y + 2, 196, 196);
-    for (const [rx, ry] of [[10, 10], [190, 10], [10, 190], [190, 190], [100, 10], [10, 100], [190, 100], [100, 190]]) { ctx.fillStyle = '#0c1212'; ctx.beginPath(); ctx.arc(x + rx, y + ry, 3, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(200,220,215,0.25)'; ctx.fillRect(x + rx - 1.5, y + ry - 1.5, 1.5, 1.5); }
+    for (const [rx, ry] of [[10, 10], [190, 10], [10, 190], [190, 190], [100, 10], [10, 100], [190, 100], [100, 190]]) { ctx.fillStyle = '#26302f'; ctx.beginPath(); ctx.arc(x + rx, y + ry, 3, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(200,220,215,0.25)'; ctx.fillRect(x + rx - 1.5, y + ry - 1.5, 1.5, 1.5); }
   }
   // The polish: long soft sheens.
   for (let n = 0; n < 14; n++) { const x = rand() * W * U, g = ctx.createLinearGradient(x, 0, x + 160, 0); g.addColorStop(0, 'rgba(200,230,225,0)'); g.addColorStop(0.5, 'rgba(200,230,225,0.06)'); g.addColorStop(1, 'rgba(200,230,225,0)'); ctx.fillStyle = g; ctx.fillRect(x, 0, 160, H * U); }
@@ -175,11 +175,11 @@ function seal(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
 // ---------- walls ----------
 
 function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number, first: number) {
-  ctx.fillStyle = '#16302d'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#2c5852'; ctx.fillRect(0, 0, w, h);
   // Steel plates, riveted.
   for (let x = 0; x < w; x += 140) {
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x, 0, 2, h);
-    for (let y = 8; y < h - 60; y += 18) { ctx.fillStyle = '#0a1a18'; ctx.beginPath(); ctx.arc(x + 7, y, 2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(150,200,190,0.25)'; ctx.fillRect(x + 6, y - 1.4, 1.2, 1); }
+    for (let y = 8; y < h - 60; y += 18) { ctx.fillStyle = '#173430'; ctx.beginPath(); ctx.arc(x + 7, y, 2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(150,200,190,0.25)'; ctx.fillRect(x + 6, y - 1.4, 1.2, 1); }
   }
   for (let n = 0; n < w / 4; n++) { ctx.fillStyle = `rgba(0,0,0,${rand() * 0.12})`; ctx.fillRect(rand() * w, rand() * h, 3 + rand() * 30, 1 + rand() * 6); }
   // The thick gold stripe.
@@ -195,14 +195,14 @@ function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: ()
   const boxes = (top: number, bot: number, sizes: number[][]) => {
     for (let bx = 14; bx + bank <= w - 10; bx += bank + 16) {
       ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx + 4, top + 4, bank, bot - top);
-      ctx.fillStyle = '#0e1c1a'; ctx.fillRect(bx, top, bank, bot - top);
+      ctx.fillStyle = '#1c3531'; ctx.fillRect(bx, top, bank, bot - top);
       let y = top + 4, k = 0;
       for (;;) {
         const [bw, bh] = sizes[Math.min(k++, sizes.length - 1)];
         if (y + bh > bot - 4) break;
         for (let x = bx + 4; x + bw <= bx + bank - 3; x += bw + 2, n++) {
           const v = rand() * 10 - 5;
-          ctx.fillStyle = `rgb(${58 + v},${82 + v},${78 + v})`; ctx.fillRect(x, y, bw, bh);
+          ctx.fillStyle = `rgb(${104 + v * 1.6},${136 + v * 1.6},${129 + v * 1.6})`; ctx.fillRect(x, y, bw, bh);
           ctx.fillStyle = 'rgba(200,230,225,0.18)'; ctx.fillRect(x, y, bw, 1); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x, y + bh - 1, bw, 1);
           ctx.fillStyle = '#c8a050'; ctx.fillRect(x + 3, y + 3, 11, 5);
           text(ctx, String(n), x + 8.5, y + 5.6, 2.4, '#2a1a08');
@@ -218,14 +218,14 @@ function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: ()
   // Welded patches: a plate let in, its seam burnt blue and straw.
   for (let k = 0; k < Math.max(2, w / 360); k++) {
     const x = 30 + rand() * (w - 120), y = sy - 150 + rand() * 90, pw = 50 + rand() * 40, ph = 26 + rand() * 18;
-    ctx.fillStyle = '#1e3a36'; ctx.fillRect(x, y, pw, ph);
+    ctx.fillStyle = '#3a6860'; ctx.fillRect(x, y, pw, ph);
     ctx.strokeStyle = 'rgba(200,160,90,0.55)'; ctx.lineWidth = 3; ctx.strokeRect(x, y, pw, ph);
     ctx.strokeStyle = 'rgba(90,110,180,0.35)'; ctx.lineWidth = 6; ctx.strokeRect(x - 3, y - 3, pw + 6, ph + 6);
     for (let t = 0; t < pw; t += 5) { ctx.fillStyle = 'rgba(240,220,170,0.4)'; ctx.fillRect(x + t, y - 1, 3, 2); }
   }
   // The top goes up into the dark.
   const dark = ctx.createLinearGradient(0, 0, 0, sy);
-  dark.addColorStop(0, 'rgba(4,8,8,0.92)'); dark.addColorStop(0.55, 'rgba(4,8,8,0.55)'); dark.addColorStop(1, 'rgba(4,8,8,0)');
+  dark.addColorStop(0, 'rgba(4,8,8,0.72)'); dark.addColorStop(0.55, 'rgba(4,8,8,0.3)'); dark.addColorStop(1, 'rgba(4,8,8,0)');
   ctx.fillStyle = dark; ctx.fillRect(0, 0, w, sy);
   // Skirting, and the spotlights' fixtures along the top.
   ctx.fillStyle = '#0a1414'; ctx.fillRect(0, h - 14, w, 14);

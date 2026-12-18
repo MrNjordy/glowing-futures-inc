@@ -319,7 +319,7 @@ export function setupDoors(scene: BunkerScene, o: { eastFloor?: string } = {}): 
     scene.between.push({ to: link.to, obj: door.img });
     scene.interact.add({
       name: place.name, kind: 'object', shapes: [shape], outline: [shape], reach: 0.85,
-      spot: () => inside, prompt: () => `E · To the ${place.name}`.replace('the The', 'The'),
+      spot: () => inside, prompt: () => `E · To the ${place.name}`.replace('the The', 'The'), verb: () => 'Go',
       use: () => scene.goThrough(link),
     });
   }

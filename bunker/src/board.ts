@@ -3,6 +3,7 @@ import { HH, HW, iso } from './iso';
 import { C, text } from './decor';
 import { box, canvas, rng, standing } from './draw';
 import type { BunkerScene } from './BunkerScene';
+import { isSmall } from './screen';
 import { type Company, LABELS, boardLines, companyFeed } from './company';
 import { audio, soundOn } from './sound';
 
@@ -170,7 +171,7 @@ export class CompanyBoard {
     this.stop = companyFeed((c) => this.take(c));
     const late = window.setTimeout(() => { if (!this.data) this.show(); }, 9000);
     scene.events.once('shutdown', () => { this.stop(); clearTimeout(late); this.view.hidden = true; });
-    this.view.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('a')) this.close(); }, { signal: scene.life });
+    this.view.addEventListener('click', (e) => { const t = e.target as HTMLElement; if (isSmall() ? t.closest('.x') : !t.closest('a')) this.close(); }, { signal: scene.life });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); }, { signal: scene.life });
     this.draw();
   }

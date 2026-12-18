@@ -1,13 +1,17 @@
 import Phaser from 'phaser';
 import { BunkerScene } from './BunkerScene';
+import { setupScreen } from './screen';
 import { setupSound } from './sound';
+import { setupTouch } from './touch';
 import { startWorld } from './world';
 
 async function boot() {
   // Wait for the fonts: the pixel font for the HUD and speech, Bebas Neue (the website's
   // headline face) for every sign painted in the world, which is drawn once at load.
   try { await Promise.all([document.fonts.load('16px "Pixelify Sans"'), document.fonts.load('16px "Bebas Neue"')]); } catch { /* offline: fallback font */ }
+  setupScreen();
   setupSound();
+  setupTouch();
   const game = new Phaser.Game({
     type: Phaser.WEBGL,
     parent: 'game',

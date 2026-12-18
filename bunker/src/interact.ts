@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { isTouch } from './screen';
 
 // One rule for everything you can use, in every room:
 //
@@ -9,7 +10,9 @@ import Phaser from 'phaser';
 //   its "E · …" prompt.
 // - Lit things get a soft green glow round their real outline (not a box), fading in and
 //   out quickly, and the cursor becomes a pointer over them.
-// - Clicking one from across the room walks him there, then uses it.
+// - Clicking one from across the room walks him there, then uses it. So does a tap; and by
+//   touch, what's in reach is a round button under the right thumb ("Talk", "Read")
+//   instead of the prompt.
 //
 // Rooms only say what can be used: `scene.interact.add({...})`. Anything that has no
 // action is simply not added, so it never glows.
@@ -31,6 +34,8 @@ export type Usable = {
   /** The prompt while it's the one lit ('' hides it, the action still works). */
   prompt: () => string;
   use: () => void;
+  /** What the round button says by touch (default: the prompt's first word). */
+  verb?: () => string;
   /** Where the prompt and tag go, in world px (defaults: just above its shapes). */
   promptAt?: () => Pt;
   tagAt?: () => Pt;
@@ -52,6 +57,7 @@ export class Interact {
   private near: Entry | null = null;
   private pending: Entry | null = null;
   private promptEl = document.getElementById('prompt') as HTMLButtonElement;
+  private actEl = document.getElementById('act') as HTMLButtonElement;
   private made = new Set<string>();
 
   constructor(
@@ -68,7 +74,7 @@ export class Interact {
 
   /** He's leaving the room: nothing lit, no prompt, whatever he was heading for forgotten. */
   rest() {
-    this.pending = this.hovered = this.near = null; this.promptEl.hidden = true;
+    this.pending = this.hovered = this.near = null; this.promptEl.hidden = this.actEl.hidden = true;
     for (const e of this.list) { e.lit = 0; e.tag.hidden = true; for (const g of e.glows.values()) g.img.setVisible(false); }
   }
 
@@ -81,9 +87,9 @@ export class Interact {
     const e: Entry = { ...u, tag, lit: 0, glows: new Map() };
     for (const s of u.shapes) {
       s.setInteractive({ pixelPerfect: true, alphaTolerance: 140, useHandCursor: true }); // not its faint floor shadow
-      s.on('pointerover', () => { this.hovered = e; });
+      s.on('pointerover', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) this.hovered = e; });
       s.on('pointerout', () => { if (this.hovered === e) this.hovered = null; });
-      s.on('pointerdown', () => this.activate(e));
+      s.on('pointerdown', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) this.activate(e); }); // (a finger may be about to drag: see tap)
     }
     this.list.push(e);
     return e;
@@ -93,6 +99,24 @@ export class Interact {
   useNear() { if (this.near && !this.busy()) { this.pending = null; this.near.use(); } }
   /** He set off somewhere else: forget where he was heading. */
   cancel() { this.pending = null; }
+
+  /** A tap at a world point: what's under it, or a thumb's width round it, is gone to and used. */
+  tap(x: number, y: number) {
+    const z = this.scene.cameras.main.zoom;
+    for (const r of [0, 12, 24]) {
+      let hit: Entry | null = null, top = -Infinity;
+      for (let a = 0; a < (r ? 8 : 1); a++) for (const e of this.list) for (const s of e.shapes)
+        if (s.depth > top && this.covers(s, x + (Math.cos(a * Math.PI / 4) * r) / z, y + (Math.sin(a * Math.PI / 4) * r) / z)) { hit = e; top = s.depth; }
+      if (hit) { this.activate(hit); return; }
+    }
+  }
+  private covers(s: Shape, x: number, y: number) {
+    if (!s.visible || !s.alpha) return false;
+    const q = s.getWorldTransformMatrix().applyInverse(x, y), fx = q.x + s.displayOriginX, fy = q.y + s.displayOriginY, f = s.frame;
+    if (fx < 0 || fy < 0 || fx >= f.cutWidth || fy >= f.cutHeight) return false;
+    if (s.isCropped) { const c = (s as unknown as { _crop: { x: number; width: number } })._crop; if (fx < c.x || fx >= c.x + c.width) return false; }
+    return this.scene.textures.getPixelAlpha(Math.floor(s.flipX ? f.cutWidth - fx : fx), Math.floor(fy), s.texture.key, f.name) >= 140;
+  }
 
   private dist(e: Entry, p: Pt) { const s = e.spot(); return Math.hypot(p.x - s.x, p.y - s.y); }
 
@@ -137,7 +161,11 @@ export class Interact {
     }
     // The prompt: only for the one lit by being near.
     const label = near && !busy ? near.prompt() : '';
-    this.promptEl.hidden = !label;
+    const does = label.startsWith('E · '), thumb = isTouch(); // (else it only says something)
+    const act = thumb && near && does ? near.verb?.() ?? label.slice(4).split(' ')[0] : '';
+    this.actEl.hidden = !act;
+    if (act && this.actEl.textContent !== act) this.actEl.textContent = act;
+    this.promptEl.hidden = !label || (thumb && does);
     if (near && label) {
       this.promptEl.textContent = label;
       const p = screen(near.promptAt?.() ?? this.above(near, near.kind === 'object' ? 36 : 14));

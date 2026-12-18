@@ -219,6 +219,8 @@ export class Dweller {
   readonly bubble: Phaser.GameObjects.Image;
   facing: Dir = 'S';
   walking = false;
+  /** How fast he's walking, of his usual speed: his steps keep time. */
+  pace = 1;
   calm = false;                 // no idle fidgets (for side-by-side comparisons)
   private base = 1;             // world scale
   private at = { x: 0, y: 0 };
@@ -289,7 +291,7 @@ export class Dweller {
   update(dt: number) {
     const m = this.meta;
     this.idleT = this.walking ? 0 : this.idleT + dt;
-    this.walkT = this.walking ? this.walkT + dt : 0;
+    this.walkT = this.walking ? this.walkT + dt * this.pace : 0;
 
     // Idle fidgets now and then: a little hop, a look around, a stretch.
     let dir = this.facing;

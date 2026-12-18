@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Bunker · Glowing Futures Inc.</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -24,34 +24,40 @@
       <div><span class="label">RATIONS</span> <span class="cream">214 DAYS</span></div>
       <div><span class="label">MORALE</span> <span class="gold">MANDATORY</span></div>
       <button id="sound" type="button" aria-pressed="false">SOUND OFF</button>
+      <label class="bright"><span>BRIGHTNESS</span><input id="bright" type="range" aria-label="Brightness" /></label>
     </div>
+    <button id="geiger" type="button" aria-label="Readings" aria-expanded="false">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 31a15.5 15.5 0 0 1 30 0" fill="none" stroke="#efe6cf" stroke-width="3"/><path d="M33.5 19.5A15.5 15.5 0 0 1 39 31" fill="none" stroke="#e07a26" stroke-width="4"/><line class="needle" x1="24" y1="32" x2="24" y2="18" stroke="#c8ff7a" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="32" r="3.6" fill="#f0a83a"/></svg>
+    </button>
     <div class="hint">WASD or click to walk</div>
     <button id="prompt" hidden>E · Read notice</button>
+    <button id="act" type="button" hidden></button>
+    <div id="stick"><i></i></div>
   </div>
   <div id="notice" class="overlay" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="n-title">
-      <div class="hdr"><span id="n-cat" class="cat"></span><span id="n-title"></span><span class="x">ESC · CLOSE</span></div>
+      <div class="hdr"><span id="n-cat" class="cat"></span><span id="n-title"></span><button type="button" class="x" aria-label="Close">ESC · CLOSE</button></div>
       <img id="n-img" alt="" />
       <div class="foot" id="n-foot"></div>
     </div>
   </div>
   <div id="map-view" class="overlay" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-label="Shelter map">
-      <div class="hdr"><span class="cat">DIRECTORY</span><span>SHELTER BLOCK C · SHELTER MAP</span><span class="x">ESC · CLOSE</span></div>
+      <div class="hdr"><span class="cat">DIRECTORY</span><span>SHELTER BLOCK C · SHELTER MAP</span><button type="button" class="x" aria-label="Close">ESC · CLOSE</button></div>
       <div class="plan"></div>
-      <div class="foot">LIT ROOMS ARE OPEN: CLICK ONE TO GO THERE · FOR ANYTHING ELSE, ASK AT RECEPTION</div>
+      <div class="foot">LIT ROOMS ARE OPEN: <span class="by-mouse">CLICK</span><span class="by-touch">TAP</span> ONE TO GO THERE · FOR ANYTHING ELSE, ASK AT RECEPTION</div>
     </div>
   </div>
   <div id="board-view" class="overlay" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-label="Production Office shift board">
-      <div class="hdr"><span class="cat">PRODUCTION OFFICE</span><span>SHIFT BOARD · MINE NO. 1</span><span class="x">ESC · CLOSE</span></div>
+      <div class="hdr"><span class="cat">PRODUCTION OFFICE</span><span>SHIFT BOARD · MINE NO. 1</span><button type="button" class="x" aria-label="Close">ESC · CLOSE</button></div>
       <div class="rows"></div>
       <div class="foot"><span class="when"></span><a class="report" href="https://glowingfutures.xyz" target="_blank" rel="noopener">Report for your shift</a></div>
     </div>
   </div>
   <div id="news-view" class="overlay" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-label="The Daily Glow newsstand">
-      <div class="hdr"><span class="cat">THE DAILY GLOW</span><span>NEWSSTAND · SINCE 1957</span><button type="button" class="x">ESC · CLOSE</button></div>
+      <div class="hdr"><span class="cat">THE DAILY GLOW</span><span>NEWSSTAND · SINCE 1957</span><button type="button" class="x" aria-label="Close">ESC · CLOSE</button></div>
       <div class="menu">
         <a class="item" href="https://glowingfutures.xyz/bulletin" target="_blank" rel="noopener"><b>The Company Bulletin</b><small>The latest from management, on the website</small></a>
         <a class="item" href="https://glowingfutures.xyz/whitepaper" target="_blank" rel="noopener"><b>The Whitepaper</b><small>How the company works, on the website</small></a>
@@ -68,7 +74,7 @@
   </div>
   <div id="lift" class="overlay" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-label="Elevator">
-      <div class="hdr"><span class="cat">ELEVATOR</span><span>CAR No. 2 · SHELTER BLOCK C</span><button type="button" class="x">ESC · CLOSE</button></div>
+      <div class="hdr"><span class="cat">ELEVATOR</span><span>CAR No. 2 · SHELTER BLOCK C</span><button type="button" class="x" aria-label="Close">ESC · CLOSE</button></div>
       <div class="brass">
         <div class="display" aria-live="polite">SELECT A LEVEL</div>
         <div class="buttons"></div>
@@ -76,7 +82,7 @@
       </div>
     </div>
   </div>
-  <div id="ride" class="overlay" hidden><canvas></canvas><div class="skip">CLICK TO SKIP</div></div>
+  <div id="ride" class="overlay" hidden><canvas></canvas><div class="skip"><span class="by-mouse">CLICK</span><span class="by-touch">TAP</span> TO SKIP</div></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

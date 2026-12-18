@@ -41,6 +41,8 @@
 //   shots/size-west.png      their sizes (and size-compare.png, the four together)
 //   shots/size-pension.png
 //   shots/size-vault.png
+// On a phone, upright:
+//   shots/phone-lobby.png (-vault, -mine), phone-panel.png the readings open, phone-map.png
 // The rest are of the old test room, the Dormitory (?room=dormitory), and the character
 // experiments in it:
 //   shots/dormitory.png      the Dormitory, for comparison (the same as bunker.png)
@@ -454,6 +456,17 @@ const small = await Promise.all(sizes.map((f) => sharp(f).resize({ width: 720 })
 await sharp({ create: { width: 1444, height: 904, channels: 3, background: '#0b100e' } })
   .composite(small.map((input, i) => ({ input, left: (i % 2) * 724, top: Math.floor(i / 2) * 454 }))).png().toFile('shots/size-compare.png');
 
-console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-news/-news-view/-papers/-papers-view/-map/-noart/-lift-lit/-lift/-ride, mine-arrive/-whole/-borer/-noart, west-whole/-window, pension-whole/-clock, vault-whole/-columns/-columns-2, rooms-noart, floor-lobby/-west/-pension/-vault, size-lobby/-west/-pension/-vault/-compare');
+// On a phone, by touch.
+const hand = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+for (const r of ['lobby', 'vault', 'mine']) {
+  await hand.goto(url + (r === 'lobby' ? '' : '?room=' + r)); await hand.waitForTimeout(5000);
+  await hand.screenshot({ path: `shots/phone-${r}.png` });
+}
+await hand.goto(url); await hand.waitForTimeout(3000);
+await hand.tap('#geiger'); await hand.waitForTimeout(400); await hand.screenshot({ path: 'shots/phone-panel.png' }); await hand.tap('#geiger');
+await hand.evaluate(() => { const s = window.__bunker; s.interact.list.find((e) => e.name === 'Map').use(); });
+await hand.waitForTimeout(500); await hand.screenshot({ path: 'shots/phone-map.png' });
+
+console.log('saved shots/bunker.png, -stand, -walk-se/-ne/-sw, -prompt, -notice, -reading, -employee(-face), -hairdos(-back), -facings, -px1/2/3, -compare(-emote), -toon-sheet, -hybrid-dirs, -dweller-face, -dweller-room, -noart, dormitory, lobby-closed/-open/-rug/-door/-rolling/-reception/-talk/-lounge/-cola/-board/-board-view/-news/-news-view/-papers/-papers-view/-map/-noart/-lift-lit/-lift/-ride, mine-arrive/-whole/-borer/-noart, west-whole/-window, pension-whole/-clock, vault-whole/-columns/-columns-2, rooms-noart, floor-lobby/-west/-pension/-vault, size-lobby/-west/-pension/-vault/-compare, phone-lobby/-vault/-mine/-panel/-map');
 await browser.close();
 await server.close();

@@ -1,6 +1,8 @@
 // Our published posters (generated into public/posters/ by tools/posters.mjs) and the
 // full-size viewing overlay.
 
+import { isSmall } from './screen';
+
 export type Poster = {
   id: string; group: string; category: string; title: string; date: string;
   wall: string; full: string; width: number; height: number;
@@ -44,5 +46,6 @@ export function closeNotice() {
   img.removeAttribute('src');
 }
 
-el.addEventListener('click', closeNotice);
+// (On a phone it fills the screen: only its button closes it.)
+el.addEventListener('click', (e) => { if (!isSmall() || (e.target as HTMLElement).closest('.x')) closeNotice(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) closeNotice(); });

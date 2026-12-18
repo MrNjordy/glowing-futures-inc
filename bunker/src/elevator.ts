@@ -131,7 +131,7 @@ export class Elevator {
       spot: () => ({ x: at, y: 0.95 }),
       promptAt: () => { const p = iso(at, 0); return { x: p.x, y: p.y - fh - 14 }; },
       tagAt: () => { const p = iso(at, 0); return { x: p.x, y: p.y - fh + 6 }; },
-      prompt: () => 'E · Call the elevator',
+      prompt: () => 'E · Call the elevator', verb: () => 'Ride',
       use: () => this.openPanel(),
     });
     this.setupPanel();
