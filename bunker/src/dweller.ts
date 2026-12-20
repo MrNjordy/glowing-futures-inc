@@ -1,3 +1,7 @@
+import { useLocalArt } from './localArt';
+import {player,paintSuit,atlasPath,widthOf,heightOf,paceOf,idleOf} from './employee';
+import { tailor, shiftC } from './tailor'; import { studio, optionC, relaxed } from './polish';
+import { castPass } from './polish';
 import Phaser from 'phaser';
 import { C } from './decor';
 import { HEAD_VIEWS, MOODS, buildToonHead } from './toon';
@@ -29,7 +33,10 @@ export type Meta = {
 };
 
 export function preloadDweller(scene: Phaser.Scene) {
-  if (new URLSearchParams(location.search).has('noart')) return;
+  if(player && !scene.textures.exists('shiftC')){
+    scene.load.image('employee-material',atlasPath(player));
+  }else if(optionC && !scene.textures.exists('shiftC'))scene.load.spritesheet('shiftC',relaxed?'sprites/stride.png':'sprites/shift-c.png',{frameWidth:152,frameHeight:184});
+  if (!useLocalArt) return;
   for (const v of VARIANTS) {
     scene.load.json(`${v}-meta`, DIR + `${v}.json`);
     scene.load.on(`filecomplete-json-${v}-meta`, (_k: string, _t: string, meta: Meta) => {
@@ -114,6 +121,16 @@ function recolourLayer(layer: string, src: HTMLImageElement, meta: Meta, mask?: 
 
 /** Recolour and stack the layers, register the sheets and animations. Null if the pack is missing. */
 export function buildDweller(scene: Phaser.Scene, v: Variant): Meta | null {
+  if(player && v==='hybrid' && !scene.textures.exists('shiftC') && scene.textures.exists('employee-material')){
+    const img=scene.textures.get('employee-material').getSourceImage() as HTMLImageElement;
+    const sheet=document.createElement('canvas');sheet.width=img.width;sheet.height=img.height;
+    const ctx=sheet.getContext('2d')!;ctx.drawImage(img,0,0);
+    ctx.putImageData(paintSuit(ctx.getImageData(0,0,img.width,img.height),player),0,0);
+    const tex=scene.textures.addCanvas('shiftC',sheet)!;
+    for(let i=0;i<200;i++)tex.add(i,0,(i%25)*152,Math.floor(i/25)*184,152,184);
+    scene.textures.remove('employee-material');
+  }
+  if(studio && v==='hybrid'){makeBubbles(scene);return optionC && scene.textures.exists("shiftC") ? shiftC(scene,DIRS) : tailor(scene,DIRS)}
   const meta = scene.cache.json.get(`${v}-meta`) as Meta | undefined;
   const src = (l: string) => `${v}-src-${l}`;
   if (!meta || ![...meta.layers, ...meta.overlays, ...Object.values(meta.masks ?? {})].every((l) => scene.textures.exists(src(l)))) return null;
@@ -239,7 +256,7 @@ export class Dweller {
 
   constructor(private scene: Phaser.Scene, private meta: Meta) {
     const ox = meta.anchor.x / meta.frameWidth, oy = (meta.anchor.y + 1) / meta.frameHeight;
-    this.shadow = scene.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(0.5).setScale(0.2, 0.1);
+    this.shadow = scene.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(castPass ? .81 : .5).setScale(0.2, 0.1);
     this.body = scene.add.sprite(0, 0, meta.name, 0).setOrigin(ox, oy).setPipeline('Light2D');
     const overlay = meta.overlays.length ? `${meta.name}-badge` : meta.name;
     this.badge = scene.add.sprite(0, 0, overlay, 0).setOrigin(ox, oy).setPipeline('Light2D').setVisible(meta.overlays.length > 0);
@@ -291,7 +308,7 @@ export class Dweller {
   update(dt: number) {
     const m = this.meta;
     this.idleT = this.walking ? 0 : this.idleT + dt;
-    this.walkT = this.walking ? this.walkT + dt * this.pace : 0;
+    this.walkT = this.walking ? this.walkT + dt * this.pace * paceOf(player) : 0;
 
     // Idle fidgets now and then: a little hop, a look around, a stretch.
     let dir = this.facing;
@@ -324,26 +341,34 @@ export class Dweller {
     // Bouncy walk: up on every step, a little squash as each foot lands, a waddle from
     // foot to foot.
     if (this.walking) {
-      const ph = this.walkT * Math.PI * 3.6, b = Math.abs(Math.sin(ph));
-      lift += b * 5;
-      const sq = (1 - b) ** 3 * 0.07;
+      const ph = this.walkT * Math.PI * (relaxed ? 2.76 : 3.6), b = Math.abs(Math.sin(ph));
+      lift += m.name==='shiftC' ? 0 : b * (m.name==='shiftSuit' ? 2.8 : 5);
+      const sq = m.name==='shiftC' ? 0 : (1 - b) ** 3 * 0.07;
       sy -= sq; sx += sq * 0.8;
-      if (m.toonHead) tilt = Math.sin(ph) * 0.05;
+      if (m.toonHead) tilt = Math.sin(ph) * (m.name==='shiftC' ? (relaxed ? 0 : .012) : .05);
     } else {
       sy += Math.sin(this.idleT * 2.4) * 0.008; // breathing
       // Relaxed, not standing to attention: the weight shifts slowly from foot to foot.
-      if (m.toonHead && !this.calm) { const w = Math.sin(this.idleT * 1.15); tilt = w * 0.028; shift = w * 1.2; }
+      if (m.toonHead && !this.calm) { const w = Math.sin(this.idleT * 1.15 * idleOf(player)); tilt = w * 0.028 * idleOf(player); shift = w * 1.2 * idleOf(player); }
     }
 
     const key = `${m.name}-${this.walking ? 'walk' : 'idle'}-${dir}`;
     if (this.body.anims.currentAnim?.key !== key) this.body.play({ key, startFrame: 0 });
+    // Synchronise the shoe contact with the bob even when the thumb slows him down.
+    if(m.name==='shiftC' && this.walking){
+      this.body.setFrame(m.anims.walk[dir][relaxed ? Math.round(this.walkT*1.38*24)%24 : Math.round(this.walkT*28.8)%16]);
+    }
+    if(m.name==='shiftSuit' && this.walking){
+      const step=Math.round(this.walkT*14.4)%8;
+      this.body.setFrame(m.anims.walk[dir][step]);
+    }
     const frame = this.body.frame.name;
     const flip = !!m.mirror && (dir === 'W' || dir === 'SW' || dir === 'NW');
-    this.body.setPosition(this.at.x + shift * this.base, this.at.y - lift).setScale(this.base * sx, this.base * sy).setFlipX(flip).setRotation(tilt);
+    this.body.setPosition(this.at.x + shift * this.base, this.at.y - lift).setScale(this.base * sx * widthOf(player), this.base * sy * heightOf(player)).setFlipX(flip).setRotation(tilt);
     if (flip) this.body.setOrigin(1 - m.anchor.x / m.frameWidth, this.body.originY); else this.body.setOrigin(m.anchor.x / m.frameWidth, this.body.originY);
     this.badge.setFrame(frame).setFlipX(flip).setOrigin(this.body.originX, this.body.originY).setRotation(tilt)
       .setPosition(this.body.x, this.body.y).setScale(this.body.scaleX, this.body.scaleY);
-    this.shadow.setScale(0.2 * (1 - lift / 40), 0.1 * (1 - lift / 40));
+    this.shadow.setScale((castPass ? .25 : .2) * (1 - lift / 40), (castPass ? .12 : .1) * (1 - lift / 40));
 
     // The hybrid's toon head, on the neck of this frame: blinks now and then, grins on emotes.
     let headTop: number | null = null;
@@ -353,13 +378,17 @@ export class Dweller {
       const mood = this.emoteT > 0 ? 'grin' : this.blinkT < 0 ? 'blink' : 'smile';
       const view = ({ S: 'S', SE: 'SE', E: 'E', NE: 'NE', N: 'N', SW: 'SE', W: 'E', NW: 'NE' } as const)[dir];
       const v = HEAD_VIEWS.indexOf(view), neck = m.necks[+frame];
+      // Keep the gaze level while the shoulders move beneath it.
+      const strideAngle=this.walkT*2*Math.PI*1.38;
+      const nod=relaxed && this.walking && m.name==='shiftC'
+        ? .024*Math.sin(strideAngle-.7)-.026+.008*Math.sin(2*strideAngle-.4) : 0;
       const hs = 1 + (sy - 1) * 0.5;
       // The neck's offset from the feet, turned with the body's sway; the head leans a bit more.
       const ox = (neck.x - m.anchor.x) * this.body.scaleX, oy = (neck.y - m.anchor.y - 1) * this.body.scaleY;
       const cs = Math.cos(tilt), sn = Math.sin(tilt);
       this.head.setFrame(v * MOODS.length + MOODS.indexOf(mood)).setFlipX(dir === 'SW' || dir === 'W' || dir === 'NW')
         .setPosition(this.body.x + ox * cs - oy * sn, this.body.y + ox * sn + oy * cs)
-        .setScale(this.base * (2 - hs), this.base * hs).setRotation(tilt * 1.4);
+        .setScale(this.base * (2 - hs), this.base * hs).setRotation(nod + tilt * (castPass ? 1.72 : 1.4));
       headTop = this.head.y - this.headInfo!.above[v] * this.head.scaleY;
     }
 

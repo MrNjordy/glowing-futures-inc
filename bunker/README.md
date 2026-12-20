@@ -17,7 +17,7 @@ On a phone, put a thumb anywhere and drag (see "On a phone" below).
 You play the bobblehead employee (see "The employee" below); the camera is about 25% closer
 than the whole room and follows him. `?player=pixel` brings back our pixel player.
 
-- `npm run build` writes a static build to `dist/`.
+- `npm run build` writes a static build to `dist/` with placeholder room art. The local dev server still uses installed PVGames art.
 - `npm run shot` takes Playwright screenshots into `shots/`. Run `npx playwright install chromium` once first.
 - Add `?noart` to the URL to preview the placeholder look.
 
@@ -385,10 +385,15 @@ in this repository and must never be committed or redistributed. To use it, unzi
 `bunker/assets/pvgames/Doomsday Tiles Bunker/*.png`.
 
 Without that folder the game still runs and draws simple placeholder shapes instead.
+Only `npm run dev` loads the purchased pack. Restart it after installing the art.
+Production builds and `npm run preview` use the placeholders even if the pack is
+installed. The sculpted employee and creator use the project's own sprite sheets.
+Keep the purchased source files out of `public/` and distribution archives.
+A future release with licensed art needs a separate review of the permitted runtime files.
 
 ### Player
 
-The player is our own pixel art in the "round-head family" style, so it lives in the
+The optional `?player=pixel` character is our own art in the "round-head family" style. It lives in the
 repo: `public/sprites/` (body sheet, hair sheet, `player.json`). It is drawn by
 
 ```bash
@@ -461,9 +466,22 @@ blink. He shares the dweller's bounce, fidgets and emotes, and the room's lamps 
 - `?compare=1` shows him second in each row, after our pixel player.
 - `?as=toon` lets you walk around as him.
 
-### The employee: kit body, toon head
+### The employee
 
-The player. The kit's painted body (attached arms, real folds) with the toon's head and
+The standard player wears the sculpted teal uniform with brass trim, the rounded
+toon head and the relaxed eight-direction walk. The Lobby uses the finished deck
+and lighting by default. Select **Create employee** or open `/creator.html` to
+customise a hire. **Enter bunker** saves locally and returns to the Lobby.
+The employee name reopens the editor. A saved choice follows this browser origin.
+Use Export JSON to move a hire between ports or devices.
+
+See [Employee art and implementation](EMPLOYEES.md) for the data format,
+rendering path, regeneration steps and checks. Use `?stride` to see the standard
+look without changing your save, or `?legacy` for the original Lobby and kit player (requires the local pack for the kit body).
+
+### Earlier employee (`?legacy`)
+
+The original player. The kit's painted body (attached arms, real folds) with the toon's head and
 face (the packer's `hybrid` variant). The packer takes the kit body without its head and
 softens the kit's heroic build into a compact, friendly one: squashed toward the feet
 (0.7), shoulders and arms brought in toward the body's centre (0.87), the legs a little

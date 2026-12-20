@@ -1,3 +1,5 @@
+import { useEmployee } from './polish';
+import {player} from './employee';
 import Phaser from 'phaser';
 import { BunkerScene } from './BunkerScene';
 import { setupScreen } from './screen';
@@ -24,3 +26,11 @@ async function boot() {
   game.events.once(Phaser.Core.Events.READY, () => startWorld(game, (key) => new BunkerScene(key)));
 }
 boot();
+
+if(useEmployee){
+ const badge=document.createElement('a');
+ badge.href='creator.html';badge.textContent=player ? '✎  '+player.name : 'Create employee';
+ badge.title=player ? player.job+' · Edit employee' : 'Create your bunker employee';
+ badge.style.cssText='position:fixed;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));z-index:4;padding:7px 10px;background:#102a29ed;color:#ffdb90;border:1px solid #dfb768;border-radius:5px;font:14px system-ui;max-width:34vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
+ document.body.append(badge)
+}

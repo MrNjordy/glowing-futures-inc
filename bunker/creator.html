@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Employee creator · Glowing Futures Inc.</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/creator.css"></head>
+<body>
+<header><div class="brand"><img id="badge" alt=""><div>GLOWING FUTURES INC.<small>PERSONNEL DIVISION</small></div></div>
+<button id="files"><span aria-hidden="true">▤</span> My employees <b id="count">0</b></button></header>
+<main>
+<section class="stage">
+<div class="strip"><span>BLOCK C &nbsp; ✦ &nbsp; INTAKE</span><button id="random" title="Randomise appearance">⚄ &nbsp; Randomise</button></div>
+<div class="scene">
+<div class="rays"></div><div class="orbit"></div><div class="stars">✦</div>
+<div class="pod"></div><canvas width="720" height="720" aria-label="Employee preview. Drag to rotate."></canvas>
+<button class="arrow" id="left" aria-label="Rotate left">‹</button><button class="arrow" id="right" aria-label="Rotate right">›</button>
+</div>
+<div class="under"><div id="dots"></div>
+<div class="motions"><button data-pose="idle">Stand</button><button data-pose="walk">Walk</button><button data-pose="grin">Grin</button></div>
+</div></section>
+<section class="paper"><div class="heading"><div><small>FORM GF–01 &nbsp; / &nbsp; NEW HIRE</small><h1>Create your employee</h1></div><button id="reset">Reset</button></div>
+<div class="names"><label>Name<input id="name" maxlength="30" autocomplete="off" placeholder="Your name"></label><label>Occupation<input id="job" list="jobs" maxlength="32" autocomplete="off"></label></div>
+<datalist id="jobs"><option>Bunker employee</option><option>Reactor technician</option><option>Medic</option><option>Morale officer</option><option>Shift supervisor</option><option>Miner</option><option>Botanist</option><option>Mechanic</option></datalist>
+<nav id="tabs" aria-label="Customisation"></nav><div id="fields"></div>
+<div class="finish"><div id="notice" role="status">Saved employees stay in this browser.</div>
+<div class="actions"><button id="save">Save employee</button><button class="primary" id="enter">Enter bunker &nbsp; →</button></div></div></section>
+</main>
+<footer><span>✦ &nbsp; MORALE IS MANDATORY</span><div><button id="export">Export JSON</button><button id="import">Import JSON</button><input hidden type="file" id="upload" accept=".json,application/json"></div></footer>
+<dialog><div class="heading"><h2>My employees</h2><button id="close" aria-label="Close">✕</button></div><button id="new">+ New employee</button><div id="roster"></div><p>Stored on this browser. Export a file to keep a backup or move an employee to another device.</p></dialog>
+<script type="module" src="/src/creator.ts"></script></body></html>

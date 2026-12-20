@@ -1,3 +1,5 @@
+import {player as employee, colours, type Employee} from './employee';
+import { studio, castPass } from './polish';
 import Phaser from 'phaser';
 import { DIRS, type Dir } from './dweller';
 
@@ -28,33 +30,86 @@ export const lonlat = (q: V) => ({ lon: Math.atan2(q[0], q[2]), lat: Math.asin(M
 
 /** The face and hair, painted on the head by longitude/latitude. */
 type Mood = 'smile' | 'blink' | 'grin';
-function headShader(mood: Mood | boolean): Shader {
+function palette(e?:Employee){
+ if(!e)return {SKIN,SKIN_DARK,HAIR,HAIR_LIGHT};
+ const skin=hex(colours(e,'skin')),hair=hex(colours(e,'colour'));
+ return {SKIN:skin, SKIN_DARK:mix(skin,hex('#652919'),.32),HAIR:hair,HAIR_LIGHT:mix(hair,hex('#ffdfad'),.32)}
+}
+function headShader(mood: Mood | boolean,e?:Employee): Shader {
+  const t=e?.traits,{SKIN,SKIN_DARK,HAIR,HAIR_LIGHT}=palette(e);
+  const iris=e?hex(colours(e,'eyeColour')):INK;
+  const framed=!t||!t.glasses;
+  const round=t?.glasses===1, goggles=t?.glasses===2;
+  const brow=mix(HAIR,INK,.4);
+  const eyeY=[.235,.265,.155][t?.eyes||0];
+  const age=t?.age||0;
+  const nose=[.046,.03,.079][t?.nose||0];
   const blink = mood === true || mood === 'blink', grin = mood === 'grin';
   return (q) => {
     const { lon, lat } = lonlat(q), c = Math.cos(lon);
+    if(t){
+      const x=Math.abs(lon);
+      if((round||goggles)&&lat<.27&&lat>-.44){
+        const d=Math.hypot(x-.37,lat+.07);
+        if(d<.323 && d>(goggles?.219:.272))return goggles?GOLD:FRAME;
+        if(goggles&&d<=.219)return Math.abs(x-.37+lat*.65)<.04?WHITE:TEAL_DARK;
+        if((x<.1&&Math.abs(lat+.035)<.025)||(x>.665&&x<1.48&&Math.abs(lat)<.025))return FRAME;
+      }
+      if(t.facial===1&&x<.38&&Math.abs(lat+.336+.36*x*x)<.045+.014*Math.cos(11*x))return HAIR;
+      if(t.facial===2&&lat<-.35-.12*Math.cos(lon*4)&&x<1.42&&(x>.31||lat<-.66))return HAIR;
+      if(age===2&&x>.61&&x<.81&&Math.abs(lat+.17-(x-.61)*.22)<.017)return SKIN_DARK;
+      if(age===1&&x>.42&&x<.74&&lat<-.26&&lat>-.37&&Math.sin(lon*67+lat*14)>.56&&Math.cos(lat*68)>.4)return SKIN_DARK;
+      if(x<.16&&lat<-.18&&lat>-.35&&sq(lon/nose)+sq((lat+.27)/.039)<1)return SKIN_DARK;
+    }
+    if(studio && framed && lat<.26 && lat>-.43){
+      const u=Math.abs(lon)-.37, y=lat+.04-u*.085;
+      const d=(Math.abs(u)/(.302+y*.1))**4+(Math.abs(y)/.235)**4;
+      if(d<1){
+        if(d>.46)return y>.165 ? [98,57,31] : [26,21,23];
+        const t=(lon>0?u:-u)+y*.58;
+        if(y>.133)return [252,194,98];
+        if(Math.abs(t+.108)<.035)return [133,208,197];
+        if(Math.abs(t+.024)<.013)return [83,145,143];
+        return mix([13,25,37],[43,101,104],Math.max(0,.48-y*3));
+      }
+      if(Math.abs(lon)<.14 && Math.abs(lat-.008)<.041)return FRAME;
+      if(u>.28 && u<1.06 && Math.abs(lat-.047)<.041)return u<.42?GOLD:FRAME;
+      if(Math.abs(lon)<.08 && Math.abs(lat+.285)<.042)return SKIN_DARK;
+    }
     // Hair: an adult 1950s cut. A high hairline on the forehead, short sides well clear of
     // the ears, a tidy short back; a side part on his left, combed back from it.
     // (receding a little at the temples, so the front isn't a straight fringe)
     const hairline = c > 0 ? 0.2 + 0.3 * c ** 1.4 + 0.15 * Math.exp(-sq((Math.abs(lon) - 0.55) / 0.2)) : 0.2 + 0.42 * c; // down to the nape at the back
-    if (lat > hairline) {
+    if(t?.hair===4 && Math.abs(lon)>1.1 && lat>-.68)return HAIR;
+    if (t?.hair!==7 && lat > hairline+(t?.hair===6?.32:0)) {
       // The clipped sides and back fade into the skin over a short band.
       const fade = Math.min(1, (lat - hairline) / 0.12), sides = 1 - Math.max(0, c) ** 2;
       if (fade < 1 && sides > 0.35) return mix(SKIN_DARK, HAIR, 0.45 + 0.55 * fade);
       if (Math.abs(lon - 0.42) < 0.035 && c > 0 && lat < 1.25) return mix(HAIR, SKIN, 0.6); // the parting
       return mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(lon * 16 + lat * 2)) * 0.14 * Math.max(0, q[1]));
     }
+    if(framed){
     // Sunglasses: 1950s thick-rimmed frames, dark lenses with a glint, a bridge, and arms
     // back to the ears.
     for (const s of [-1, 1]) {
       const gx = Math.abs(lon - s * 0.37), gy = lat + 0.08, hy = gy > 0 ? 0.17 : 0.22; // wider at the top
       if ((gx / 0.24) ** 4 + (Math.abs(gy) / hy) ** 4 < 1) {
         if ((gx / 0.2) ** 4 + (Math.abs(gy) / (hy - 0.045)) ** 4 >= 1) return FRAME;
+        if (castPass) {
+          const u=lon-s*.37, stripe=u+.68*gy;
+          const glass=mix(LENS,[42,124,126],Math.max(0,.42+gy*3.2));
+          if(gy>.092 && Math.abs(u)<.155) return [246,186,87];
+          if(Math.abs(stripe+.066)<.032) return mix(glass,[187,253,245],.76);
+          if(Math.abs(stripe-.015)<.013) return mix(glass,WHITE,.4);
+          return glass;
+        }
         const glint = Math.abs((lon - s * 0.37) + gy * 0.9 + 0.05) < 0.03;
         return glint ? mix(LENS, WHITE, 0.45) : mix(LENS, LENS_LIGHT, Math.max(0, gy / hy) * 0.6);
       }
     }
     if (Math.abs(lon) < 0.15 && Math.abs(lat - 0.03) < 0.03) return FRAME;                         // bridge
     if (Math.abs(lon) > 0.6 && Math.abs(lon) < 1.42 && Math.abs(lat - 0.05) < 0.02) return FRAME; // arms
+    }
     for (const s of [-1, 1]) {
       const el = lon - s * 0.37, ea = lat + 0.1;
       // Eyes: tall ovals with a shine (or closed arcs when blinking).
@@ -63,27 +118,28 @@ function headShader(mood: Mood | boolean): Shader {
         if (Math.abs(el) < 0.14 && Math.abs(ea - 0.02 + 5 * sq(el)) < 0.036) return INK;
       } else if (blink) {
         if (Math.abs(el) < 0.13 && Math.abs(ea + 0.03 - 0.5 * sq(el)) < 0.03) return INK;
-      } else if (sq(el / 0.16) + sq(ea / 0.235) < 1) {
+      } else if (sq(el / 0.16) + sq(ea / eyeY) < 1) {
         // Big tall eyes, a large shine up top and a small one below, so they sparkle at a distance.
         if (sq((el + 0.05) / 0.065) + sq((ea - 0.085) / 0.075) < 1) return WHITE;
         if (sq((el - 0.06) / 0.03) + sq((ea + 0.1) / 0.03) < 1) return mix(INK, WHITE, 0.7);
-        return INK;
+        return ea<-.04?iris:INK;
       }
       // Brows: bold, dark, lifted arches (friendly, not cross).
-      if (Math.abs(el) < 0.13 && Math.abs(lat - 0.205 - 0.045 * (1 - sq(el / 0.13))) < 0.036) return HAIR;
+      if (Math.abs(el) < 0.13 && Math.abs(lat - (t?.brow===2?.27:.205) - (t?.brow===1?0:.045) * (1 - sq(el / 0.13))) < 0.036) return brow;
       // Blush.
-      const b = sq((lon - s * 0.6) / 0.13) + sq((lat + 0.31) / 0.065);
+      const b = sq((lon - s * 0.6) / (castPass ? .18 : .13)) + sq((lat + 0.31) / (castPass ? .11 : .065));
       if (b < 1) return mix(SKIN, BLUSH, 0.55 * (1 - b * b));
     }
     // A friendly open grin (wider and deeper on emotes), teeth along the top, and a hint of a nose.
     {
-      const w = grin ? 0.28 : 0.25, top = -0.33 + 1.0 * sq(lon), bottom = -0.33 - (grin ? 0.27 : 0.21) * (1 - sq(lon / w));
+      if(t?.mood===2&&!grin&&Math.abs(lon)<.28&&lat<-.35)return Math.abs(lon)<.18&&Math.abs(lat+.43)<.024?MOUTH:null;
+      const w = studio ? (grin ? .335 : .24) : castPass ? (grin ? .34 : .245) : grin ? 0.28 : 0.25, top = (studio ? -.38 : -.33) + 1.0 * sq(lon) + (castPass ? lon*.16 : 0), bottom = (studio ? -.38 : -.33) - (grin ? 0.27 : 0.21) * (1 - sq(lon / w));
       if (Math.abs(lon) < w && lat < top && lat > bottom) {
-        if (lat > top - (grin ? 0.045 : 0.035)) return WHITE;
+        if (lat > top - (castPass ? .077 : grin ? 0.045 : 0.035)) return WHITE;
         return lat < bottom + 0.05 && Math.abs(lon) < w * 0.5 ? mix(MOUTH, BLUSH, 0.55) : MOUTH; // a bit of tongue
       }
     }
-    if (sq(lon / 0.045) + sq((lat + 0.24) / 0.035) < 1) return SKIN_DARK;
+    if (!t && sq(lon / 0.045) + sq((lat + 0.24) / 0.035) < 1) return SKIN_DARK;
     return null;
   };
 }
@@ -103,16 +159,37 @@ const bodyShader: Shader = (q) => {
 };
 
 /** Head, ears and pompadour, the head's centre at (0, cy, 0), radius R. */
-function headShapes(R: number, cy: number, mood: Mood | boolean): Shape[] {
-  return [
-    { c: [0, cy, 0], r: [R, R * 0.95, R], base: SKIN, shade: headShader(mood) },
-    { c: [-R + R * 0.03, cy - R * 0.09, -R * 0.06], r: [R * 0.18, R * 0.27, R * 0.15], base: SKIN_DARK },
-    { c: [R - R * 0.03, cy - R * 0.09, -R * 0.06], r: [R * 0.18, R * 0.27, R * 0.15], base: SKIN_DARK },
+function headShapes(R: number, cy: number, mood: Mood | boolean,e?:Employee): Shape[] {
+  const {SKIN,SKIN_DARK,HAIR,HAIR_LIGHT}=palette(e),t=e?.traits;
+  const width=[1,1.07,.9][t?.face||0];
+  const shapes:Shape[]=[
+    { c: [0, cy, 0], r: [R*width, R * 0.95, R], base: SKIN, shade: headShader(mood,e) },
+    { c: [-R*width + R * 0.03, cy - R * 0.09, -R * 0.06], r: [R * 0.18, R * 0.27, R * 0.15], base: SKIN_DARK },
+    { c: [R*width - R * 0.03, cy - R * 0.09, -R * 0.06], r: [R * 0.18, R * 0.27, R * 0.15], base: SKIN_DARK },
     // A small pompadour: a short wave lifted off the high forehead, on the larger side of
     // the parting, combed up and back.
-    { c: [-R * 0.1, cy + R * 0.58, R * 0.7], r: [R * 0.44, R * 0.17, R * 0.26], base: HAIR, spec: 0.55,
-      shade: (q) => mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(q[0] * 10 + q[2] * 4)) * 0.28 * Math.max(0, q[1])) },
+    { c: [-R * 0.1, cy + R * 0.58, R * 0.7], r: studio ? [R*.54,R*.245,R*.31] : [R * 0.44, R * 0.17, R * 0.26], base: HAIR, spec: studio ? .26 : .55,
+      shade: (q) => mix(HAIR, HAIR_LIGHT, Math.max(0, Math.sin(q[0] * 10 + q[2] * 4)) * (castPass ? .58 : .28) * Math.max(0, q[1])) },
   ];
+  if(!t||!e)return shapes;
+  function piece(x:number,y:number,z:number,a:number,b:number,d:number,base:V=HAIR){
+    shapes.push({c:[R*x,cy+R*y,R*z],r:[R*a,R*b,R*d],base,spec:.14})
+  }
+  if(t.hair||t.hat===1||t.hat===3)shapes.pop();
+  if(t.hair===4||t.hair===2)for(const side of [-1,1])piece(side*.79,.04,-.25,.31,.76,.56);
+  if(t.hair===5)piece(0,.68,-.82,.48,.45,.44);
+  if(t.hat!==1&&t.hat!==3){
+    if(t.hair===1)piece(.19,.6,.62,.62,.18,.36);
+    if(t.hair===2)for(const side of [-1,1])piece(side*.35,.7,.61,.395,.33,.36);
+    if(t.hair===3)for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;piece(.77*Math.sin(a),.53+.09*Math.cos(2*a),.73*Math.cos(a),.32,.34,.31,i%2?HAIR:mix(HAIR,HAIR_LIGHT,.16));
+    }
+  }
+  const cloth=hex(colours(e,'fabric')),trim=hex(colours(e,'trim'));
+  if(t.hat===1){piece(0,.59,0,1.04,.59,1.04,trim);piece(0,.43,.1,1.13,.108,1.11,trim);piece(0,.85,0,.1,.37,.86,trim)}
+  if(t.hat===2){piece(0,.58,-.05,.99,.225,.94,cloth);piece(.54,.78,.62,.27,.2,.18,cloth);piece(.86,.64,.55,.23,.24,.18,cloth);piece(.71,.68,.68,.14,.14,.12,trim)}
+  if(t.hat===3){piece(0,.66,0,1.06,.48,1.07,cloth);piece(0,.46,.71,.83,.106,.57,INK);piece(0,.69,1.02,.14,.14,.06,trim)}
+  return shapes;
 }
 
 function figure(pose: { legs: number; lift: number; arms: number; bob: number; blink: boolean }): Shape[] {
@@ -164,7 +241,7 @@ export function* renderBy(shapes: Shape[], yaw: number, fw: number, fh: number, 
   const dir = toModel([0, 0, -1]);
   // Screen-space bounds of each shape, to skip most rays.
   const boxes = shapes.map((s) => { const c = toCam(s.c), R = Math.max(...s.r) + 1; return { x: c[0], y: c[1], R }; });
-  const SS = 3; // 3×3 samples a pixel: smooth edges
+  const SS = studio && fw>130 ? 2 : 3; // 3×3 samples a pixel: smooth edges
   let since = performance.now();
   for (let py = 0; py < fh; py++) for (let px = 0; px < fw; px++) {
     if (!px && performance.now() - since > 7) { yield; since = performance.now(); }
@@ -191,8 +268,8 @@ export function* renderBy(shapes: Shape[], yaw: number, fw: number, fh: number, 
       const col = s.shade?.(q, n) ?? s.base;
       // Soft toon light: a smoothed two-tone lambert, a warm bounce from below, a faint rim.
       const l = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
-      const band = 0.74 + 0.26 * Math.min(1, Math.max(0, (l - 0.18) / 0.3));
-      const rim = Math.max(0, 1 - n[2]) ** 3 * 0.12;
+      const band = castPass ? .71+.23*Math.min(1,l*1.8)+.08*Math.max(0,n[1]) : 0.74 + 0.26 * Math.min(1, Math.max(0, (l - 0.18) / 0.3));
+      const rim = Math.max(0, 1 - n[2]) ** 3 * (castPass ? .05+.25*Math.max(0,n[1]-.45*n[0]) : .12);
       const spec = (s.spec ?? 0) * Math.max(0, l - 0.85) * 4;
       r += Math.min(255, col[0] * band + 255 * (rim + spec));
       g += Math.min(255, col[1] * band + 245 * (rim + spec));
@@ -269,6 +346,11 @@ const HEAD_YAW: Record<(typeof HEAD_VIEWS)[number], number> = { S: 0, SE: 0.55, 
  * moods, frame index view * 3 + mood. Each frame's origin is the neck point: put it on the
  * body's neck. Returns how far the head reaches above the neck, per view, for bubbles.
  */
+export function portrait(e:Employee,v:typeof HEAD_VIEWS[number],mood:Mood){
+ const R=51.7,fw=150,fh=150,neckY=128;
+ const px=render(headShapes(R,R*.78,mood==='smile'&&e.traits.mood===1?'grin':mood,e),HEAD_YAW[v],fw,fh,neckY,.28);
+ return new ImageData(px,fw,fh)
+}
 export function buildToonHead(scene: Phaser.Scene, key: string, R: number) {
   const fw = Math.ceil(R * 2.9), fh = Math.ceil(R * 2.9), neckY = Math.round(fh - R * 0.42);
   const canvas = document.createElement('canvas');
@@ -280,7 +362,7 @@ export function buildToonHead(scene: Phaser.Scene, key: string, R: number) {
     // face hides.
     // With a gold collar round the neck, on the head so the big head can't hide it.
     const collar: Shape = { c: [0, -R * 0.1, 0], r: [R * 0.74, R * 0.14, R * 0.6], base: GOLD, spec: 0.5 };
-    const px = render([...headShapes(R, R * 0.72, mood), collar], HEAD_YAW[v], fw, fh, neckY, 0.42);
+    const px = render(studio ? headShapes(R,R*.78,mood==="smile"&&employee?.traits.mood===1?"grin":mood,employee) : [...headShapes(R, R * 0.72, mood), collar], HEAD_YAW[v], fw, fh, neckY, studio ? .28 : .42);
     ctx.putImageData(new ImageData(px, fw, fh), col * fw, row * fh);
     if (col === 0) {
       let top = 0;

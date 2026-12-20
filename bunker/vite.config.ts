@@ -1,22 +1,17 @@
-import { defineConfig, type Plugin } from 'vite';
-import { cpSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { defineConfig } from 'vite';
 
-// public/ holds our own files (posters). The licensed PVGames art lives in
-// assets/pvgames/ (gitignored): the dev server serves it straight from the project,
-// and a build copies it into dist/ only if it is present on this machine.
-const copyPack = (): Plugin => ({
-  name: 'copy-pvgames',
-  apply: 'build',
-  closeBundle() {
-    if (existsSync('assets/pvgames')) cpSync('assets/pvgames', 'dist/assets/pvgames', { recursive: true });
-  },
-});
-
-export default defineConfig({
+// The purchased pack stays outside public/ and dist/. Only local development
+// may request it. A production build uses the game's built-in placeholders.
+export default defineConfig(({ command }) => ({
   publicDir: 'public',
-  // The Lobby door wears the company badge from the website (website/assets/logo.webp),
-  // imported from there rather than copied: let the dev server read that one file.
+  define: {
+    __LOCAL_PACK__: command === 'serve' && existsSync('assets/pvgames'),
+  },
+  // The Lobby door and creator use the company badge from the website.
   server: { port: 5180, fs: { allow: ['.', '../website/assets/logo.webp'] } },
-  build: { chunkSizeWarningLimit: 2000 },
-  plugins: [copyPack()],
-});
+  build: {
+    rollupOptions: { input: { game: 'index.html', creator: 'creator.html' } },
+    chunkSizeWarningLimit: 2000,
+  },
+}));

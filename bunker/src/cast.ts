@@ -1,3 +1,4 @@
+import { castPass } from './polish';
 import Phaser from 'phaser';
 import { KEEP } from './draw';
 import { type Shader, type Shape, type V, hex, lonlat, mix, renderBy, sq } from './toon';
@@ -236,8 +237,8 @@ export const DORIS: CastSpec = {
             if (Math.abs(el) < 0.12 && Math.abs(ea + 0.02 - 0.6 * sq(el)) < 0.026) return INK;
             if (o > 0.07 && o < 0.17 && Math.abs(ea + 0.04 + (o - 0.07) * 0.7) < 0.018) return INK; // lashes, down
           } else {
-            if (sq(el / 0.105) + sq(ea / 0.14) < 1) {
-              if (sq((el + 0.03) / 0.04) + sq((ea - 0.045) / 0.045) < 1) return WHITE;
+            if (sq(el / (castPass ? .118 : .105)) + sq(ea / (castPass ? .153 : .14)) < 1) {
+              if (sq((el + 0.03) / (castPass ? .05 : .04)) + sq((ea - 0.045) / (castPass ? .056 : .045)) < 1) return WHITE;
               return INK;
             }
             // The lid line, heavier on top, and three lashes flicking out at the corner.
@@ -250,7 +251,7 @@ export const DORIS: CastSpec = {
           // Brows: defined, arched, darker than her hair.
           const bw = (el + s * 0.02) / 0.13;
           if (Math.abs(bw) < 1 && Math.abs(lat - 0.19 - 0.06 * (1 - sq(bw)) + s * el * 0.05) < 0.03 * (1 - 0.5 * Math.abs(bw))) return BROW;
-          const b = sq((lon - s * 0.5) / 0.12) + sq((lat + 0.27) / 0.06);
+          const b = sq((lon - s * 0.5) / (castPass ? .17 : .12)) + sq((lat + 0.27) / (castPass ? .095 : .06));
           if (b < 1) return mix(SKIN, BLUSH, 0.45 * (1 - b * b));
         }
         // Red lips: a cupid's-bow top lip, a fuller lower lip, a smile at the corners.

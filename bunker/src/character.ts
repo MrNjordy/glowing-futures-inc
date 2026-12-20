@@ -1,3 +1,4 @@
+import { useLocalArt } from './localArt';
 import Phaser from 'phaser';
 import { C } from './decor';
 
@@ -15,7 +16,7 @@ type Meta = {
 };
 
 export function preloadCharacter(scene: Phaser.Scene) {
-  if (new URLSearchParams(location.search).has('noart')) return; // preview the no-pack fallback
+  if (!useLocalArt) return; // preview the no-pack fallback
   scene.load.json('charMeta', DIR + 'employee.json');
   scene.load.on('filecomplete-json-charMeta', (_k: string, _t: string, meta: Meta) => {
     for (const l of meta.layers) scene.load.image('char-' + l, DIR + `${meta.name}-${l}.png`);

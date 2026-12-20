@@ -1,3 +1,4 @@
+import { useLocalArt } from './localArt';
 import Phaser from 'phaser';
 import { HW, HH } from './iso';
 
@@ -46,7 +47,7 @@ export const ART: Record<string, { file: string; spec: Spec }> = {
 export function preloadArt(scene: Phaser.Scene) {
   scene.load.setPath('');
   // ?noart previews the placeholder look even when the pack is installed.
-  if (new URLSearchParams(location.search).has('noart')) return;
+  if (!useLocalArt) return;
   for (const [key, { file }] of Object.entries(ART)) scene.load.image(key, encodeURI(DIR + file));
   // A missing pack is expected for anyone who cloned the repo without buying it.
   scene.load.on('loaderror', () => { /* handled by ensurePlaceholders */ });

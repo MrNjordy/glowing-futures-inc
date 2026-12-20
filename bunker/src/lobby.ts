@@ -1,3 +1,4 @@
+import { lobbyPass, finishDeck } from './polish';
 import Phaser from 'phaser';
 import { CompanyBoard } from './board';
 import { Newsstand } from './newsstand';
@@ -435,6 +436,7 @@ function paintFloor(scene: Phaser.Scene, W: number, H: number) {
   corner.addColorStop(0, 'rgba(40,40,30,0.3)'); corner.addColorStop(1, 'rgba(40,40,30,0)');
   ctx.fillStyle = corner; ctx.fillRect(0, 0, 1.4 * U, 1.4 * U);
 
+  if (lobbyPass) finishDeck(ctx);
   // The door's track: two grooves in a hazard-striped steel plate, from where it stands
   // shut to where it rolls aside.
   const x0 = DOOR.x - 1.7, x1 = DOOR.x + DOOR.travel + 1.6;
@@ -889,9 +891,20 @@ export class Lobby implements RoomContent {
     // Light: the brightest room in the bunker, warm white and even. It comes from wide,
     // soft lights near the ceiling that aren't drawn (no hot spots, no pools on the
     // floor); what you see are the tube lamps on the walls, each washing its bit of wall.
+    if (lobbyPass) {
+      scene.lights.ambientColor.set(.895,.88,.83);
+      const cola = iso(4.42,.8);
+      const shimmer = scene.add.image(cola.x,cola.y-42,'glow').setTint(0x82ffda)
+        .setBlendMode(Phaser.BlendModes.ADD).setDepth(4.99).setScale(.53,.71);
+      scene.tweens.add({ targets: shimmer, alpha: {from:.12,to:.23}, duration:2400, yoyo:true, repeat:-1, ease:'Sine.inOut' });
+      for (const [x,y] of [[4.8,8.3],[10,1.5],[1.6,2]]) {
+        const f=iso(x,y);
+        scene.add.particles(f.x,f.y-78,'mote',{x:{min:-78,max:78},y:{min:-60,max:45},speedY:{min:-13,max:-4},speedX:{min:-6,max:6},lifespan:4400,frequency:420,scale:{start:.55,end:.14},alpha:{start:.48,end:0},tint:0xffda94,blendMode:Phaser.BlendModes.ADD}).setDepth(25);
+      }
+    }
     const lights = LIGHTS.map(([gx, gy]) => {
       const f = iso(gx, gy);
-      return scene.addLamp({ x: f.x, y: f.y - 200 }, f, LIGHT_COLOUR, { radius: 980, intensity: 0.36, poolAlpha: 0, halo: false, steady: true });
+      return scene.addLamp({ x: f.x, y: f.y - 200 }, f, LIGHT_COLOUR, { radius: lobbyPass ? 792 : 980, intensity: lobbyPass ? 0.39 : 0.36, poolAlpha: 0, halo: false, steady: true });
     });
     decal(scene, 'lobbyTubeNE', 'ne', 0.8, 8, paintTube);
     decal(scene, 'lobbyTubeNW', 'nw', 0.8, 8, paintTube);
