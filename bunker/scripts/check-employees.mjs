@@ -309,11 +309,17 @@ test('Lobby staff wait for the player, talk, resume and release shared resources
     assert.match(bubbles[i].textContent, /“.+”/);
     assert.deepEqual(e.spot(), previous[i]);
   });
-  step(240);
-  entries.forEach((e,i) => {
-    assert.equal(bubbles[i].hidden, true);
-    assert.notDeepEqual(e.spot(), previous[i]);
-  });
+  // An employee can return to the same task after leaving. Observe movement
+  // continuously and follow Kit at the actual crossing, even after a detour.
+  const moved = new Set();
+  for (let i = 0; i < 1200 && kit.available(); i++) {
+    step(1);
+    entries.forEach((e,j) => {
+      if (Math.hypot(e.spot().x - previous[j].x, e.spot().y - previous[j].y) > .1) moved.add(e);
+    });
+    if (i === 50) bubbles.forEach(b => assert.equal(b.hidden, true));
+  }
+  assert.equal(moved.size, 3);
   assert.equal(kit.available(), false);
   // Follow Kit into the next scene. The same simulation advances once per
   // frame even if the old scene is still loaded beside the new one.
@@ -329,7 +335,9 @@ test('Lobby staff wait for the player, talk, resume and release shared resources
   const before = {...kit.spot()};
   step(5);
   assert.deepEqual(kit.spot(), before);
-  next.update(west,.05,{x:1,y:1},[]);
+  // A second colleague may already be in the corridor. Only one actor
+  // is built per frame, so allow one frame per crew member.
+  for (let i = 0; i < entries.length; i++) next.update(west,.05,{x:1,y:1},[]);
   const arrived = people.find(e => e.name === kit.name);
   assert(arrived?.available());
   assert.equal(kit.available(), false);
@@ -399,4 +407,142 @@ test('each colleague traverses every connected room, uses the lifts and returns'
     assert.equal(lifts, 2);
   }
   assert.equal(walked.size, ROOMS.rail ? 16 : 6);
+});
+
+async function newCommunity(t) {
+  const { load } = await modules(t);
+  const { Community } = await load('community');
+  const { onRounds } = await load('travel');
+  return () => new Community([0,1,2].map(onRounds));
+}
+
+test('personalities, invitations and needs change choices independently of appearance', async t => {
+  const create = await newCommunity(t);
+  const { residents } = create();
+  const [bea, len] = residents;
+  assert.equal(bea.choose(true, false), 'meet');
+  assert.equal(len.choose(true, false), 'work');
+  assert.equal(len.choose(true, true), 'meet');
+  bea.needs.energy = 0;
+  assert.equal(bea.choose(true, false), 'break');
+  assert.equal(create().residents[0].needs.energy, 82);
+  assert.equal(new Set(residents.map(p => p.role.ambition)).size, 3);
+});
+
+test('a player can interrupt a conversation and a missed invitation expires', async t => {
+  const create = await newCommunity(t);
+  for (const action of ['talk', 'approach', 'door', 'miss']) {
+    const c = create();
+    const [bea, len, kit] = c.residents;
+    for (let i = 0; i < 500 && !len.line; i++) {
+      c.step(.05, p => action === 'miss' && p !== kit ? { approached: true } : undefined);
+    }
+    if (action === 'miss') {
+      assert.equal(kit.activity, 'rounds');
+      assert.equal(kit.route.detour, undefined);
+      continue;
+    }
+    assert.ok(len.line && kit.facing);
+    const at = { ...len.route.position };
+    if (action === 'talk') assert.ok(len.talk());
+    c.step(.05, p => p === len ? { approached: action === 'approach', open: action === 'door' } : undefined);
+    assert.deepEqual(len.route.position, at);
+    assert.equal(len.line + kit.line, '');
+    assert.equal(kit.facing, undefined);
+    assert.ok(kit.needs.social < 55);
+    assert.equal(bea.route.speaking, false);
+    for (let i = 0; i < 400; i++) c.step(.05);
+    assert.notEqual(kit.route.room, 'lobby');
+    assert.notEqual(len.route.room, 'lobby');
+  }
+});
+
+test('half-hour rounds keep all pairs active, clear of fixtures and bounded on both update rates', async t => {
+  const create = await newCommunity(t);
+  for (const hz of [30,60]) {
+    const c = create(), pairs = new Set(), actions = c.residents.map(() => new Set());
+    const rooms = c.residents.map(() => new Set()), previous = new Map();
+    const player = { x: 10, y: 9.1 };
+    const input = p => p.route.room === 'lobby' ? { approached: p.route.yieldingTo(player) } : undefined;
+    let active = '', completed = 0, speakers = new Set();
+    for (let frame = 0; frame < 1800 * hz; frame++) {
+      // Simulate a stationary spectator at spawn and a player in another room.
+      c.step(1/hz, hz === 30 ? input : undefined);
+      const talking = c.residents.filter(p => p.facing);
+      if (talking.length) {
+        assert.equal(talking.length, 2);
+        const [a,b] = talking.map(p => p.route.position);
+        const distance = Math.hypot(a.x-b.x,a.y-b.y);
+        assert.ok(distance >= .7 && distance <= 2);
+        const speaker = talking.filter(p => p.line);
+        assert.equal(speaker.length, 1);
+        speakers.add(speaker[0].index);
+        active = talking.map(p => p.index).join('');
+      } else if (active) {
+        assert.equal(speakers.size, 2);
+        for (const i of speakers) {
+          assert.ok(frame - (previous.get(i) ?? -Infinity) >= hz * 45);
+          previous.set(i, frame);
+          assert.ok(c.residents[i].needs.social >= 90);
+        }
+        pairs.add(active);
+        completed++;
+        speakers.clear();
+        active = '';
+      }
+      for (const p of c.residents) {
+        const r = p.route;
+        rooms[p.index].add(r.room);
+        actions[p.index].add(p.activity);
+        if (frame % hz === 0) assert.ok(Object.values(p.needs).every(n => n >= 0 && n <= 100));
+        if (!r.detour) continue;
+        assert.equal(r.room, 'lobby');
+        assert.ok(!r.station.exit && r.station.hub);
+        const { x,y } = r.position;
+        assert.ok(x >= 5 && x <= 16.5 && y >= 2 && y <= 10);
+        assert.ok(!(x >= 12.6 && y <= 5.7));
+      }
+    }
+    assert.deepEqual([...pairs].sort(), ['01','02','12']);
+    for (const p of c.residents) {
+      assert.deepEqual([...actions[p.index]].sort(), ['break','meet','return','rounds','work']);
+      assert.deepEqual(rooms[p.index], new Set(p.route.assignment.route.map(s => s.room ?? 'lobby')));
+    }
+    t.diagnostic(hz + ' Hz, ' + rooms[0].size + ' rooms, ' + completed + ' completed conversations');
+  }
+});
+
+test('the Lobby shows alternating lines and gives player speech priority', async t => {
+  const { load } = await modules(t);
+  const { room } = await mockRooms(t);
+  const { RoomCrew, preloadCrew } = await load('lobbyCrew');
+  const scene = room(), crew = new RoomCrew(), entries = [], bubbles = [];
+  globalThis.innerWidth = 390;
+  t.after(() => { delete globalThis.innerWidth; });
+  Object.assign(scene, {
+    game: {}, room: { id: 'lobby' }, flat() {},
+    cameras: { main: { worldView: { x: 0, y: 0 }, zoom: 1 } },
+    hud: { hidden: false, append(el) { el.classList = {toggle(){}}; bubbles.push(el); } },
+    interact: { approaching: () => false, add: e => entries.push(e) },
+  });
+  preloadCrew(scene);
+  const step = () => crew.update(scene, .05, {x:10,y:9.1}, []);
+  const visible = () => bubbles.filter(b => !b.hidden);
+  let first;
+  for (let i = 0; i < 500; i++) {
+    step();
+    assert.ok(visible().length <= 1);
+    if (visible().length) first ??= visible()[0];
+    if (first && visible().length && visible()[0] !== first) break;
+  }
+  assert.equal(first, bubbles[1]);
+  assert.equal(visible()[0], bubbles[2]);
+  assert.ok(bubbles[1].textContent && bubbles[2].textContent);
+  entries[1].use();
+  step();
+  assert.deepEqual(visible(), [bubbles[1]]);
+  assert.match(bubbles[1].textContent, /Seal inspector/);
+  crew.hide();
+  assert.equal(visible().length, 0);
+  scene.events.emit('shutdown');
 });

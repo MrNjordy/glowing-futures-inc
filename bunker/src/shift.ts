@@ -2,7 +2,7 @@ import { keys, type Employee, type Trait } from './employee';
 import type { Dir, Emote } from './dweller';
 
 type Point = { x: number; y: number };
-export type Stop = Point & { room?: string; exit?: 'lift' | 'door'; seconds: number; face: Dir; line: string };
+export type Stop = Point & { hub?: boolean; room?: string; exit?: 'lift' | 'door'; seconds: number; face: Dir; line: string };
 type Assignment = {
   profile: Employee;
   speed: number;
@@ -67,6 +67,8 @@ export const shift: Assignment[] = [
 
 export class Routine {
   readonly position: Point;
+  // A short excursion starts and ends at the same safe route junction.
+  detour?: Point;
   stop = 0;
   walking = false;
   private wait: number;
@@ -82,10 +84,10 @@ export class Routine {
   get room() { return this.station.room ?? 'lobby'; }
   get riding() { return this.station.exit === 'lift'; }
   get speaking() { return this.talking > 0; }
-  talk() {
+  talk(line = this.station.line) {
     this.talking = 5;
     this.walking = false;
-    return this.open ? this.assignment.alert : this.station.line;
+    return this.open ? this.assignment.alert : line;
   }
   tick(dt: number, doorOpen: boolean, approached: boolean): Emote | undefined {
     this.talking = Math.max(0, this.talking - dt);
@@ -103,20 +105,22 @@ export class Routine {
     }
     this.alerted = false;
     const route = this.assignment.route, next = (this.stop + 1) % route.length;
-    const target = route[next], p = this.position;
+    const target = this.detour ?? route[next], p = this.position;
     if (this.station.exit) {
       // Same threshold, expressed in the destination room’s coordinates.
       this.stop = next;
       p.x = target.x; p.y = target.y;
-      this.wait = target.seconds;
+      this.wait = route[next].seconds;
       return;
     }
     const dx = target.x - p.x, dy = target.y - p.y, distance = Math.hypot(dx,dy);
     const step = dt * this.assignment.speed;
     if (distance <= step) {
       p.x = target.x; p.y = target.y;
-      this.stop = next;
-      this.wait = target.seconds;
+      if (!this.detour) {
+        this.stop = next;
+        this.wait = route[next].seconds;
+      }
     } else {
       this.walking = true;
       p.x += step * dx / distance;
@@ -129,7 +133,8 @@ export class Routine {
     if (this.station.exit) return false;
     const route = this.assignment.route, next = route[(this.stop + 1) % route.length];
     const p = this.position, dx = me.x - p.x, dy = me.y - p.y;
-    return dx*dx + dy*dy < 1 && dx*(next.x-p.x) + dy*(next.y-p.y) > 0;
+    const target = this.detour ?? next;
+    return dx*dx + dy*dy < 1 && dx*(target.x-p.x) + dy*(target.y-p.y) > 0;
   }
   get watchingDoor() { return this.alerted; }
 }

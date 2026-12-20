@@ -37,8 +37,9 @@ export function onRounds(index: number) {
   const tours = index === 1 ? [works, office] : [office, works];
   // Stagger departures. Everyone returns to the Lobby between errands.
   const split = [3, 2, 1][index];
-  function add(room: string, [x,y]: Tile, seconds = 0, line = lines[room]?.[index] ?? job.route[0].line) {
-    route.push({room, x, y, seconds, face: 'NW', line});
+  function add(room: string, tile: Tile, seconds = 0, line = lines[room]?.[index] ?? job.route[0].line) {
+    const [x, y] = tile;
+    route.push({room, x, y, hub: tile === junctions.lobby, seconds, face: 'NW', line});
   }
   for (const tour of tours) {
     route.push(...job.route.slice(0, split));

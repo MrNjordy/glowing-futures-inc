@@ -25,6 +25,8 @@ than the whole room and follows him. `?player=pixel` brings back our pixel playe
 
 Bea Bell runs morale errands between reception and the vending machine. Len Pike checks the surface door. Kit Vale gathers copy for The Daily Glow. Click or tap a colleague to walk over and talk, or stand nearby and press E. Try opening the surface door and asking again.
 
+Watch the Lobby rug between rounds. Two colleagues can stop for a chat, turn to face each other and take turns speaking. Approach one to interrupt. Ask someone about their work or break while they are taking a detour. Energy, morale, company and job satisfaction influence what they choose.
+
 Follow Kit west through the Pension Office to the Vault, or follow Len to the elevator. Each colleague visits the Mine. On layouts with the full Works loop open, they also visit the Rail Tunnel, Hydroponics, Cooling Tunnel and Reactor Room. They return to the Lobby between errands. They keep moving while you are elsewhere. You see them in your current room. Reloading the page restarts the shift. These routines do not change your saved employees. Add `?quiet` to leave the three off duty. Legacy and comparison views keep their previous cast.
 
 ## Rooms

@@ -5,6 +5,7 @@ import { paceOf } from './employee';
 import { iso } from './iso';
 import { useEmployee } from './polish';
 import { placeSpeech } from './screen';
+import { Community, type Resident } from './community';
 import { Routine, shift } from './shift';
 import { pastDoor } from './rooms';
 import { onRounds } from './travel';
@@ -12,7 +13,7 @@ import type { Door } from './doors';
 
 // One simulation per game. Only the active room advances it, even while other
 // scenes preload, sleep or are rebuilt after a lift ride.
-const shifts = new WeakMap<Phaser.Game, Routine[]>();
+const shifts = new WeakMap<Phaser.Game, Community>();
 
 const onDuty = useEmployee && !new URLSearchParams(location.search).has('quiet');
 type Point = { x: number; y: number };
@@ -29,7 +30,8 @@ export function preloadCrew(scene: Phaser.Scene) {
 
 class Colleague {
   private readonly speech: HTMLDivElement;
-  constructor(private scene: BunkerScene, private routine: Routine, private actor: Dweller) {
+  constructor(private scene: BunkerScene, private person: Resident, private actor: Dweller) {
+    const routine = person.route;
     const { profile, speed } = routine.assignment;
     for (const sprite of [...actor.sprites, actor.shadow, actor.bubble]) scene.flat(sprite);
     actor.setScale(98 / actor.heightAt(1));
@@ -45,7 +47,7 @@ class Colleague {
       tagAt: () => ({ x: actor.body.x, y: actor.body.y + 12 }),
       prompt: () => routine.speaking ? '' : 'E · Talk to ' + profile.name.split(' ')[0],
       use: () => {
-        speech.textContent = profile.job + ' · “' + routine.talk() + '”';
+        speech.textContent = profile.job + ' · “' + person.talk() + '”';
         speech.hidden = false;
       },
     });
@@ -56,12 +58,14 @@ class Colleague {
     this.speech.hidden = true;
   }
 
-  update(dt: number, me: Point, open: boolean, blocked: boolean) {
-    const { actor, routine, scene, speech } = this;
-    const p = routine.position, before = iso(p.x, p.y);
-    const approached = scene.interact.approaching(actor.body) || routine.yieldingTo(me);
-    const emote = routine.tick(dt, open, approached || blocked);
-    if (routine.room !== scene.room.id || routine.riding) { this.hide(); return; }
+  approaching() {
+    return this.scene.interact.approaching(this.actor.body);
+  }
+
+  update(dt: number, me: Point) {
+    const { actor, person, scene, speech } = this;
+    const { route: routine, approached, emote } = person;
+    const p = routine.position, before = iso(person.before.x, person.before.y);
     actor.body.setVisible(true);
     actor.head?.setVisible(true);
     actor.shadow.setVisible(true);
@@ -71,12 +75,18 @@ class Colleague {
     if (routine.speaking || approached || routine.watchingDoor) {
       const target = routine.speaking || approached ? iso(me.x, me.y) : iso(10, 0);
       actor.facing = facing(target.x - at.x, target.y - at.y);
+    } else if (person.facing) {
+      const target = iso(person.facing.x, person.facing.y);
+      actor.facing = facing(target.x - at.x, target.y - at.y);
     } else {
       actor.facing = actor.walking ? facing(at.x - before.x, at.y - before.y) : routine.station.face;
     }
     actor.place(at.x, at.y, p.x + p.y);
     actor.update(dt);
-    speech.hidden = !routine.speaking;
+    if (!routine.speaking && person.line && speech.textContent !== person.line) {
+      speech.textContent = person.line;
+    }
+    speech.hidden = !routine.speaking && !person.line;
     if (!speech.hidden) {
       const { worldView, zoom } = scene.cameras.main;
       const x = (at.x - worldView.x) * zoom;
@@ -103,34 +113,38 @@ export class RoomCrew {
 
   update(scene: BunkerScene, dt: number, me: Point, doors: Door[]) {
     if (!onDuty || scene.hud.hidden) return;
-    let rounds = shifts.get(scene.game);
-    if (!rounds) {
-      rounds = shift.map((_, i) => onRounds(i));
-      shifts.set(scene.game, rounds);
+    let community = shifts.get(scene.game);
+    if (!community) {
+      community = new Community(shift.map((_, i) => onRounds(i)));
+      shifts.set(scene.game, community);
     }
+    community.step(dt, ({ route }) => {
+      if (route.room !== scene.room.id || route.riding) return;
+      const approached = !!this.team.get(route)?.approaching() || route.yieldingTo(me);
+      const blocked = doors.some(d => !d.clear && d.isNear(route.position) &&
+        pastDoor(scene.room, d.link.door, route.position).out > -.85);
+      return { open: this.surfaceOpen, approached, blocked };
+    });
+
     this.present = [];
     let built = false;
-    for (const routine of rounds) {
+    for (const person of community.residents) {
+      const routine = person.route;
       let colleague = this.team.get(routine);
       if (routine.room !== scene.room.id || routine.riding) {
-        if (colleague) colleague.hide();
-        routine.tick(dt, false, false);
+        colleague?.hide();
         continue;
       }
       this.present.push(routine);
       if (!colleague && !built) {
         const meta = buildDweller(scene, 'hybrid', routine.assignment.profile);
         if (meta?.employee) {
-          colleague = new Colleague(scene, routine, new Dweller(scene, meta));
+          colleague = new Colleague(scene, person, new Dweller(scene, meta));
           this.team.set(routine, colleague);
           built = true;
         }
       }
-      // Wait on the approach if the next room is still loading behind a shut door.
-      const blocked = doors.some(d => !d.clear && d.isNear(routine.position) &&
-        pastDoor(scene.room, d.link.door, routine.position).out > -.85);
-      if (colleague) colleague.update(dt, me, this.surfaceOpen, blocked);
-      else routine.tick(dt, this.surfaceOpen, blocked);
+      colleague?.update(dt, me);
     }
   }
 }
