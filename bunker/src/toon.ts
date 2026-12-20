@@ -1,4 +1,4 @@
-import {player as employee, colours, type Employee} from './employee';
+import {colours, type Employee} from './employee';
 import { studio, castPass } from './polish';
 import Phaser from 'phaser';
 import { DIRS, type Dir } from './dweller';
@@ -351,7 +351,7 @@ export function portrait(e:Employee,v:typeof HEAD_VIEWS[number],mood:Mood){
  const px=render(headShapes(R,R*.78,mood==='smile'&&e.traits.mood===1?'grin':mood,e),HEAD_YAW[v],fw,fh,neckY,.28);
  return new ImageData(px,fw,fh)
 }
-export function buildToonHead(scene: Phaser.Scene, key: string, R: number) {
+export function buildToonHead(scene: Phaser.Scene, key: string, R: number, employee?: Employee) {
   const fw = Math.ceil(R * 2.9), fh = Math.ceil(R * 2.9), neckY = Math.round(fh - R * 0.42);
   const canvas = document.createElement('canvas');
   canvas.width = fw * MOODS.length; canvas.height = fh * HEAD_VIEWS.length;

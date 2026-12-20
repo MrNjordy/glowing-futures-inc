@@ -97,8 +97,8 @@ export function tailor(scene:Phaser.Scene,dirs:readonly Dir[]):Meta {
   return {name,frameWidth,frameHeight,columns,frames:64,anims,anchor:{x:76,y:144},necks,head:1,headTop:[],layers:[],overlays:[],toonHead:true};
 }
 
-export function shiftC(scene:Phaser.Scene,dirs:readonly Dir[]): Meta {
-  const name='shiftC',columns=relaxed?25:17;
+export function shiftC(scene:Phaser.Scene,dirs:readonly Dir[],name='shiftC'): Meta {
+  const columns=relaxed?25:17;
   const anims:Meta['anims']={idle:{} as Record<Dir,number[]>,walk:{} as Record<Dir,number[]>};
   const necks:Meta['anchor'][]=[];
   KEEP.add(name);
@@ -117,5 +117,5 @@ export function shiftC(scene:Phaser.Scene,dirs:readonly Dir[]): Meta {
       if(!scene.anims.exists(key))scene.anims.create({key,frames:anims[mode][dir].map(frame=>({key:name,frame})),frameRate:relaxed?33.12:28.8,repeat:-1});
     }
   });
-  return {name,frameWidth:152,frameHeight:184,columns,frames:8*columns,anims,anchor:{x:76,y:144},necks,head:1,headTop:[],layers:[],overlays:[],toonHead:true};
+  return {name,shiftUniform:true,frameWidth:152,frameHeight:184,columns,frames:8*columns,anims,anchor:{x:76,y:144},necks,head:1,headTop:[],layers:[],overlays:[],toonHead:true};
 }

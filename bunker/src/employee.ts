@@ -1,4 +1,3 @@
-import { useEmployee } from './polish';
 export const choices={
  face:['Classic','Round','Narrow'],
  skin:['#f8d4b4','#f2be96','#d49769','#b77650','#8c5036','#603725'],
@@ -44,10 +43,6 @@ export function validate(input:unknown):Employee{
  }
  return result;
 }
-export function active():Employee|undefined{
- try{return validate(JSON.parse(localStorage.getItem(activeKey)||'null'))}catch{return}
-}
-export const player=useEmployee ? active() : undefined;
 export const colours=(e:Employee,k:Trait)=>choices[k][e.traits[k]];
 export const atlasPath=(e:Employee)=>'sprites/crew-'+colours(e,'outfit').toLowerCase()+'.png';
 export const widthOf=(e?:Employee)=>e?[1,.87,1.16][e.traits.build]:1;

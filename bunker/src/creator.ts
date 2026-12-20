@@ -1,12 +1,13 @@
-import {readRoster, updateRoster} from './roster';
+import {active, DuplicateEmployee, readRoster, saveKey, updateRoster} from './roster';
 import logoUrl from '../../website/assets/logo.webp';
-import {active,activeKey,rosterKey,validate,fresh,keys,choices,atlasPath,paintSuit,paceOf,idleOf,widthOf,heightOf,type Employee,type Trait} from './employee';
+import {activeKey,rosterKey,validate,fresh,keys,choices,atlasPath,paintSuit,paceOf,idleOf,widthOf,heightOf,type Employee,type Trait} from './employee';
 import {portrait,HEAD_VIEWS} from './toon';
 import {strideNecks} from './stride-data';
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 $<HTMLImageElement>('badge').src=logoUrl;
 const name=$<HTMLInputElement>('name'), job=$<HTMLInputElement>('job'), canvas=document.querySelector('canvas')!,ctx=canvas.getContext('2d')!;
 const saved=document.querySelector('dialog')!;
+let duplicates=new Set<string>();
 let e=active()??fresh(), roster:Employee[]=[],dirty=false;
 refreshRoster();
 const tabs:Record<string,Trait[]>={
@@ -95,8 +96,10 @@ function update(){name.value=e.name;job.value=e.job;$('count').textContent=Strin
 function ok(){return !dirty||confirm('Discard your unsaved changes?')}
 function showCount(data: ReturnType<typeof readRoster>) {
  roster=data.employees;
+ duplicates=data.duplicates;
  $('count').textContent=String(roster.length);
- if(data.preserved.length)message('Some saved employees could not be displayed. Their records have been kept.',true);
+ if(duplicates.size)message('Duplicate employee IDs found. Use Copy to save each under a new ID.',true);
+ else if(data.preserved.length)message('Some saved employees could not be displayed. Their records have been kept.',true);
 }
 function refreshRoster() {
  try {
@@ -110,11 +113,10 @@ function persist(id:string, replacement?:Employee) {
  try {
   const data=updateRoster(localStorage,id,replacement);
   showCount(data);
-  if(replacement)localStorage.setItem(activeKey,JSON.stringify(replacement));
-  else if(active()?.id===id)localStorage.removeItem(activeKey);
   return true;
- } catch {
-  message('Could not update browser storage. Export your employee to keep a copy.',true);
+ } catch (error) {
+  if(error instanceof DuplicateEmployee)message('Shared ID. Open saved employees and copy this record before editing.',true);
+  else message('Could not update browser storage. Export your employee to keep a copy.',true);
   return false;
  }
 }
@@ -123,7 +125,7 @@ function checked(){
  return validate(e)
 }
 window.addEventListener('storage',event=>{
- if(event.key===rosterKey || event.key===null)refreshRoster();
+ if(event.key===saveKey || event.key===activeKey || event.key===rosterKey || event.key===null)refreshRoster();
 });
 function save(play=false){
  const p=checked();
@@ -134,12 +136,17 @@ function save(play=false){
 function showFiles(){
  $('roster').replaceChildren();
  for(const p of roster){
-  const row=document.createElement('div'),title=document.createElement('strong'),job=document.createElement('small');row.className='file';title.textContent=p.name;job.textContent=p.job;title.append(job);
+  const row=document.createElement('div'),title=document.createElement('strong'),job=document.createElement('small');row.className='file';title.textContent=p.name;job.textContent=duplicates.has(p.id)?p.job+' · Shared ID, use Copy':p.job;title.append(job);
   row.append(title,button('Load',()=>{if(ok()){e=validate(p);dirty=false;update();saved.close();message('Editing '+p.name)}}),button('Copy',()=>{if(ok()){e=validate(p);e.id=fresh().id;e.name=(p.name.slice(0,22)+' copy');dirty=true;update();saved.close();message('Save to keep this new employee.')}}),button('Remove',()=>{
     if(!confirm('Remove '+p.name+' from this browser?'))return;
     if(!persist(p.id))return;
     if(e.id===p.id){e.id=fresh().id;dirty=true;message('Removed from saved employees.')}showFiles()
-  }));$('roster').append(row)
+  }));
+  if(duplicates.has(p.id)){
+   const actions=row.querySelectorAll('button');
+   actions[0].disabled=actions[2].disabled=true;
+  }
+  $('roster').append(row)
  }
  if(!saved.open)saved.showModal()
 }

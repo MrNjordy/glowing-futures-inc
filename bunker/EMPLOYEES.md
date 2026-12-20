@@ -14,11 +14,17 @@ The Lobby establishes the light and material reference. The inlaid floor ring ce
 - `src/dweller.ts` prepares the selected body texture and positions the head. `src/tailor.ts` registers directional frames and provides a procedural fallback. `src/stride-data.ts` stores baked neck anchors. Preserve direction order S, W, E, N, SW, NW, SE, NE. Each relaxed row has one standing pose and 24 walking frames at 152 × 184 pixels each.
 - The editor tints individual frames. Phaser tints the whole selected material sheet once. Both call `paintSuit`. The red channel identifies the material, green controls brightness and blue carries highlights. Keep the palette and generator in sync. Walking styles currently change cadence and share the same poses.
 
+## Multiple employees
+
+Call `preloadEmployee(scene, profile)` during preload for each additional resident. After loading, use `buildDweller(scene, 'hybrid', profile)` and pass the returned metadata to a new Dweller in that scene. Use validated, stable profiles for the lifetime of the scene. Each actor has its own movement and emotes. The default is still the active hire. No residents spawn automatically.
+
+`src/appearance.ts` keys the body and head separately by the traits that affect each image. Each scene holds one reference per key, including while asleep. The last scene shutdown frees the custom animations and textures. A unique uniform still needs a full sheet. Measure mobile memory before populating rooms.
+
 ## Save compatibility
 
-The version 1 employee has a UUID, name, job and 21 integer trait indices. Append options to each list. Reordering entries changes existing saves. Migrate before adding required traits or changing meanings. Jobs are descriptive. Browser storage keys are `gfi.employee.active.v1` and `gfi.employee.roster.v1`. Storage is specific to scheme, host and port. Save updates the current ID and selects it. Use New or Copy before making a second hire. JSON import validates the file and assigns a fresh ID. Export before changing browsers or clearing local data.
+The version 1 employee has a UUID, name, job and 21 integer trait indices. Append options to each list. Reordering entries changes existing saves. Migrate before adding required traits or changing meanings. Jobs are descriptive. The storage format is independent of the exported character format. Storage is specific to scheme, host and port. Save updates the current ID and selects it. Use New or Copy before making a second hire. JSON import validates the file and assigns a fresh ID. Export before changing browsers or clearing local data.
 
-`src/roster.ts` reads the latest stored list before each save or removal. It shows valid employees and keeps unreadable entries, including unknown versions, in storage. A malformed or non-array document blocks writes. Export any unsaved employee and back up the original stored value before attempting recovery.
+`src/roster.ts` reads the latest stored list before each save or removal. It shows valid employees and keeps unreadable entries, including unknown versions, in storage. The first successful edit stores the selected ID and all rows together in `gfi.employee.save.v2`. The old `gfi.employee.active.v1` and `gfi.employee.roster.v1` keys remain untouched and are read only when the new key is absent. Older app versions cannot see new edits. Reload old tabs before continuing. If a write fails, retry or export the unsaved hire. Copy each duplicate ID to a fresh record before editing. The ambiguous originals stay protected. A malformed save document blocks writes. Export any unsaved employee and back up the original stored value before attempting recovery.
 
 ## Regenerating original art
 
@@ -38,7 +44,7 @@ Keep licensed PVGames files and local build output out of version control. The g
 
 ## Regression checks and next steps
 
-From `bunker/`, run `npm run build` then `node --test scripts/check-employees.mjs`. This checks roster recovery, the production bundle and byte-for-byte regeneration in a temporary directory. Use the same Sharp version as the project lockfile.
+From `bunker/`, run `npm run build` then `node --test scripts/check-employees.mjs`. This checks migration, failed writes, duplicate IDs, simulated multi-actor movement and texture lifetime, the production bundle and byte-for-byte regeneration in a temporary directory. Use the same Sharp version as the project lockfile.
 
 With Playwright Chromium installed, run `node scripts/check-game.mjs` for a headless check of the production build. It uses a fresh browser profile, intercepts requests locally and checks the Lobby, a saved employee, emotes, room crossings and touch movement. It does not test licensed room art or replace visual review.
 
@@ -48,4 +54,4 @@ Additional checks
 2. Rotate eight ways, try short and broad builds, change skin and uniform, then walk. Look for collar gaps, foot sliding, mismatched hands and head wobble.
 3. Save, reload, copy, export and import. Check that a malformed file leaves the previous employee intact. Verify the in-game link opens the chosen hire.
 4. Walk through a doorway and back. Check scene reuse, emotes on 1–3, click movement and touch controls on a phone. Check that overlays cover the editor link.
-5. Before populating rooms with distinct residents, pass the appearance per actor and cache head and body textures by appearance. The current active player and Phaser texture keys are shared. Avoid a full material atlas per resident. Keep simulation state and persistent identities separate from cosmetic traits.
+5. Before populating rooms, check real texture reuse across doorways and memory after leaving a floor. Keep simulation state separate from cosmetic traits.

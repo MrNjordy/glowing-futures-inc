@@ -1,5 +1,7 @@
 import { useLocalArt } from './localArt';
-import {player,paintSuit,atlasPath,widthOf,heightOf,paceOf,idleOf} from './employee';
+import { player } from './roster';
+import { bodyKey, headKey, retain } from './appearance';
+import {type Employee,paintSuit,atlasPath,widthOf,heightOf,paceOf,idleOf} from './employee';
 import { tailor, shiftC } from './tailor'; import { studio, optionC, relaxed } from './polish';
 import { castPass } from './polish';
 import Phaser from 'phaser';
@@ -23,6 +25,8 @@ export const VARIANTS = ['dweller-13', 'dweller-18', 'hybrid'] as const;
 export type Variant = (typeof VARIANTS)[number];
 
 export type Meta = {
+  employee?: Employee;
+  shiftUniform?: boolean;
   name: string; head: number; frameWidth: number; frameHeight: number; columns: number; frames: number;
   anchor: { x: number; y: number }; layers: string[]; overlays: string[];
   anims: Record<'walk' | 'idle', Record<Dir, number[]>>; headTop: number[];
@@ -32,10 +36,30 @@ export type Meta = {
   toonHead?: boolean; // the hybrid: a headless kit body, the toon's head goes on its neck
 };
 
+function retainBody(scene: Phaser.Scene, key: string) {
+  retain(scene, key, () => {
+    for (const dir of DIRS) for (const mode of ['idle', 'walk']) {
+      scene.anims.remove(key + '-' + mode + '-' + dir)?.destroy();
+    }
+    KEEP.delete(key);
+    if (scene.textures.exists(key)) scene.textures.remove(key);
+    if (scene.textures.exists(key + '-material')) scene.textures.remove(key + '-material');
+  });
+}
+
+export function preloadEmployee(scene: Phaser.Scene, employee: Employee) {
+  const key = bodyKey(employee);
+  retainBody(scene, key);
+  if (!scene.textures.exists(key) && !scene.textures.exists(key + '-material')) {
+    scene.load.image(key + '-material', atlasPath(employee));
+  }
+}
+
 export function preloadDweller(scene: Phaser.Scene) {
-  if(player && !scene.textures.exists('shiftC')){
-    scene.load.image('employee-material',atlasPath(player));
-  }else if(optionC && !scene.textures.exists('shiftC'))scene.load.spritesheet('shiftC',relaxed?'sprites/stride.png':'sprites/shift-c.png',{frameWidth:152,frameHeight:184});
+  if (player) preloadEmployee(scene, player);
+  else if (optionC && !scene.textures.exists('shiftC')) {
+    scene.load.spritesheet('shiftC', relaxed ? 'sprites/stride.png' : 'sprites/shift-c.png', {frameWidth:152,frameHeight:184});
+  }
   if (!useLocalArt) return;
   for (const v of VARIANTS) {
     scene.load.json(`${v}-meta`, DIR + `${v}.json`);
@@ -120,17 +144,27 @@ function recolourLayer(layer: string, src: HTMLImageElement, meta: Meta, mask?: 
 }
 
 /** Recolour and stack the layers, register the sheets and animations. Null if the pack is missing. */
-export function buildDweller(scene: Phaser.Scene, v: Variant): Meta | null {
-  if(player && v==='hybrid' && !scene.textures.exists('shiftC') && scene.textures.exists('employee-material')){
-    const img=scene.textures.get('employee-material').getSourceImage() as HTMLImageElement;
-    const sheet=document.createElement('canvas');sheet.width=img.width;sheet.height=img.height;
-    const ctx=sheet.getContext('2d')!;ctx.drawImage(img,0,0);
-    ctx.putImageData(paintSuit(ctx.getImageData(0,0,img.width,img.height),player),0,0);
-    const tex=scene.textures.addCanvas('shiftC',sheet)!;
-    for(let i=0;i<200;i++)tex.add(i,0,(i%25)*152,Math.floor(i/25)*184,152,184);
-    scene.textures.remove('employee-material');
+export function buildDweller(scene: Phaser.Scene, v: Variant, employee = player): Meta | null {
+  if (studio && v === 'hybrid') {
+    makeBubbles(scene);
+    const name = employee ? bodyKey(employee) : 'shiftC';
+    const material = name + '-material';
+    if (employee && !scene.textures.exists(name) && scene.textures.exists(material)) {
+      const img = scene.textures.get(material).getSourceImage() as HTMLImageElement;
+      const sheet = document.createElement('canvas');
+      sheet.width = img.width;
+      sheet.height = img.height;
+      const ctx = sheet.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      ctx.putImageData(paintSuit(ctx.getImageData(0, 0, img.width, img.height), employee), 0, 0);
+      const tex = scene.textures.addCanvas(name, sheet)!;
+      for (let i = 0; i < 200; i++) tex.add(i, 0, (i % 25) * 152, Math.floor(i / 25) * 184, 152, 184);
+      scene.textures.remove(material);
+    }
+    if (!optionC || !scene.textures.exists(name)) return tailor(scene, DIRS);
+    if (employee) retainBody(scene, name);
+    return { ...shiftC(scene, DIRS, name), employee };
   }
-  if(studio && v==='hybrid'){makeBubbles(scene);return optionC && scene.textures.exists("shiftC") ? shiftC(scene,DIRS) : tailor(scene,DIRS)}
   const meta = scene.cache.json.get(`${v}-meta`) as Meta | undefined;
   const src = (l: string) => `${v}-src-${l}`;
   if (!meta || ![...meta.layers, ...meta.overlays, ...Object.values(meta.masks ?? {})].every((l) => scene.textures.exists(src(l)))) return null;
@@ -226,7 +260,7 @@ export function facing(dx: number, dy: number): Dir {
 
 type Fidget = { kind: 'hop' | 'look' | 'stretch'; t: number };
 
-const headCache: Record<string, ReturnType<typeof buildToonHead>> = {};
+const headCaches = new WeakMap<Phaser.Textures.TextureManager, Map<string, ReturnType<typeof buildToonHead>>>();
 
 /** One dweller: body sheet, badge overlay, shadow and an emote bubble (and a toon head on the hybrid). */
 export class Dweller {
@@ -254,6 +288,8 @@ export class Dweller {
   /** Bubbles are drawn sharp, on the player's pixel grid: the scene passes its snapping. */
   snap: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
 
+  get actorId() { return this.meta.employee?.id; }
+
   constructor(private scene: Phaser.Scene, private meta: Meta) {
     const ox = meta.anchor.x / meta.frameWidth, oy = (meta.anchor.y + 1) / meta.frameHeight;
     this.shadow = scene.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(castPass ? .81 : .5).setScale(0.2, 0.1);
@@ -264,10 +300,22 @@ export class Dweller {
     this.body.play(`${meta.name}-idle-S`);
     if (meta.toonHead && meta.necks) {
       // The toon head, sized to the body like the toon: about 0.42 of the body's height as radius.
-      const key = `${meta.name}-toonhead`, i0 = meta.anims.idle.S[0];
+      const i0 = meta.anims.idle.S[0];
       const R = (meta.anchor.y - meta.necks[i0].y) * 0.47;
-      const info = (headCache[key] ??= buildToonHead(scene, key, R));
-      KEEP.add(key); // (rendered once, used in every room)
+      const key = meta.employee ? headKey(meta.employee, R) : meta.name + '-toonhead';
+      let cache = headCaches.get(scene.textures);
+      if (!cache) headCaches.set(scene.textures, cache = new Map());
+      let info = cache.get(key);
+      if (!info || !scene.textures.exists(key)) {
+        info = buildToonHead(scene, key, R, meta.employee);
+        cache.set(key, info);
+      }
+      KEEP.add(key);
+      if (meta.employee) retain(scene, key, () => {
+        cache.delete(key);
+        KEEP.delete(key);
+        scene.textures.remove(key);
+      });
       this.headInfo = info;
       this.head = scene.add.sprite(0, 0, key, 0).setOrigin(0.5, info.neckY / info.fh).setPipeline('Light2D');
     }
@@ -308,7 +356,7 @@ export class Dweller {
   update(dt: number) {
     const m = this.meta;
     this.idleT = this.walking ? 0 : this.idleT + dt;
-    this.walkT = this.walking ? this.walkT + dt * this.pace * paceOf(player) : 0;
+    this.walkT = this.walking ? this.walkT + dt * this.pace * paceOf(m.employee) : 0;
 
     // Idle fidgets now and then: a little hop, a look around, a stretch.
     let dir = this.facing;
@@ -342,20 +390,20 @@ export class Dweller {
     // foot to foot.
     if (this.walking) {
       const ph = this.walkT * Math.PI * (relaxed ? 2.76 : 3.6), b = Math.abs(Math.sin(ph));
-      lift += m.name==='shiftC' ? 0 : b * (m.name==='shiftSuit' ? 2.8 : 5);
-      const sq = m.name==='shiftC' ? 0 : (1 - b) ** 3 * 0.07;
+      lift += m.shiftUniform ? 0 : b * (m.name==='shiftSuit' ? 2.8 : 5);
+      const sq = m.shiftUniform ? 0 : (1 - b) ** 3 * 0.07;
       sy -= sq; sx += sq * 0.8;
-      if (m.toonHead) tilt = Math.sin(ph) * (m.name==='shiftC' ? (relaxed ? 0 : .012) : .05);
+      if (m.toonHead) tilt = Math.sin(ph) * (m.shiftUniform ? (relaxed ? 0 : .012) : .05);
     } else {
       sy += Math.sin(this.idleT * 2.4) * 0.008; // breathing
       // Relaxed, not standing to attention: the weight shifts slowly from foot to foot.
-      if (m.toonHead && !this.calm) { const w = Math.sin(this.idleT * 1.15 * idleOf(player)); tilt = w * 0.028 * idleOf(player); shift = w * 1.2 * idleOf(player); }
+      if (m.toonHead && !this.calm) { const w = Math.sin(this.idleT * 1.15 * idleOf(m.employee)); tilt = w * 0.028 * idleOf(m.employee); shift = w * 1.2 * idleOf(m.employee); }
     }
 
     const key = `${m.name}-${this.walking ? 'walk' : 'idle'}-${dir}`;
     if (this.body.anims.currentAnim?.key !== key) this.body.play({ key, startFrame: 0 });
     // Synchronise the shoe contact with the bob even when the thumb slows him down.
-    if(m.name==='shiftC' && this.walking){
+    if(m.shiftUniform && this.walking){
       this.body.setFrame(m.anims.walk[dir][relaxed ? Math.round(this.walkT*1.38*24)%24 : Math.round(this.walkT*28.8)%16]);
     }
     if(m.name==='shiftSuit' && this.walking){
@@ -364,7 +412,7 @@ export class Dweller {
     }
     const frame = this.body.frame.name;
     const flip = !!m.mirror && (dir === 'W' || dir === 'SW' || dir === 'NW');
-    this.body.setPosition(this.at.x + shift * this.base, this.at.y - lift).setScale(this.base * sx * widthOf(player), this.base * sy * heightOf(player)).setFlipX(flip).setRotation(tilt);
+    this.body.setPosition(this.at.x + shift * this.base, this.at.y - lift).setScale(this.base * sx * widthOf(m.employee), this.base * sy * heightOf(m.employee)).setFlipX(flip).setRotation(tilt);
     if (flip) this.body.setOrigin(1 - m.anchor.x / m.frameWidth, this.body.originY); else this.body.setOrigin(m.anchor.x / m.frameWidth, this.body.originY);
     this.badge.setFrame(frame).setFlipX(flip).setOrigin(this.body.originX, this.body.originY).setRotation(tilt)
       .setPosition(this.body.x, this.body.y).setScale(this.body.scaleX, this.body.scaleY);
@@ -380,7 +428,7 @@ export class Dweller {
       const v = HEAD_VIEWS.indexOf(view), neck = m.necks[+frame];
       // Keep the gaze level while the shoulders move beneath it.
       const strideAngle=this.walkT*2*Math.PI*1.38;
-      const nod=relaxed && this.walking && m.name==='shiftC'
+      const nod=relaxed && this.walking && m.shiftUniform
         ? .024*Math.sin(strideAngle-.7)-.026+.008*Math.sin(2*strideAngle-.4) : 0;
       const hs = 1 + (sy - 1) * 0.5;
       // The neck's offset from the feet, turned with the body's sway; the head leans a bit more.
