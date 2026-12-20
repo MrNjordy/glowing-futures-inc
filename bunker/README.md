@@ -388,6 +388,22 @@ Two classes on `<html>` switch it all: `touch` (the last thing used was a finger
 `src/BunkerScene.ts`). The BRIGHTNESS slider, beside the sound switch, brightens the whole
 picture and is remembered on the device.
 
+**Sharp and fluid** (`src/sharp.ts`; phones only, everything else is drawn as it always was):
+- The picture is drawn with up to two dots to each page px. Only the renderer knows: the
+  camera, taps, tags and speech bubbles still count in page px.
+- The lamps are added up once a frame in a small picture of the light, which everything lit
+  then uses, with the same sums as Phaser's own lights. BRIGHTNESS is a last wash over the
+  picture instead of a page filter.
+- If frames stay slow for a while, the picture is drawn a step less sharp. If that doesn't
+  help, it goes back and stays.
+- The rooms next door are made in smaller pieces with a few free frames between them, and the
+  glow round everything usable is drawn in advance. So a room's builder should `yield` often.
+- The staff are drawn once, as the game loads (`src/ready.ts`), and kept. Someone walking by
+  has a new glow drawn a few times a second, not every frame.
+- `?speed` shows the numbers: frame rate, the game's own time, drawing size, lights, pictures
+  in memory, and the slowest frames through and after the last door. START OVER clears them.
+  `?sharp=1` draws at the old size (up to `?sharp=3`) and stops it changing by itself.
+
 ### Later, room by room
 
 For when each room is personalised:

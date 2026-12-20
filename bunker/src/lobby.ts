@@ -344,7 +344,7 @@ function hazard(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: numbe
  * stands on them stands out. A few vents, light scuffs, two replaced plates, rust along
  * the walls, the door's track and the two exits.
  */
-function paintFloor(scene: Phaser.Scene, W: number, H: number) {
+function* paintFloor(scene: Phaser.Scene, W: number, H: number): Generator<void, void> {
   const rand = rng(99);
   const { c, ctx } = canvas((W + H) * HW, (W + H) * HH);
   onFloor(ctx, H * HW, 0);
@@ -386,6 +386,7 @@ function paintFloor(scene: Phaser.Scene, W: number, H: number) {
       text(ctx, 'REPL. 1187', x0 + s / 2, y0 + s / 2, 16, 'rgba(30,52,47,0.32)');
     }
   }
+  yield;
 
   // Floor vents: dark slots, slats, screws, and the dust they gather.
   const vent = (gx: number, gy: number, w: number, h: number) => {
@@ -436,7 +437,9 @@ function paintFloor(scene: Phaser.Scene, W: number, H: number) {
   corner.addColorStop(0, 'rgba(40,40,30,0.3)'); corner.addColorStop(1, 'rgba(40,40,30,0)');
   ctx.fillStyle = corner; ctx.fillRect(0, 0, 1.4 * U, 1.4 * U);
 
+  yield;
   if (lobbyPass) finishDeck(ctx);
+  yield;
   // The door's track: two grooves in a hazard-striped steel plate, from where it stands
   // shut to where it rolls aside.
   const x0 = DOOR.x - 1.7, x1 = DOOR.x + DOOR.travel + 1.6;
@@ -472,6 +475,7 @@ function paintFloor(scene: Phaser.Scene, W: number, H: number) {
   for (let n = 0; n < 220; n++) { ctx.fillStyle = `rgba(0,0,0,${0.15 + rand() * 0.4})`; ctx.fillRect((W - 2.3 + rand() * 2.0) * U, (SIDE.gy - 1.1 + rand() * 2.2) * U, 2 + rand() * 4, 2 + rand() * 3); }
   ctx.globalCompositeOperation = 'source-over';
   // ...and the floor shows through where it's gone.
+  yield;
   put(scene, 'lobbyFloor', c);
 }
 
@@ -798,8 +802,9 @@ export class Lobby implements RoomContent {
     const doorU = DOOR.x * FT;
 
     // The floor and the rug.
-    paintFloor(scene, W, H);
+    yield* paintFloor(scene, W, H);
     scene.add.image(iso(0, H).x, 0, 'lobbyFloor').setOrigin(0, 0).setDepth(-10000).setPipeline('Light2D');
+    yield;
     const logo = scene.textures.exists('lobbyLogo') ? scene.textures.get('lobbyLogo').getSourceImage() as HTMLImageElement : null;
     paintRug(scene, logo);
     const rugAt = iso(RUG.x, RUG.y);
@@ -944,7 +949,7 @@ export class Lobby implements RoomContent {
     }).setDepth(-4880);
 
     yield;
-    this.furnish(scene, rand);
+    yield* this.furnish(scene, rand);
     yield;
     this.door = new LobbyDoor(scene, logo);
     yield;
@@ -970,7 +975,7 @@ export class Lobby implements RoomContent {
   }
 
   /** Along the walls, leaving the middle and the door's track clear. */
-  private furnish(scene: BunkerScene, rand: () => number) {
+  private *furnish(scene: BunkerScene, rand: () => number): Generator<void, void> {
     const W = scene.room.w;
     // Wall-backed things: he's always in front of them, so they sit just behind him in depth.
     const back = (gx: number) => 0.2 + gx * 0.001;
@@ -999,6 +1004,7 @@ export class Lobby implements RoomContent {
     recolourCopy(scene, 'bin', 'lobbyBin', ['#22302d', '#3f5753', '#6d8a84', '#a9c1ba']);
     const bin = scene.prop('lobbyBin', 5.35, 0.12, 0.42, 0.42, { depth: back(5.35) });
     bin.setScale(44 / bin.width);
+    yield;
 
     // Back wall, right of the door, past where it rolls to: Employee of the Week, then the
     // elevator at the end (src/elevator.ts). The Company Notice Board is on the left wall,
@@ -1006,6 +1012,7 @@ export class Lobby implements RoomContent {
     decal(scene, 'lobbyEotW', 'ne', 0.95, 104, paintEmployeeOfTheWeek);
     scene.onWall('lobbyEotW', 'ne', 15.8, 192).setRotation(0.025); // never quite straight
     scene.hangNoticeBoard('nw', 10.25, 180);
+    yield;
 
     // Free-standing: the Production Office board right of the rug (src/board.ts) and The
     // Daily Glow at the front right (src/newsstand.ts); the space round the rug and the way
@@ -1018,6 +1025,7 @@ export class Lobby implements RoomContent {
       prompt: () => 'E · Read the board',
       use: () => this.board.open(),
     });
+    yield;
     // The map, big and framed on the back wall just left of the door, under its name
     // plate and a brass picture lamp (a glow, not a light: the room has as many lights as
     // it can take). A Glow-Cola poster hangs on the left wall by the doorway instead.

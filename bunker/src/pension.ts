@@ -81,6 +81,7 @@ export class Pension implements RoomContent {
     const desk = paintDesk(rng(2));
     put(scene, 'penDesk', desk.c);
     scene.prop('penDesk', 0.12, 7.15, 0.85, 1.8, { dy: 12 });
+    yield;
     const lampAt = iso(0.55, 7.5);
     scene.addLamp({ x: lampAt.x, y: lampAt.y - 90 }, lampAt, 0xffd890, { radius: 300, intensity: 1.1, pool: 1.3, poolAlpha: 0.14, halo: false, steady: true });
     scene.add.image(lampAt.x + 4, lampAt.y - 82, 'glow').setTint(0xa8ff8a).setBlendMode(Phaser.BlendModes.ADD).setScale(0.22, 0.1).setAlpha(0.55).setDepth(5000);

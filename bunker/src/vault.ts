@@ -57,6 +57,7 @@ export class Vault implements RoomContent {
       scene.prop(key, gx, gy, n * 0.32, 0.5, { dy: 10 });
     };
     stacks('vaultStacksA', 2.2, 0.35, 8, 3); stacks('vaultStacksB', 9.4, 0.35, 9, 4); stacks('vaultStacksC', 12.6, 0.35, 7, 5);
+    yield;
     const side = paintStacks(rng(6), 7, true); put(scene, 'vaultStacksD', side.c);
     scene.prop('vaultStacksD', 0.35, 4.0, 0.5, 7 * 0.32, { dy: 10 });
     const heap = (key: string, gx: number, gy: number, seed: number, sc: number) => {
@@ -65,12 +66,12 @@ export class Vault implements RoomContent {
       scene.add.image(p.x, p.y, key).setOrigin(hp.ox / hp.c.width, hp.oy / hp.c.height).setScale(sc).setDepth(gx + gy).setPipeline('Light2D');
       scene.solids.push({ x0: gx - 0.6 * sc, y0: gy - 0.4 * sc, x1: gx + 0.6 * sc, y1: gy + 0.4 * sc });
     };
-    heap('vaultHeapA', 4.85, 1.4, 41, 1.1); heap('vaultHeapB', 1.5, 9.3, 43, 1.0); heap('vaultHeapC', 13.3, 1.5, 47, 0.8);
+    heap('vaultHeapA', 4.85, 1.4, 41, 1.1); yield; heap('vaultHeapB', 1.5, 9.3, 43, 1.0); yield; heap('vaultHeapC', 13.3, 1.5, 47, 0.8);
     yield;
 
     // The five columns, in a half circle behind the seal.
     if (!scene.textures.exists('vaultCone')) put(scene, 'vaultCone', paintCone());
-    EXHIBITS.forEach((ex, i) => {
+    for (const [i, ex] of EXHIBITS.entries()) {
       const a = Math.PI * (0.75 + i * 0.25), gx = SEAL.gx + Math.cos(a) * RING, gy = SEAL.gy + Math.sin(a) * RING;
       const key = `vaultCol${i}`, front = `vaultColFront${i}`, obj = `vaultObj${i}`;
       const col = paintColumn(ex.name, ex.color, rng(20 + i));
@@ -88,8 +89,8 @@ export class Vault implements RoomContent {
       scene.add.image(c.x, c.y + 70, 'glow').setTint(ex.color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.22, 0.75).setAlpha(0.12).setDepth(-8500);
       scene.lights.addLight(c.x, c.y - COL.obj, 190, ex.color, 0.6);
       if (i === 2) { this.lens = img; this.lensAt = { x: c.x, y: c.y - COL.obj }; this.lensIris = scene.add.image(c.x, c.y - COL.obj, 'glow').setTint(0xff6a3a).setBlendMode(Phaser.BlendModes.ADD).setScale(0.09).setAlpha(0.9).setDepth(d + 0.016); }
-    });
-    yield;
+      yield;
+    }
 
     // The way in: the bank door's frame, as thick as a wall, at the front right.
     const dd = doorOn(scene.room.id, 'east')!;

@@ -75,6 +75,7 @@ export class Reactor implements RoomContent {
         scene.add.image(p.x, p.y, key).setOrigin(0.5, r.oy / r.c.height).setCrop(x0, 0, x1 - x0, r.c.height).setDepth(POOL.gx + POOL.gy + (front ? 1 : -1) * Math.SQRT2 * R * Math.sqrt(1 - d * d)).setPipeline('Light2D');
       }
     }
+    yield;
     // Its name, on a plate on the near railing.
     const plate = paintPlate('REACTOR No. 1', 190, 46); put(scene, 'reactorPlate', plate);
     const pp = iso(POOL.gx - 0.15, POOL.gy + R); scene.add.image(pp.x, pp.y - 36, 'reactorPlate').setDepth(POOL.gx + POOL.gy + R * 1.42 + 0.02).setPipeline('Light2D');

@@ -107,7 +107,7 @@ export class Mine implements RoomContent {
     decal(scene, 'mineCapsNE', 'ne', NE_LEN, WALL_H, (ctx, w, h) => {
       capsLater.forEach((f) => f(ctx));
       // Not over the timber, steel and pipes in front of the rock (nor glinting there).
-      const m = canvas(w, h); frontNE(m.ctx, w, h, rng(3));
+      const m = canvas(w, h, true); frontNE(m.ctx, w, h, rng(3));
       ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.drawImage(m.c, 0, 0); ctx.restore();
       const d = m.ctx.getImageData(0, 0, m.c.width, m.c.height).data;
       for (let i = caps.length - 1; i >= 0; i--) { const { x, y } = caps[i]; if (d[(Math.round(y) * m.c.width + Math.round(x)) * 4 + 3] > 0) caps.splice(i, 1); }
@@ -116,6 +116,7 @@ export class Mine implements RoomContent {
     scene.add.image(nwOrigin.x, nwOrigin.y, 'mineWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
     yield;
     decal(scene, 'mineVeinsNE', 'ne', NE_LEN, WALL_H, (ctx) => glowVeins(ctx, veinsNE));
+    yield;
     decal(scene, 'mineVeinsNW', 'nw', NW_LEN, WALL_H, (ctx) => glowVeins(ctx, veinsNW));
     this.veins.push(
       scene.add.image(0, -WALL_H, 'mineVeinsNE').setOrigin(0, 0).setDepth(-4990).setBlendMode(Phaser.BlendModes.ADD),
@@ -128,6 +129,7 @@ export class Mine implements RoomContent {
     };
     for (const c of caps) { const p = iso(c.x / FT, 0); glint(p.x, p.y - (WALL_H - c.y), -4980); }
     // And the heap of loose ones under the bit, just dug up.
+    yield;
     const heap = paintHeap(rng(23));
     put(scene, 'mineHeap', heap.c);
     const hp = iso(HEAP.gx, HEAP.gy);
@@ -158,13 +160,13 @@ export class Mine implements RoomContent {
     yield;
     // Rock left where the cave was cut: at the end of the back wall, in the corners.
     const piles: [number, number, number, number, number][] = [[16.15, 0.05, 1.3, 1.0, 120], [0.05, 10.75, 0.8, 0.6, 70], [1.7, 11.35, 1.3, 0.75, 60], [16.55, 6.6, 1.0, 1.0, 95], [0.05, 0.05, 1.0, 1.1, 150]];
-    piles.forEach(([gx, gy, fw, fh, tall], i) => {
+    for (const [i, [gx, gy, fw, fh, tall]] of piles.entries()) {
       const s = paintRocks(fw, fh, tall, rng(70 + i));
       put(scene, `mineRocks${i}`, s.c);
       scene.prop(`mineRocks${i}`, gx, gy, fw, fh, { dy: 14 });
-    });
+      yield;
+    }
 
-    yield;
     // The elevator, the same car as upstairs.
     new Elevator(scene, ELEV);
 

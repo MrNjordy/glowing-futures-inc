@@ -12,6 +12,8 @@ import { fallbackPoster, makeDecals, makeNoticeBoard, makePlayer, makePosterDeca
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 import { Interact } from './interact';
 import { isSmall, isUpright, showRoomName } from './screen';
+import { readyCrew } from './ready';
+import { phone } from './sharp';
 import { dropStick, onTap, stick } from './touch';
 import { KEEP } from './draw';
 import { PixelFX } from './pixelfx';
@@ -97,6 +99,7 @@ export class BunkerScene extends Phaser.Scene {
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private walkT = 0;
   private radEl = document.getElementById('rad');
+  private radT = 0;
   /** Everything that can be used, lit and tagged the same way in every room (src/interact.ts). */
   interact!: Interact;
   /** While true (riding the elevator) he's moved by whoever set it, not by the keys or clicks. */
@@ -236,7 +239,7 @@ export class BunkerScene extends Phaser.Scene {
       this.ending.abort();
       this.hud.remove();
       this.scale.off('resize', this.fitCamera, this);
-      for (const k of this.made.tex) if (!KEEP.has(k)) this.textures.remove(k);
+      for (const k of this.made.tex) if (!KEEP.has(k) && this.textures.exists(k)) this.textures.remove(k);
       for (const k of this.made.anim) this.anims.remove(k)?.destroy(); // (destroy: else the manager keeps it)
     });
     // Made once, for every room: the shared pictures, and him.
@@ -249,13 +252,26 @@ export class BunkerScene extends Phaser.Scene {
     const base = Phaser.Display.Color.IntegerToRGB(this.room.look.ambient);
     this.lights.enable().ambientColor.set((base.r / 255) * LIFT, (base.g / 255) * LIFT, (base.b / 255) * LIFT);
     this.interact = new Interact(this, (p) => { this.onward = undefined; return this.walkTo(p); }, () => isNoticeOpen() || this.hold || this.entering > 0, this.hud);
+    this.interact.sparing = phone;
     this.cover = new Cover(this, () => this.mine);
-    this.making = this.room.build(this);
+    this.making = this.pieces();
     if (this.standby) {
       // Asleep beside the room he's in: built a piece at a time (buildMore), shown as a picture.
       this.events.once('create', () => this.sys.sleep());
-    } else { while (!this.buildMore()); this.goLive(); }
+    } else { while (!this.buildMore()); readyCrew(this); this.goLive(); }
     roomReady(this, this.standby);
+  }
+
+  /** The room's own pieces, then what every room has. */
+  private *pieces(): Generator<void, RoomContent> {
+    const content = yield* this.room.build(this);
+    yield;
+    this.buildFloor();
+    this.doors = setupDoors(this, { eastFloor: this.room.look.passage });
+    this.low = buildLowWalls(this);
+    yield;
+    if (phone) while (this.interact.ready()) yield;
+    return content;
   }
 
   /** Build the next piece of the room; true once it's all there. */
@@ -264,9 +280,6 @@ export class BunkerScene extends Phaser.Scene {
     const step = this.making!.next();
     if (step.done) {
       this.content = step.value;
-      this.buildFloor();
-      this.doors = setupDoors(this, { eastFloor: this.room.look.passage });
-      this.low = buildLowWalls(this);
       this.earth = layEarth(this);
     }
     for (const k of this.textures.getTextureKeys()) if (!tex.has(k)) this.made.tex.add(k);
@@ -943,7 +956,9 @@ export class BunkerScene extends Phaser.Scene {
 
     this.interact.update(dt, this.pos, this.path.length > 0);
 
-    if (this.radEl) {
+    // (On a phone, eight times a second is plenty: each change has the page drawn again.)
+    if (this.radEl && (!phone || (this.radT -= dt) <= 0)) {
+      this.radT = 0.125;
       const rad = this.content.rad?.(this.pos) ?? 0.12 + Math.random() * 0.03;
       this.radEl.textContent = rad.toFixed(2);
       document.getElementById('geiger')!.style.setProperty('--rad', `${Math.round(Math.min(1, rad / 1.2) * 110 - 60)}deg`);

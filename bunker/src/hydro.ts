@@ -58,6 +58,7 @@ export class Hydroponics implements RoomContent {
     const img = scene.prop('hydroPlant', 0.35, 0.35, 2.3, 1.9, { dy: 14 });
     scene.add.image(img.x, img.y, 'hydroPlantRed').setOrigin(0.5, 1).setDepth(img.depth + 0.01);
     for (const t of plant.at) glow(img.x - plant.s.c.width / 2 + t.x, img.y - plant.s.c.height + t.y, t.r, img.depth + 0.02, 0.6);
+    yield;
     // Its award, framed, on the wall beside it.
     raiseWall(scene, 'hydroAward', 'ne', W, WALL_H, (ctx, _w, h) => award(ctx, 6.15 * FT, h - 206), { depth: -4940 });
     yield;

@@ -3,6 +3,8 @@ import type { BunkerScene } from './BunkerScene';
 import { type Link, ROOMS, type RoomId, levelOf, linksOf, planProblems, roomFromUrl } from './rooms';
 import { SWAP } from './doors';
 import { droppedWalls, dropStill, takeStill } from './neighbours';
+import { phone } from './sharp';
+import { noteCrossing, timed } from './timing';
 
 // Going from room to room inside the running game: no page reload, so whatever lives on
 // the page (later, a connected wallet) carries on. The address follows, so a room's link
@@ -101,21 +103,29 @@ function swap(l: Link) {
   history.pushState({ room: roomNow }, '', urlFor(roomNow));
 }
 
+/** On a phone, frames to leave free after a piece that took a while, so one slow frame never follows another. */
+const REST = 3, LONG = 3; // (frames; ms)
+let rest = 0;
+
 /** Once a frame, after the game's own step: the swap, then the rooms next door, a piece at a time. */
 function tend(dt: number) {
   if (!live) return;
-  if (crossing) { const l = crossing; crossing = undefined; swap(l); return; }
+  if (crossing) { const l = crossing; crossing = undefined; timed(`into ${l.to}`, () => swap(l)); noteCrossing(l.to); return; }
   since += dt;
+  if (rest > 0) { rest--; return; }
   if (since < SWAP + 0.15 || live.hold) return; // not while he's on his way in
   const wanted = new Set(linksOf(live.room.id).map((l) => l.to));
-  for (const [id, r] of ready) if (!wanted.has(id)) { ready.delete(id); free(r.sys.settings.key, id); return; }
+  for (const [id, r] of ready) if (!wanted.has(id)) { ready.delete(id); timed(`free ${id}`, () => free(r.sys.settings.key, id)); return; }
   if (making) {
     const { scene, id, key } = making;
     if (!scene) return; // still loading its pictures
     if (!wanted.has(id)) { making = undefined; free(key, id); return; }
-    if (!scene.buildMore()) return;
+    const began = performance.now(), all = timed(`build ${id}`, () => scene.buildMore());
+    if (phone && performance.now() - began > LONG) rest = REST;
+    if (!all) return;
     making = undefined; ready.set(id, scene);
-    live.showBeside(id, takeStill(scene, live.room.id));
+    const here = live;
+    timed(`picture ${id}`, () => here.showBeside(id, takeStill(scene, here.room.id)));
     return;
   }
   for (const id of wanted) if (!ready.has(id)) { making = { id, key: '' }; making.key = add({ room: id, standby: true }); return; }

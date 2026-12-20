@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { isTouch } from './screen';
+import { timed } from './timing';
 
 // One rule for everything you can use, in every room:
 //
@@ -72,7 +73,7 @@ export class Interact {
     /** Where its tags go on the page. */
     private layer: HTMLElement,
   ) {
-    scene.events.once('shutdown', () => { for (const k of this.made) this.scene.textures.remove(k); });
+    scene.events.once('shutdown', () => { for (const k of this.made) if (this.scene.textures.exists(k)) this.scene.textures.remove(k); });
   }
 
   /** He's leaving the room: nothing lit, no prompt, whatever he was heading for forgotten. */
@@ -219,7 +220,14 @@ export class Interact {
     const c = document.createElement('canvas');
     c.width = f.cutWidth + pad * 2; c.height = f.cutHeight + pad * 2;
     const ctx = c.getContext('2d', { willReadFrequently: true })!;
-    ctx.drawImage(src, f.cutX, f.cutY, f.cutWidth, f.cutHeight, pad, pad, f.cutWidth, f.cutHeight);
+    if (this.sparing) {
+      // On a phone the picture may live on the graphics card, and drawing from it here would
+      // fetch all of it (every step of a colleague's walk): cut out just this piece there first.
+      const cut = document.createElement('canvas'); cut.width = c.width; cut.height = c.height;
+      const cx = cut.getContext('2d')!;
+      cx.drawImage(src, f.cutX, f.cutY, f.cutWidth, f.cutHeight, pad, pad, f.cutWidth, f.cutHeight);
+      ctx.putImageData(cx.getImageData(0, 0, c.width, c.height), 0, 0);
+    } else ctx.drawImage(src, f.cutX, f.cutY, f.cutWidth, f.cutHeight, pad, pad, f.cutWidth, f.cutHeight);
     // Only what's solid: a faint shadow drawn on the floor round it isn't its outline.
     const d = ctx.getImageData(0, 0, c.width, c.height), a = d.data;
     for (let i = 3; i < a.length; i += 4) a[i] = a[i] > 140 ? 255 : 0;
@@ -227,29 +235,52 @@ export class Interact {
     return { c, ctx };
   }
 
+  /** On a phone: draw fewer glows for people walking by. */
+  sparing = false;
+  private nextGlow = new WeakMap<Shape, number>();
+  private readied = new Set<Entry>();
+  /** Draw one thing's glow before it's needed (on a phone: else it holds him up as he walks over). False once they all are. */
+  ready() {
+    const e = this.list.find((q) => q.kind === 'object' && !this.readied.has(q));
+    if (!e) return false;
+    this.readied.add(e);
+    for (const s of e.outline ?? e.shapes) this.drawGlow(this.glowKey(e, s), s);
+    for (const s of e.shapes) this.topInset(s);
+    return true;
+  }
+  private glowKey(e: Entry, s: Shape) { return `glow:${this.scene.sys.settings.key}:${s.texture.key}:${s.frame.name}:${e.version?.() ?? 0}`; }
+
+  private drawGlow(key: string, s: Shape) {
+    if (this.made.has(key)) return;
+    // A fine green rim just outside the outline, and a soft haze beyond it.
+    const { c: sil, ctx: sc } = this.silhouette(s, PAD);
+    const solid = document.createElement('canvas'); solid.width = sil.width; solid.height = sil.height;
+    const so = solid.getContext('2d')!;
+    so.drawImage(sil, 0, 0); so.globalCompositeOperation = 'source-in'; so.fillStyle = GREEN; so.fillRect(0, 0, sil.width, sil.height);
+    sc.clearRect(0, 0, sil.width, sil.height);
+    sc.shadowColor = GREEN; sc.shadowBlur = 6;
+    sc.globalAlpha = 0.75; sc.drawImage(solid, 0, 0);
+    sc.shadowBlur = 0; sc.globalAlpha = 0.55;
+    for (let a = 0; a < 8; a++) sc.drawImage(solid, Math.cos(a * Math.PI / 4) * 1.2, Math.sin(a * Math.PI / 4) * 1.2);
+    sc.globalAlpha = 1;
+    // Not over the thing itself: only round it.
+    sc.globalCompositeOperation = 'destination-out';
+    sc.drawImage(solid, 0, 0);
+    if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
+    this.scene.textures.addCanvas(key, sil);
+    this.made.add(key);
+  }
+
   /** Keep a shape's glow on it: made once per frame drawn (and again if it changes shape). */
   private glow(e: Entry, s: Shape) {
     let g = e.glows.get(s);
     if (e.lit <= 0) { g?.img.setVisible(false); return; }
-    const key = `glow:${this.scene.sys.settings.key}:${s.texture.key}:${s.frame.name}:${e.version?.() ?? 0}`;
+    let key = this.glowKey(e, s);
+    // On a phone, someone walking by keeps the glow of their last step a moment, rather than having one drawn every frame.
+    if (this.sparing && e.kind === 'character' && g && !this.made.has(key) && this.made.has(g.key) && performance.now() < (this.nextGlow.get(s) ?? 0)) key = g.key;
     if (!this.made.has(key)) {
-      // A fine green rim just outside the outline, and a soft haze beyond it.
-      const { c: sil, ctx: sc } = this.silhouette(s, PAD);
-      const solid = document.createElement('canvas'); solid.width = sil.width; solid.height = sil.height;
-      const so = solid.getContext('2d')!;
-      so.drawImage(sil, 0, 0); so.globalCompositeOperation = 'source-in'; so.fillStyle = GREEN; so.fillRect(0, 0, sil.width, sil.height);
-      sc.clearRect(0, 0, sil.width, sil.height);
-      sc.shadowColor = GREEN; sc.shadowBlur = 6;
-      sc.globalAlpha = 0.75; sc.drawImage(solid, 0, 0);
-      sc.shadowBlur = 0; sc.globalAlpha = 0.55;
-      for (let a = 0; a < 8; a++) sc.drawImage(solid, Math.cos(a * Math.PI / 4) * 1.2, Math.sin(a * Math.PI / 4) * 1.2);
-      sc.globalAlpha = 1;
-      // Not over the thing itself: only round it.
-      sc.globalCompositeOperation = 'destination-out';
-      sc.drawImage(this.silhouette(s, PAD).c, 0, 0);
-      if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
-      this.scene.textures.addCanvas(key, sil);
-      this.made.add(key);
+      if (this.sparing) { const k = key; timed(`glow ${e.name}`, () => this.drawGlow(k, s)); this.nextGlow.set(s, performance.now() + 150); }
+      else this.drawGlow(key, s);
       // Shapes that change (a rolling door) leave old glows behind: drop them.
       if (g && g.key !== key && /:\d+$/.test(g.key) && e.version) { this.scene.textures.remove(g.key); this.made.delete(g.key); }
     }

@@ -1,3 +1,5 @@
+import { setWash } from './sharp';
+
 // The page round the game, on any screen: whether it's a small one, or a touch one; the
 // room's name, the readings panel, and the brightness slider. The rest is in style.css,
 // hung on two classes of <html>: `small` (a phone, or a window as narrow as one) and
@@ -9,10 +11,14 @@ let finger = matchMedia('(hover: none) and (pointer: coarse)').matches;
 /** Whether he's being played by touch. */
 export const isTouch = () => finger;
 /** Whether the screen is a phone's (either way up). */
-export const isSmall = () => innerWidth <= 640 || (finger && Math.min(innerWidth, innerHeight) <= 600);
+export const isSmall = () => little;
+// (Kept, not asked for each time: reading the window's size can have the whole page laid out again.)
+let little = false;
+const measure = () => { little = innerWidth <= 640 || (finger && Math.min(innerWidth, innerHeight) <= 600); };
+measure();
 export const isUpright = () => innerHeight > innerWidth;
 
-function classes() { root.classList.toggle('touch', finger); root.classList.toggle('small', isSmall()); }
+function classes() { measure(); root.classList.toggle('touch', finger); root.classList.toggle('small', isSmall()); }
 
 // ---------- the room's name ----------
 
@@ -44,7 +50,8 @@ function setupBrightness() {
   const slider = $('bright') as HTMLInputElement, game = $('game');
   let v = 100;
   try { const had = Number(localStorage.getItem(KEY)); if (had) v = Math.max(MIN, Math.min(MAX, had)); } catch { /* private mode */ }
-  const apply = () => { game.style.filter = v === 100 ? '' : `brightness(${v / 100})`; slider.setAttribute('aria-valuetext', `${v}%`); };
+  // (On a phone the game brightens its own picture; elsewhere the page does.)
+  const apply = () => { if (!setWash(v / 100)) game.style.filter = v === 100 ? '' : `brightness(${v / 100})`; slider.setAttribute('aria-valuetext', `${v}%`); };
   slider.min = String(MIN); slider.max = String(MAX); slider.step = '5'; slider.value = String(v); apply();
   slider.addEventListener('input', () => { v = Number(slider.value); apply(); try { localStorage.setItem(KEY, String(v)); } catch { /* private mode */ } });
   // Its arrow keys don't walk him about; let go of, it gives the keys back.

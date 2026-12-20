@@ -3,7 +3,9 @@ import {player} from './roster';
 import Phaser from 'phaser';
 import { BunkerScene } from './BunkerScene';
 import { setupScreen } from './screen';
+import { setupShaders, setupSharpness } from './sharp';
 import { setupSound } from './sound';
+import { setupSpeed } from './speed';
 import { setupTouch } from './touch';
 import { startWorld } from './world';
 
@@ -14,6 +16,7 @@ async function boot() {
   setupScreen();
   setupSound();
   setupTouch();
+  setupShaders();
   const game = new Phaser.Game({
     type: Phaser.WEBGL,
     parent: 'game',
@@ -23,7 +26,11 @@ async function boot() {
     render: { antialias: true, roundPixels: false },
   });
   // The rooms come and go as scenes (src/world.ts), the page stays.
-  game.events.once(Phaser.Core.Events.READY, () => startWorld(game, (key) => new BunkerScene(key)));
+  game.events.once(Phaser.Core.Events.READY, () => {
+    setupSharpness(game);
+    setupSpeed(game);
+    startWorld(game, (key) => new BunkerScene(key));
+  });
 }
 boot();
 

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { HH, HW } from './iso';
+import { forReading } from './sharp';
 
 // Everything here is generated at load time on canvases: recoloured copies of the
 // pack sprites (the files are never edited) and code-drawn decor and props.
@@ -15,10 +16,10 @@ const K = HH / HW; // iso slope (~0.71)
 type RGB = [number, number, number];
 const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
-function canvas(w: number, h: number) {
+function canvas(w: number, h: number, read = false) {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
-  return { c, ctx: c.getContext('2d')! };
+  return { c, ctx: c.getContext('2d', read ? forReading : undefined)! };
 }
 
 function replaceTexture(scene: Phaser.Scene, key: string, c: HTMLCanvasElement) {
@@ -30,7 +31,7 @@ function replaceTexture(scene: Phaser.Scene, key: string, c: HTMLCanvasElement) 
 function remap(scene: Phaser.Scene, key: string, fn: (px: Uint8ClampedArray, i: number, x: number, y: number, w: number, h: number, mean: number) => void) {
   if (!scene.textures.exists(key)) return;
   const src = scene.textures.get(key).getSourceImage() as CanvasImageSource & { width: number; height: number };
-  const { c, ctx } = canvas(src.width, src.height);
+  const { c, ctx } = canvas(src.width, src.height, true);
   ctx.drawImage(src, 0, 0);
   const img = ctx.getImageData(0, 0, c.width, c.height), d = img.data;
   let sum = 0, n = 0;
@@ -419,7 +420,7 @@ export function makeGlowCola(scene: Phaser.Scene, key: string, front: 'u' | 'v')
  */
 export function recolourCopy(scene: Phaser.Scene, src: string, dst: string, ramp: string[]) {
   if (!scene.textures.exists(src)) return;
-  const img = source(scene, src), { c, ctx } = canvas(img.width, img.height);
+  const img = source(scene, src), { c, ctx } = canvas(img.width, img.height, true);
   ctx.drawImage(img, 0, 0);
   const data = ctx.getImageData(0, 0, c.width, c.height), d = data.data, cols = ramp.map(hex);
   let lo = 255, hi = 0;

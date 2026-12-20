@@ -3,6 +3,7 @@ import { C } from './decor';
 import { LOW, SWAP } from './doors';
 import { HH, iso } from './iso';
 import { type RoomId, doorsOf, placeOf } from './rooms';
+import { sharpness } from './sharp';
 import type { BunkerScene } from './BunkerScene';
 
 // What he sees of the floor beyond the room he's in. Only his own room is alive; each room
@@ -87,7 +88,7 @@ function area(scene: BunkerScene) {
  */
 export function takeStill(scene: BunkerScene, from: RoomId, only?: Only): Still {
   const r = scene.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer, key = only ? sinkKey(scene.room.id, only) : stillKey(scene.room.id);
-  const a = area(scene), s = Math.min(1, 2048 / a.w, 2048 / a.h, Math.max(0.4, scene.zoomNow() * 1.1));
+  const a = area(scene), s = Math.min(1, 2048 / a.w, 2048 / a.h, Math.max(0.4, scene.zoomNow() * 1.1) * Math.max(1, sharpness() * (only ? 0.7 : 1))); // (a wall on its way down needn't be so sharp)
   const W = Math.ceil(a.w * s), H = Math.ceil(a.h * s), drop = droppedWalls(scene.room.id, from);
   let tex = scene.textures.exists(key) ? scene.textures.get(key) as Phaser.Textures.DynamicTexture : undefined;
   if (tex && (tex.width !== W || tex.height !== H)) { scene.textures.remove(key); tex = undefined; }

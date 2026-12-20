@@ -1,15 +1,16 @@
 import Phaser from 'phaser';
 import { HH, HW } from './iso';
+import { forReading } from './sharp';
 
 // Small drawing helpers shared by the rooms' code-drawn furniture.
 
 // A fixed seed: the wear lands in the same places every visit.
 export function rng(seed: number) { let s = seed; return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
 
-export function canvas(w: number, h: number) {
+export function canvas(w: number, h: number, read = false) {
   const c = document.createElement('canvas');
   c.width = Math.ceil(w); c.height = Math.ceil(h);
-  return { c, ctx: c.getContext('2d')! };
+  return { c, ctx: c.getContext('2d', read ? forReading : undefined)! };
 }
 /** Textures made once for the whole game, kept when a room is left (the rest a room draws goes with it). */
 export const KEEP = new Set<string>();
