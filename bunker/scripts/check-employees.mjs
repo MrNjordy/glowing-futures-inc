@@ -8,8 +8,8 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { createServer } from 'vite';
 
-async function modules(t) {
-  globalThis.location = { pathname: '/creator.html', search: '' };
+async function modules(t, search = '') {
+  globalThis.location = { pathname: '/', search };
   globalThis.crypto ??= webcrypto;
   const vite = await createServer({
     configFile: false, ssr: { noExternal: ['phaser'] },
@@ -18,12 +18,16 @@ async function modules(t) {
     plugins: [{
       name: 'employee-test-scene',
       enforce: 'pre',
-      resolveId(id) {
-        if (['phaser', './draw', './decor', './localArt'].includes(id)) return '\0mock:' + id;
+      resolveId(id, importer) {
+        // Load the real plan without starting the room art or Phaser.
+        if (importer?.endsWith('/rooms.ts') && id.startsWith('./') && id !== './iso') return '\0room-art';
+        if (['phaser', './draw', './decor', './localArt', './screen'].includes(id)) return '\0mock:' + id;
       },
       load(id) {
+        if (id === '\0room-art') return 'export const Mine = {}, Dormitory = {}, Lobby = {}, Corridor = {}, Pension = {}, Vault = {}, RailTunnel = {}, Hydroponics = {}, Reactor = {}, Cooling = {};';
         if (id.startsWith('\0mock:')) return `
           export const KEEP = new Set(), C = { gold: '#ffc055' }, useLocalArt = false;
+          export function placeSpeech() {}
           export default {};
         `;
       },
@@ -108,22 +112,8 @@ test('keep malformed saves intact and reject ambiguous edits without blocking co
   assert.throws(() => updateRoster(s, copy.id, b));
 });
 
-test('three employees share matching textures across rooms with independent movement and emotes', async t => {
-  const { load, fresh } = await modules(t);
-  const { bodyKey, headKey } = await load('appearance');
-  const { buildDweller, Dweller, DIRS, preloadEmployee } = await load('dweller');
+async function mockRooms(t) {
   const { EventEmitter } = await import('node:events');
-  const a = fresh(), b = fresh(), c = fresh();
-  b.traits.walk = 1;
-  b.traits.build = 2;
-  c.traits.fabric = 2;
-  c.traits.hat = 2;
-  assert.equal(bodyKey(a), bodyKey(b));
-  assert.equal(headKey(a, 50), headKey(b, 50));
-  const hatOnly = { ...a, traits: { ...a.traits, hat: 1 } };
-  assert.equal(bodyKey(a), bodyKey(hatOnly));
-  assert.notEqual(headKey(a, 50), headKey(hatOnly, 50));
-  assert.notEqual(headKey(c, 50), headKey({ ...c, traits: { ...c.traits, trim: 1 } }, 50));
   const keys = new Set(), animations = new Set();
   const textures = {
     exists: k => k.startsWith('emote-') || keys.has(k),
@@ -154,6 +144,25 @@ test('three employees share matching textures across rooms with independent move
     },
     add: { sprite, image: sprite },
   });
+  return { room, keys, animations };
+}
+
+test('three employees share matching textures across rooms with independent movement and emotes', async t => {
+  const { load, fresh } = await modules(t);
+  const { bodyKey, headKey } = await load('appearance');
+  const { buildDweller, Dweller, DIRS, preloadEmployee } = await load('dweller');
+  const { room, keys, animations } = await mockRooms(t);
+  const a = fresh(), b = fresh(), c = fresh();
+  b.traits.walk = 1;
+  b.traits.build = 2;
+  c.traits.fabric = 2;
+  c.traits.hat = 2;
+  assert.equal(bodyKey(a), bodyKey(b));
+  assert.equal(headKey(a, 50), headKey(b, 50));
+  const hatOnly = { ...a, traits: { ...a.traits, hat: 1 } };
+  assert.equal(bodyKey(a), bodyKey(hatOnly));
+  assert.notEqual(headKey(a, 50), headKey(hatOnly, 50));
+  assert.notEqual(headKey(c, 50), headKey({ ...c, traits: { ...c.traits, trim: 1 } }, 50));
   function hire(scene, profile) {
     preloadEmployee(scene, profile);
     return new Dweller(scene, buildDweller(scene, 'hybrid', profile));
@@ -222,4 +231,172 @@ test('rebuild the six uniforms and neck anchors in isolation', () => {
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
+});
+
+test('Lobby staff visit all stations, stay on clear floor and respond to the surface door', async t => {
+  const { load, validate } = await modules(t);
+  const { shift, Routine } = await load('shift');
+  assert.equal(new Set(shift.map(a => validate(a.profile).id)).size, 3);
+  const staff = shift.map(a => new Routine(a));
+  assert(staff[0].yieldingTo({ x: 5.8, y: 7.8 }));
+  assert(!staff[0].yieldingTo({ x: 5.8, y: 9.2 }));
+  const visits = staff.map(() => new Set());
+  // Padded edges of the lounge, reception, fern, shift board and newsstand.
+  const fixtures = [[0,0,4.5,3.7], [1.5,6.7,4.75,10.9], [12.6,4.6,18.1,5.7], [16.9,8.2,20,10.2]];
+  for (let i = 0; i < 120 * 30; i++) {
+    staff.forEach((r,j) => {
+      const before = { ...r.position };
+      r.tick(1/30, false, false);
+      const {x,y} = r.position;
+      assert(x > 0.5 && x < 19.5 && y > 0.5 && y < 11.5);
+      assert(Math.hypot(x-before.x,y-before.y) <= r.assignment.speed/30 + 1e-8);
+      assert(!fixtures.some(([l,u,right,b]) => x >= l && x <= right && y >= u && y <= b));
+      if (!r.walking) visits[j].add(r.stop);
+    });
+  }
+  staff.forEach((r,j) => {
+    assert.equal(visits[j].size, r.assignment.route.length);
+    assert.equal(r.tick(.05,true,false), r.assignment.greeting);
+    assert.equal(r.tick(.05,true,false), undefined);
+    assert.equal(r.talk(), r.assignment.alert);
+    const at = { ...r.position };
+    for (let i = 0; i < 90; i++) r.tick(.05,false,false);
+    assert.deepEqual(r.position, at);
+    assert.equal(r.talk(), r.station.line);
+  });
+});
+
+test('Lobby staff wait for the player, talk, resume and release shared resources', async t => {
+  const { load } = await modules(t);
+  const { room, keys, animations } = await mockRooms(t);
+  const { RoomCrew, preloadCrew } = await load('lobbyCrew');
+  const { Interact } = await load('interact');
+  const scene = room(), crew = new RoomCrew(), entries = [], bubbles = [];
+  const me = scene.here = { x: 10, y: 9.1 };
+  globalThis.innerWidth = 1200;
+  t.after(() => { delete globalThis.innerWidth; });
+  scene.game = {};
+  scene.room = {id:'lobby'};
+  scene.flat = () => {};
+  scene.cameras = { main: { worldView: { x: 0, y: 0 }, zoom: 1 } };
+  scene.hud = { hidden: true, append(el) { el.classList = {toggle(){}}; bubbles.push(el); } };
+  let destination;
+  scene.interact = Object.assign(Object.create(Interact.prototype), {
+    scene, busy: () => false, walkTo(p) { destination = p; return true; },
+    add(e) { entries.push(e); },
+  });
+  const step = n => { for (let i = 0; i < n; i++) crew.update(scene, .05, me, []); };
+  preloadCrew(scene);
+  step(4);
+  assert.equal(entries.length, 0);
+  scene.hud.hidden = false;
+  step(4);
+  assert.deepEqual(entries.map(e => e.name), ['Bea Bell','Len Pike','Kit Vale']);
+  assert.equal(keys.size, 5);
+  assert.equal(animations.size, 32);
+  // Approach Kit while the other staff keep moving.
+  const kit = entries[2], from = {...kit.spot()};
+  scene.interact.activate(kit);
+  assert(Math.abs(Math.hypot(destination.x-from.x,destination.y-from.y) - 1.05) < 1e-6);
+  step(180);
+  assert.deepEqual(kit.spot(), from);
+  scene.interact.cancel();
+  const previous = entries.map(e => ({...e.spot()}));
+  for (const e of entries) e.use();
+  step(60);
+  entries.forEach((e,i) => {
+    assert.equal(bubbles[i].hidden, false);
+    assert.match(bubbles[i].textContent, /“.+”/);
+    assert.deepEqual(e.spot(), previous[i]);
+  });
+  step(240);
+  entries.forEach((e,i) => {
+    assert.equal(bubbles[i].hidden, true);
+    assert.notDeepEqual(e.spot(), previous[i]);
+  });
+  assert.equal(kit.available(), false);
+  // Follow Kit into the next scene. The same simulation advances once per
+  // frame even if the old scene is still loaded beside the new one.
+  crew.hide();
+  scene.hud.hidden = true;
+  const west = room(), next = new RoomCrew(), people = [];
+  Object.assign(west, {
+    game: scene.game, room: {id:'west'}, flat() {},
+    hud: {hidden: false, append() {}},
+    interact: { approaching: () => false, add: e => people.push(e) },
+  });
+  preloadCrew(west);
+  const before = {...kit.spot()};
+  step(5);
+  assert.deepEqual(kit.spot(), before);
+  next.update(west,.05,{x:1,y:1},[]);
+  const arrived = people.find(e => e.name === kit.name);
+  assert(arrived?.available());
+  assert.equal(kit.available(), false);
+  assert.equal(arrived.spot(), kit.spot());
+  for (let i=0; i<300; i++) next.update(west,.05,{x:1,y:0},[]);
+  assert.equal(arrived.available(), false);
+  west.events.emit('shutdown');
+  scene.events.emit('shutdown');
+  assert.equal(keys.size, 0);
+  assert.equal(animations.size, 0);
+});
+
+test('quiet and legacy Lobby views do not load or spawn staff', async t => {
+  for (const search of ['?quiet','?legacy','?player=pixel','?compare=1']) {
+    const { load } = await modules(t,search);
+    const { RoomCrew, preloadCrew } = await load('lobbyCrew');
+    preloadCrew({});
+    new RoomCrew().update({}, .05, {x:0,y:0}, []);
+  }
+});
+
+test('each colleague traverses every connected room, uses the lifts and returns', async t => {
+  const { load } = await modules(t);
+  const { onRounds } = await load('travel');
+  const { ROOMS, linksOf, planProblems, atDoor } = await load('rooms');
+  const { shift } = await load('shift');
+  assert.deepEqual(planProblems(), []);
+  const expected = Object.keys(ROOMS).filter(id => id !== 'dormitory').sort();
+  assert.deepEqual(expected, ROOMS.rail
+    ? ['cooling','hydroponics','lobby','mine','pension','rail','reactor','vault','west']
+    : ['lobby','mine','pension','vault','west']);
+  const walked = new Set();
+  for (let i = 0; i < shift.length; i++) {
+    const r = onRounds(i), seen = new Set();
+    let lifts = 0;
+    for (let frame = 0; frame < 30 * 360; frame++) {
+      const from = r.room, p = {...r.position};
+      seen.add(from);
+      const via = r.station.exit;
+      r.tick(1/30, false, false);
+      const q = r.position;
+      if (from === r.room) {
+        assert(Math.hypot(q.x-p.x,q.y-p.y) <= r.assignment.speed/30 + 1e-8);
+        if (from === 'reactor') assert(Math.hypot(q.x-7.3,q.y-8) > 2.9);
+        if (from === 'hydroponics') assert(q.x > 14);
+        if (from === 'lobby') {
+          assert(!(q.x >= 12.65 && q.x <= 18.05 && q.y > 4.65 && q.y < 5.65));
+          assert(!(q.x < 4.55 && q.y >= 6.7 && q.y < 10.7));
+        }
+      } else if (via === 'lift') {
+        assert.equal(p.x, ROOMS[from].elevator.at);
+        assert.equal(q.x, ROOMS[r.room].elevator.at);
+        lifts++;
+      } else {
+        assert.equal(via, 'door');
+        const l = linksOf(from).find(link => link.to === r.room);
+        assert(l);
+        assert.deepEqual(p, atDoor(ROOMS[from], l.door, l.gap/2));
+        assert.deepEqual(q, atDoor(ROOMS[r.room], l.back, l.gap/2));
+        assert(Math.hypot(p.x-q.x-l.offset.x,p.y-q.y-l.offset.y) < 1e-6);
+        walked.add(from+'>'+r.room);
+      }
+      if (lifts >= 2 && seen.size === expected.length && r.room === 'lobby') break;
+    }
+    assert.deepEqual([...seen].sort(), expected);
+    assert.equal(r.room, 'lobby');
+    assert.equal(lifts, 2);
+  }
+  assert.equal(walked.size, ROOMS.rail ? 16 : 6);
 });

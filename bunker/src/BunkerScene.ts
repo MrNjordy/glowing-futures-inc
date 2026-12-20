@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { RoomCrew, preloadCrew } from './lobbyCrew';
 import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, grid, iso } from './iso';
 import { type Link, ROOMS, type RoomContent, type RoomId, type RoomSpec, atDoor, linksOf } from './rooms';
@@ -59,6 +60,7 @@ const ROOM_VARIANT: Variant | 'toon' = AS === 'toon' ? 'toon' : AS === 'dweller'
 
 export class BunkerScene extends Phaser.Scene {
   readonly solids: Rect[] = [];
+  readonly crew = new RoomCrew();
   private lamps: Lamp[] = [];
   private player!: Phaser.GameObjects.Sprite;
   private pixel = false;                 // our pixel-art player (else the code-drawn placeholder)
@@ -168,6 +170,7 @@ export class BunkerScene extends Phaser.Scene {
 
   /** He's walking out: hush the room for its picture. */
   leave() {
+    this.crew.hide();
     this.interact.rest(); this.neighbours.clear();
     this.hud.hidden = true; this.path = [];
     this.heading = this.onward; this.onward = undefined;
@@ -210,6 +213,7 @@ export class BunkerScene extends Phaser.Scene {
     this.room.preload?.(this);
     preloadPlayer(this);
     preloadDweller(this);
+    preloadCrew(this);
     // Our posters: the manifest, then each small wall copy. Missing manifest = code-drawn posters.
     this.load.json('posterManifest', 'posters/manifest.json');
     this.load.on('filecomplete-json-posterManifest', (_k: string, _t: string, data: Manifest) => {
@@ -902,8 +906,9 @@ export class BunkerScene extends Phaser.Scene {
       this.face = faceToward(sx, sy);
       if (!this.pixel && Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
     } else this.walkT = 0;
+    this.crew.update(this, dt, this.pos, this.doors);
     // The doors open as he comes close. Half way through one, he's in the next room.
-    for (const d of this.doors) d.update(dt, isReady(d.link.to) && (d.isNear(this.pos) || this.doorway(this.pos.x, this.pos.y)?.door === d));
+    for (const d of this.doors) d.update(dt, isReady(d.link.to) && (d.isNear(this.pos) || this.crew.near(d) || this.doorway(this.pos.x, this.pos.y)?.door === d));
     const way = this.hold ? undefined : this.doorway(this.pos.x, this.pos.y);
     if (way && way.out > way.door.link.gap / 2 + 0.12 && isReady(way.door.link.to)) cross(way.door.link);
     this.neighbours.update(dt);

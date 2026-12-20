@@ -2,7 +2,7 @@
 
 A look test for the Glowing Futures Inc. bunker: isometric shelter rooms you can walk
 around, starting in the Main Lobby with its giant bottle-cap door to the surface.
-Built with Phaser 3, TypeScript and Vite. There is no game logic, wallet or server.
+Built with Phaser 3, TypeScript and Vite. The Lobby staff run locally. There is no wallet or simulation server.
 
 ## Run it
 
@@ -20,6 +20,12 @@ than the whole room and follows him. `?player=pixel` brings back our pixel playe
 - `npm run build` writes a static build to `dist/` with placeholder room art. The local dev server still uses installed PVGames art.
 - `npm run shot` takes Playwright screenshots into `shots/`. Run `npx playwright install chromium` once first.
 - Add `?noart` to the URL to preview the placeholder look.
+
+## Staff rounds
+
+Bea Bell runs morale errands between reception and the vending machine. Len Pike checks the surface door. Kit Vale gathers copy for The Daily Glow. Click or tap a colleague to walk over and talk, or stand nearby and press E. Try opening the surface door and asking again.
+
+Follow Kit west through the Pension Office to the Vault, or follow Len to the elevator. Each colleague visits the Mine. On layouts with the full Works loop open, they also visit the Rail Tunnel, Hydroponics, Cooling Tunnel and Reactor Room. They return to the Lobby between errands. They keep moving while you are elsewhere. You see them in your current room. Reloading the page restarts the shift. These routines do not change your saved employees. Add `?quiet` to leave the three off duty. Legacy and comparison views keep their previous cast.
 
 ## Rooms
 

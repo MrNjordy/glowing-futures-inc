@@ -16,7 +16,9 @@ The Lobby establishes the light and material reference. The inlaid floor ring ce
 
 ## Multiple employees
 
-Call `preloadEmployee(scene, profile)` during preload for each additional resident. After loading, use `buildDweller(scene, 'hybrid', profile)` and pass the returned metadata to a new Dweller in that scene. Use validated, stable profiles for the lifetime of the scene. Each actor has its own movement and emotes. The default is still the active hire. No residents spawn automatically.
+Call `preloadEmployee(scene, profile)` during preload for each additional resident. After loading, use `buildDweller(scene, 'hybrid', profile)` and pass the returned metadata to a new Dweller in that scene. Use validated, stable profiles for the lifetime of the scene. Each actor has its own movement and emotes. The default is still the active hire. Three colleagues start in the Lobby and travel through all nine connected rooms.
+
+`src/shift.ts` defines the local staff. `src/travel.ts` joins stops through real door centres and lift locations, using hand-placed bends to clear furniture. Extend the tours when opening new rooms. `src/lobbyCrew.ts` owns the shared routines per game and their scene-specific sprites. Only the active scene advances time. Staff are hidden before neighbour snapshots. Floor changes use a timed transfer independent of the player’s ride. Staff wait for the player during an approach and pause while speaking. They yield to a player ahead without adding obstacles to the player’s path. Adjust the routes and fixture checks together when moving furniture. The crew uses two uniforms and three heads. Add `?quiet` for a comparison without them.
 
 `src/appearance.ts` keys the body and head separately by the traits that affect each image. Each scene holds one reference per key, including while asleep. The last scene shutdown frees the custom animations and textures. A unique uniform still needs a full sheet. Measure mobile memory before populating rooms.
 
@@ -44,7 +46,7 @@ Keep licensed PVGames files and local build output out of version control. The g
 
 ## Regression checks and next steps
 
-From `bunker/`, run `npm run build` then `node --test scripts/check-employees.mjs`. This checks migration, failed writes, duplicate IDs, simulated multi-actor movement and texture lifetime, the production bundle and byte-for-byte regeneration in a temporary directory. Use the same Sharp version as the project lockfile.
+From `bunker/`, run `npm run build` then `node --test scripts/check-employees.mjs`. This checks migration, failed writes, duplicate IDs, simulated multi-actor movement and texture lifetime, staff routes, scene handoff and interactions, the production bundle and byte-for-byte regeneration in a temporary directory. Use the same Sharp version as the project lockfile.
 
 With Playwright Chromium installed, run `node scripts/check-game.mjs` for a headless check of the production build. It uses a fresh browser profile, intercepts requests locally and checks the Lobby, a saved employee, emotes, room crossings and touch movement. It does not test licensed room art or replace visual review.
 

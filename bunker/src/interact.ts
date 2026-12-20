@@ -31,6 +31,9 @@ export type Usable = {
   spot: () => Pt;
   /** How close to `spot` counts as close enough (tiles). */
   reach?: number;
+  /** Stop short of a moving character instead of standing on their feet. */
+  standOff?: number;
+  available?: () => boolean;
   /** The prompt while it's the one lit ('' hides it, the action still works). */
   prompt: () => string;
   use: () => void;
@@ -100,6 +103,9 @@ export class Interact {
   /** He set off somewhere else: forget where he was heading. */
   cancel() { this.pending = null; }
 
+  /** A walking character waits while the player approaches to talk. */
+  approaching(shape: Shape) { return this.pending?.shapes.includes(shape) ?? false; }
+
   /** A tap at a world point: what's under it, or a thumb's width round it, is gone to and used. */
   tap(x: number, y: number) {
     const z = this.scene.cameras.main.zoom;
@@ -121,10 +127,14 @@ export class Interact {
   private dist(e: Entry, p: Pt) { const s = e.spot(); return Math.hypot(p.x - s.x, p.y - s.y); }
 
   private activate(e: Entry) {
-    if (this.busy()) return;
+    if (this.busy() || e.available?.() === false) return;
     const me = (this.scene as unknown as { here: Pt }).here;
-    if (this.dist(e, me) <= (e.reach ?? REACH)) { this.pending = null; e.use(); return; }
-    this.pending = this.walkTo(e.spot()) ? e : null;
+    const distance = this.dist(e, me);
+    if (distance <= (e.reach ?? REACH)) { this.pending = null; e.use(); return; }
+    const spot = e.spot();
+    const offset = (e.standOff ?? 0) / distance;
+    const target = { x: spot.x + (me.x - spot.x) * offset, y: spot.y + (me.y - spot.y) * offset };
+    this.pending = this.walkTo(target) ? e : null;
   }
 
   update(dt: number, me: Pt, walking: boolean) {
@@ -132,6 +142,11 @@ export class Interact {
     // The nearest in reach.
     let near: Entry | null = null, bd = Infinity;
     if (!busy) for (const e of this.list) {
+      if (e.available?.() === false) {
+        if (e === this.hovered) this.hovered = null;
+        if (e === this.pending) this.pending = null;
+        continue;
+      }
       const d = this.dist(e, me);
       if (d <= (e.reach ?? REACH) && d < bd) { bd = d; near = e; }
     }

@@ -1059,6 +1059,7 @@ export class Lobby implements RoomContent {
   }
 
   update(dt: number, time: number, me: { x: number; y: number }) {
+    this.scene.crew.surfaceOpen = this.door.opening;
     this.reception.update(dt, me);
     this.corner.update(dt);
     this.board.update(dt);
