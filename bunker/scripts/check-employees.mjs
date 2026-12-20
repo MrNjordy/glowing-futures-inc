@@ -136,7 +136,7 @@ async function mockRooms(t) {
     }, { get: (obj, prop, self) => prop in obj ? obj[prop] : () => self });
   }
   const room = () => ({
-    events: new EventEmitter(), textures, load: { image: k => keys.add(k) },
+    events: new EventEmitter(), textures, load: { image: k => keys.add(k), spritesheet: k => keys.add(k) },
     anims: {
       exists: k => animations.has(k),
       create({key}) { assert(!animations.has(key)); animations.add(key); },
@@ -206,7 +206,7 @@ test('both pages and original sprite sheets ship without the purchased pack', ()
   for (const file of readdirSync('dist/assets').filter(f => f.endsWith('.js'))) {
     assert.doesNotMatch(readFileSync('dist/assets/' + file, 'utf8'), /assets\/pvgames\//i);
   }
-  for (const file of ['shift-c', 'stride', 'crew-standard', 'crew-utility', 'crew-lab', 'crew-dress']) {
+  for (const file of ['isotope', 'shift-c', 'stride', 'crew-standard', 'crew-utility', 'crew-lab', 'crew-dress']) {
     const path = 'sprites/' + file + '.png';
     assert.ok(readFileSync('public/' + path).equals(readFileSync('dist/' + path)), path);
   }
@@ -292,7 +292,8 @@ test('Lobby staff wait for the player, talk, resume and release shared resources
   scene.hud.hidden = false;
   step(4);
   assert.deepEqual(entries.map(e => e.name), ['Bea Bell','Len Pike','Kit Vale']);
-  assert.equal(keys.size, 5);
+  assert.equal(keys.size, 6);
+  assert.ok(keys.has('isotope-tabby'));
   assert.equal(animations.size, 32);
   // Approach Kit while the other staff keep moving.
   const kit = entries[2], from = {...kit.spot()};
@@ -346,7 +347,8 @@ test('Lobby staff wait for the player, talk, resume and release shared resources
   assert.equal(arrived.available(), false);
   west.events.emit('shutdown');
   scene.events.emit('shutdown');
-  assert.equal(keys.size, 0);
+  // File-backed sprites stay cached across Lobby visits.
+  assert.deepEqual([...keys], ['isotope-tabby']);
   assert.equal(animations.size, 0);
 });
 
@@ -463,7 +465,7 @@ test('half-hour rounds keep all pairs active, clear of fixtures and bounded on b
     const c = create(), pairs = new Set(), actions = c.residents.map(() => new Set());
     const rooms = c.residents.map(() => new Set()), previous = new Map();
     const player = { x: 10, y: 9.1 };
-    const input = p => p.route.room === 'lobby' ? { approached: p.route.yieldingTo(player) } : undefined;
+    const input = p => p.route.room === 'lobby' ? { visitor: player } : undefined;
     let active = '', completed = 0, speakers = new Set();
     for (let frame = 0; frame < 1800 * hz; frame++) {
       // Simulate a stationary spectator at spawn and a player in another room.
@@ -545,4 +547,87 @@ test('the Lobby shows alternating lines and gives player speech priority', async
   crew.hide();
   assert.equal(visible().length, 0);
   scene.events.emit('shutdown');
+});
+
+test('a spectator on the rug cannot stall rounds, desk cover or conversation', async t => {
+  const create = await newCommunity(t);
+  for (const hz of [30,60]) {
+    const c = create(), visitor = {x:9, y:6};
+    const rooms = c.residents.map(() => new Set());
+    let chats = 0, talking = false, cover = false;
+    for (let i=0; i<1800*hz; i++) {
+      c.step(1/hz, p => p.route.room === 'lobby' ? {visitor} : undefined);
+      const speaking = c.residents.some(p => p.line);
+      if (talking && !speaking) chats++;
+      talking = speaking;
+      for (const p of c.residents) {
+        rooms[p.index].add(p.route.room);
+        if (p.covering && p.activity === 'work' && p.arrived) cover = true;
+        if (p.route.room !== 'lobby') continue;
+        const {x,y} = p.route.position;
+        assert.ok(!(x >= 12.6 && x <= 18.1 && y >= 4.6 && y <= 5.7));
+      }
+    }
+    for (const p of c.residents) assert.deepEqual(rooms[p.index],
+      new Set(p.route.assignment.route.map(s => s.room ?? 'lobby')));
+    assert.ok(cover && chats > 0);
+    t.diagnostic(hz + ' Hz, occupied junction, ' + chats + ' completed conversations');
+  }
+});
+
+test('Isotope walks, sleeps, wakes for visitors and stays clear of fixtures', async t => {
+  const {load} = await modules(t);
+  const {CatRoutine} = await load('isotope');
+  const cat = new CatRoutine(), frames = new Set();
+  let woke = false;
+  for (let i=0; i<3600; i++) {
+    const before = {...cat};
+    cat.tick(1/30);
+    frames.add(cat.pose);
+    assert.ok(cat.frame >= 0 && cat.frame < 160);
+    assert.ok(Math.hypot(cat.x-before.x,cat.y-before.y) <= 2.55/30+1e-8);
+    assert.ok(cat.x > 4.75 && cat.x < 12.6 && cat.y > 1 && cat.y < 11);
+    if (!woke && cat.pose === 20) {
+      cat.tick(1/30, {x:cat.x-.5, y:cat.y});
+      assert.ok(cat.left && cat.pose < 8);
+      woke = true;
+    }
+  }
+  assert.ok(woke);
+  assert.equal(frames.size,32);
+});
+
+test('traffic timeouts never override a shut door or deliberate player approach', async t => {
+  const create = await newCommunity(t);
+  for (const hold of [{blocked:true}, {approached:true}]) {
+    const c = create(), r = c.residents[0].route, start = {...r.position};
+    const visitor = {x:5.8, y:7.8};
+    for (let i=0; i<400; i++) c.step(.05, () => ({...hold, visitor}));
+    assert.deepEqual(r.position, start);
+    for (let i=0; i<120; i++) c.step(.05, () => ({visitor}));
+    assert.notDeepEqual(r.position, start);
+  }
+});
+
+
+test('Isotope faces visitors in eight directions and the sheet has clear frame edges', async t => {
+  const {load} = await modules(t);
+  const {CatRoutine} = await load('isotope');
+  const cat = new CatRoutine();
+  const compass = [[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1],[0,1]];
+  for (const [i,[dx,dy]] of compass.entries()) {
+    cat.tick(1/30, {x:cat.x+dx,y:cat.y+dy});
+    assert.equal(Math.floor(cat.frame/32), Math.min(i,8-i));
+    if (dx !== dy) assert.equal(cat.left, i > 4);
+  }
+  const {default: sharp} = await import('sharp');
+  const {data,info} = await sharp('public/sprites/isotope.png').raw().toBuffer({resolveWithObject:true});
+  assert.deepEqual([info.width,info.height,info.channels],[96*16,88*10,4]);
+  const opaque = new Uint32Array(160);
+  for (let y=0; y<info.height; y++) for (let x=0; x<info.width; x++) {
+    const alpha = data[4*(y*info.width+x)+3];
+    if (!(x%96) || x%96 === 95 || !(y%88) || y%88 === 87) assert.equal(alpha,0);
+    if (alpha === 255) opaque[16*Math.floor(y/88)+Math.floor(x/96)]++;
+  }
+  assert.ok(opaque.every(n => n > 500));
 });

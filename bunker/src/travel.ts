@@ -23,7 +23,7 @@ const lines: Record<string, string[]> = {
   rail: ['One cart of good cheer, coming through.', 'Two rails. Both still parallel.', 'The freight edition runs on time.'],
   hydroponics: ['Kevin sent his regards to the tomatoes.', 'No leaks. Except the watering system, apparently by design.', 'Front page tomorrow. First red tomato.'],
   cooling: ['Excellent spot for keeping the cake.', 'Cold pipe on the left. Good.', 'I’m following a cold lead.'],
-  reactor: ['I like the blue. Very restful.', 'The bubbles stop at the railing. I checked.', 'The light down here is murder on newsprint.'],
+  reactor: ['I like the glow. Very restful.', 'The bubbles stop at the railing. I checked.', 'The light down here is murder on newsprint.'],
 };
 
 export function onRounds(index: number) {

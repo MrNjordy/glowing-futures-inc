@@ -75,6 +75,11 @@ export class Routine {
   private talking = 0;
   private open = false;
   private alerted = false;
+  private yieldTime = 0;
+  // A visitor may stand on the junction indefinitely. Remember where we
+  // turned off so the return trip also ends short of an occupied centre.
+  private junction?: Point;
+  get returnPoint() { return this.junction ?? this.station; }
   constructor(readonly assignment: Assignment) {
     const { x, y, seconds } = this.station;
     this.position = { x, y };
@@ -89,7 +94,7 @@ export class Routine {
     this.walking = false;
     return this.open ? this.assignment.alert : line;
   }
-  tick(dt: number, doorOpen: boolean, approached: boolean): Emote | undefined {
+  tick(dt: number, doorOpen: boolean, approached: boolean, visitor?: Point, colleague?: Point): Emote | undefined {
     this.talking = Math.max(0, this.talking - dt);
     this.walking = false;
     const opened = doorOpen && !this.open;
@@ -114,11 +119,42 @@ export class Routine {
       return;
     }
     const dx = target.x - p.x, dy = target.y - p.y, distance = Math.hypot(dx,dy);
+    // Only incidental traffic times out. Never walk out of a conversation,
+    // through a shut door or away from someone actively coming to talk.
+    const obstacle = visitor && this.yieldingTo(visitor) ? visitor : colleague;
+    if (obstacle) {
+      this.yieldTime += dt;
+      if (this.yieldTime < (obstacle === visitor ? .65 : .35)) return;
+      if (!this.detour && route[next].hub && Math.hypot(target.x-obstacle.x, target.y-obstacle.y) < .65) {
+        this.stop = next;
+        this.junction = { ...p };
+        this.yieldTime = 0;
+        return;
+      }
+      // On the open rug take a tangent past a stationary visitor. Keep
+      // narrow passages on the authored line rather than clipping furniture.
+      if (obstacle === visitor && this.room === 'lobby' &&
+          Math.hypot(visitor.x-9, visitor.y-6) < 1 && distance > 0 &&
+          Math.hypot(target.x-visitor.x, target.y-visitor.y) > .8) {
+        const x = visitor.x-p.x, y = visitor.y-p.y, radius = Math.hypot(x,y);
+        const cross = (dx*y-dy*x)/distance;
+        if (radius > 0 && Math.abs(cross) < .68) {
+          const tangent = Math.min(1, .72/radius) * (cross < 0 ? -1 : 1);
+          const forward = Math.sqrt(Math.max(0, 1-tangent*tangent));
+          const scale = dt*this.assignment.speed/radius;
+          p.x += (x*forward+y*tangent)*scale;
+          p.y += (y*forward-x*tangent)*scale;
+          this.walking = true;
+          return;
+        }
+      }
+    } else this.yieldTime = 0;
     const step = dt * this.assignment.speed;
     if (distance <= step) {
       p.x = target.x; p.y = target.y;
       if (!this.detour) {
         this.stop = next;
+        this.junction = undefined;
         this.wait = route[next].seconds;
       }
     } else {

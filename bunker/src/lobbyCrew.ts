@@ -7,6 +7,7 @@ import { useEmployee } from './polish';
 import { placeSpeech } from './screen';
 import { Community, type Resident } from './community';
 import { Routine, shift } from './shift';
+import { catKey, CatRoutine, makeCat, placeCat, preloadCat } from './isotope';
 import { pastDoor } from './rooms';
 import { onRounds } from './travel';
 import type { Door } from './doors';
@@ -15,11 +16,13 @@ import type { Door } from './doors';
 // scenes preload, sleep or are rebuilt after a lift ride.
 const shifts = new WeakMap<Phaser.Game, Community>();
 
+const cats = new WeakMap<Phaser.Game, CatRoutine>();
 const onDuty = useEmployee && !new URLSearchParams(location.search).has('quiet');
 type Point = { x: number; y: number };
 
-export function preloadCrew(scene: Phaser.Scene) {
+export function preloadCrew(scene: BunkerScene) {
   if (!onDuty) return;
+  if (scene.room.id === 'lobby') preloadCat(scene);
   const uniforms = new Set<string>();
   for (const { profile } of shift) {
     const key = bodyKey(profile);
@@ -75,8 +78,9 @@ class Colleague {
     if (routine.speaking || approached || routine.watchingDoor) {
       const target = routine.speaking || approached ? iso(me.x, me.y) : iso(10, 0);
       actor.facing = facing(target.x - at.x, target.y - at.y);
-    } else if (person.facing) {
-      const target = iso(person.facing.x, person.facing.y);
+    } else if (person.facing || (person.activity === 'work' && person.arrived)) {
+      const focus = person.facing ?? person.role.focus;
+      const target = iso(focus.x, focus.y);
       actor.facing = facing(target.x - at.x, target.y - at.y);
     } else {
       actor.facing = actor.walking ? facing(at.x - before.x, at.y - before.y) : routine.station.face;
@@ -90,7 +94,10 @@ class Colleague {
     if (!speech.hidden) {
       const { worldView, zoom } = scene.cameras.main;
       const x = (at.x - worldView.x) * zoom;
-      const left = x > innerWidth / 2;
+      const playerX = (iso(me.x, me.y).x - worldView.x) * zoom;
+      // Point away from the player where the bubble fits on either side.
+      const margin = 250 + 32; // CSS max-width plus tail and inset
+      const left = x >= margin && x <= innerWidth - margin ? playerX > x : x > innerWidth / 2;
       speech.classList.toggle('left', left);
       placeSpeech(speech, x + (left ? -24 : 24), (at.y - worldView.y - 72) * zoom);
     }
@@ -99,10 +106,12 @@ class Colleague {
 
 export class RoomCrew {
   surfaceOpen = false;
+  private cat?: ReturnType<typeof makeCat>;
   private team = new Map<Routine, Colleague>();
   private present: Routine[] = [];
 
   hide() {
+    this.cat?.setVisible(false);
     for (const colleague of this.team.values()) colleague.hide();
     this.present = [];
   }
@@ -118,12 +127,17 @@ export class RoomCrew {
       community = new Community(shift.map((_, i) => onRounds(i)));
       shifts.set(scene.game, community);
     }
+    let cat = cats.get(scene.game);
+    if (!cat) { cat = new CatRoutine(); cats.set(scene.game, cat); }
+    const lobby = scene.room.id === 'lobby';
+    cat.tick(dt, lobby ? me : undefined);
+    if (lobby && scene.textures.exists(catKey)) placeCat(this.cat ??= makeCat(scene), cat);
     community.step(dt, ({ route }) => {
       if (route.room !== scene.room.id || route.riding) return;
-      const approached = !!this.team.get(route)?.approaching() || route.yieldingTo(me);
+      const approached = !!this.team.get(route)?.approaching();
       const blocked = doors.some(d => !d.clear && d.isNear(route.position) &&
         pastDoor(scene.room, d.link.door, route.position).out > -.85);
-      return { open: this.surfaceOpen, approached, blocked };
+      return { open: this.surfaceOpen, approached, blocked, visitor: me };
     });
 
     this.present = [];

@@ -5,12 +5,15 @@ import type { Emote } from './dweller';
 // spokes off the Lobby rug, so a detour never cuts across a doorway or desk.
 const roles = [
   { ambition: 'Become Doris’s deputy', sociability: 1.4, diligence: .8,
+    focus: { x: 4, y: 8 }, duty: 'I’m minding Reception. Kevin’s on his tea break.',
     task: { x: 5.8, y: 8.5 }, line: 'I’m collecting good news for Doris. Kevin has a new leaf.',
     rest: { x: 5.4, y: 2 }, pause: 'My own break! I nearly gave it away.' },
   { ambition: 'A faultless inspection record', sociability: .6, diligence: 1.4,
+    focus: { x: 10, y: 0 }, duty: 'Second inspection. The door has two sides.',
     task: { x: 10.6, y: 2.1 }, line: 'One more seal check for a spotless record.',
     rest: { x: 7, y: 3 }, pause: 'I’m giving the hinges five minutes to themselves.' },
   { ambition: 'A front-page exclusive', sociability: 1.1, diligence: 1,
+    focus: { x: 18, y: 9 }, duty: 'I’m proofreading the corrections. We’ve had a busy morning.',
     task: { x: 16, y: 9 }, line: 'I’ve left room above the fold for a scoop.',
     rest: { x: 11.6, y: 9.6 }, pause: 'Off the record, I needed a break.' },
 ];
@@ -40,6 +43,7 @@ export class Resident {
   readonly needs: Needs = { energy: 82, social: 45, morale: 75, fulfilment: 65 };
   activity: Activity = 'rounds';
   remaining = 0;
+  covering = false;
   cooldown = 0;
   line = '';
   facing?: Routine['position'];
@@ -68,7 +72,7 @@ export class Resident {
 
   resume() {
     this.activity = 'return';
-    this.route.detour = this.route.station;
+    this.route.detour = this.route.returnPoint;
     this.line = '';
     this.facing = undefined;
   }
@@ -85,7 +89,7 @@ export class Resident {
       this.route.detour = undefined;
       this.activity = 'rounds';
     } else if (this.activity === 'work' || this.activity === 'break') {
-      if (this.remaining === 5) this.emote = this.activity === 'work' ? this.route.assignment.greeting : 'heart';
+      if (this.remaining === (this.covering ? 20 : 5)) this.emote = this.activity === 'work' ? this.route.assignment.greeting : 'heart';
       this.remaining -= dt;
       if (this.remaining <= 0) {
         if (this.activity === 'work') n.fulfilment = limit(n.fulfilment + 80);
@@ -97,14 +101,14 @@ export class Resident {
   }
 
   talk() {
-    if (this.activity === 'work') return this.route.talk(this.role.line);
+    if (this.activity === 'work') return this.route.talk(this.covering ? this.role.duty : this.role.line);
     if (this.activity === 'break') return this.route.talk(this.role.pause);
     return this.route.talk();
   }
 }
 
 type Meeting = { host: Resident; guest?: Resident; wait: number; elapsed: number };
-type Input = { open: boolean; approached: boolean; blocked: boolean };
+type Input = { open?: boolean; approached?: boolean; blocked?: boolean; visitor?: Routine['position'] };
 
 // One conversation on the rug at a time. Simulation minutes affect needs only.
 // Walking, player input and speech always keep their normal real-time pace.
@@ -175,9 +179,26 @@ export class Community {
       p.before.y = r.position.y;
       p.approached = !!control?.approached;
       const previous = r.stop;
-      p.emote = r.tick(dt, !!control?.open, p.approached || !!control?.blocked);
+      // Keep right of way deterministic even when two routes converge.
+      const ahead = this.residents.find(q => q !== p && !q.route.riding && q.route.room === r.room &&
+        (q.index < p.index || !q.route.walking) && r.yieldingTo(q.route.position));
+      p.emote = r.tick(dt, !!control?.open, p.approached || !!control?.blocked,
+        control?.visitor, ahead?.route.position);
+      const returning = p.activity === 'return';
       p.advance(dt, dt * this.minutesPerSecond);
-      if (previous !== r.stop && r.station.hub) this.decide(p);
+      // Before leaving the Lobby, cover one extra duty if both colleagues
+      // are away. Never keep anyone on the desk indefinitely.
+      if (returning && p.activity === 'rounds' && !p.covering &&
+          !this.residents.some(q => q !== p && q.route.room === 'lobby' && !q.route.riding)) {
+        p.covering = true;
+        p.activity = 'work';
+        p.remaining = 20;
+        r.detour = p.role.task;
+      }
+      if (previous !== r.stop && r.station.hub) {
+        p.covering = false;
+        this.decide(p);
+      }
     }
     if (this.meeting) this.converse(dt);
   }
