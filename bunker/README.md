@@ -19,6 +19,7 @@ than the whole room and follows him. `?player=pixel` brings back our pixel playe
 
 - `npm run build` writes a static build to `dist/` with placeholder room art. The local dev server still uses installed PVGames art.
 - `npm run shot` takes Playwright screenshots into `shots/`. Run `npx playwright install chromium` once first.
+- `node scripts/shot-works.mjs` does the same for the Works and the map.
 - Add `?noart` to the URL to preview the placeholder look.
 
 ## Staff rounds
@@ -75,12 +76,15 @@ a room that's on it opens every way to it.
 
 - LEVEL 0 · MAIN FLOOR: The Vault · Pension Office · West Corridor · **Lobby** · East
   Corridor · Break Room · Residential Wing.
-- LEVEL 1 · THE WORKS: Hydroponics · Tunnel · **Mine Shaft** · Tunnel · Reactor Room.
+- LEVEL 1 · THE WORKS, a loop: **Mine Shaft** · Rail Tunnel · Hydroponics · Cooling
+  Tunnel · Reactor Room · and the Mine Shaft again.
 - LEVEL 2 · LOWER LEVELS: sealed.
 
-Built so far: the Vault, the Pension Office, the West Corridor, the Lobby and the Mine
-Shaft. Every built room opens directly with `?room=<id>` (`?room=west`, `?room=pension`,
-`?room=vault`, `?room=mine`).
+Built so far: the Vault, the Pension Office, the West Corridor, the Lobby and all of the
+Works (the new four are first versions: the room, its light and its landmark, no working
+panels yet). Every built room opens directly with `?room=<id>` (`?room=west`, `?room=pension`,
+`?room=vault`, `?room=mine`, `?room=rail`, `?room=hydroponics`, `?room=reactor`,
+`?room=cooling`).
 
 ### Doorways
 
@@ -88,7 +92,9 @@ A floor is one continuous place: rooms are joined by real doors (`src/doors.ts`)
 open as he gets close and close behind him, each in the style of the wall it's in: two
 steel plates that slide apart between the Lobby and the corridor, a wooden door with
 frosted glass to the Pension Office, the thick square bank door, wheel and all, to the
-Vault. A door belongs to the room whose back wall it's in; from the other side it's cut
+Vault. In the Works: plank gates to the mine, a misted greenhouse door to Hydroponics,
+two lead slabs to the Reactor Room, a frosted steel hatch between the Cooling Tunnel and
+the farm. A door belongs to the room whose back wall it's in; from the other side it's cut
 low, with the wall. A doorway follows the same rule as everything else: lit when he's near
 it or the cursor is on it, tagged with where it goes. Walk through it, press E, click it,
 or click a spot he can see in the next room: he walks there. One that leads somewhere not
@@ -110,9 +116,15 @@ little blue, with no tags or prompts; anything further is dark (`src/neighbours.
 - *Nothing hides him:* anything tall that comes between him and the camera goes
   see-through while he's behind it (`src/cover.ts`).
 
-The wall map in the Lobby is drawn from the layout, and E opens it large: rooms that are
-open are lit, the others say UNDER CONSTRUCTION, the elevator's stops are marked, and a
-click on an open room takes him straight there, with a quick fade.
+Round and between the rooms is the earth they're dug into (`src/earth.ts`): dark rock,
+pipes running from room to room, roots, buried caps, the odd bone, fading to black further
+out. One picture per floor, painted once from the layout.
+
+The wall map in the Lobby is a real floor plan of both levels (`src/map.ts`), drawn to
+scale from the layout, doorways and all, and E opens it large: rooms that are open are
+lit, the others are dashed and say UNDER CONSTRUCTION, the elevator's stops are marked,
+and a click on an open room takes him straight there, with a quick fade. On a phone the
+rooms on the plan are numbered, with a list to tap under it.
 
 ### The elevator
 
@@ -258,8 +270,8 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     up. A sign on a stake: "BORER No. 1 · RUNNING SINCE 1957 · PLEASE DO NOT FEED".
   - *Floor:* uneven all round, cut into the rock: packed earth, gravel and stone showing
     through, worn plank walkways (one plank missing here and there) from the elevator and
-    round the room, and a rail track across the front coming out of a timbered tunnel in
-    the left wall ("HAULAGE · No. 3 DRIFT"). Heaps of rock in the corners and at the end
+    round the room, and a rail track across the front that goes out by the plank gates in
+    the left wall, on through the Rail Tunnel. Heaps of rock in the corners and at the end
     of the back wall.
   - *Walls:* rough rock with a ragged top, held up by heavy timber sets and steel props,
     a pipe run and cables slung between the timbers, faint green veins glowing in the
@@ -270,6 +282,29 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     through; green from the veins, slowly pulsing; and a soft light that goes where he
     goes, so he's always easy to see.
   - The middle of the room is left clear for the desk and shift terminal to come.
+- **Rail Tunnel** (`?room=rail`, `src/rail.ts`): from the mine to Hydroponics, 10×3: rough
+  rock and timber, the mine's rails running through, one lamp swinging on its cord,
+  violet light from the farm's end.
+  - *Landmark:* an ore cart heaped with bottle caps ("CAPS · CART 7"), parked on a siding
+    by the wall so the way through stays clear. Over it: "CARTS HAVE RIGHT OF WAY".
+- **Hydroponics** (`?room=hydroponics`, `src/hydro.ts`): the farm, 20×9, humid and alive:
+  wet white tiles gone green at the joints, puddles, dripping pipes, misted windows, mossy
+  cream walls with the gold stripe, six long troughs (LETTUCE, BEANS, DO NOT LICK) under
+  violet grow lamps. Floor by the Rail Tunnel's door is left clear for a terminal.
+  - *Landmark:* one enormous tomato plant that has burst its planter and climbed both
+    walls, its tomatoes glowing, and its award beside it: "EMPLOYEE OF THE MONTH (PLANT
+    DIVISION)".
+- **Reactor Room** (`?room=reactor`, `src/reactor.ts`): 15×14, the tallest walls in the
+  shelter, catwalks across them and their shadows; steel grating over a deep green glow,
+  so the light comes from below; gauges, valve wheels, pipes as thick as a man, and a wall
+  dial: "RADIATION LEVEL: CHEERFUL". Floor by the mine's door is left clear for a terminal.
+  - *Landmark:* a round railed pool of clear water, the core glowing at the bottom, slow
+    bubbles: "REACTOR No. 1". Beside it a smaller capped base: "No. 2 · RESERVED".
+- **Cooling Tunnel** (`?room=cooling`, `src/cooling.ts`): from the Reactor Room round to
+  Hydroponics, 16×3: rings of curved concrete, two huge pipes (one steaming, one furred
+  with frost), low mist, green light from the Reactor end.
+  - *Landmark:* halfway, a heavy floor hatch in chains: "LOWER LEVELS. SEALED. DO NOT
+    ASK." Something knocks on it now and then, only with the sound on.
 - **West Corridor** (`?room=west`, `src/corridor.ts`): from the Lobby to the offices, 12×3,
   long, narrow and low (its walls 200 px against the rooms' 280 and up), wide enough for
   two to pass. Tidy and official, but old.

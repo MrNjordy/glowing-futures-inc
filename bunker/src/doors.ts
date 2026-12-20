@@ -32,6 +32,14 @@ export function doorSign(id: string, side: Side) {
   return d ? (d.sign ?? placeOf(d.to)?.name ?? '').toUpperCase() : '';
 }
 
+/** Cut a north doorway's opening out of the back-right wall's flat canvas (`floor`: its height). */
+export function cutNorth(ctx: CanvasRenderingContext2D, room: RoomSpec, floor: number) {
+  const d = doorOn(room.id, 'north'); if (!d) return;
+  const h = d.h ?? DOOR_H;
+  ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000';
+  ctx.fillRect((d.at - d.half) * FT, floor - h, d.half * 2 * FT, h); ctx.restore();
+}
+
 /** Cut a west doorway's opening out of the back-left wall's flat canvas (`floor`: its height). */
 export function cutWest(ctx: CanvasRenderingContext2D, room: RoomSpec, floor: number, height?: number) {
   const d = doorOn(room.id, 'west'); if (!d) return;
@@ -41,11 +49,11 @@ export function cutWest(ctx: CanvasRenderingContext2D, room: RoomSpec, floor: nu
   ctx.fillRect(cx - d.half * FT, floor - h, d.half * 2 * FT, h); ctx.restore();
 }
 
-/** A plain doorway frame: two jambs and a lintel carrying the sign (flat, on the back-left wall). */
+/** A plain doorway frame: two jambs and a lintel carrying the sign (flat, on the back-left wall, or the back-right one: `side`). */
 export function paintDoorFrame(ctx: CanvasRenderingContext2D, room: RoomSpec, floor: number,
-  o: { jamb: string; lintel: string; ink: string; trim?: string; h?: number }) {
-  const d = doorOn(room.id, 'west'); if (!d) return;
-  const cx = (room.h - d.at) * FT, half = d.half * FT, top = floor - (o.h ?? d.h ?? DOOR_H);
+  o: { jamb: string; lintel: string; ink: string; trim?: string; h?: number; side?: 'west' | 'north' }) {
+  const side = o.side ?? 'west', d = doorOn(room.id, side); if (!d) return;
+  const cx = (side === 'west' ? room.h - d.at : d.at) * FT, half = d.half * FT, top = floor - (o.h ?? d.h ?? DOOR_H);
   for (const s of [-1, 1]) {
     const x = cx + s * (half + 8);
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x - 8 + 3, top - 16, 16, floor - top + 16);
@@ -55,14 +63,18 @@ export function paintDoorFrame(ctx: CanvasRenderingContext2D, room: RoomSpec, fl
   ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(cx - half - 16, top - 28 + 3, 2 * half + 32, 26);
   ctx.fillStyle = o.lintel; ctx.fillRect(cx - half - 18, top - 28, 2 * half + 36, 26);
   if (o.trim) { ctx.strokeStyle = o.trim; ctx.lineWidth = 1.2; ctx.strokeRect(cx - half - 13.5, top - 23.5, 2 * half + 27, 17); }
-  text(ctx, doorSign(room.id, 'west'), cx, top - 15, 7, o.ink);
+  text(ctx, doorSign(room.id, side), cx, top - 15, 7, o.ink);
 }
 
 // ---------- the doors ----------
 
 /** steel: two plates that slide into the wall. office: a panelled door with frosted glass.
- * vault: the thick square bank door. The last two swing back against the wall. */
-export type DoorLook = 'steel' | 'office' | 'vault';
+ * vault: the thick square bank door. In the Works: timber: two plank gates on runners;
+ * glass: a greenhouse door, misted; lead: two thick slabs, lead-lined; hatch: a round-cornered
+ * steel door with a wheel, frosted. The office, vault, glass and hatch ones swing back
+ * against the wall, the others slide into it. */
+export type DoorLook = 'steel' | 'office' | 'vault' | 'timber' | 'glass' | 'lead' | 'hatch';
+const SLIDES = new Set<DoorLook>(['steel', 'timber', 'lead']);
 type Leaf = { face: HTMLCanvasElement; edge: string; thick: number; swings: boolean; near: number; time: number };
 
 /** A door's art, flat: `w` × `h` px. */
@@ -96,6 +108,60 @@ function paintLeaf(look: DoorLook, w: number, h: number): Leaf {
     ctx.fillStyle = '#b8892e'; ctx.fillRect(4, h - 14, w - 8, 11);
     ctx.fillStyle = '#e8c870'; ctx.beginPath(); ctx.arc(12, h * 0.56, 4.5, 0, Math.PI * 2); ctx.fill();
     return { face: c, edge: '#3a2010', thick: 0.1, swings: true, near: 2.4, time: 0.38 };
+  }
+  if (look === 'timber') {
+    for (let x = 0, k = 0; x < w; x += w / 4, k++) { // four planks, iron straps, a lamp-black number
+      ctx.fillStyle = ['#7a5632', '#6a4a2a', '#805c38', '#6e4e2e'][k % 4]; ctx.fillRect(x, 0, w / 4 - 1, h);
+      for (let n = 0; n < 9; n++) { ctx.fillStyle = 'rgba(30,18,8,0.3)'; ctx.fillRect(x + 1 + ((n * 7) % (w / 4 - 3)), (n * 47) % h, 1, 40); }
+      ctx.fillStyle = 'rgba(255,220,170,0.15)'; ctx.fillRect(x, 0, 1.5, h);
+    }
+    for (const y of [h * 0.14, h * 0.5, h * 0.84]) {
+      ctx.fillStyle = '#2e2c2a'; ctx.fillRect(0, y, w, 11); ctx.fillStyle = '#6e6862'; ctx.fillRect(0, y, w, 2);
+      for (let x = 6; x < w; x += 14) { ctx.fillStyle = '#8a847c'; ctx.beginPath(); ctx.arc(x, y + 6, 1.8, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.save(); ctx.strokeStyle = '#4a3420'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(4, h * 0.8); ctx.lineTo(w - 4, h * 0.2); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = C.gold; ctx.fillRect(0, h * 0.66, w, 7);
+    return { face: c, edge: '#4a3420', thick: 0.12, swings: false, near: 2.3, time: 0.42 };
+  }
+  if (look === 'glass') {
+    // Cream-painted iron, four misted panes, drips down them, green at the corners.
+    ctx.fillStyle = '#d8d2b8'; ctx.fillRect(0, 0, w, h);
+    for (const [x, y, pw, ph] of [[10, 10, w / 2 - 14, h * 0.36], [w / 2 + 4, 10, w / 2 - 14, h * 0.36], [10, h * 0.36 + 18, w / 2 - 14, h * 0.3], [w / 2 + 4, h * 0.36 + 18, w / 2 - 14, h * 0.3]]) {
+      const g = ctx.createLinearGradient(x, y, x + pw, y + ph); g.addColorStop(0, '#d9c8ee'); g.addColorStop(0.5, '#bfe0cc'); g.addColorStop(1, '#a88fd0');
+      ctx.fillStyle = g; ctx.fillRect(x, y, pw, ph);
+      for (let n = 0; n < 7; n++) { ctx.fillStyle = 'rgba(70,110,90,0.35)'; ctx.fillRect(x + ((n * 13) % (pw - 2)), y + ((n * 29) % (ph * 0.6)), 1.4, ph * 0.35); }
+      ctx.strokeStyle = '#8f9a80'; ctx.lineWidth = 2; ctx.strokeRect(x, y, pw, ph);
+    }
+    ctx.fillStyle = '#4d7a4a'; ctx.fillRect(4, h - 34, w - 8, 30); ctx.fillStyle = C.gold; ctx.fillRect(4, h - 44, w - 8, 8);
+    text(ctx, 'KEEP SHUT. THEY GROW.', w / 2, h - 18, 7, '#f2ead2');
+    for (let n = 0; n < 24; n++) { ctx.fillStyle = `rgba(80,130,60,${0.2 + (n % 4) * 0.1})`; ctx.beginPath(); ctx.arc(n % 2 ? (n * 5) % 24 : w - ((n * 7) % 26), h - ((n * 11) % 50), 2 + (n % 3), 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#b8892e'; ctx.fillRect(w - 13, h * 0.5, 5, 18);
+    return { face: c, edge: '#8f8a72', thick: 0.1, swings: true, near: 2.4, time: 0.38 };
+  }
+  if (look === 'lead') {
+    // Half of the pair: a thick grey-green slab, yellow and black edge, our atom.
+    ctx.fillStyle = '#6f7c74'; ctx.fillRect(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(0,10,6,0.35)'); g.addColorStop(1, 'rgba(160,255,150,0.22)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#36423c'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, w - 4, h - 4); ctx.strokeRect(9, 12, w - 18, h * 0.3); ctx.strokeRect(9, h * 0.62, w - 18, h * 0.28);
+    for (let y = 6; y < h; y += 14) { ctx.fillStyle = '#2c3630'; ctx.beginPath(); ctx.arc(5, y, 1.6, 0, Math.PI * 2); ctx.arc(w - 5, y, 1.6, 0, Math.PI * 2); ctx.fill(); }
+    ctx.save(); ctx.beginPath(); ctx.rect(4, h * 0.42, w - 8, 22); ctx.clip(); ctx.fillStyle = '#1c1c18'; ctx.fillRect(0, h * 0.42, w, 22);
+    for (let x = -24; x < w; x += 18) poly(ctx, [[x, h * 0.42 + 22], [x + 9, h * 0.42 + 22], [x + 25, h * 0.42], [x + 16, h * 0.42]], C.gold); ctx.restore();
+    ctx.strokeStyle = C.glow; ctx.lineWidth = 2; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.ellipse(w / 2, h * 0.21, 15, 5.5, (k * Math.PI) / 3, 0, Math.PI * 2); ctx.stroke(); }
+    return { face: c, edge: '#4a554e', thick: 0.26, swings: false, near: 2.6, time: 0.5 };
+  }
+  if (look === 'hatch') {
+    ctx.fillStyle = '#7d9096'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#40525a'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, w - 6, h - 6);
+    ctx.strokeStyle = '#a8bcc2'; ctx.lineWidth = 2; ctx.strokeRect(13, 13, w - 26, h - 26);
+    ctx.strokeStyle = C.red; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(w / 2, h * 0.45, 21, 0, Math.PI * 2); ctx.stroke();
+    for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 4; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(w / 2 - Math.cos(a) * 21, h * 0.45 - Math.sin(a) * 21); ctx.lineTo(w / 2 + Math.cos(a) * 21, h * 0.45 + Math.sin(a) * 21); ctx.stroke(); }
+    ctx.fillStyle = C.gold; ctx.fillRect(8, h * 0.74, w - 16, 8);
+    for (let n = 0; n < 130; n++) { // frost, in from the edges
+      const e = n % 4, t = ((n * 37) % 100) / 100, q = ((n * 53) % 100) / 100, d = q * q * 30;
+      const x = e === 0 ? d : e === 1 ? w - d : t * w, y = e === 2 ? d : e === 3 ? h - d : t * h;
+      ctx.fillStyle = `rgba(235,248,255,${0.5 - q * 0.35})`; ctx.beginPath(); ctx.arc(x, y, 2 + (n % 3) * 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+    return { face: c, edge: '#4a5c64', thick: 0.2, swings: true, near: 2.5, time: 0.45 };
   }
   // The vault's: a steel slab, a raised square, rivets, the six-spoked wheel, a maker's plate.
   ctx.fillStyle = '#3e4c48'; ctx.fillRect(0, 0, w, h);
@@ -144,7 +210,7 @@ export class Door {
     this.key = `${this.whole ? scene.room.id : link.to}:${owner.side}:${owner.at}`;
     this.plane = this.whole ? 0 : gap;
     this.half = owner.half; this.h = owner.h ?? DOOR_H;
-    const len = look === 'steel' ? owner.half : owner.half * 2;
+    const len = SLIDES.has(look) ? owner.half : owner.half * 2;
     this.leaf = paintLeaf(look, Math.round(len * FT), this.h);
     // Hinged on the side away from the camera, so the open door is never between it and him.
     this.hinge = atDoor(scene.room, door, this.plane, -owner.half);
@@ -223,7 +289,7 @@ export class Door {
 
 /** The short passage between two walls that don't touch: a floor, the wall on its far side, a low edge on the near one. */
 function paintPassage(scene: BunkerScene, l: Link, whole: boolean) {
-  const { door: d, back, gap } = l, room = scene.room, half = Math.min(d.half, back.half), h = (whole ? d.h : back.h) ?? DOOR_H;
+  const { door: d, back, gap } = l, room = scene.room, half = Math.min(d.half, back.half), h = d.side === 'south' ? LOW : (whole ? d.h : back.h) ?? DOOR_H; // (going south, its far wall would stand alone: that one's cut low too)
   const corners = [atDoor(room, d, 0, -half), atDoor(room, d, gap, -half), atDoor(room, d, gap, half), atDoor(room, d, 0, half)];
   const at = corners.map((q) => iso(q.x, q.y)), x0 = Math.min(...at.map((q) => q.x)) - 4, y0 = Math.min(...at.map((q) => q.y)) - h - 4;
   const { c, ctx } = canvas(Math.max(...at.map((q) => q.x)) + 4 - x0, Math.max(...at.map((q) => q.y)) + 26 - y0);
@@ -236,8 +302,8 @@ function paintPassage(scene: BunkerScene, l: Link, whole: boolean) {
   }
   ctx.restore();
   poly(ctx, [P(0), P(1), P(1, h), P(0, h)], '#26312f');
-  for (let z = 14; z < h; z += 22) { const a = P(0, z), b = P(1, z); ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
-  poly(ctx, [P(0, 78), P(1, 78), P(1, 86), P(0, 86)], C.gold);
+  if (h > 90) for (let z = 14; z < h; z += 22) { const a = P(0, z), b = P(1, z); ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
+  if (h > 90) poly(ctx, [P(0, 78), P(1, 78), P(1, 86), P(0, 86)], C.gold);
   poly(ctx, [P(3, 0), P(2, 0), P(2, -20), P(3, -20)], '#101414');
   ctx.strokeStyle = 'rgba(224,122,38,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(...P(3)); ctx.lineTo(...P(2)); ctx.stroke();
   const key = `pass:${room.id}:${d.side}:${d.at}`;

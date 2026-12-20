@@ -9,7 +9,8 @@ import type { RoomContent } from './rooms';
 
 // Mine Shaft No. 1, down the elevator: a cave cut into the rock, nothing like the Lobby.
 // The floor is packed earth and stone with worn plank walkways and a rail track across
-// the front, coming out of a timbered tunnel in the left wall. Rough rock walls, held up
+// the front, going out by the timbered gate in the left wall into the Rail Tunnel; a
+// walkway leads off the front to the Reactor Room. Rough rock walls, held up
 // with heavy timber sets and steel props, pipes and cables along them, faint green veins
 // glowing in the rock; the gold stripe only on a few steel plates. It's dark: work lamps
 // in old enamel shades and wire cages hang high on their cords, each with its pool of
@@ -29,7 +30,7 @@ const W = 18, H = 13;
 /** The floor: cut into the rock, uneven all round (clockwise on screen, from the back corner). */
 const OUTLINE: [number, number][] = [
   [0, 0], [16.8, 0], [17.3, 0.6], [17.9, 1.5], [17.6, 2.9], [18, 4.2], [17.5, 5.6], [17.9, 7.0], [17.2, 8.3], [18, 9.2],
-  [18, 11.2], [17.1, 11.9], [15.6, 12.6], [13.8, 12.1], [12.0, 12.9], [10.1, 12.4], [8.2, 13], [6.4, 12.5], [4.6, 12.9],
+  [18, 11.2], [17.1, 11.9], [15.6, 12.6], [13.8, 12.1], [12.4, 13], [9.4, 13], [8.2, 12.5], [6.4, 12.7], [4.6, 12.9],
   [3.0, 12.2], [1.6, 12.4], [0.6, 11.7], [0, 11.3],
 ];
 const NE_LEN = 16.8, NW_LEN = 11.3;
@@ -41,7 +42,7 @@ const ELEV = 14.5;
 /** Plank walkways, as runs from one point to the next (tiles). */
 const WALKS: [number, number][][] = [
   [[ELEV, 0.25], [ELEV, 5.6], [4.4, 5.6]],
-  [[10.9, 5.6], [10.9, 11.9]],
+  [[10.9, 5.6], [10.9, 12.9]],
   [[2.2, 7.4], [4.4, 7.4], [4.4, 5.6]],
 ];
 /** The work lamps (where they hang, tiles, and how high the bulb is, px), each on its cord from the rock overhead. */
@@ -54,9 +55,9 @@ const WARM = 0xffb867;
 
 export class Mine implements RoomContent {
   static OUTLINE = OUTLINE;
-  private scene: BunkerScene;
-  private bit: Phaser.Textures.CanvasTexture;
-  private bitCv: ReturnType<typeof standing>;
+  private scene!: BunkerScene;
+  private bit!: Phaser.Textures.CanvasTexture;
+  private bitCv!: ReturnType<typeof standing>;
   private turn = 0;
   private veins: Phaser.GameObjects.Image[] = [];
   private glints: { img: Phaser.GameObjects.Image; t: number; next: number }[] = [];
@@ -64,7 +65,7 @@ export class Mine implements RoomContent {
 
   static preload(scene: Phaser.Scene) { scene.load.image('mineLogo', logoUrl); }
 
-  constructor(scene: BunkerScene) {
+  *build(scene: BunkerScene): Generator<void, void> {
     this.scene = scene;
     const rand = rng(41);
     const logo = scene.textures.exists('mineLogo') ? scene.textures.get('mineLogo').getSourceImage() as HTMLImageElement : null;
@@ -73,10 +74,8 @@ export class Mine implements RoomContent {
     put(scene, 'mineFloor', paintFloor(rng(5)));
     scene.add.image(iso(0, H).x, 0, 'mineFloor').setOrigin(0, 0).setDepth(-10000).setPipeline('Light2D');
 
-    // The tunnel the rails come out of, behind its opening in the left wall.
     const nwOrigin = { x: iso(0, NW_LEN).x, y: -WALL_H };
-    put(scene, 'mineTunnel', paintTunnel(nwOrigin));
-    scene.add.image(nwOrigin.x, nwOrigin.y, 'mineTunnel').setOrigin(0, 0).setDepth(-5001).setPipeline('Light2D');
+    yield;
 
     // The walls: rock, timber, steel, pipes, cables, and the veins (drawn again, glowing, on top).
     const veinsNE: Vein[] = [], veinsNW: Vein[] = [], caps: { x: number; y: number }[] = [], capsLater: ((ctx: CanvasRenderingContext2D) => void)[] = [];
@@ -88,6 +87,7 @@ export class Mine implements RoomContent {
       lift(ctx);
       cutLift(ctx, ELEV, h);
     });
+    yield;
     decal(scene, 'mineWallNW', 'nw', NW_LEN, WALL_H, (ctx, w, h) => {
       paintRock(ctx, w, h, rand, veinsNW);
       const tu = (NW_LEN - RAIL.gy) * FT;
@@ -102,6 +102,7 @@ export class Mine implements RoomContent {
       portal(ctx, tu, h, rand);
     });
     scene.add.image(0, -WALL_H, 'mineWallNE').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
+    yield;
     // The caps in the rock, on their own layer: their metal reads in the dark (dimmed, not lit by the lamps).
     decal(scene, 'mineCapsNE', 'ne', NE_LEN, WALL_H, (ctx, w, h) => {
       capsLater.forEach((f) => f(ctx));
@@ -113,6 +114,7 @@ export class Mine implements RoomContent {
     });
     scene.add.image(0, -WALL_H, 'mineCapsNE').setOrigin(0, 0).setDepth(-4995).setTint(0xb4a690);
     scene.add.image(nwOrigin.x, nwOrigin.y, 'mineWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
+    yield;
     decal(scene, 'mineVeinsNE', 'ne', NE_LEN, WALL_H, (ctx) => glowVeins(ctx, veinsNE));
     decal(scene, 'mineVeinsNW', 'nw', NW_LEN, WALL_H, (ctx) => glowVeins(ctx, veinsNW));
     this.veins.push(
@@ -132,12 +134,14 @@ export class Mine implements RoomContent {
     scene.add.image(hp.x, hp.y, 'mineHeap').setOrigin(heap.ox / heap.c.width, heap.oy / heap.c.height).setDepth(-8600).setPipeline('Light2D');
     for (const g of heap.shine) glint(hp.x + g.x - heap.ox, hp.y + g.y - heap.oy, -8590);
 
+    yield;
     // The deep borer: its body (drawn once) and its bit (turning, drawn as it goes).
     const body = paintBorerBody(logo, rng(13));
     put(scene, 'mineBorer', body.c);
     const at = iso(BORER.gx, 0);
     const ox = BORER_BOX.ox, oy = BORER_BOX.oy;
     scene.add.image(at.x, at.y, 'mineBorer').setOrigin(ox / body.c.width, oy / body.c.height).setDepth(BORER.gx + 1.2).setPipeline('Light2D');
+    yield;
     this.bitCv = borerCanvas();
     this.bit = scene.textures.createCanvas('mineBit', this.bitCv.c.width, this.bitCv.c.height)!;
     scene.add.image(at.x, at.y, 'mineBit').setOrigin(ox / this.bitCv.c.width, oy / this.bitCv.c.height).setDepth(BORER.gx + BORER.body + 1.0).setPipeline('Light2D');
@@ -151,6 +155,7 @@ export class Mine implements RoomContent {
     scene.add.image(sp.x, sp.y, 'mineSign').setOrigin(SIGN.ox / sign.c.width, SIGN.oy / sign.c.height).setDepth(BORER.gx + rb + 0.55 + 2.9).setPipeline('Light2D');
     scene.solids.push({ x0: BORER.gx + rb + 0.45, y0: 2.8, x1: BORER.gx + rb + 0.65, y1: 3.0 });
 
+    yield;
     // Rock left where the cave was cut: at the end of the back wall, in the corners.
     const piles: [number, number, number, number, number][] = [[16.15, 0.05, 1.3, 1.0, 120], [0.05, 10.75, 0.8, 0.6, 70], [1.7, 11.35, 1.3, 0.75, 60], [16.55, 6.6, 1.0, 1.0, 95], [0.05, 0.05, 1.0, 1.1, 150]];
     piles.forEach(([gx, gy, fw, fh, tall], i) => {
@@ -159,9 +164,11 @@ export class Mine implements RoomContent {
       scene.prop(`mineRocks${i}`, gx, gy, fw, fh, { dy: 14 });
     });
 
+    yield;
     // The elevator, the same car as upstairs.
     new Elevator(scene, ELEV);
 
+    yield;
     // Light: work lamps hanging on their cords from the rock overhead, pools of warm
     // light under them, dust drifting through.
     const bulbs = LAMPS.map(([gx, gy, z]) => { const p = iso(gx, gy); return { x: p.x, y: p.y - z }; });
@@ -242,21 +249,7 @@ function paintFloor(rand: () => number) {
   const shade = (x0: number, y0: number, x1: number, y1: number) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(10,8,6,0.55)'); g.addColorStop(1, 'rgba(10,8,6,0)'); return g; };
   ctx.fillStyle = shade(0, 0, 0, 120); ctx.fillRect(0, 0, W * U, 120);
   ctx.fillStyle = shade(0, 0, 120, 0); ctx.fillRect(0, 0, 120, H * U);
-  // The rails: sleepers, then the two rails, a little rust.
-  const r0 = (RAIL.gy - RAIL.gauge / 2) * U, r1 = (RAIL.gy + RAIL.gauge / 2) * U;
-  for (let x = 6; x < W * U; x += 44 + rand() * 6) {
-    const j = (rand() - 0.5) * 6, wd = 18 + rand() * 4;
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + 3, r0 - 22 + j + 3, wd, r1 - r0 + 44);
-    ctx.fillStyle = rand() < 0.15 ? '#5a4632' : '#3e2e20'; ctx.fillRect(x, r0 - 22 + j, wd, r1 - r0 + 44);
-    ctx.fillStyle = 'rgba(255,230,190,0.08)'; ctx.fillRect(x, r0 - 22 + j, 3, r1 - r0 + 44);
-  }
-  for (const y of [r0, r1]) {
-    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, y - 1, W * U, 9);
-    ctx.fillStyle = '#4a4440'; ctx.fillRect(0, y - 4, W * U, 8);
-    ctx.fillStyle = '#b8b0a0'; ctx.fillRect(0, y - 4, W * U, 2.5);
-    for (let x = 0; x < W * U; x += 6) if (rand() < 0.25) { ctx.fillStyle = `rgba(140,66,24,${0.3 + rand() * 0.4})`; ctx.fillRect(x, y - 2, 5, 4); }
-    for (let x = 0; x < W * U; x += 300) { ctx.fillStyle = '#2a2622'; ctx.fillRect(x, y - 5, 4, 10); }
-  }
+  rails(ctx, RAIL.gy, W, rand);
   // Plank walkways, laid across the way they go, some loose, one or two missing.
   for (const run of WALKS) for (let i = 0; i + 1 < run.length; i++) walkway(ctx, run[i], run[i + 1], rand);
   // Stones along the cut edges at the front.
@@ -274,7 +267,25 @@ function paintFloor(rand: () => number) {
   return c;
 }
 
-function slab(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rand: () => number, dark = false) {
+/** A rail track along gx at `gy`, `len` tiles of it: sleepers, then the two rails, a little rust. */
+export function rails(ctx: CanvasRenderingContext2D, gy: number, len: number, rand: () => number) {
+  const r0 = (gy - RAIL.gauge / 2) * U, r1 = (gy + RAIL.gauge / 2) * U;
+  for (let x = 6; x < len * U; x += 44 + rand() * 6) {
+    const j = (rand() - 0.5) * 6, wd = 18 + rand() * 4;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + 3, r0 - 22 + j + 3, wd, r1 - r0 + 44);
+    ctx.fillStyle = rand() < 0.15 ? '#5a4632' : '#3e2e20'; ctx.fillRect(x, r0 - 22 + j, wd, r1 - r0 + 44);
+    ctx.fillStyle = 'rgba(255,230,190,0.08)'; ctx.fillRect(x, r0 - 22 + j, 3, r1 - r0 + 44);
+  }
+  for (const y of [r0, r1]) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, y - 1, len * U, 9);
+    ctx.fillStyle = '#4a4440'; ctx.fillRect(0, y - 4, len * U, 8);
+    ctx.fillStyle = '#b8b0a0'; ctx.fillRect(0, y - 4, len * U, 2.5);
+    for (let x = 0; x < len * U; x += 6) if (rand() < 0.25) { ctx.fillStyle = `rgba(140,66,24,${0.3 + rand() * 0.4})`; ctx.fillRect(x, y - 2, 5, 4); }
+    for (let x = 0; x < len * U; x += 300) { ctx.fillStyle = '#2a2622'; ctx.fillRect(x, y - 5, 4, 10); }
+  }
+}
+
+export function slab(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rand: () => number, dark = false) {
   const n = 6 + Math.floor(rand() * 3), pts: Pt[] = [];
   for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, rr = r * (0.7 + rand() * 0.45); pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
   const v = dark ? 50 + rand() * 20 : 76 + rand() * 30;
@@ -307,9 +318,9 @@ function walkway(ctx: CanvasRenderingContext2D, a: [number, number], b: [number,
 
 // ---------- walls ----------
 
-type Vein = Pt[];
+export type Vein = Pt[];
 
-function paintRock(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number, veins: Vein[]) {
+export function paintRock(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number, veins: Vein[]) {
   const g = ctx.createLinearGradient(0, 0, 0, h);
   g.addColorStop(0, '#1d1814'); g.addColorStop(0.5, '#2e2620'); g.addColorStop(1, '#3a3028');
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
@@ -346,7 +357,7 @@ function paintRock(ctx: CanvasRenderingContext2D, w: number, h: number, rand: ()
   ctx.fillStyle = foot; ctx.fillRect(0, h - 40, w, 40);
 }
 
-function glowVeins(ctx: CanvasRenderingContext2D, veins: Vein[]) {
+export function glowVeins(ctx: CanvasRenderingContext2D, veins: Vein[]) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const v of veins) {
     ctx.shadowColor = '#7dff5a'; ctx.shadowBlur = 10;
@@ -422,7 +433,7 @@ export function bottleCap(ctx: CanvasRenderingContext2D, x: number, y: number, r
 }
 
 /** Brighten what's painted so far (rock, timber, steel): drawn onto itself, added. */
-function lift(ctx: CanvasRenderingContext2D) {
+export function lift(ctx: CanvasRenderingContext2D) {
   const c = ctx.canvas, copy = canvas(c.width, c.height);
   copy.ctx.drawImage(c, 0, 0);
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = WALL_LIFT; ctx.drawImage(copy.c, 0, 0); ctx.restore();
@@ -452,8 +463,8 @@ export function paintHeap(rand: () => number) {
 }
 
 /** A work lamp's end: an enamel shade with the bulb under it, or a bare bulb in a wire cage. */
-const SHADE = { w: 48, h: 46, ox: 24, bulb: 30, top: 14 };
-function paintShade(cage = false) {
+export const SHADE = { w: 48, h: 46, ox: 24, bulb: 30, top: 14 };
+export function paintShade(cage = false) {
   const { c, ctx } = canvas(SHADE.w, SHADE.h), cx = SHADE.ox, by = SHADE.bulb;
   // The holder and its collar.
   ctx.fillStyle = '#1a1612'; ctx.fillRect(cx - 4, SHADE.top - 10, 8, 12);
@@ -492,8 +503,8 @@ function frontNE(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () =
 }
 
 /** A timber set: two heavy posts and a cap across them, iron straps, a bit of wear. */
-function timberSet(ctx: CanvasRenderingContext2D, x: number, h: number, rand: () => number) {
-  const top = h - 238, span = 62;
+export function timberSet(ctx: CanvasRenderingContext2D, x: number, h: number, rand: () => number, tall = 238) {
+  const top = h - tall, span = 62;
   const wood = (x0: number, y0: number, w: number, hh: number, vertical: boolean) => {
     ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(x0 + 4, y0 + 3, w, hh);
     ctx.fillStyle = '#5e4128'; ctx.fillRect(x0, y0, w, hh);
@@ -538,7 +549,7 @@ function plate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
 }
 
 /** A pipe run along the wall, on brackets, in pieces. */
-function pipes(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number, runs: [number, number][]) {
+export function pipes(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number, runs: [number, number][]) {
   void w;
   const y = h - 206;
   for (const [a, b] of runs) {
@@ -557,14 +568,14 @@ function pipes(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => 
 }
 
 /** Cables slung between the timber sets. */
-function cables(ctx: CanvasRenderingContext2D, spans: [number, number][], h: number, rand: () => number) {
+export function cables(ctx: CanvasRenderingContext2D, spans: [number, number][], h: number, rand: () => number) {
   for (const [a, b] of spans) for (const [y, sag, col] of [[h - 228, 14, '#141210'], [h - 222, 22, '#2a1c14']] as const) {
     ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(a * FT, y); ctx.quadraticCurveTo((a + b) / 2 * FT, y + sag + rand() * 6, b * FT, y); ctx.stroke();
   }
 }
 
 /** The top of a rock wall isn't straight. */
-function jaggedTop(ctx: CanvasRenderingContext2D, w: number, rand: () => number) {
+export function jaggedTop(ctx: CanvasRenderingContext2D, w: number, rand: () => number) {
   ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.moveTo(0, 0);
   let y = 6;
   for (let x = 0; x <= w; x += 10) { y = Math.max(0, Math.min(16, y + (rand() - 0.5) * 8)); ctx.lineTo(x, y); }
@@ -584,34 +595,10 @@ function portal(ctx: CanvasRenderingContext2D, cx: number, h: number, rand: () =
 }
 
 /** A lamp's cord, going up into the dark. */
-function cord() {
+export function cord() {
   const { c, ctx } = canvas(4, 170), g = ctx.createLinearGradient(0, 0, 0, 170);
   g.addColorStop(0, 'rgba(20,16,12,0)'); g.addColorStop(0.6, 'rgba(20,16,12,0.85)'); g.addColorStop(1, 'rgba(20,16,12,1)');
   ctx.fillStyle = g; ctx.fillRect(1, 0, 2, 170);
-  return c;
-}
-
-function paintTunnel(origin: { x: number; y: number }) {
-  const { c, ctx } = canvas(NW_LEN * HW, WALL_H + NW_LEN * HH);
-  const Q = (gx: number, gy: number, z = 0): Pt => { const p = iso(gx, gy); return [p.x - origin.x, p.y - z - origin.y]; };
-  const a = RAIL.gy - RAIL.tunnel.half, b = RAIL.gy + RAIL.tunnel.half, D = 3.5;
-  poly(ctx, [Q(0, a, 0), Q(0, b, 0), Q(0, b, RAIL.tunnel.h), Q(0, a, RAIL.tunnel.h)], '#000');
-  const fade = ctx.createLinearGradient(...Q(0, RAIL.gy), ...Q(-D, RAIL.gy));
-  fade.addColorStop(0, '#1a1410'); fade.addColorStop(1, '#030202');
-  poly(ctx, [Q(0, a), Q(0, b), Q(-D, b), Q(-D, a)], '#000');
-  ctx.fillStyle = fade; ctx.beginPath(); for (const p of [Q(0, a), Q(0, b), Q(-D, b), Q(-D, a)]) ctx.lineTo(...p); ctx.fill();
-  const wall = ctx.createLinearGradient(...Q(0, a, 60), ...Q(-D, a, 60));
-  wall.addColorStop(0, '#16120e'); wall.addColorStop(1, '#030202');
-  ctx.fillStyle = wall; ctx.beginPath(); for (const p of [Q(0, a), Q(-D, a), Q(-D, a, RAIL.tunnel.h + 30), Q(0, a, RAIL.tunnel.h + 30)]) ctx.lineTo(...p); ctx.fill();
-  for (let d = 0.4; d < D; d += 0.9) { // timber sets going back
-    const k = 1 - d / D;
-    ctx.strokeStyle = `rgba(60,42,26,${0.8 * k})`; ctx.lineWidth = 5 * k + 1;
-    ctx.beginPath(); ctx.moveTo(...Q(-d, a, 0)); ctx.lineTo(...Q(-d, a, RAIL.tunnel.h - 10)); ctx.stroke();
-  }
-  for (const r of [RAIL.gy - RAIL.gauge / 2, RAIL.gy + RAIL.gauge / 2]) {
-    const g = ctx.createLinearGradient(...Q(0, r), ...Q(-D, r)); g.addColorStop(0, 'rgba(90,84,76,0.9)'); g.addColorStop(1, 'rgba(90,84,76,0)');
-    ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(...Q(0, r)); ctx.lineTo(...Q(-D, r)); ctx.stroke();
-  }
   return c;
 }
 
@@ -743,7 +730,7 @@ function rock(ctx: CanvasRenderingContext2D, [x, y]: Pt, r: number, rand: () => 
 }
 
 /** A heap of rock on a footprint fw × fh tiles, `tall` px at its highest. */
-function paintRocks(fw: number, fh: number, tall: number, rand: () => number) {
+export function paintRocks(fw: number, fh: number, tall: number, rand: () => number) {
   const s = standing(fw, fh, tall, 14), { ctx, P } = s;
   const sh = ctx.createRadialGradient(...P(fw / 2, fh / 2), 4, ...P(fw / 2, fh / 2), (fw + fh) * 40);
   sh.addColorStop(0, 'rgba(0,0,0,0.5)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = sh; ctx.fillRect(0, 0, s.c.width, s.c.height);

@@ -1,18 +1,67 @@
 import { C, text } from './decor';
-import { FLOORS, PLACES, type Place } from './rooms';
+import { FLOORS, PLACES, ROOMS, type Place, doorsOf, sizeOf } from './rooms';
+import { isSmall } from './screen';
 import { goTo } from './world';
 
-// The shelter map, drawn from the layout (FLOORS and PLACES in src/rooms.ts): floor by
-// floor, west to east, every place on it, lit if it's open, "UNDER CONSTRUCTION" if not,
-// the elevator's stops marked. Small on the wall (paintMapFace), large to read (openMap),
-// where a click on an open room takes him straight there.
+// The shelter map: a real floor plan, drawn from the layout (FLOORS and PLACES in
+// src/rooms.ts), so it's right by itself when rooms are moved, resized or opened. North is
+// up; both levels are to one scale, one above the other as they stand. Open
+// rooms are lit, the others dashed. Small on the wall (paintMapFace), large to read
+// (openMap), where a click on an open room takes him straight there; on a small screen
+// the rooms on the plan are numbered, with a list to tap under it.
 
-const isWay = (p: Place) => /corridor|tunnel/i.test(p.name);
-/** Where the elevator stops (a function: rooms.ts imports the rooms, which import this). */
-const stops = () => new Set(FLOORS.flatMap((f) => (f.arrive ? [f.arrive] : [])));
+type Ctx = CanvasRenderingContext2D;
+type Box = { x: number; y: number; w: number; h: number };
+const on = (n: number) => PLACES.filter((p) => p.floor === n && p.at && sizeOf(p));
+const boxOf = (p: Place): Box => ({ ...p.at!, ...((s) => ({ w: s.w, h: s.h }))(sizeOf(p)!) });
+/** The ground a floor covers, in tiles: across, the whole shelter's unless it's `alone`. */
+function groundOf(n: number, alone = false): Box {
+  const own = on(n).map(boxOf), wide = alone ? own : PLACES.filter((p) => p.at && sizeOf(p)).map(boxOf), m = 0.8;
+  const x0 = Math.min(...wide.map((b) => b.x)), x1 = Math.max(...wide.map((b) => b.x + b.w)), y0 = Math.min(...own.map((b) => b.y)), y1 = Math.max(...own.map((b) => b.y + b.h));
+  return { x: x0 - m, y: y0 - m, w: x1 - x0 + m * 2, h: y1 - y0 + m * 2 };
+}
+/** A corridor or a tunnel (a function's enough: rooms.ts imports the rooms, which import this). */
+const isWay = (p: Place) => sizeOf(p)!.h <= 3;
+
+/** What each room is known by, a few marks in tiles, faint. */
+const MARKS: Record<string, (c: Ctx) => void> = {
+  vault: (c) => { c.strokeRect(1.2, 1.2, 14.6, 9.6); },
+  mine: (c) => { for (const y of [9.6, 10.3]) line(c, 0, y, 12, y); for (let x = 0.5; x < 12; x += 1) line(c, x, 9.3, x, 10.6); },
+  rail: (c) => { for (const y of [1.15, 1.85]) line(c, 0, y, 10, y); for (let x = 0.5; x < 10; x += 1) line(c, x, 0.85, x, 2.15); },
+  hydroponics: (c) => { for (const y of [2.75, 4.95, 7.15]) for (const x of [4.1, 9.3]) c.strokeRect(x, y, 4.2, 0.85); },
+  reactor: (c) => { for (const [x, y, r] of [[7.3, 8, 2.45], [7.3, 8, 1], [12.1, 10.9, 1.15]]) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke(); } },
+  cooling: (c) => { for (const y of [0.35, 0.75]) line(c, 3.3, y, 16, y); c.strokeRect(7.9, 1, 2, 1.6); },
+};
+const line = (c: Ctx, x0: number, y0: number, x1: number, y1: number) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
+
+/** A floor's plan at `k` px a tile, its ground's corner at the canvas's corner. */
+function paintPlan(c: Ctx, n: number, g: Box, k: number, here: string) {
+  c.save(); c.scale(k, k); c.translate(-g.x, -g.y); c.lineJoin = 'miter';
+  const wall = Math.max(0.28, 1.1 / k), places = on(n), open = places.filter((p) => p.room);
+  const trace = (p: Place) => { const b = boxOf(p); c.beginPath(); for (const [x, y] of p.room?.look.outline ?? [[0, 0], [b.w, 0], [b.w, b.h], [0, b.h]]) c.lineTo(b.x + x, b.y + y); c.closePath(); };
+  for (const p of places) {
+    trace(p); c.fillStyle = p.id === here ? '#ffe6a0' : p.room ? '#f2c46a' : 'rgba(190,184,160,0.55)'; c.fill();
+    if (p.room && MARKS[p.id]) { c.save(); c.translate(p.at!.x, p.at!.y); c.strokeStyle = 'rgba(23,58,52,0.28)'; c.lineWidth = Math.max(0.1, 0.8 / k); MARKS[p.id](c); c.restore(); }
+  }
+  for (const p of places) { if (!p.room) c.setLineDash([0.9, 0.6]); trace(p); c.strokeStyle = p.room ? '#173a34' : '#8a8468'; c.lineWidth = p.room ? wall : wall * 0.7; c.stroke(); c.setLineDash([]); }
+  // The doorways: an opening through the walls (a bar across the ones that lead nowhere yet).
+  for (const p of open) for (const d of doorsOf(p.id)) {
+    const b = boxOf(p), to = open.find((q) => q.id === d.to), side = d.side === 'west' || d.side === 'east', gap = wall * 1.5, across = d.half * 1.5;
+    const x = d.side === 'west' ? b.x : d.side === 'east' ? b.x + b.w : b.x + d.at, y = d.side === 'north' ? b.y : d.side === 'south' ? b.y + b.h : b.y + d.at;
+    const q = to && boxOf(to), far = !q ? 0 : d.side === 'east' ? q.x - x : d.side === 'south' ? q.y - y : 0; // (and the short passage, if the walls don't touch)
+    c.fillStyle = to ? '#fff3cc' : C.red;
+    if (side) c.fillRect(x - gap / 2, y - across / 2, gap + Math.max(0, far), across); else c.fillRect(x - across / 2, y - gap / 2, across, gap + Math.max(0, far));
+  }
+  // The elevator's shaft, where it stands in the back wall.
+  for (const p of open) if (p.room!.elevator && FLOORS.some((f) => f.arrive === p.id)) {
+    const x = p.at!.x + p.room!.elevator.at, y = p.at!.y, w = 2.2, h = 1.5; c.fillStyle = '#173a34'; c.fillRect(x - w / 2, y, w, h); c.fillStyle = '#ffd890';
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(x - 0.38, y + h / 2 + s * 0.14); c.lineTo(x + 0.38, y + h / 2 + s * 0.14); c.lineTo(x, y + h / 2 + s * 0.56); c.fill(); }
+  }
+  c.restore();
+}
 
 /** The map, flat, `bw` × `bh` px: for the frame on the wall. */
-export function paintMapFace(f: CanvasRenderingContext2D, bw: number, bh: number, here: string, rand: () => number) {
+export function paintMapFace(f: Ctx, bw: number, bh: number, here: string, rand: () => number) {
   f.fillStyle = '#2a1e12'; f.fillRect(0, 0, bw, bh);
   f.fillStyle = C.teal; f.fillRect(3, 3, bw - 6, bh - 6);
   f.strokeStyle = C.gold; f.lineWidth = 1.5; f.strokeRect(5.5, 5.5, bw - 11, bh - 11);
@@ -22,67 +71,64 @@ export function paintMapFace(f: CanvasRenderingContext2D, bw: number, bh: number
   f.strokeStyle = 'rgba(47,108,97,0.18)'; f.lineWidth = 0.6;
   for (let x = x0; x < x0 + w; x += 6) { f.beginPath(); f.moveTo(x, y0); f.lineTo(x, y0 + h); f.stroke(); }
   for (let y = y0; y < y0 + h; y += 6) { f.beginPath(); f.moveTo(x0, y); f.lineTo(x0 + w, y); f.stroke(); }
-  const rowH = h / FLOORS.length;
-  FLOORS.forEach((fl, i) => {
-    const y = y0 + i * rowH + 3;
-    text(f, `${fl.n} · ${fl.name}`, x0 + 3, y + 2, 3.4, C.teal, 'left');
-    const places = PLACES.filter((p) => p.floor === fl.n);
-    const by = y + 6, bh2 = rowH - 11;
-    if (!places.length) { // sealed
-      f.fillStyle = '#3a2a1a'; f.fillRect(x0 + 3, by, w - 6, bh2);
-      text(f, fl.closed ?? '', x0 + w / 2, by + bh2 / 2, 3.6, '#e0b0a0');
-      return;
+  const built = FLOORS.filter((l) => on(l.n).length), tall = built.reduce((a, l) => a + groundOf(l.n).h, 0), label = 4.4, strip = 5;
+  const k = Math.min((w - 4) / groundOf(0).w, (h - 4 - strip - built.length * label) / tall);
+  let y = y0 + 1.5;
+  for (const l of FLOORS) {
+    if (!on(l.n).length) { // sealed
+      f.fillStyle = '#3a2a1a'; f.fillRect(x0 + 3, y + 1, w - 6, strip); text(f, `${l.n} · ${l.closed ?? ''}`, x0 + w / 2, y + 1 + strip / 2, 3.4, '#e0b0a0'); y += strip + 1; continue;
     }
-    const weights = places.map((p) => (isWay(p) ? 0.55 : 1)), total = weights.reduce((a, b) => a + b, 0), gap = 2;
-    let x = x0 + 3;
-    const unit = (w - 6 - gap * (places.length - 1)) / total;
-    places.forEach((p, k) => {
-      const pw = weights[k] * unit;
-      if (k) { f.fillStyle = '#2f6c61'; f.fillRect(x - gap, by + bh2 / 2 - 1, gap, 2); }
-      f.fillStyle = p.id === here ? '#f7d98c' : p.room ? '#f2c46a' : '#c9c3ad';
-      f.fillRect(x, by, pw, bh2); f.strokeStyle = '#173a34'; f.lineWidth = 0.6; f.strokeRect(x, by, pw, bh2);
-      const words = p.name.toUpperCase().split(' ');
-      words.forEach((wd, j) => text(f, wd, x + pw / 2, by + bh2 / 2 + (j - (words.length - 1) / 2) * 3.6, 2.6, p.room ? C.teal : '#7a7462'));
-      if (p.id === here) { f.fillStyle = C.red; f.beginPath(); f.arc(x + pw / 2, by + 1.6, 1.4, 0, Math.PI * 2); f.fill(); }
-      x += pw + gap;
-    });
-  });
+    text(f, `${l.n} · ${l.name}`, x0 + 3, y + 2.4, 3.6, C.teal, 'left'); y += label;
+    const g = groundOf(l.n), left = x0 + (w - g.w * k) / 2;
+    f.save(); f.translate(left, y); paintPlan(f, l.n, g, k, here); f.restore();
+    for (const p of on(l.n)) {
+      const b = boxOf(p), cx = left + (b.x + b.w / 2 - g.x) * k, cy = y + (b.y + b.h / 2 - g.y) * k;
+      if (p.room && !isWay(p)) text(f, p.name.replace(/^The /, '').split(' ')[0].toUpperCase(), cx, cy, 3, '#173a34');
+      if (p.id === here) { f.fillStyle = C.red; f.beginPath(); f.arc(cx, cy + 3.4, 1.4, 0, Math.PI * 2); f.fill(); }
+    }
+    y += g.h * k;
+  }
   for (let n = 0; n < 60; n++) { f.fillStyle = `rgba(80,60,30,${rand() * 0.16})`; f.fillRect(x0 + rand() * w, y0 + rand() * h, 2, 2); }
   f.fillStyle = 'rgba(255,255,255,0.12)'; f.fillRect(x0, y0, w, 6);
 }
 
 const view = () => document.getElementById('map-view')!;
+const make = (tag: string, cls: string, words = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = words; return e; };
 let wired = false;
 
 /** The map large. `here`: the room he's in. */
 export function openMap(here: string) {
-  const el = view(), plan = el.querySelector('.plan')!;
+  const el = view(), plan = el.querySelector('.plan')!, small = isSmall(); let n = 0;
   plan.replaceChildren();
   for (const fl of FLOORS) {
-    const floor = document.createElement('div'); floor.className = 'floor';
-    const label = document.createElement('div'); label.className = 'flabel'; label.textContent = `LEVEL ${fl.n} · ${fl.name}`;
-    const row = document.createElement('div'); row.className = 'row';
-    const places = PLACES.filter((p) => p.floor === fl.n);
-    if (!places.length) { const s = document.createElement('div'); s.className = 'sealed'; s.textContent = fl.closed ?? ''; row.append(s); }
-    places.forEach((p, k) => {
-      if (k) { const l = document.createElement('div'); l.className = 'link'; row.append(l); }
-      const b = document.createElement(p.room && p.id !== here ? 'button' : 'div');
-      b.className = 'place' + (isWay(p) ? ' way' : '') + (p.room ? ' open' : '') + (p.id === here ? ' here' : '');
-      b.append(p.name.toUpperCase());
-      const small = document.createElement('small'); small.textContent = p.room ? (p.id === here ? '' : 'OPEN') : 'UNDER CONSTRUCTION';
-      if (small.textContent) b.append(small);
-      if (stops().has(p.id)) { const l = document.createElement('span'); l.className = 'lift'; l.textContent = '⇅ ELEVATOR'; b.append(l); }
-      if (b instanceof HTMLButtonElement) { b.type = 'button'; b.addEventListener('click', () => { closeMap(); goTo(p.id, { kind: 'jump' }); }); }
-      row.append(b);
-    });
-    floor.append(label, row);
-    plan.append(floor);
+    const floor = make('div', 'floor'), places = on(fl.n);
+    floor.append(make('div', 'flabel', `LEVEL ${fl.n} · ${fl.name}`)); plan.append(floor);
+    if (!places.length) { floor.append(make('div', 'sealed', fl.closed)); continue; }
+    const g = groundOf(fl.n, small), ground = make('div', 'ground'), c = document.createElement('canvas'), k = 1800 / g.w;
+    c.width = 1800; c.height = Math.round(g.h * k); ground.style.aspectRatio = `${g.w} / ${g.h}`;
+    paintPlan(c.getContext('2d')!, fl.n, g, k, here); ground.append(c); floor.append(ground);
+    const list = small ? make('div', 'list') : ground; if (small) floor.append(list);
+    for (const p of places) {
+      const b = boxOf(p), go = !!p.room && p.id !== here, num = String(++n);
+      const spot = (e: HTMLElement) => { e.style.left = `${(100 * (b.x - g.x)) / g.w}%`; e.style.top = `${(100 * (b.y - g.y)) / g.h}%`; e.style.width = `${(100 * b.w) / g.w}%`; e.style.height = `${(100 * b.h) / g.h}%`; };
+      const e = make(go ? 'button' : 'div', 'place' + (isWay(p) ? ' way' : '') + (p.room ? ' open' : '') + (p.id === here ? ' here' : ''));
+      if (small) {
+        const dot = make('span', 'num' + (p.room ? '' : ' shut') + (p.id === here ? ' here' : ''), num); spot(dot); ground.append(dot);
+        e.append(make('b', '', num));
+      } else spot(e);
+      e.append(make('span', 'name', p.name.toUpperCase()));
+      if (!p.room) { e.append(make('small', '', 'UNDER CONSTRUCTION')); e.title = `${p.name}: under construction`; }
+      if (p.room?.elevator && fl.arrive === p.id) e.append(make('span', 'lift', '⇅ ELEVATOR'));
+      if (p.id === here) e.append(make('small', 'me', 'YOU ARE HERE'));
+      if (e instanceof HTMLButtonElement) { e.type = 'button'; e.addEventListener('click', () => { closeMap(); goTo(p.id, { kind: 'jump' }); }); }
+      list.append(e);
+    }
   }
   if (!wired) {
     wired = true;
     el.addEventListener('click', (e) => { if (e.target === el || (e.target as HTMLElement).closest('.x')) closeMap(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) closeMap(); });
   }
-  el.hidden = false;
+  el.hidden = false; el.scrollTop = 0;
 }
 export function closeMap() { view().hidden = true; }

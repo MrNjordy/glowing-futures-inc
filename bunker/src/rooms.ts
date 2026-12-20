@@ -6,6 +6,10 @@ import { Mine } from './mine';
 import { Corridor } from './corridor';
 import { Pension } from './pension';
 import { Vault } from './vault';
+import { RailTunnel } from './rail';
+import { Hydroponics } from './hydro';
+import { Reactor } from './reactor';
+import { Cooling } from './cooling';
 import type { DoorLook } from './doors';
 
 // Every room is a setting: its size, how tall its walls are, where you start, what the
@@ -131,7 +135,7 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     },
     frame: frameOf(18, 13, 280),
     preload: (scene) => Mine.preload(scene),
-    *build(scene) { return new Mine(scene); },
+    build: (scene) => fill(new Mine(), scene),
   },
   // West of the Lobby: a long, tidy, official corridor, old: cream and teal, polished green
   // lino, pipes overhead, a long window down into the mine shaft.
@@ -171,6 +175,56 @@ const ROOM_LIST: Record<string, RoomSpec> = {
     frame: frameOf(16, 12, 390),
     build: (scene) => fill(new Vault(), scene),
   },
+  // THE WORKS, round from the mine. West of it, the rail tunnel the ore goes out by:
+  // rough rock and timber, the mine's rails running through, one lamp swinging.
+  rail: {
+    id: 'rail', name: 'SHELTER BLOCK C · RAIL TUNNEL', w: 10, h: 3, wallH: 210,
+    spawn: { x: 8.4, y: 2.2 },
+    look: {
+      floor: 'own', ambient: 0x827264, vignette: 0.4, lip: { left: 0x1e1712, right: 0x140f0b },
+      playerLight: { color: 0xffe2b0, radius: 220, intensity: 0.7 },
+      landmark: 'the parked ore cart, full of bottle caps',
+    },
+    frame: frameOf(10, 3, 210, 140),
+    build: (scene) => fill(new RailTunnel(), scene),
+  },
+  // The farm: humid, green and violet, wet white tiles, troughs under grow lamps.
+  hydroponics: {
+    id: 'hydroponics', name: 'SHELTER BLOCK C · HYDROPONICS', w: 20, h: 9, wallH: 310,
+    spawn: { x: 17.4, y: 2.4 },
+    look: {
+      floor: 'own', ambient: 0x869088, vignette: 0.4, lip: { left: 0x1c2620, right: 0x121a16 },
+      playerLight: { color: 0xf4ecff, radius: 200, intensity: 0.25 },
+      landmark: 'the enormous glowing tomato plant, Employee of the Month (Plant Division)',
+    },
+    frame: frameOf(20, 9, 310),
+    build: (scene) => fill(new Hydroponics(), scene),
+  },
+  // Under everything: vast and humming, a grating over a deep green glow, the light coming
+  // up from below, the core in its round pool.
+  reactor: {
+    id: 'reactor', name: 'SHELTER BLOCK C · REACTOR ROOM', w: 15, h: 14, wallH: 440,
+    spawn: { x: 11.6, y: 3.4 },
+    look: {
+      floor: 'own', ambient: 0x74857a, vignette: 0.4, lip: { left: 0x14201a, right: 0x0c1510 },
+      playerLight: { color: 0xe8ffe0, radius: 220, intensity: 0.55 },
+      landmark: 'the core glowing in its round, railed pool: REACTOR No. 1',
+    },
+    frame: frameOf(15, 14, 440),
+    build: (scene) => fill(new Reactor(), scene),
+  },
+  // Back round to the farm: curved concrete, one pipe steaming, one frosted, mist.
+  cooling: {
+    id: 'cooling', name: 'SHELTER BLOCK C · COOLING TUNNEL', w: 16, h: 3, wallH: 220,
+    spawn: { x: 13.6, y: 1.8 },
+    look: {
+      floor: 'own', ambient: 0x848f96, vignette: 0.4, lip: { left: 0x161c1e, right: 0x0e1214 },
+      playerLight: { color: 0xeaf4ff, radius: 210, intensity: 0.45 },
+      landmark: 'the chained hatch in the floor: LOWER LEVELS. SEALED. DO NOT ASK.',
+    },
+    frame: frameOf(16, 3, 220, 140),
+    build: (scene) => fill(new Cooling(), scene),
+  },
   // The first test room, as it was: 10×10, the pack's walls, the camera frame it has
   // always had (1240×1060 round the room's middle).
   dormitory: {
@@ -197,8 +251,12 @@ export const FLOORS: Level[] = [
 export type Place = {
   id: string; name: string; floor: number; room?: RoomSpec;
   at?: { x: number; y: number };
+  /** How big it will be, in tiles, if it isn't built yet (for the map). */
+  size?: { w: number; h: number };
   doors?: DoorSpot[];
 };
+/** A place's size on the plan. */
+export const sizeOf = (p: Place) => p.room ?? p.size;
 
 /** Every place, floor by floor, west to east. A doorway to a place that isn't built shows
  * it's closed. Rooms either touch or leave a gap of a tile or two between their doorways,
@@ -220,17 +278,31 @@ export const PLACES: Place[] = [
     { side: 'west', at: 6, half: 0.85, to: 'west', sign: 'OFFICES · VAULT', look: 'steel' },
     { side: 'east', at: 6, half: 0.85, to: 'east', sign: 'BREAK ROOM · RESIDENTIAL' },
   ] },
-  { id: 'east', name: 'East Corridor', floor: 0 },
-  { id: 'breakroom', name: 'Break Room', floor: 0 },
-  { id: 'residential', name: 'Residential Wing', floor: 0 },
-  // Floor 1 · THE WORKS
-  { id: 'hydroponics', name: 'Hydroponics', floor: 1 },
-  { id: 'tunnel-w', name: 'Tunnel', floor: 1 },
-  { id: 'mine', name: 'Mine Shaft', floor: 1, room: ROOM_LIST.mine, at: { x: 0, y: 0 }, doors: [
-    { side: 'west', at: 9.95, half: 0.8, to: 'tunnel-w', sign: 'HYDROPONICS' }, // the rail tunnel
+  { id: 'east', name: 'East Corridor', floor: 0, at: { x: 20, y: 4.5 }, size: { w: 12, h: 3 } },
+  { id: 'breakroom', name: 'Break Room', floor: 0, at: { x: 22, y: -3.5 }, size: { w: 9, h: 8 } },
+  { id: 'residential', name: 'Residential Wing', floor: 0, at: { x: 32, y: 0 }, size: { w: 13, h: 12 } },
+  // Floor 1 · THE WORKS: a loop. The mine's corner is the plan's corner; going west out of
+  // it and round: Rail Tunnel, Hydroponics, Cooling Tunnel, Reactor Room, and the mine again.
+  { id: 'hydroponics', name: 'Hydroponics', floor: 1, room: ROOM_LIST.hydroponics, at: { x: -30, y: 8.45 }, doors: [
+    { side: 'east', at: 1.5, half: 0.8, to: 'rail' },
+    { side: 'south', at: 15.5, half: 0.8, to: 'cooling' },
   ] },
-  { id: 'tunnel-e', name: 'Tunnel', floor: 1 },
-  { id: 'reactor', name: 'Reactor Room', floor: 1 },
+  { id: 'rail', name: 'Rail Tunnel', floor: 1, room: ROOM_LIST.rail, at: { x: -10, y: 8.45 }, doors: [
+    { side: 'west', at: 1.5, half: 0.8, h: 144, to: 'hydroponics', look: 'glass' },
+    { side: 'east', at: 1.5, half: 0.8, to: 'mine' },
+  ] },
+  { id: 'mine', name: 'Mine Shaft', floor: 1, room: ROOM_LIST.mine, at: { x: 0, y: 0 }, doors: [
+    { side: 'west', at: 9.95, half: 0.8, to: 'rail', look: 'timber' }, // the rails go out by it
+    { side: 'south', at: 10.9, half: 0.8, to: 'reactor' },
+  ] },
+  { id: 'reactor', name: 'Reactor Room', floor: 1, room: ROOM_LIST.reactor, at: { x: 0, y: 14 }, doors: [
+    { side: 'north', at: 10.9, half: 0.85, h: 160, to: 'mine', sign: 'MINE SHAFT', look: 'lead' },
+    { side: 'west', at: 5.5, half: 0.85, h: 160, to: 'cooling', sign: 'COOLING TUNNEL', look: 'lead' },
+  ] },
+  { id: 'cooling', name: 'Cooling Tunnel', floor: 1, room: ROOM_LIST.cooling, at: { x: -16, y: 18 }, doors: [
+    { side: 'east', at: 1.5, half: 0.8, to: 'reactor' },
+    { side: 'north', at: 1.5, half: 0.8, h: 146, to: 'hydroponics', look: 'hatch' },
+  ] },
   // Floor 2 · LOWER LEVELS: sealed (FLOORS says so).
 ];
 

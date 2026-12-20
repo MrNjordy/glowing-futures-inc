@@ -7,6 +7,7 @@ import { type Arrival, type RoomStart, cross, isReady, roomReady } from './world
 import { type Door, inDoorway, setupDoors } from './doors';
 import { Neighbours, type Still, behindWall, buildLowWalls, droppedWalls } from './neighbours';
 import { Cover } from './cover';
+import { layEarth } from './earth';
 import { fallbackPoster, makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 import { Interact } from './interact';
@@ -115,6 +116,8 @@ export class BunkerScene extends Phaser.Scene {
   lastStill?: Still;
   /** Where he was headed as he walked out. */
   heading?: { link: Link; at: { x: number; y: number } };
+  /** The earth round the floor's rooms, under everything (src/earth.ts). */
+  private earth?: Phaser.GameObjects.Image;
   private neighbours = new Neighbours(this);
   private cover!: Cover;
   /** Where he's headed in the next room, once through the doorway (that room's tiles). */
@@ -154,9 +157,9 @@ export class BunkerScene extends Phaser.Scene {
     return undefined;
   }
 
-  /** Everything of him, for pictures of the room without him in it. */
+  /** Everything of him (and the earth outside), for pictures of the room without them in it. */
   himself(): Phaser.GameObjects.GameObject[] {
-    return [this.player, this.shadow, this.contact, this.rim, this.marker, ...(AS_DWELLER ? this.dwellers.flatMap((d) => [...d.sprites, d.shadow, d.bubble]) : [])];
+    return [...(this.earth ? [this.earth] : []), this.player, this.shadow, this.contact, this.rim, this.marker, ...(AS_DWELLER ? this.dwellers.flatMap((d) => [...d.sprites, d.shadow, d.bubble]) : [])];
   }
   /** The usual zoom for this screen (for a room that isn't showing yet too). */
   zoomNow() {
@@ -264,6 +267,7 @@ export class BunkerScene extends Phaser.Scene {
       this.buildFloor();
       this.doors = setupDoors(this, { eastFloor: this.room.look.passage });
       this.low = buildLowWalls(this);
+      this.earth = layEarth(this);
     }
     for (const k of this.textures.getTextureKeys()) if (!tex.has(k)) this.made.tex.add(k);
     for (const a of this.anims.toJSON().anims) if (!anim.has(a.key)) this.made.anim.add(a.key);

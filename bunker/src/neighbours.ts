@@ -49,7 +49,9 @@ export function buildLowWalls(scene: BunkerScene) {
     }
     return g;
   };
-  return { nw: edge('nw', h), ne: edge('ne', w) };
+  // (An uneven room's back walls stop short of its corners.)
+  const line = scene.room.look.outline;
+  return { nw: edge('nw', line ? Math.max(...line.filter((q) => q[0] === 0).map((q) => q[1])) : h), ne: edge('ne', line ? Math.max(...line.filter((q) => q[1] === 0).map((q) => q[0])) : w) };
 }
 
 type Obj = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Visible & Phaser.GameObjects.Components.Depth & Phaser.GameObjects.Components.Transform;
