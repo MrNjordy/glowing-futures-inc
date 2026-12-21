@@ -29,7 +29,7 @@ type P3 = (u: number, v: number, z?: number) => Pt;
 const SQ = Math.SQRT2;
 
 /** An upright round thing from z0 to z1, shaded across: `cols` dark, mid, light. */
-function drum(ctx: CanvasRenderingContext2D, P: P3, u: number, v: number, r: number, z0: number, z1: number, [dark, mid, hi]: [string, string, string], top?: string) {
+export function drum(ctx: CanvasRenderingContext2D, P: P3, u: number, v: number, r: number, z0: number, z1: number, [dark, mid, hi]: [string, string, string], top?: string) {
   const [x, y] = P(u, v, 0), rx = r * HW * SQ, ry = r * HH * SQ, g = ctx.createLinearGradient(x - rx, 0, x + rx, 0);
   g.addColorStop(0, mid); g.addColorStop(0.28, hi); g.addColorStop(0.6, mid); g.addColorStop(1, dark);
   ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y - z0, rx, ry, 0, 0, Math.PI); ctx.lineTo(x - rx, y - z1); ctx.ellipse(x, y - z1, rx, ry, 0, Math.PI, 0, true); ctx.closePath(); ctx.fill();
@@ -45,7 +45,7 @@ function glass(ctx: CanvasRenderingContext2D, P: P3, u: number, v: number, r: nu
   ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(x + rx * 0.62, y - z1 + 12, Math.max(1.5, rx * 0.07), (z1 - z0) * 0.6);
   drum(ctx, P, u, v, r + 0.045, z1, z1 + 7, [BRASS[2], BRASS[1], BRASS[0]]);
 }
-function pipe(ctx: CanvasRenderingContext2D, pts: Pt[], w: number) {
+export function pipe(ctx: CanvasRenderingContext2D, pts: Pt[], w: number) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const [col, d, off] of [['#4a300c', w + 2.5, 0], ['#b8842e', w, 0], ['#f2d48a', w * 0.32, -w * 0.2]] as const) {
     ctx.strokeStyle = col; ctx.lineWidth = d; ctx.beginPath(); for (const [x, y] of pts) ctx.lineTo(x + off, y + off); ctx.stroke();

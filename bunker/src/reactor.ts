@@ -3,6 +3,7 @@ import { C, text } from './decor';
 import { HH, HW, iso } from './iso';
 import { canvas, put, rng } from './draw';
 import { cutNorth, cutWest, paintDoorFrame } from './doors';
+import { Controls } from './controls';
 import { FT, U, type Ctx, downPipe, gauge, layFloor, raiseWall, sidePipe, signPlate, valve } from './works';
 import type { BunkerScene } from './BunkerScene';
 import type { RoomContent } from './rooms';
@@ -13,7 +14,7 @@ import type { RoomContent } from './rooms';
 //
 // The landmark: a round railed pool, the core glowing at the bottom of clear water, slow
 // bubbles, REACTOR No. 1. Beside it a smaller base, capped: No. 2 · RESERVED.
-// The floor by the way in from the mine (gx 8 to 14, gy under 4.5) is kept clear for a terminal.
+// By the way in from the mine stand the reactor controls (src/controls.ts).
 
 const W = 15, H = 14, WALL_H = 440;
 const POOL = { gx: 7.3, gy: 8.0, r: 2.45, curb: 22, rail: 62, deep: 128 };
@@ -27,6 +28,7 @@ export class Reactor implements RoomContent {
   private core: Phaser.GameObjects.Image[] = [];
   private bubbles: { img: Phaser.GameObjects.Image; x: number; t: number; v: number; s: number }[] = [];
   private needle!: Phaser.GameObjects.Graphics;
+  private controls?: Controls;
 
   *build(scene: BunkerScene): Generator<void, void> {
     const rand = rng(503);
@@ -94,11 +96,14 @@ export class Reactor implements RoomContent {
       x: { min: -560, max: 560 }, y: { min: -180, max: 330 }, lifespan: 7000, speedY: { min: -16, max: -5 }, speedX: { min: -3, max: 3 },
       alpha: { start: 0, end: 0, ease: (t: number) => Math.sin(t * Math.PI) * 0.6 }, scale: { min: 0.3, max: 0.8 }, frequency: 90, tint: [0xa8ffb8, 0x7dffa0], blendMode: Phaser.BlendModes.ADD,
     }).setDepth(4600);
+    yield;
+    this.controls = new Controls(scene);
   }
 
   rad(p: { x: number; y: number }) { return 0.3 + 2.6 / (Math.max(0, Math.hypot(p.x - POOL.gx, p.y - POOL.gy) - POOL.r) + 1.4) + Math.random() * 0.05; }
 
   update(dt: number, time: number) {
+    this.controls?.update(dt, time);
     const k = 0.5 + 0.5 * Math.sin(time / 1300);
     this.glow.setAlpha(0.84 + 0.16 * k);
     this.core[0].setAlpha(0.4 + 0.14 * k); this.core[1].setAlpha(0.6 + 0.2 * k + 0.04 * Math.sin(time / 70));

@@ -30,5 +30,7 @@ Tests, in a hidden Brave with its own profile, against `HOST=127.0.0.1 PORT=8091
 - `warm-vault.mjs`: fills a new copy with what the treasury desk reads. Run it once, by itself, before the two below: it takes a few minutes.
 - `test-vault.mjs [desktop|phone|return|kinds]`: the Vault's treasury desk: holdings, maintenance, filling an auction, and back from the wallet app. Needs `fork.sh`.
 - `shots-vault.mjs [room|desk]`: the Vault in `shots/`. Needs `fork.sh`.
+- `test-bonds.mjs [desktop|phone|closed|classic|return|kinds]`: the Reactor Room's controls: bond in USDG and with NNE, redeem, claim, the desk shut, `/bonds` on the classic page, and back from the wallet app. Needs `fork.sh`. It opens bonds on the copy itself (`bonds-open.mjs`) and undoes it.
+- `shots-bonds.mjs [room|controls|closed] [desk|phone|short]`: the Reactor Room in `shots/`. Needs `fork.sh`.
 - `pension-paid.mjs`: prints `pensionRead` for `website/index.html` (USDG claimed so far). `test-paid.mjs`: that figure fills in, also when the public node refuses. Real chain, read only.
 - `test-orders.mjs`: the Schedule tab reads only the orders it needs, and approves the right amount. Made-up scheduler, no `fork.sh` needed.

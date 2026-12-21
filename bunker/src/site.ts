@@ -20,7 +20,7 @@ export const panel = { open: false, right: 0, bottom: 0, service: '' };
 
 const tell = (m: object) => { if (framed) window.parent.postMessage({ gf: 'game', ...m }, location.origin); };
 
-/** Open a service: 'shift' (the Mine console), 'pension' (the savings book), 'farm' (the mixing tank), 'vault' (the treasury desk), and later 'bonds'. */
+/** Open a service: 'shift' (the Mine console), 'pension' (the savings book), 'farm' (the mixing tank), 'vault' (the treasury desk), 'bonds' (the reactor controls). */
 export function service(id: string) {
   if (framed) tell({ type: 'service', id });
   else window.open(`https://glowingfutures.xyz/#${id}`, '_blank', 'noopener');
@@ -37,7 +37,7 @@ function bringBack(kept: unknown) {
   catch { console.error('[bunker] the employee kept with the wallet could not be read'); }
 }
 
-type Happening = 'shift-taken' | 'shift-change' | 'pension-stake' | 'pension-claim' | 'pension-withdraw' | 'farm-zap' | 'farm-stake' | 'farm-claim' | 'farm-withdraw' | 'vault-fill' | 'vault-run';
+type Happening = 'shift-taken' | 'shift-change' | 'pension-stake' | 'pension-claim' | 'pension-withdraw' | 'farm-zap' | 'farm-stake' | 'farm-claim' | 'farm-withdraw' | 'vault-fill' | 'vault-run' | 'bonds-bond' | 'bonds-redeem' | 'bonds-claim';
 const hearers = new Set<(what: Happening) => void>();
 /** Hear when something happened at a service; stops when `life` ends. */
 export function onHappening(f: (what: Happening) => void, life: AbortSignal) {

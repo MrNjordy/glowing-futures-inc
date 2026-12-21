@@ -1,5 +1,6 @@
 // The bunker as the website's entrance: the landing's door, the game in its frame, the Service Desk, the Mine's
-// Shift Console, the Pension Office's savings book, Hydroponics' mixing tank and the Vault's treasury desk.
+// Shift Console, the Pension Office's savings book, Hydroponics' mixing tank, the Vault's treasury desk and the Reactor Room's
+// controls.
 //
 // The page keeps the wallet and every transaction. The game (bunker/, built into website/bunker/) only says which
 // service somebody asked for, and is told what to react to; the two talk by message, same origin only
@@ -100,6 +101,20 @@
       <div data-slot="auctions"></div>
       <p class="vd-word" data-for="ops">The company's money moves in steps, and somebody has to set them off. Anybody may.</p>
       <div data-slot="ops"></div>
+    </div>
+  </section>
+
+  <section class="rc" id="rc" role="dialog" aria-label="Reactor Controls" tabindex="-1" hidden>
+    <header class="rc-top"><div class="rc-title"><b>Reactor Controls</b><span>What goes in stays in</span></div><div data-slot="tag"></div><div data-slot="how"></div><button type="button" class="bk-x" data-close aria-label="Step away from the reactor controls">Close</button></header>
+    <div class="rc-pipe" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="rc-body" id="rc-body">
+      <div class="rc-board">
+        <div class="rc-lamp" id="rc-lamp"><i aria-hidden="true"></i><div data-slot="state"></div></div>
+        <div class="rc-dials"><div data-slot="price"></div><div data-slot="left"></div><div data-slot="back"></div><div data-slot="tvl"></div></div>
+        <div class="rc-small"><div data-slot="nne"></div><div data-slot="vest"></div><div data-slot="age"></div></div>
+      </div>
+      <div class="rc-desk"><p class="rc-word" id="rc-word">Bring USDG, or NNE with USDG, and take CAPS at a discount, released over a few days. What you bring stays in the reactor for good.</p><div data-slot="desk"></div></div>
+      <div data-slot="status"></div>
     </div>
   </section>
 </div>`.replace(/(\d)\.500/g, "$1.5"));
@@ -229,6 +244,11 @@
     vault: { room: "vault", el: $("vd"), pieces: [["tag", "#ro-tag"], ["readout", "#v-readout"], ["auctions", "#v-auctions"], ["ops", "#v-ops"]],
       // Pressing a tab makes the page read the chain again. The Reactor has a room of its own, so its tab isn't on the desk.
       opened() { setTab(TABS.find(t => !$("v-" + t).hidden) || "readout"); }, closed() { $("fill-dlg").close(); } },
+    bonds: { room: "reactor", el: $("rc"), pieces: [
+      ["tag", "#r-tag"], ["how", "#v-reactor .howto-link"], ["state", "#r-state", ".cell"], ["price", "#r-price", ".cell"], ["left", "#r-left", ".cell"], ["back", "#r-back", ".cell"],
+      ["tvl", "#r-tvl", ".cell"], ["nne", "#r-nne", ".cell"], ["vest", "#r-vest", ".cell"], ["age", "#r-age", ".cell"], ["desk", "#v-reactor .r-desk"], ["status", "#r-status"]],
+      // The bonds' code reads the chain while its tab is up, or this screen (index.html, "here"); told now, it reads at once.
+      opened() { $("rc-body").scrollTop = 0; window.dispatchEvent(new Event("reactor-shown")); } },
   };
   let open = null, borrowed = [], backTo = null;
   function borrow(s) {
@@ -332,11 +352,22 @@
   vd.querySelectorAll(".vd-keys button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
   const counted = what => post({ type: "happened", what });
 
+  // ---------- the reactor controls ----------
+  // The page's bonds code fills in every figure; the lamp follows what it says of the reactor, and the lights go up when something goes through.
+  const readLamp = () => { $("rc-lamp").dataset.on = /online/i.test($("r-state").textContent) ? "yes" : /offline/i.test($("r-state").textContent) ? "no" : ""; };
+  new MutationObserver(readLamp).observe($("r-state"), { childList: true, characterData: true, subtree: true }); readLamp();
+  let surgeOff = 0;
+  function surge(what) {
+    post({ type: "happened", what });
+    const s = $("rc"); s.classList.add("surge"); clearTimeout(surgeOff); surgeOff = setTimeout(() => s.classList.remove("surge"), 5000);
+  }
+
   // Who keeps a record on the chain of what each address did there, and where.
   const COUNTERS = {
     pension: { at: LIVE.pension, from: "Message from the Pension Office", done: stampBook },
     farm: { at: LIVE.farm && LIVE.farm.farm, from: "Message from Hydroponics", done: boil },
     vault: { from: "Message from the Treasury", done: counted },
+    bonds: { from: "Message from the Reactor Room", done: surge },
   };
   const counter = kind => COUNTERS[String(kind || "").split("-")[0]];
 
@@ -487,7 +518,7 @@
     ["Pension Office", [{ label: "Employee Pension", note: "Your savings book: stake, claim, withdraw", go: () => openService("pension") }]],
     ["Hydroponics", [{ label: "Hazard Pay", note: "The mixing tank: zap in, stake LP, claim, withdraw", go: () => openService("farm") }]],
     ["Vault", [{ label: "The Treasury", note: "The treasury desk: holdings, auctions, operations", go: () => openService("vault") }]],
-    ["Reactor Room", [old("Reactor bonds", "Bond, redeem, your notes", "/bonds")]],
+    ["Reactor Room", [{ label: "Reactor bonds", note: "The reactor controls: bond, redeem, your notes", go: () => openService("bonds") }]],
     ["Lobby", [{ label: "Company radio", note: "Off", id: "dk-radio", go: () => $("radio-btn").click() },
       { label: "CAPS contract address", note: "Copy it", id: "dk-ca", go: () => { $("ca-addr").click(); $("dk-ca").querySelector("small").textContent = "Copied"; } },
       old("Prospectus", "The company, its accounts and its plans", "#company"), old("Public information films", "Three on file", "#home"),
@@ -561,9 +592,13 @@
   const STAKING = { "0xa694fc3a": "stake", "0x3d18b912": "claim", "0x2e1a7d4d": "withdraw", "0xe9fad8ee": "withdraw" };
   // Filling an auction in USDG or in the asset itself, and running the maintenance: these calls are like no others.
   const VAULT_KINDS = { "0xb4387ca9": "vault-fill", "0x445837f3": "vault-fill", "0xd0b775af": "vault-run" };
+  // Bonding in USDG or with NNE, and claiming, at the bond desk; redeeming, at the reactor's own vault.
+  const BOND_KINDS = { "0x6f197e7c": "bonds-bond", "0xe7aa8897": "bonds-bond", "0x4e71d92d": "bonds-claim" };
   const kindOf = tx => {
     const f = (tx.data || "").slice(0, 10), to = a => !!a && String(tx.to).toLowerCase() === a.toLowerCase();
     if (VAULT_KINDS[f]) return VAULT_KINDS[f];
+    if (LIVE.reactor && to(LIVE.reactor.bonds)) return BOND_KINDS[f] || "other";
+    if (LIVE.reactor && to(LIVE.reactor.vault)) return f === "0x1170637a" ? "bonds-redeem" : "other";
     for (const c in COUNTERS) if (to(COUNTERS[c].at)) return STAKING[f] ? c + "-" + STAKING[f] : "other";
     if (LIVE.farm && to(LIVE.farm.zap)) return f === "0x1cf2cc31" ? "farm-zap" : "other";
     return KINDS[f] || "other";
@@ -600,7 +635,9 @@
     "pension-withdraw": "Your withdrawal went through. The CAPS are in your wallet.",
     "farm-zap": "Clocked in. Your liquidity is mixed, staked and on the line.", "farm-stake": "Your LP is on the line. Hazard pay starts now.",
     "farm-claim": "Your hazard pay is in your wallet.", "farm-withdraw": "Your withdrawal went through. The LP is in your wallet.",
-    "vault-fill": "Auction filled. The USDG is in your wallet and the asset is in the vault.", "vault-run": "Your maintenance request reached the chain. The list under Operations shows what is left to do.", other: "Your request went through.",
+    "vault-fill": "Auction filled. The USDG is in your wallet and the asset is in the vault.", "vault-run": "Your maintenance request reached the chain. The list under Operations shows what is left to do.",
+    "bonds-bond": "Bonded. Your CAPS are released over the next days: see Notes.", "bonds-claim": "The CAPS released so far are in your wallet.",
+    "bonds-redeem": "Your CAPS are decommissioned. Your share of the vault and the reactor is in your wallet.", other: "Your request went through.",
   };
   /** true: it went through. false: it reached the chain and failed. null: no sign of it yet. */
   async function outcome(n) {
@@ -627,9 +664,11 @@
       if (logs && logs.length) return true;
       return logs && Date.now() - (n.movedAt || (n.movedAt = Date.now())) > 15000 ? false : null;
     }
-    if (counter(n.kind) && counter(n.kind).at && n.block) {   // the pension and the farm note everything in and out under his address (a zap stakes for him, so it's there too)
+    // The pension and the farm note everything in and out under his address (a zap stakes for him, so it's there too); so do the bond desk and the reactor's vault, whichever he asked.
+    const book = counter(n.kind) && (counter(n.kind).at || (n.kind.startsWith("bonds-") && n.to));
+    if (book && n.block) {
       if (!moved) return null;
-      const logs = await ask("eth_getLogs", [{ address: counter(n.kind).at, topics: [null, "0x" + pad(n.from)], fromBlock: n.block, toBlock: "latest" }]);
+      const logs = await ask("eth_getLogs", [{ address: book, topics: [null, "0x" + pad(n.from)], fromBlock: n.block, toBlock: "latest" }]);
       if (logs && logs.length) return true;
       return logs && Date.now() - (n.movedAt || (n.movedAt = Date.now())) > 15000 ? false : null;
     }

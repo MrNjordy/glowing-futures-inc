@@ -4435,10 +4435,11 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   $("r-x-max").addEventListener("click", () => { if (!me) return; $("r-x-input").value = fromUnits(me.caps, 18); $("r-x-input").dispatchEvent(new Event("input")); });
   $("r-x-avail").addEventListener("click", () => $("r-x-max").click());
 
-  const here = () => location.hash === "#vault" && !document.hidden && !$("v-reactor").hidden;
+  // on its tab here, or on the reactor controls' screen in the bunker, which borrows the pieces
+  const here = () => !document.hidden && (location.hash === "#vault" ? !$("v-reactor").hidden : /^#bunker\/\w+\/bonds$/.test(location.hash));
   async function load() { if (!here()) return; await loadState(); await loadMe(); }
   showTab(); load();
-  window.addEventListener("hashchange", load);
+  window.addEventListener("hashchange", load); window.addEventListener("reactor-shown", load);
   $("v-tab-reactor").addEventListener("click", () => setTimeout(load));
   document.addEventListener("visibilitychange", load);
   window.addEventListener("stock-prices", refresh); window.addEventListener("caps-price", refresh);

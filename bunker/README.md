@@ -311,7 +311,12 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
 - **Reactor Room** (`?room=reactor`, `src/reactor.ts`): 15×14, the tallest walls in the
   shelter, catwalks across them and their shadows; steel grating over a deep green glow,
   so the light comes from below; gauges, valve wheels, pipes as thick as a man, and a wall
-  dial: "RADIATION LEVEL: CHEERFUL". Floor by the mine's door is left clear for a terminal.
+  dial: "RADIATION LEVEL: CHEERFUL".
+  - *To use:* the reactor controls (`src/controls.ts`), by the mine's door: a bench with a
+    grating for a top, a fuel rod in a glass, an output dial, a tray of CAPS and a red
+    valve wheel. It opens the page's screen for bonding, redeeming and claiming
+    (`service('bonds')`); when something goes through, the wheel spins, the rod goes down
+    and the counter ticks.
   - *Landmark:* a round railed pool of clear water, the core glowing at the bottom, slow
     bubbles: "REACTOR No. 1". Beside it a smaller capped base: "No. 2 · RESERVED".
 - **Cooling Tunnel** (`?room=cooling`, `src/cooling.ts`): from the Reactor Room round to
