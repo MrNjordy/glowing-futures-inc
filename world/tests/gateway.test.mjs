@@ -1,0 +1,217 @@
+// The gateway without a network: the way in, takeovers, limits, routing and frames, on both storages.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { chance, load, store as stored } from './harness-more.mjs';
+import { CLOSED, Hall, LIMITS, PROTOCOL, read, write } from './lines.mjs';
+import { each } from './story.mjs';
+
+const { choices } = load('bunker/src/employeeData.js');
+const hall = () => new Hall(new stored.MemoryStore());
+const humans = (tab) => [...tab.actors.values()].filter((a) => a.kind === 'human');
+
+test('coming in: secret, welcome, place, then the whole room, in that order', () => {
+  const h = hall(), a = h.tab('alice').in(), b = h.tab('bob').in();
+  assert.deepEqual(b.heard.slice(0, 4).map((m) => m.type), ['session', 'welcome', 'placed', 'snapshot']); assert.deepEqual(Object.keys(b.heard[1]).sort(), ['clock', 'permanent', 'type']);
+  assert.equal(a.heard.at(-1).type === 'joined' || a.heard.some((m) => m.type === 'joined' && m.id === b.self), true); h.run(200);
+  a.matches(); b.matches(); assert.equal(humans(a).length, 2); assert.notDeepEqual(a.looks.get(a.self), a.looks.get(b.self));
+  assert.deepEqual(a.looks.get(a.self), h.tickets.issue('alice').look);
+  // A look of one's own: only the creator's traits, the rest as the made-up employee has them.
+  const c = h.tab('carol').hello({ look: { hair: 5, skin: 99, wallet: 7 } }); h.pass(); assert.deepEqual(c.looks.get(c.self), { ...h.tickets.issue('carol').look, hair: 5 });
+  for (const as of ['alice', 'bob', 'carol', 'dave', undefined]) { const { look } = h.tickets.issue(as); for (const [k, of] of Object.entries(choices)) assert.ok(look[k] < of.length, k); }
+});
+
+test('no way in without proof: each is refused and changes nothing', () => {
+  const h = hall(), a = h.tab('alice').in(), before = h.world.view('lobby').actors.length;
+  const t = h.tickets.issue('bob').ticket, tries = [
+    [{ type: 'hello', v: PROTOCOL, ticket: 'x'.repeat(43) }, CLOSED.gone], [{ type: 'hello', v: PROTOCOL, resume: 'x'.repeat(43) }, CLOSED.gone],
+    [{ type: 'hello', v: 1, ticket: t }, CLOSED.version], [{ type: 'hello', v: 99, other: 1 }, CLOSED.version], [{ type: 'hello', ticket: t }, CLOSED.invalid],
+    [{ type: 'hello', v: PROTOCOL, ticket: t, resume: a.secret }, CLOSED.version], [{ type: 'hello', v: PROTOCOL, ticket: t, as: 'alice' }, CLOSED.version],
+    [{ type: 'takeover', challenge: 'x'.repeat(43) }, CLOSED.invalid], [{ type: 'move', seq: 1, visit: 1, x: 1, y: 1, facing: 'S', moving: false }, CLOSED.invalid], [{ type: 'ready' }, CLOSED.invalid], ['nonsense', CLOSED.invalid], ['', CLOSED.invalid], ['null', CLOSED.invalid], ['[]', CLOSED.invalid]];
+  for (const [m, code] of tries) { const x = h.tab().connect().raw(m); h.pass(); assert.equal(x.closed, code, JSON.stringify(m)); assert.ok(!x.heard.some((k) => k.type === 'session')); }
+  assert.equal(h.tab().connect().raw({ type: 'hello', v: 1, ticket: t }).last.need, PROTOCOL);
+  assert.equal(h.world.view('lobby').actors.length, before);
+  // Refused for its version, the ticket is still good; used, or too old, it isn't.
+  const b = h.tab().connect().raw({ type: 'hello', v: PROTOCOL, ticket: t }); h.pass(); assert.ok(b.secret);
+  const again = h.tab().connect().raw({ type: 'hello', v: PROTOCOL, ticket: t }); assert.equal(again.closed, CLOSED.gone);
+  const old = h.tickets.issue('dave').ticket; h.run(59_900); const late = h.tickets.issue('carol').ticket; h.run(100);
+  assert.equal(h.tab().connect().raw({ type: 'hello', v: PROTOCOL, ticket: old }).closed, CLOSED.gone); assert.equal(h.tab().connect().raw({ type: 'hello', v: PROTOCOL, ticket: late }).closed, undefined);
+  // One made by another start of the server.
+  const other = hall().tickets.issue('alice').ticket; h.secrets.make(); assert.equal(h.tab().connect().raw({ type: 'hello', v: PROTOCOL, ticket: other + 'z' }).closed, CLOSED.gone);
+  assert.equal(h.tickets.issue('mallory'), undefined); assert.equal(h.tickets.issue('constructor'), undefined);
+  let n = 0; while (h.tickets.issue()) n++; assert.ok(n <= 32); h.run(60_000); assert.ok(h.tickets.issue()); assert.equal(a.closed, undefined);
+});
+
+test('a second tab is offered the place, and only gets it by asking; the first stops', () => {
+  const h = hall(), one = h.tab('alice').in(), two = h.tab('alice').hello(); one.walk(8, 9); const { self } = one;
+  assert.deepEqual(two.types(), ['taken']); h.run(3000); assert.equal(one.closed, undefined); assert.deepEqual(two.types(), ['taken']);
+  const was = one.secret; two.takeover(); h.pass();
+  assert.deepEqual(one.last, { type: 'replaced' }); assert.equal(one.closed, CLOSED.replaced); assert.deepEqual(two.types(), ['taken', 'session', 'welcome', 'placed']); assert.deepEqual([two.self, two.x], [self, 8]);
+  // The first one's secret, its late close and its last words count for nothing.
+  one.line.lost(); one.line.text('{}'); assert.equal(h.tab().resume(was).closed, CLOSED.gone);
+  h.run(16_000); assert.equal(two.closed, undefined); two.matches(); assert.equal(humans(two).length, 1);
+  assert.equal(two.takeover().closed, CLOSED.invalid, 'an offer is good once');
+});
+
+test('takeovers racing: one holder, one actor, and whoever lost has to ask again', () => {
+  for (const order of [[0, 1, 2], [2, 1, 0], [1, 0, 2]]) {
+    const h = hall(), first = h.tab('alice').in(), tabs = [0, 1, 2].map(() => h.tab('alice').hello()); h.pass(); const offers = tabs.map((t) => t.challenge);
+    for (const i of order) tabs[i].takeover(); h.run(200);
+    const [won, ...lost] = order.map((i) => tabs[i]);
+    assert.ok(won.secret); assert.equal(first.closed, CLOSED.replaced); for (const t of lost) { assert.equal(t.secret, undefined); assert.equal(t.closed, undefined); assert.ok(!offers.includes(t.challenge)); assert.deepEqual(t.types(), ['taken', 'taken']); }
+    h.run(2000); assert.equal(won.closed, undefined); assert.equal(humans(won).length, 1);
+    // An offer made to one connection is no use to another.
+    assert.equal(lost[0].takeover(lost[1].challenge).closed, CLOSED.invalid); lost[1].takeover(); h.pass(); assert.ok(lost[1].secret); assert.equal(won.closed, CLOSED.replaced);
+    assert.deepEqual(h.world.view('lobby').actors.filter((a) => a.kind === 'human').length, 1);
+  }
+  // The first tab comes back with its secret in the very moment someone takes over, either way round.
+  for (const early of [true, false]) {
+    const h = hall(), one = h.tab('alice').in(), two = h.tab('alice').hello(); h.pass(); one.drop(); const back = h.tab('alice');
+    if (early) { back.resume(one.secret); two.takeover(); } else { two.takeover(); back.resume(one.secret); }
+    h.run(200); assert.deepEqual([!!back.secret, !!two.secret], [early, !early]); assert.equal(back.closed, early ? undefined : CLOSED.gone); assert.equal(two.closed, undefined);
+  }
+});
+
+test('a copied secret works once; a tab that was replaced isn\'t let back by it', () => {
+  const h = hall(), a = h.tab('alice').in(), copy = h.tab().resume(a.secret), third = h.tab().resume(a.secret); h.pass();
+  assert.equal(third.closed, CLOSED.gone); assert.equal(a.closed, CLOSED.replaced); assert.ok(copy.secret); assert.notEqual(copy.secret, a.secret);
+  assert.equal(h.tab().resume(a.secret).closed, CLOSED.gone); h.run(1000); assert.equal(copy.closed, undefined);
+});
+
+test('the new secret never arrives: the old one works again once that connection is gone, and not after it is confirmed', () => {
+  const h = hall(), a = h.tab('alice').in(), first = a.secret;
+  a.drop(); const lost = h.tab().resume(first); h.pass(); assert.ok(lost.secret); // the browser never saw it
+  assert.equal(h.tab().resume(first).closed, CLOSED.gone, 'still held');
+  lost.drop(); const b = h.tab().resume(first); h.pass(); assert.ok(b.secret); assert.equal(b.self, a.self);
+  assert.equal(h.tab().resume(lost.secret).closed, CLOSED.gone, 'nor does the one that got lost');
+  b.raw({ type: 'ready' }).drop(); assert.equal(h.tab().resume(first).closed, CLOSED.gone); const c = h.tab().resume(b.secret); h.pass(); assert.ok(c.secret);
+  // Any other message confirms it too.
+  const d = h.tab().resume(c.secret); h.pass(); d.ask({ type: 'bell' }); d.drop(); assert.equal(h.tab().resume(c.secret).closed, CLOSED.gone);
+  // And hanging up before the answer comes changes nothing.
+  const e = h.tab().resume(d.secret); e.drop(); h.pass(); const f = h.tab().resume(d.secret); h.pass(); assert.ok(f.secret); assert.equal(f.self, a.self);
+});
+
+test('hanging up on the way in leaves a place that can be taken up again, then is gone', () => {
+  const h = hall(); h.tab('alice').hello().drop(); h.pass(); assert.ok(h.world.occupation('mock-alice', true));
+  const b = h.tab('alice').hello(); h.pass(); assert.deepEqual(b.types(), ['taken']); b.takeover(); h.pass(); assert.ok(b.secret); b.drop();
+  const c = h.tab('alice').hello(); h.pass(); assert.deepEqual(c.types(), ['taken']); h.run(15_000); // over while they thought about it
+  c.takeover(); h.pass(); assert.deepEqual(c.types(), ['taken', 'gone']); h.tab('alice').in(); assert.equal(h.tab().resume(b.secret).closed, CLOSED.gone);
+});
+
+each('fifteen seconds, by the secret: the same place at 14,999 ms, a new start at 15,000', (_, kind) => {
+  for (const offset of [0, 25]) for (const away of [14_990, 14_999, 15_000, 15_010]) for (const stall of [false, true]) {
+    const h = new Hall(kind.make()), a = h.tab('alice').in(), b = h.tab('bob').in(); a.walk(8, 8); const from = b.heard.length;
+    h.t += offset; a.drop(); const back = h.t + away;
+    if (!stall) while (h.t + 100 <= back) h.pass();
+    h.t = back; const c = h.tab('alice').resume(a.secret); h.t += stall ? 700 : 40; h.gate.pass();
+    const held = away < 15_000, lefts = b.heard.slice(from).filter((m) => m.type === 'left').length; h.run(200);
+    if (held) { assert.equal(c.self, a.self); assert.equal(c.pose.x, 8); assert.equal(lefts, 0); }
+    else { assert.deepEqual([c.closed, lefts], [CLOSED.gone, 1]); const d = h.tab('alice').in(); assert.notEqual(d.self, a.self); assert.equal(d.room, 'lobby'); assert.equal(h.tab().resume(a.secret).closed, CLOSED.gone); }
+    b.matches(); h.gate.stop(); h.store.drop();
+  }
+});
+
+test('a line that goes silent counts as lost ten seconds after its last word, once; our own stall doesn\'t', () => {
+  const h = hall(), a = h.tab('alice').in(), b = h.tab('bob').in(); h.run(20_000); assert.equal(a.closed, undefined); assert.ok(a.pings >= 3 && a.pings <= 5);
+  a.answers = false; a.ask({ type: 'bell' }); const word = h.t - 100, mark = b.heard.length, conn = 'c1';
+  while (h.world.where(conn)) { h.pass(); assert.ok(h.t < word + 11_000); } assert.equal(a.closed, 'cut'); const noticed = h.t; assert.ok(noticed - word >= 10_000 && noticed - word <= 10_300, `${noticed - word}`);
+  const left = () => b.heard.slice(mark).filter((m) => m.type === 'left').length;
+  a.line.lost(); // its close comes at last, and is no news
+  while (!left()) { h.pass(); assert.ok(h.t < noticed + 16_000); } assert.ok(h.t - noticed >= 14_900 && h.t - noticed <= 15_200, `${h.t - noticed}`); h.run(20_000); assert.equal(left(), 1);
+  // Silent, but back with the secret while the server still thinks the old line is up.
+  b.answers = false; h.run(3000); const c = h.tab('bob').resume(b.secret); h.pass(); assert.equal(b.closed, CLOSED.replaced); assert.equal(c.self, b.self); b.line.lost(); h.run(30_000); assert.equal(c.closed, undefined);
+  // The server stood still for a minute: nobody is blamed for it.
+  c.answers = false; h.pass(60_000); assert.equal(c.closed, undefined); h.run(9000); assert.equal(c.closed, undefined); h.run(1500); assert.equal(c.closed, 'cut');
+});
+
+test('limits: each closes that connection and leaves the other alone', () => {
+  const h = hall(), b = h.tab('bob').in(), fine = () => { const n = b.rev; h.run(400); assert.equal(b.closed, undefined); assert.ok(b.rev > n); b.matches(); };
+  const quiet = h.tab().connect(); h.run(4900); assert.equal(quiet.closed, undefined); h.run(100); assert.equal(quiet.closed, CLOSED.waited); fine();
+  const slow = h.tab('bob').hello(); h.run(59_900); assert.equal(slow.closed, undefined); h.run(200); assert.equal(slow.closed, CLOSED.waited); fine();
+  let a = h.tab('alice').in(); for (let i = 0; i < 39; i++) a.move(a.x, a.y); assert.equal(a.closed, undefined); a.move(a.x, a.y); a.move(a.x, a.y); assert.equal(a.closed, CLOSED.flooded); fine();
+  a = h.tab('alice').resume(a.secret); h.pass(); assert.ok(a.pose);
+  for (let i = 0; i < 100 && !a.closed; i++) { a.move(a.x, a.y); a.move(a.x, a.y); a.move(a.x, a.y); h.pass(); } assert.equal(a.closed, CLOSED.flooded, '30 a second is too many'); fine();
+  a = h.tab('alice').resume(a.secret); h.pass(); for (let i = 0; i < 100; i++) { a.move(a.x, a.y); a.move(a.x, a.y); h.pass(); } assert.equal(a.closed, undefined, '20 a second isn\'t'); fine();
+  a.raw({ type: 'move', seq: 1 }); assert.equal(a.closed, CLOSED.invalid); fine();
+  const many = Array.from({ length: LIMITS.connections - 1 }, () => h.tab().connect()); assert.equal(h.gate.full, true); assert.ok(many.every((m) => m.closed === undefined)); assert.equal(h.tab().connect().closed, CLOSED.full); fine();
+});
+
+test('a slow browser: frames wait, one whole one catches it up, and it is cut if it never does', () => {
+  const h = hall(), a = h.tab('alice').in(), b = h.tab('bob').in(); a.buffered = LIMITS.skip + 1; const n = a.heard.filter((m) => /snapshot|delta/.test(m.type)).length; b.walk(12, 9); b.ask({ type: 'travel', to: 'mine' }); const back = b.ask.bind(b); h.run(2500); back({ type: 'travel', to: 'lobby' }); h.run(400);
+  assert.equal(a.heard.filter((m) => /snapshot|delta/.test(m.type)).length, n); a.buffered = 0; h.run(200); assert.equal(a.heard.filter((m) => /snapshot|delta/.test(m.type))[n].type, 'snapshot'); h.run(200); a.matches(); assert.equal(humans(a).length, 2);
+  a.buffered = LIMITS.full + 1; h.pass(); assert.equal(a.closed, 'cut'); h.run(15_200); b.matches(); assert.equal(humans(b).length, 1);
+});
+
+test('resync: one whole frame, looks and all, and no words from before', () => {
+  const h = hall(), a = h.tab('alice').in(), b = h.tab('bob').in(); h.run(200); const n = a.heard.length;
+  a.raw({ type: 'resync', visit: a.visit }).raw({ type: 'resync', visit: a.visit }).raw({ type: 'resync', visit: a.visit + 1 }); h.run(400);
+  const frames = a.heard.slice(n).filter((m) => /snapshot|delta/.test(m.type)); assert.deepEqual(frames.map((m) => m.type), ['snapshot', 'delta']); assert.ok(frames[0].actors.filter((x) => x.kind === 'human').every((x) => Object.keys(x.look).length === 21)); a.matches(); assert.ok(b);
+  assert.deepEqual(Object.keys(frames[0]).sort(), ['ack', 'actors', 'moved', 'pose', 'rev', 'tick', 'type', 'visit']); assert.deepEqual(Object.keys(frames[1]).sort(), ['ack', 'base', 'changed', 'gone', 'moved', 'pose', 'rev', 'tick', 'type', 'visit']);
+});
+
+test('Doris can\'t be talked to, or held up, and trying costs nothing', () => {
+  const h = hall(), a = h.tab('alice').in(); a.walk(5, 9); const busy = () => h.world.view('lobby').actors.find((x) => x.id === 'doris')?.busy;
+  for (const m of [{ type: 'talk.request', npc: 'doris' }, { type: 'approach', npc: 'doris' }, { type: 'talk.say', conv: 1, text: 'hello', act: 'x' }, { type: 'talk.end', conv: 1 }]) assert.deepEqual([a.ask(m).why, a.last.type !== 'talk.grant'], ['unavailable', true]);
+  assert.ok(!busy()); assert.equal(h.world.recall('mock-alice', true).bond.familiarity, 0); assert.equal(a.closed, undefined); assert.equal(a.ask({ type: 'bell' }).type, 'bell');
+});
+
+test('coming in and going out, only the fields that are agreed', () => {
+  const ok = { type: 'move', seq: 1, visit: 1, x: 1, y: 1, facing: 'S', moving: true }; assert.ok(read(JSON.stringify(ok)).message);
+  for (const bad of [{ ...ok, extra: 1 }, { ...ok, seq: 0 }, { ...ok, seq: 1.5 }, { ...ok, x: '1' }, { ...ok, x: null }, { ...ok, facing: 'UP' }, { ...ok, moving: 1 }, { ...ok, visit: undefined }, { type: 'door', seq: 1, visit: 1, to: 'west' }, { type: 'travel', seq: 1, to: 'mine' }, { type: 'travel', seq: 1, visit: 1, to: 'mine', by: 'foot' },
+    { type: 'talk.request', seq: 1, visit: 1, npc: 'bea' }, { type: 'talk.request', seq: 1, visit: 1, npc: 'bea', act: 'hello there' }, { type: 'constructor' }, { type: '__proto__' }, { type: 'erase', key: 'x' }, { type: 'join' }, { type: 1 }, 5, 'x', [ok]]) assert.equal(read(JSON.stringify(bad)), undefined, JSON.stringify(bad));
+  assert.equal(read('{"type":"move","seq":1,"visit":1,"x":1e999,"y":1,"facing":"S","moving":true}'), undefined);
+  assert.equal(read('{"type":"bell","seq":1,"visit":1,"__proto__":{"a":1}}'), undefined);
+  // The world's own object with more in it than it should have.
+  const secret = { key: 'p:mock-alice', observers: ['p:x'], conv: 7 };
+  assert.deepEqual(write({ conn: 'c9', visit: 3, message: { type: 'line', room: 'lobby', id: 'bea', line: 'Hello', ...secret } }), { type: 'line', room: 'lobby', id: 'bea', line: 'Hello', visit: 3 });
+  assert.deepEqual(write({ conn: 'c9', visit: 3, message: { type: 'welcome', permanent: true, clock: { utc: 1, day: 'd', cycle: 1, phase: 1, ...secret }, ...secret } }), { type: 'welcome', permanent: true, clock: { utc: 1, day: 'd', cycle: 1, phase: 1 } });
+  for (const type of ['talk.grant', 'talk.reply', 'talk.closed', 'taken', 'event', 'constructor']) assert.equal(write({ conn: 'c9', message: { type, ...secret } }), undefined);
+});
+
+each('storage fails in the tick someone comes in, talks and leaves: only `stale` goes out, then all can come back', (store) => {
+  const h = new Hall(store), a = h.tab('alice').in(), b = h.tab('bob').in(); a.walk(5, 9);
+  for (let i = 0; ; i++) { const bea = h.world.view('lobby').actors.find((x) => x.id === 'bea'); if (bea && !bea.busy && Math.hypot(bea.x - 5, bea.y - 9) < 1.7) break; assert.ok(i < 20_000); h.pass(); }
+  const c = h.tab('carol'), marks = [a.heard.length, b.heard.length]; store.fuse.arm(1, 'before');
+  c.hello(); a.post({ type: 'talk.request', npc: 'bea', act: 'one' }); b.post({ type: 'travel', to: 'mine' }); h.pass(34);
+  assert.deepEqual([a.heard.slice(marks[0]), b.heard.slice(marks[1]), c.heard], [[{ type: 'stale' }], [{ type: 'stale' }], [{ type: 'stale' }]]); assert.deepEqual([a.closed, b.closed, c.closed], Array(3).fill(CLOSED.stale));
+  assert.equal(h.world.recall('mock-alice', true)?.visits.bea ?? 0, 0); assert.equal(h.tab().resume(a.secret).closed, CLOSED.gone);
+  h.pass(); const d = h.tab('alice').in(); assert.equal(d.room, 'lobby'); d.walk(5, 9); h.run(200); d.matches();
+});
+
+test('what B hears in a busy hour: their own stay, nobody\'s secrets, answers or names, and the picture always whole', () => {
+  const h = hall(), rand = chance(5), b = h.tab('bob').in(), others = ['alice', 'carol', 'dave'].map((as) => h.tab(as)), given = new Set(), told = new Set(); let on = b, mine = new Set([b.secret]), all = [], answers = 0, moves = 0, checks = 0;
+  const swap = (next) => { all.push(...on.heard); on = next; };
+  for (let i = 0; i < 18_000; i++) {
+    for (const o of others) {
+      const r = rand(); if (o.secret) given.add(o.secret); if (o.challenge) given.add(o.challenge);
+      if (!o.wire || o.closed) { if (r < 0.02) { o.away && r < 0.01 ? o.resume() : o.hello(); o.away = false; } continue; }
+      if (o.last?.type === 'taken') { if (r < 0.1) o.takeover(); continue; }
+      if (!o.visit || !o.pose) continue;
+      if (r < 0.003) { o.away = true; o.drop(); } else if (r < 0.01) { o.post({ type: 'travel', to: rand() < 0.5 ? 'lobby' : 'mine' }); }
+      else if (r < 0.06) { const near = [...o.actors.values()].find((x) => x.kind === 'staff' && Math.hypot(x.x - o.pose.x, x.y - o.pose.y) < 1.8); if (near) o.post({ type: 'talk.request', npc: near.id, act: 'act-' + i + o.as }); }
+      else if (r < 0.2) { const s = [...o.actors.values()].find((x) => x.kind === 'staff'); if (s) { const dx = s.x - o.pose.x, dy = s.y - o.pose.y, d = Math.hypot(dx, dy) || 1; o.post({ type: 'move', x: o.pose.x + dx / d * 0.3, y: o.pose.y + dy / d * 0.3, facing: 'S', moving: true }); } }
+      for (const m of o.heard) if (m.type === 'answer') { told.add(m.line); answers++; } o.heard = [o.heard.at(-1)].filter(Boolean);
+    }
+    const r = rand(); if (r < 0.002) { const next = h.tab('bob').resume(on.secret); h.pass(); mine.add(next.secret); swap(next); } else if (r < 0.006) on.raw({ type: 'resync', visit: on.visit }); else if (r < 0.01 && on.pose) { on.post({ type: 'travel', to: on.room === 'lobby' ? 'mine' : 'lobby' }); moves++; }
+    h.pass(); if (i % 2) { on.matches(); checks++; }
+  }
+  all.push(...on.heard); assert.ok(answers > 5 && moves > 20 && checks > 8000, JSON.stringify([answers, moves, checks]));
+  const text = JSON.stringify(all.filter((m) => m.type !== 'session')); for (const s of [...given, ...mine]) assert.ok(!text.includes(s)); assert.ok(!/mock-|visitor-|"p:|"s:|"c\d+"/.test(text));
+  assert.ok(all.filter((m) => m.type === 'session').every((m) => mine.has(m.resume) || m.resume === b.secret)); assert.ok(!all.some((m) => m.type === 'answer'));
+  // Nothing a colleague said to someone else alone was said to the room either.
+  const said = new Set(all.filter((m) => m.type === 'line').map((m) => m.line)); for (const line of told) assert.ok(!said.has(line), line);
+  const allowed = { session: ['v', 'resume'], welcome: ['permanent', 'clock'], placed: ['room', 'visit', 'self', 'x', 'y', 'seq'], refused: ['seq', 'why', 'at', 'visit'], joined: ['room', 'id', 'visit'], left: ['room', 'id', 'visit'], line: ['room', 'id', 'line', 'visit'], emote: ['room', 'id', 'emote', 'visit'], clock: ['utc', 'day', 'cycle', 'phase'], replaced: [],
+    snapshot: ['visit', 'rev', 'tick', 'ack', 'moved', 'pose', 'actors'], delta: ['visit', 'rev', 'base', 'tick', 'ack', 'moved', 'pose', 'changed', 'gone'] };
+  const actor = { human: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'look'], staff: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'busy'], doris: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'busy', 'home'], pet: ['id', 'kind', 'x', 'y', 'left', 'frame'] };
+  for (const m of all) { assert.ok(allowed[m.type], m.type); for (const k of Object.keys(m)) assert.ok(k === 'type' || allowed[m.type].includes(k), `${m.type}.${k}`); for (const a of m.actors ?? m.changed ?? []) for (const k of Object.keys(a)) assert.ok(actor[a.kind].includes(k), k); }
+});
+
+test('something for another stay, another connection or an unknown kind is never passed on', () => {
+  const h = hall(), a = h.tab('alice').in(), n = a.heard.length, pass = h.world.pass.bind(h.world), line = { type: 'line', room: 'mine', id: 'kit', line: 'Not for you' };
+  h.world.pass = (...at) => { const got = pass(...at); got.deliver.push({ conn: 'c1', visit: a.visit + 1, message: line }, { conn: 'c1', visit: a.visit - 1, message: line }, { conn: 'c77', visit: a.visit, message: line }, { conn: 'c1', visit: a.visit, message: { type: 'talk.reply', text: 'private' } }); return got; };
+  h.pass(); assert.ok(!JSON.stringify(a.heard.slice(n)).match(/Not for you|private/)); assert.equal(a.closed, undefined);
+});
+
+test('forty may wait for a pass, however slowly they came; that line closes, and its place is kept', () => {
+  const h = hall(), a = h.tab('alice').in(); for (let i = 0; i < 40; i++) { h.t += 60; a.move(a.x, a.y); } assert.equal(a.closed, undefined); a.move(a.x, a.y); assert.equal(a.closed, CLOSED.flooded);
+  const b = h.tab('alice').resume(a.secret); h.pass(); assert.equal(b.self, a.self);
+});

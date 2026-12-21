@@ -1,0 +1,47 @@
+// Pretend sign-in, for tests on one machine: made-up employees anyone can be. No password,
+// no wallet, nobody real. A real sign-in would hand the gateway the same thing: who it is.
+import { choices } from '../../bunker/src/employeeData';
+import type { Look } from '../protocol';
+
+export type Identity = { key: string; permanent: boolean; look: Look };
+export interface Tickets {
+  /** Undefined: no such employee, or too many tickets waiting. */
+  issue(as?: string): { ticket: string; permanent: boolean; look: Look } | undefined;
+  /** Once. */
+  redeem(ticket: string): Identity | undefined;
+}
+/** Unguessable names, and what is kept of them. Handed in, so nothing here needs Node. */
+export type Secrets = { make(): string; hash(secret: string): string };
+
+/** A whole look: every trait the creator has, the ones not named at their first choice. */
+const look = (traits: Record<string, number>): Look => Object.fromEntries(Object.keys(choices).map((k) => [k, traits[k] ?? 0]));
+const MOCKS: Record<string, Omit<Identity, 'key'>> = {
+  alice: { permanent: true, look: look({ skin: 1, hair: 2, colour: 3, fabric: 2, trim: 1, glasses: 3, outfit: 3, boots: 3 }) },
+  bob: { permanent: true, look: look({ skin: 4, hair: 7, facial: 2, fabric: 1, trim: 0, glasses: 1, outfit: 1, build: 2 }) },
+  carol: { permanent: false, look: look({ skin: 2, hair: 4, colour: 6, fabric: 4, trim: 4, glasses: 3, hat: 2 }) },
+  dave: { permanent: false, look: look({ skin: 0, hair: 6, colour: 5, fabric: 5, trim: 3, glasses: 2, hat: 1, age: 2 }) },
+};
+const LASTS = 60_000, MOST = 32;
+
+export class MockTickets implements Tickets {
+  #out = new Map<string, { who: Identity; until: number }>();
+  constructor(private secrets: Secrets, private now: () => number) {}
+
+  issue(as?: string) {
+    const now = this.now();
+    for (const [hash, t] of this.#out) if (now >= t.until) this.#out.delete(hash);
+    if (this.#out.size >= MOST) return undefined;
+    if (as !== undefined && !Object.prototype.hasOwnProperty.call(MOCKS, as)) return undefined;
+    // Without a name: a visitor nobody has met, and nobody will meet again.
+    const mock = as === undefined ? { permanent: false, look: look({ fabric: 6 }) } : MOCKS[as];
+    const who: Identity = { ...mock, key: as === undefined ? 'visitor-' + this.secrets.make() : 'mock-' + as }, ticket = this.secrets.make();
+    this.#out.set(this.secrets.hash(ticket), { who, until: now + LASTS });
+    return { ticket, permanent: who.permanent, look: { ...who.look } };
+  }
+
+  redeem(ticket: string) {
+    const hash = this.secrets.hash(ticket), t = this.#out.get(hash);
+    this.#out.delete(hash);
+    return t && this.now() < t.until ? t.who : undefined;
+  }
+}

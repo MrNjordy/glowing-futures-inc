@@ -2,7 +2,7 @@
 // the simulation or from a person, so a new private field can't slip into a view.
 import { iso } from '../../bunker/src/iso';
 import type { Simulation } from '../../bunker/src/simulation';
-import type { Actor, Dir, Npc, RoomView } from '../protocol';
+import type { Actor, Dir, FrameActor, Npc, RoomView } from '../protocol';
 import type { Person } from './presence';
 
 type Point = { x: number; y: number };
@@ -40,6 +40,10 @@ export function roomView(sim: Simulation, people: readonly Person[], { listener,
   if (room === 'lobby') actors.push({ id: 'isotope', kind: 'pet', x: sim.cat.x, y: sim.cat.y, left: sim.cat.left, frame: sim.cat.frame });
   return { room, tick: sim.tick, actors };
 }
+
+/** The same view as a browser gets it: with Doris at her desk or not, which the room can see. */
+export const framed = (sim: Simulation, view: RoomView): FrameActor[] =>
+  view.actors.map((a) => (a.kind === 'doris' ? { ...a, home: sim.doris.home } : a));
 
 /** What is being said aloud, and where. A conversation with Doris is never here. */
 export function spoken(sim: Simulation) {

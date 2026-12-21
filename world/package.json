@@ -1,0 +1,8 @@
+{
+  "name": "world",
+  "private": true,
+  "version": "0.0.1",
+  "description": "The shared bunker's server, on this machine only",
+  "engines": { "node": ">=22" },
+  "dependencies": { "ws": "8.23.4" }
+}

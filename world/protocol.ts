@@ -6,9 +6,13 @@
 //   PrivateMessage  to one connection. Never broadcast, never logged.
 //   RoomMessage     to everyone in one room. Holds nothing about who is talking to whom.
 //
-// Marked "later": agreed, but the world doesn't answer it yet.
+// Those are the world's own words. What really travels is at the end of this file:
+// FromBrowser and FromServer, with the way in, the frames, and the visit on everything
+// that belongs to one.
+//
+// Marked "later": agreed, but the server doesn't answer it yet.
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 export type Dir = 'S' | 'W' | 'E' | 'N' | 'SW' | 'NW' | 'SE' | 'NE';
 export type StaffId = 'bea' | 'len' | 'kit';
@@ -23,15 +27,18 @@ export type Look = Record<string, number>;
  * lost connection or from another device, is refused as `repeated` and not done twice. */
 export type ClientMessage =
   | { type: 'move'; seq: number; visit: number; x: number; y: number; facing: Dir; moving: boolean }
-  | { type: 'door'; seq: number; visit: number; to: string }     // on foot, from beside that door. Send a move first
-  | { type: 'travel'; seq: number; to: string }                  // from the map: any room open on it
+  /** On foot, from beside that door. Send the last move first: `after` is its seq, and if
+   * that move wasn't accepted the door is refused too. */
+  | { type: 'door'; seq: number; visit: number; to: string; after: number }
+  /** From the map: any room open on it. `by: 'lift'`: to another floor, from beside the lift. */
+  | { type: 'travel'; seq: number; visit: number; to: string; by?: 'lift' }
   | { type: 'approach'; seq: number; visit: number; npc: Npc | null } // walking up to someone; null: changed my mind
   | { type: 'talk.request'; seq: number; visit: number; npc: 'doris' }
   | { type: 'talk.request'; seq: number; visit: number; npc: StaffId; act: string }
   | { type: 'talk.say'; seq: number; conv: number; text: string; act: string } // one short line a turn
   | { type: 'talk.end'; seq: number; conv: number }
   | { type: 'bell'; seq: number; visit: number };
-  // later: hello{v, ticket}, emote{seq, id}, phrase{seq, id}, resync{seq}, and a place in Doris's queue
+  // later: emote{seq, id}, phrase{seq, id}, and a place in Doris's queue
 
 export type Refusal =
   | 'repeated'    // that seq has been used, or that act is already done
@@ -39,14 +46,16 @@ export type Refusal =
   | 'elsewhere'   // sent from an earlier visit, or for a room or person that isn't here
   | 'too-fast' | 'out-of-bounds' | 'too-far'
   | 'closed'      // no way through: not built, or not on the map
-  | 'busy';       // neutral: never says with whom, or why
+  | 'busy'        // neutral: never says with whom, or why
+  | 'unavailable'; // agreed, but not open yet: talking to Doris
 
 export type Clock = { utc: number; day: string; cycle: number; phase: number };
 
 export type PrivateMessage =
   /** Here you are. `self` is your own actor in this room; it changes with every visit. */
   | { type: 'welcome'; permanent: boolean; clock: Clock; conv?: number }
-  | { type: 'placed'; room: string; visit: number; self: string; x: number; y: number }
+  /** `seq`: the door or journey this answers. None on coming in. */
+  | { type: 'placed'; room: string; visit: number; self: string; x: number; y: number; seq?: number }
   /** After a refused move, stand at `at`. */
   | { type: 'refused'; seq: number; why: Refusal; at?: { x: number; y: number } }
   /** A colleague's answer to you alone. */
@@ -83,3 +92,50 @@ export type RoomMessage =
 
 /** To everyone, when the phase changes. */
 export type ClockMessage = { type: 'clock' } & Clock;
+
+// ---------- on the wire ----------
+
+/** The way in. Nothing else is heard before it.
+ * A ticket works once. `resume` is the secret from the last `session`, for the same place. */
+export type Opening =
+  | { type: 'hello'; v: number; ticket: string; look?: Look }
+  | { type: 'hello'; v: number; resume: string }
+  /** "Continue here": only when someone asked for it, never by itself. */
+  | { type: 'takeover'; challenge: string };
+
+export type FromBrowser = Opening | ClientMessage
+  /** The new secret is kept. Anything else sent after `session` says so too. */
+  | { type: 'ready' }
+  /** A frame was missed: one whole snapshot, please. */
+  | { type: 'resync'; visit: number };
+
+/** An actor in a frame. Doris's says whether she is seated at her desk. */
+export type FrameActor = Exclude<Actor, { kind: 'doris' }> | (Extract<Actor, { kind: 'doris' }> & { home: boolean });
+/** In a delta, someone already shown comes without their look: it can't change under one id. */
+export type ActorChange = FrameActor | Omit<Extract<Actor, { kind: 'human' }>, 'look'>;
+
+/** `rev` goes up by one with every frame sent, and starts again with every visit.
+ * `ack`: the last seq the world dealt with, accepted or not.
+ * `moved`: the last move accepted on this visit (0: none), and `pose` is where it left you.
+ * After a refused move, go back to `pose` unless a later move has been accepted. */
+type Frame = { visit: number; rev: number; tick: number; ack: number; moved: number; pose: { x: number; y: number } };
+export type FrameMessage =
+  | ({ type: 'snapshot'; actors: FrameActor[] } & Frame)
+  /** What changed since `base`. If that isn't the frame you have, ask to `resync`. */
+  | ({ type: 'delta'; base: number; changed: ActorChange[]; gone: string[] } & Frame);
+
+type OfVisit<T> = T extends unknown ? T & { visit: number } : never;
+type NoVisit = 'welcome' | 'placed' | 'taken' | 'replaced' | 'gone' | 'stale' | 'talk.grant' | 'talk.reply' | 'talk.closed';
+export type FromServer =
+  /** You're in. Keep this secret for this tab only: the one before stops working. */
+  | { type: 'session'; v: number; resume: string }
+  | { type: 'version'; need: number }
+  /** Already here, somewhere else. `challenge` is for a `takeover` on this connection, once. */
+  | { type: 'taken'; challenge: string }
+  | { type: 'welcome'; permanent: boolean; clock: Clock }
+  | Extract<PrivateMessage, { type: 'placed' | 'replaced' | 'gone' | 'stale' }>
+  | OfVisit<Exclude<PrivateMessage, { type: NoVisit }>>
+  | OfVisit<RoomMessage> | ClockMessage | FrameMessage;
+
+/** Why the server closed a connection. */
+export const CLOSED = { invalid: 4000, replaced: 4001, version: 4002, gone: 4003, flooded: 4004, waited: 4005, slow: 4006, full: 4007, stale: 4010, stopping: 4011 } as const;

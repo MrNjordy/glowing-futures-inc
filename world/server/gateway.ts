@@ -1,0 +1,334 @@
+// Between the world and its connections: the way in, limits, who gets what, and frames. It
+// knows a connection only as a Wire, and has no socket, file or timer of its own, so any
+// server can carry it.
+import { PROTOCOL, CLOSED, type ActorChange, type FrameActor, type FromServer, type Opening } from '../protocol';
+import { safeLook, type Delivery, type Input, type World } from '../core/world';
+import type { Identity, Secrets, Tickets } from './tickets';
+import { read, write } from './wire';
+
+export interface Wire {
+  send(text: string): void;
+  ping(): void;
+  /** Say why, then close. */
+  close(code: number, why: string): void;
+  /** Gone without a word: nobody is listening. */
+  cut(): void;
+  /** Bytes sent and not yet taken. */
+  readonly buffered: number;
+}
+/** What the server tells about a connection, the moment it happens. */
+export interface Connection { text(data: string): void; pong(): void; lost(): void }
+
+export const LIMITS = {
+  connections: 8,
+  places: 16,                       // employees here or on their way in, the ones who lost their line included
+  joining: 16,                      // logins waiting for a pass, whoever hung up included
+  hello: 5_000,                     // ms to say who you are
+  challenge: 60_000,                // ms to choose "Continue here"
+  ping: 5_000, silent: 10_000,      // ms between pings, and without a word before a line counts as lost
+  rate: 20, burst: 40,              // messages a second, and saved up
+  waiting: 40,                      // messages one connection may have waiting for a pass
+  skip: 64 * 1024, full: 256 * 1024, // bytes unsent: frames wait, then the line is cut
+};
+const EVERY = 2;                    // a frame every other pass
+const STALL = 1_000;                // ms between passes past which the silence was ours, not theirs
+
+export type Entry =
+  | { type: 'opened' | 'in' | 'lost' | 'silent' | 'too-slow'; n: number }
+  | { type: 'closed'; n: number; why: string };
+export type Options = {
+  tickets: Tickets; secrets: Secrets;
+  /** Steady milliseconds, and the calendar. */
+  now: () => number; utc: () => number;
+  log?: (entry: Entry) => void;
+};
+
+/** An employee's place, for one occupation of the world's: the next is another seat, and
+ * nothing that opened this one opens it. `turn` goes up each time someone sets out
+ * to take it, so an offer made before that is worth nothing after. */
+type Seat = {
+  who: Identity; occupation: number; turn: number;
+  holder?: Line;
+  /** Someone is on their way in: nobody else can be until that is settled. */
+  coming?: Line;
+  /** The secret that gives this place back, hashed; and the one before it, until the holder
+   * is known to have the new one. The old one only counts once that holder has gone. */
+  secret?: string; before?: string;
+};
+type Shown = { visit: number; rev: number; whole: boolean; actors: Map<string, string> };
+type Line = {
+  n: number; conn: string; wire: Wire;
+  state: 'new' | 'coming' | 'asked' | 'in' | 'closed';
+  heardAt: number; pingedAt: number; until: number;
+  tokens: number; filledAt: number; waiting: number;
+  who?: Identity;
+  /** On their way to a new place, rather than back to one. */
+  joining?: boolean;
+  /** The secret they came with, hashed. None: they came with a ticket. */
+  proof?: string;
+  challenge?: { hash: string; turn: number };
+  shown?: Shown;
+};
+
+const seatOf = (who: Identity) => (who.permanent ? 'p:' : 's:') + who.key;
+const round = (n: number) => Math.round(n * 1000) / 1000;
+
+export class Gateway {
+  #lines = new Map<string, Line>();
+  #seats = new Map<string, Seat>();
+  /** On their way in, by connection, until the world has answered: even if they hung up since. */
+  #coming = new Map<string, Line>();
+  #turns = 0;
+  #n = 0;
+  #passes = 0;
+  #passedAt?: number;
+  #stopped = false;
+  constructor(private world: World, private o: Options) {}
+
+  get full() { return this.#stopped || this.#lines.size >= LIMITS.connections; }
+
+  /** A new connection. Check `full` first. */
+  open(wire: Wire): Connection {
+    const now = this.o.now(), n = ++this.#n;
+    const line: Line = { n, conn: 'c' + n, wire, state: 'new', heardAt: now, pingedAt: now, until: now + LIMITS.hello, tokens: LIMITS.burst, filledAt: now, waiting: 0 };
+    if (this.full) { line.state = 'closed'; wire.close(CLOSED.full, 'full'); }
+    else { this.#lines.set(line.conn, line); this.o.log?.({ type: 'opened', n }); }
+    return {
+      text: (data) => { if (line.state !== 'closed') this.#text(line, data, this.o.now()); },
+      pong: () => { line.heardAt = this.o.now(); },
+      lost: () => { if (line.state !== 'closed') { this.o.log?.({ type: 'lost', n }); this.#end(line, this.o.now()); } },
+    };
+  }
+
+  /** About ten times a second. */
+  pass() {
+    if (this.#stopped) return;
+    const now = this.o.now(), gap = now - (this.#passedAt ?? now);
+    this.#passedAt = now;
+    for (const line of [...this.#lines.values()]) this.#watch(line, now, gap);
+    const { deliver } = this.world.pass(now, this.o.utc()), frames = new Map<string, ReturnType<World['frame']>>();
+    const frame = (room: string) => { if (!frames.has(room)) frames.set(room, this.world.frame(room)); return frames.get(room); };
+    for (const d of deliver) {
+      const line = this.#lines.get(d.conn);
+      const { message } = d;
+      // How setting out ended is settled even if whoever set out has hung up since.
+      if (message.type === 'welcome' || message.type === 'taken' || message.type === 'gone' || message.type === 'stale') {
+        if (this.#settle(d, line, message.type)) continue;
+      }
+      if (!line || line.state !== 'in') continue;
+      if (message.type === 'placed') line.shown = { visit: message.visit, rev: 0, whole: true, actors: new Map() };
+      // Made for another stay than the one this browser has been told of: not for it.
+      else if (d.visit !== undefined && d.visit !== line.shown?.visit && message.type !== 'welcome') continue;
+      const text = write(d);
+      if (text) this.#say(line, text);
+      if (message.type === 'placed') this.#show(line, frame);
+      if (message.type === 'replaced') this.#close(line, 'replaced');
+      if (message.type === 'gone') this.#close(line, 'gone');
+      if (message.type === 'stale') this.#close(line, 'stale');
+    }
+    if (++this.#passes % EVERY === 0) for (const line of this.#lines.values()) if (line.state === 'in') this.#show(line, frame);
+    for (const line of [...this.#lines.values()]) {
+      line.waiting = 0;
+      if (line.wire.buffered > LIMITS.full) { this.o.log?.({ type: 'too-slow', n: line.n }); line.wire.cut(); this.#end(line, now); }
+    }
+    // A place nobody has any more can't be come back to.
+    for (const [id, seat] of this.#seats) if (!seat.coming && this.world.occupation(seat.who.key, seat.who.permanent) !== seat.occupation) this.#seats.delete(id);
+  }
+
+  /** Save, then close everyone. False if the save failed: the one before holds. */
+  stop() {
+    if (this.#stopped) return false;
+    this.#stopped = true;
+    const saved = this.world.close();
+    for (const line of [...this.#lines.values()]) this.#close(line, 'stopping');
+    return saved;
+  }
+
+  // ---------- coming in ----------
+
+  #open(line: Line, m: Opening, now: number) {
+    if (m.type === 'takeover') {
+      const { who, challenge } = line;
+      if (line.state !== 'asked' || !who || !challenge || this.o.secrets.hash(m.challenge) !== challenge.hash) return this.#close(line, 'invalid', now);
+      line.challenge = undefined;
+      const seat = this.#seats.get(seatOf(who));
+      // Nothing left to continue. Only a ticket opens a new place.
+      if (!seat) return this.#refuse(line, now);
+      // Someone else came in, or is about to, since this was offered: ask again.
+      if (seat.coming || seat.turn !== challenge.turn) return this.#ask(line, seat, now);
+      seat.turn = ++this.#turns;
+      seat.secret = seat.before = undefined; // from this moment, not from when it is done
+      return this.#back(line, seat, now);
+    }
+    if (line.state !== 'new') return this.#close(line, 'invalid', now);
+    if (m.v !== PROTOCOL) return this.#version(line, now);
+    if ('ticket' in m) {
+      const who = this.o.tickets.redeem(m.ticket);
+      if (!who) return this.#refuse(line, now);
+      line.who = { ...who, look: { ...who.look, ...safeLook(m.look) } };
+      if (!this.#room(seatOf(who))) return this.#close(line, 'full', now);
+      line.joining = true;
+      return this.#send(line, { type: 'join', conn: line.conn, ...line.who }, now);
+    }
+    const hash = this.o.secrets.hash(m.resume);
+    const seat = [...this.#seats.values()].find((s) => s.secret === hash || (s.before === hash && !s.holder));
+    if (!seat || seat.coming) return this.#refuse(line, now);
+    seat.turn = ++this.#turns;
+    line.who = seat.who;
+    line.proof = hash;
+    return this.#back(line, seat, now);
+  }
+
+  /** Whether one more can log in. Someone who has a place, or is getting one, needs no other. */
+  #room(id: string) {
+    const joining = [...this.#coming.values()].filter((l) => l.joining), taken = new Set([...this.#seats.keys(), ...joining.map((l) => seatOf(l.who!))]);
+    return joining.length < LIMITS.joining && (taken.has(id) || taken.size < LIMITS.places);
+  }
+
+  /** Back to that occupation and no other: the world has the last word on whether it is over.
+   * One at a time for each place, so these need no limit of their own. */
+  #back(line: Line, seat: Seat, now: number) {
+    const { who: { key, permanent }, occupation } = seat;
+    seat.coming = line;
+    this.#send(line, { type: 'resume', conn: line.conn, key, permanent, occupation }, now);
+  }
+
+  #send(line: Line, input: Input, now: number) {
+    line.state = 'coming';
+    line.until = Infinity;
+    this.#coming.set(line.conn, line);
+    this.world.send(input, now);
+  }
+
+  /** What became of someone who set out. True if that is all there is to do about it. */
+  #settle({ conn, occupation }: Delivery, line: Line | undefined, how: 'welcome' | 'taken' | 'gone' | 'stale') {
+    const mover = this.#coming.get(conn);
+    if (!mover) return !line;
+    this.#coming.delete(conn);
+    const id = seatOf(mover.who!), up = mover.state === 'coming', now = this.o.now();
+    let seat = this.#seats.get(id);
+    if (seat?.coming === mover) seat.coming = undefined;
+    if (how === 'welcome') {
+      if (!seat || seat.occupation !== occupation) this.#seats.set(id, seat = { who: mover.who!, occupation: occupation!, turn: ++this.#turns });
+      const next = this.o.secrets.make();
+      seat.secret = this.o.secrets.hash(next);
+      seat.before = mover.proof; // good again if this connection goes before the new one is known to have arrived
+      seat.holder = up ? mover : undefined;
+      if (!up) return true;
+      mover.state = 'in';
+      this.o.log?.({ type: 'in', n: mover.n });
+      this.#say(mover, { type: 'session', v: PROTOCOL, resume: next });
+      return false; // and then the welcome itself
+    }
+    if (!up) return true;
+    if (how === 'taken') this.#ask(mover, seat, now);
+    else if (how === 'stale') { this.#say(mover, { type: 'stale' }); this.#close(mover, 'stale', now); }
+    else this.#refuse(mover, now);
+    return true;
+  }
+
+  /** Already here: offer to continue on this connection instead, if they say so. */
+  #ask(line: Line, seat: Seat | undefined, now: number) {
+    const challenge = this.o.secrets.make();
+    line.state = 'asked';
+    line.until = now + LIMITS.challenge;
+    line.challenge = { hash: this.o.secrets.hash(challenge), turn: seat?.turn ?? 0 };
+    this.#say(line, { type: 'taken', challenge });
+  }
+  #refuse(line: Line, now: number) { this.#say(line, { type: 'gone' }); this.#close(line, 'gone', now); }
+  #version(line: Line, now: number) { this.#say(line, { type: 'version', need: PROTOCOL }); this.#close(line, 'version', now); }
+
+  // ---------- a connection ----------
+
+  #text(line: Line, data: string, now: number) {
+    // Out of time when it arrived, whenever the last pass was. Only silence allows for this
+    // server standing still: what someone has to do in time doesn't.
+    if (now >= line.until) return this.#close(line, 'waited', now);
+    line.heardAt = now;
+    line.tokens = Math.min(LIMITS.burst, line.tokens + ((now - line.filledAt) * LIMITS.rate) / 1000);
+    line.filledAt = now;
+    // Nothing is dropped quietly: a stop could be in it. Too much, and the line is closed.
+    if (line.tokens < 1 || line.waiting >= LIMITS.waiting) return this.#close(line, 'flooded', now);
+    line.tokens--;
+    line.waiting++;
+    const got = read(data);
+    if (!got) return this.#close(line, 'invalid', now);
+    if ('version' in got) return line.state === 'new' ? this.#version(line, now) : this.#close(line, 'invalid', now);
+    if ('message' in got && (got.message.type === 'hello' || got.message.type === 'takeover')) return this.#open(line, got.message, now);
+    if (line.state !== 'in') return this.#close(line, 'invalid', now);
+    // Anything said after `session` shows it arrived.
+    const seat = this.#seats.get(seatOf(line.who!));
+    if (seat?.holder === line) seat.before = undefined;
+    if ('unavailable' in got) return this.#say(line, { type: 'refused', seq: got.unavailable, why: 'unavailable', visit: line.shown!.visit });
+    const { message } = got;
+    if (message.type === 'ready') return;
+    if (message.type === 'resync') { if (message.visit === line.shown?.visit) line.shown.whole = true; return; }
+    this.world.send({ type: 'message', conn: line.conn, message }, now);
+  }
+
+  #watch(line: Line, now: number, gap: number) {
+    // While this server stood still, nobody could be heard.
+    if (gap > STALL) line.heardAt += gap;
+    line.heardAt = Math.min(line.heardAt, now);
+    if (now >= line.until) return this.#close(line, 'waited', now);
+    if (now - line.heardAt >= LIMITS.silent) { this.o.log?.({ type: 'silent', n: line.n }); line.wire.cut(); return this.#end(line, now); }
+    if (now - line.pingedAt >= LIMITS.ping) { line.pingedAt = now; line.wire.ping(); }
+  }
+
+  #say(line: Line, message: FromServer) { line.wire.send(JSON.stringify(message)); }
+
+  #close(line: Line, why: keyof typeof CLOSED, now = this.o.now()) {
+    if (line.state === 'closed') return;
+    this.o.log?.({ type: 'closed', n: line.n, why });
+    line.wire.close(CLOSED[why], why);
+    this.#end(line, now);
+  }
+
+  /** Over, once: whatever else its socket does is no news. The world hears of it if it ever
+   * heard of them. */
+  #end(line: Line, now: number) {
+    if (line.state === 'closed') return;
+    const known = line.state === 'in' || line.state === 'coming';
+    line.state = 'closed';
+    this.#lines.delete(line.conn);
+    const seat = line.who && this.#seats.get(seatOf(line.who));
+    if (seat?.holder === line) seat.holder = undefined;
+    if (known) this.world.send({ type: 'lost', conn: line.conn }, now);
+  }
+
+  // ---------- frames ----------
+
+  /** What this room looks like now, whole or as what changed since the last one sent. */
+  #show(line: Line, frame: (room: string) => ReturnType<World['frame']>) {
+    const { shown, wire } = line, at = this.world.where(line.conn);
+    // Already elsewhere, or the world has just been lost: what follows says so.
+    if (!shown || !at || at.visit !== shown.visit) return;
+    // Behind: rather than queue up the past, wait, then show it whole.
+    if (wire.buffered > LIMITS.skip) { shown.whole = true; return; }
+    const now = frame(at.room);
+    if (!now) return;
+    const base = shown.rev, actors = new Map<string, string>(), all: FrameActor[] = [], changed: ActorChange[] = [];
+    for (const a of now.actors) {
+      const actor = tidy(a), { look, ...rest } = actor as FrameActor & { look?: unknown }, text = JSON.stringify(rest);
+      actors.set(a.id, text);
+      all.push(actor);
+      const before = shown.actors.get(a.id);
+      if (before === undefined) changed.push(actor); else if (before !== text) changed.push(rest as ActorChange);
+    }
+    const common = { visit: shown.visit, rev: base + 1, tick: now.tick, ack: at.seq, moved: at.moved, pose: { x: round(at.x), y: round(at.y) } };
+    this.#say(line, shown.whole ? { type: 'snapshot', ...common, actors: all }
+      : { type: 'delta', base, ...common, changed, gone: [...shown.actors.keys()].filter((id) => !actors.has(id)) });
+    Object.assign(shown, { rev: base + 1, whole: false, actors });
+  }
+}
+
+/** An actor by its public fields, to the nearest thousandth of a tile. */
+function tidy(a: FrameActor): FrameActor {
+  const x = round(a.x), y = round(a.y);
+  switch (a.kind) {
+    case 'human': return { id: a.id, kind: a.kind, x, y, facing: a.facing, moving: a.moving, look: { ...a.look } };
+    case 'staff': return { id: a.id, kind: a.kind, x, y, facing: a.facing, moving: a.moving, busy: a.busy };
+    case 'doris': return { id: a.id, kind: a.kind, x, y, facing: a.facing, moving: a.moving, busy: a.busy, home: a.home };
+    case 'pet': return { id: a.id, kind: a.kind, x, y, left: a.left, frame: a.frame };
+  }
+}

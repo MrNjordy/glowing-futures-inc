@@ -12,11 +12,11 @@ import { EMOTES, DIRS } from '../../bunker/src/actorTypes';
 import { ROOMS } from '../../bunker/src/roomData';
 import { choices } from '../../bunker/src/employeeData';
 import type { PreparedReply } from '../../bunker/src/dorisMemory';
-import type { ClientMessage, ClockMessage, Look, Npc, PrivateMessage, Refusal, RoomMessage, RoomView, StaffId } from '../protocol';
+import type { ClientMessage, ClockMessage, FrameActor, Look, Npc, PrivateMessage, Refusal, RoomMessage, RoomView, StaffId } from '../protocol';
 import { calendar, seconds, Ticker, type Cycle } from './clock';
-import { GRACE, onTheMap, Presence, REST_BETWEEN_JOURNEYS, through, type Person } from './presence';
+import { byLift, GRACE, onTheMap, Presence, REST_BETWEEN_JOURNEYS, through, type Person } from './presence';
 import { Damaged, join, SCHEMA, split, type EventRow, type Receipt, type Store } from './store';
-import { roomView, spoken } from './view';
+import { framed, roomView, spoken } from './view';
 
 const SAVE_EVERY = seconds(60);
 const IDLE = seconds(90);                      // a conversation nobody is having
@@ -37,16 +37,24 @@ const isStaff = (npc: unknown): npc is StaffId => STAFF.includes(npc as StaffId)
  * internal ID it has already verified: never a wallet, never sent to a browser. */
 export type Input =
   | { type: 'join'; conn: string; key: string; permanent: boolean; look: Look }
-  | { type: 'resume'; conn: string; key: string; permanent: boolean }
+  /** `occupation`: the one being taken back, from the `welcome` that began it. Over, and this is
+   * answered `gone`, whoever is here under that key by then. */
+  | { type: 'resume'; conn: string; key: string; permanent: boolean; occupation?: number }
   | { type: 'lost'; conn: string }
   | { type: 'leave'; conn: string }
   | { type: 'message'; conn: string; message: unknown }
   | { type: 'erase'; key: string };
 
+/** `occupation`: with a `welcome`, for the server alone. */
+export type Delivery = { conn: string; visit?: number; occupation?: number; message: PrivateMessage | RoomMessage | ClockMessage };
+
 export type Output = {
   private: { conn: string; message: PrivateMessage }[];
   room: RoomMessage[];
   all: ClockMessage[];
+  /** The three above as one list, in the order things happened, each message with the
+   * connection it is for: whoever was there when it was made. `visit`: the stay it belongs to. */
+  deliver: Delivery[];
   /** For the server alone: exchanges stored, and employees erased, in this pass. */
   events: EventRow[];
   erased: string[];
@@ -72,7 +80,7 @@ export type Options = {
   replyTicks?: number;
   /** Called with every input as it is applied, and the tick it comes before. Inputs hold
    * what people said to Doris: for tests only, never on real traffic. */
-  record?: (tick: number, input: Input) => void;
+  record?: (tick: number, input: Input, at: number) => void;
 };
 
 type Talk = {
@@ -94,7 +102,7 @@ type Live = {
   said: Map<Npc, string>;
 };
 
-const empty = (): Output => ({ private: [], room: [], all: [], events: [], erased: [] });
+const empty = (): Output => ({ private: [], room: [], all: [], deliver: [], events: [], erased: [] });
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 // Two families of key, so nothing kept can ever come from a session, whatever the server passes.
 const internal = (key: string, permanent: boolean) => (permanent ? 'p:' : 's:') + key;
@@ -102,7 +110,7 @@ const kept = (key: string) => key.startsWith('p:');
 const near = (a: { x: number; y: number }, b: { x: number; y: number }, reach: number) => Math.hypot(a.x - b.x, a.y - b.y) <= reach;
 
 /** Only the creator's own traits, each within its choices. Anything else the server passes is dropped. */
-function safeLook(look: unknown): Look {
+export function safeLook(look: unknown): Look {
   const out: Look = {};
   if (!look || typeof look !== 'object') return out;
   for (const [trait, options] of Object.entries(choices)) {
@@ -115,11 +123,14 @@ function safeLook(look: unknown): Look {
 export class World {
   #live?: Live;
   #id = '';
-  #queue: Input[] = [];
+  #queue: { input: Input; at?: number }[] = [];
+  #heard = -Infinity; // when the latest input reached the server
+  #passes = 0;
+  #occupations = 0; // counted on past a reload, so no number comes back
   #ticker = new Ticker();
   #tryAt = -Infinity;
   #clock?: ClockMessage;
-  #now = 0; // this pass's own time, in ticks of the steady clock (dropped ticks too)
+  #now = 0; // this pass's own time, in steady ms
   #cycle: Cycle;
   #closed = false;
 
@@ -147,24 +158,38 @@ export class World {
   /** False while storage can't be reached: nothing moves, nobody can come in. */
   get up() { return !!this.#live && !this.#closed; }
 
-  /** Hand something in. It is applied, in this order, before the next tick. */
-  send(input: Input) { if (!this.#closed) this.#queue.push(input); }
+  /** Hand something in. It is applied, in this order, before the next tick. `at`: steady
+   * ms when the server itself received it, never a browser's word. Left out: the time of
+   * the pass that applies it. */
+  send(input: Input, at?: number) {
+    if (this.#closed) return;
+    if (at !== undefined) {
+      if (!Number.isFinite(at)) throw new RangeError('Invalid arrival time');
+      at = this.#heard = Math.max(this.#heard, at); // order wins over a clock that slips
+    }
+    this.#queue.push({ input, at });
+  }
 
   /** One pass of the loop, about ten times a second. `now`: steady milliseconds. `utc`: the calendar. */
   pass(now: number, utc: number): Output {
     const out = empty();
     if (this.#closed) return out;
+    this.#passes++;
     if (!this.#live && !this.#recover(now)) {
-      for (const conn of new Set(this.#queue.flatMap((i) => ('conn' in i ? [i.conn] : [])))) out.private.push({ conn, message: { type: 'stale' } });
+      this.#stale(out, new Set(this.#queue.flatMap(({ input: i }) => ('conn' in i ? [i.conn] : []))));
       this.#queue = [];
       return out;
     }
     const { ticks, dropped } = this.#ticker.due(now);
     if (dropped) this.options.log?.({ type: 'ticks-dropped', ticks: dropped });
     const { cycle, phase } = calendar(utc, this.#cycle);
-    if (this.#clock && (this.#clock.cycle !== cycle || this.#clock.phase !== phase)) out.all.push(this.#clock = this.#time(utc));
+    if (this.#clock && (this.#clock.cycle !== cycle || this.#clock.phase !== phase)) {
+      const message = this.#clock = this.#time(utc);
+      out.all.push(message);
+      for (const conn of this.#live!.here.connections) out.deliver.push({ conn, message });
+    }
     this.#clock ??= this.#time(utc);
-    this.#now = this.#ticker.count; // the same for every tick below: catching up doesn't turn time back
+    this.#now = now; // the same for every tick below: catching up doesn't turn time back
     for (let left = ticks; left > 0; left--) {
       const at = Math.round(utc - ((left - 1) * 1000) / seconds(1));
       if (!this.#step(out, at, now)) break;
@@ -176,6 +201,24 @@ export class World {
   view(room: string): RoomView | undefined {
     const live = this.#live;
     if (!live) return undefined;
+    return this.#view(live, room);
+  }
+
+  /** The same, as frames show it. */
+  frame(room: string): { tick: number; actors: FrameActor[] } | undefined {
+    const live = this.#live;
+    return live && { tick: live.sim.tick, actors: framed(live.sim, this.#view(live, room)) };
+  }
+
+  /** Where a connection's employee is, and how far the world has got with what they sent. */
+  where(conn: string) {
+    const p = this.#live?.here.on(conn);
+    return p && { room: p.room as string, visit: p.visit, seq: p.seq, moved: p.moved, x: p.x, y: p.y };
+  }
+  /** An employee's occupation, connected or within their grace. Undefined: they aren't here. */
+  occupation(key: string, permanent: boolean) { return this.#live?.here.get(internal(key, permanent))?.occupation; }
+
+  #view(live: Live, room: string): RoomView {
     const asking = new Map([...live.asking].filter(([npc, p]) => p.room === room && live.here.get(p.key) === p
       && (npc !== 'doris' || p.approach?.npc === 'doris')));
     return roomView(live.sim, live.here.in(room), { listener: live.talk?.person, asking }, room);
@@ -253,33 +296,47 @@ export class World {
   #step(out: Output, at: number, now: number) {
     const live = this.#live!, inputs = this.#queue, conns = new Set(live.here.connections), revision = live.revision + 1;
     this.#queue = [];
-    for (const i of inputs) if ('conn' in i) conns.add(i.conn);
+    for (const { input: i } of inputs) if ('conn' in i) conns.add(i.conn);
     try {
       const mine = this.#tick(live, inputs, at);
-      out.private.push(...mine.private); out.room.push(...mine.room);
+      out.private.push(...mine.private); out.room.push(...mine.room); out.deliver.push(...mine.deliver);
       out.events.push(...mine.events); out.erased.push(...mine.erased);
       return true;
     } catch (e) {
       // Nothing from this tick is told to anyone, and this world is not used again.
       this.options.log?.({ type: 'tick-failed', error: message(e) });
-      for (const conn of conns) out.private.push({ conn, message: { type: 'stale' } });
+      this.#stale(out, conns);
       this.#live = undefined;
       this.#recover(now, revision);
       return false;
     }
   }
 
+  #stale(out: Output, conns: Iterable<string>) {
+    for (const conn of conns) {
+      const message = { type: 'stale' } as const;
+      out.private.push({ conn, message }); out.deliver.push({ conn, message });
+    }
+  }
+
+  /** Whoever has been away for the whole of their grace by then leaves. (A hair under, as in
+   * the clock: exactly fifteen seconds is never rounded down to a little less.) */
+  #expire(live: Live, out: Output, by: number) {
+    for (const p of [...live.here.all]) if (p.lostAt !== undefined && by - p.lostAt >= GRACE - 1e-6) this.#remove(live, out, p);
+  }
+
   /** Apply what came in, move everyone on, and store what changed. Returns what to tell. */
-  #tick(live: Live, inputs: readonly Input[], at: number): Output {
+  #tick(live: Live, inputs: readonly { input: Input; at?: number }[], at: number): Output {
     const { sim, here } = live, mine = empty(), changed = new Set<string>(), erase = new Set<string>();
     here.tick();
-    // Grace is kept on the steady clock, by the time of the pass and not of the tick being caught up,
-    // so neither a stall nor a batch can stretch it. It ends before anything that came in is applied.
-    for (const p of [...here.all]) if (p.lostAt !== undefined && this.#now - p.lostAt >= GRACE) this.#remove(live, mine, p);
-    for (const input of inputs) {
-      this.options.record?.(sim.tick + 1, input);
-      this.#apply(live, mine, input, changed, erase, at);
+    // Grace is kept on the steady clock, from arrival to arrival, however long either waited
+    // for this pass: before each thing that came in, whoever had run out of time by then leaves.
+    for (const { input, at: heard = this.#now } of inputs) {
+      this.#expire(live, mine, heard);
+      this.options.record?.(sim.tick + 1, input, heard);
+      this.#apply(live, mine, input, changed, erase, at, heard);
     }
+    this.#expire(live, mine, this.#now);
     this.#upkeep(live, mine);
 
     const visitors: Visitor[] = [...here.all].map(({ key, room, x, y, approach, conn }) =>
@@ -288,9 +345,9 @@ export class World {
 
     // Collected after every tick: an emote lasts one, and a pass runs several.
     for (const r of sim.community.residents) if (r.emote && !r.route.riding && EMOTES.includes(r.emote))
-      mine.room.push({ type: 'emote', room: r.route.room, id: r.role.id, emote: r.emote });
+      this.#tellRoom(live, mine, { type: 'emote', room: r.route.room, id: r.role.id, emote: r.emote });
     for (const { id, room, line } of spoken(sim)) {
-      if (line && line !== live.said.get(id)) mine.room.push({ type: 'line', room, id, line });
+      if (line && line !== live.said.get(id)) this.#tellRoom(live, mine, { type: 'line', room, id, line });
       live.said.set(id, line);
     }
     this.#converse(live, mine, changed);
@@ -339,19 +396,27 @@ export class World {
 
   // ---------- people ----------
 
-  #tell(out: Output, p: Person, message: PrivateMessage) {
-    if (p.conn !== undefined) out.private.push({ conn: p.conn, message });
+  #tell(out: Output, p: Person, message: PrivateMessage, occupation?: number) {
+    if (p.conn === undefined) return;
+    out.private.push({ conn: p.conn, message });
+    out.deliver.push({ conn: p.conn, visit: p.visit, occupation, message });
+  }
+  /** To everyone in that room at this moment, but the one it is about. */
+  #tellRoom(live: Live, out: Output, message: RoomMessage, but?: Person) {
+    out.room.push(message);
+    for (const p of live.here.in(message.room)) if (p !== but && p.conn !== undefined) out.deliver.push({ conn: p.conn, visit: p.visit, message });
   }
 
   #time(utc: number): ClockMessage { return { type: 'clock', ...calendar(utc, this.#cycle) }; }
 
   #greet(live: Live, out: Output, p: Person, utc: number) {
     const { type: _, ...clock } = this.#time(utc);
-    this.#tell(out, p, { type: 'welcome', permanent: p.permanent, clock, conv: live.talk?.person === p ? live.talk.conv : undefined });
+    this.#tell(out, p, { type: 'welcome', permanent: p.permanent, clock, conv: live.talk?.person === p ? live.talk.conv : undefined }, p.occupation);
     this.#place(out, p);
   }
-  #place(out: Output, p: Person) {
-    this.#tell(out, p, { type: 'placed', room: p.room, visit: p.visit, self: p.id, x: p.x, y: p.y });
+  #place(out: Output, p: Person, seq?: number) {
+    p.placedIn = this.#passes;
+    this.#tell(out, p, { type: 'placed', room: p.room, visit: p.visit, self: p.id, x: p.x, y: p.y, seq });
   }
 
   /** Why an act can't be done: already done or under way, or its name used for something else. */
@@ -373,7 +438,7 @@ export class World {
     live.receipts.push({ person: p.key, act, what });
   }
 
-  #apply(live: Live, out: Output, input: Input, changed: Set<string>, erase: Set<string>, utc: number) {
+  #apply(live: Live, out: Output, input: Input, changed: Set<string>, erase: Set<string>, utc: number, heard: number) {
     const { here, sim } = live;
     if (input.type === 'erase') {
       const key = internal(input.key, true), p = here.get(key);
@@ -387,26 +452,26 @@ export class World {
       return;
     }
     const { conn } = input, on = here.on(conn);
-    const only = (message: PrivateMessage) => { out.private.push({ conn, message }); };
+    const only = (message: PrivateMessage) => { out.private.push({ conn, message }); out.deliver.push({ conn, message }); };
     if (input.type === 'join' || input.type === 'resume') {
       const key = internal(input.key, input.permanent), p = here.get(key);
       if (on || (input.type === 'join' && p)) return only({ type: 'taken' });
       if (input.type === 'join') {
-        const q = here.add({ key, permanent: input.permanent, look: safeLook(input.look) }, conn, this.options.ids(), 'lobby');
-        out.room.push({ type: 'joined', room: q.room, id: q.id });
+        const q = here.add({ key, permanent: input.permanent, look: safeLook(input.look), occupation: ++this.#occupations }, conn, this.options.ids(), 'lobby');
+        this.#tellRoom(live, out, { type: 'joined', room: q.room, id: q.id }, q);
         return this.#greet(live, out, q, utc);
       }
-      if (!p) return only({ type: 'gone' });
+      if (!p || (input.occupation !== undefined && input.occupation !== p.occupation)) return only({ type: 'gone' });
       this.#hush(live, p);
       this.#leaveBe(live, p);
       if (live.talk?.person === p) live.talk.activeAt = sim.tick; // back in time: the conversation goes on
       const old = here.connect(p, conn);
-      if (old !== undefined) out.private.push({ conn: old, message: { type: 'replaced' } });
+      if (old !== undefined) { const message = { type: 'replaced' } as const; out.private.push({ conn: old, message }); out.deliver.push({ conn: old, message }); }
       return this.#greet(live, out, p, utc);
     }
     if (!on) return input.type === 'message' ? only({ type: 'gone' }) : undefined;
     if (input.type === 'leave') { this.#tell(out, on, { type: 'gone' }); this.#remove(live, out, on); }
-    else if (input.type === 'lost') { this.#hush(live, on); this.#leaveBe(live, on); here.lose(on, this.#now); }
+    else if (input.type === 'lost') { this.#hush(live, on); this.#leaveBe(live, on); here.lose(on, heard); }
     else this.#message(live, out, on, input.message, changed, erase);
   }
 
@@ -415,7 +480,7 @@ export class World {
     if (live.talk?.person === p) this.#endTalk(live, out, 'elsewhere');
     this.#leaveBe(live, p);
     live.here.remove(p);
-    out.room.push({ type: 'left', room: p.room, id: p.id });
+    this.#tellRoom(live, out, { type: 'left', room: p.room, id: p.id });
     if (!p.permanent) { live.sim.forget(p.key); live.acts.delete(p.key); }
   }
 
@@ -450,13 +515,13 @@ export class World {
   }
 
   /** Into another room, by a door or from the map. What was going on in this one is over. */
-  #go(live: Live, out: Output, p: Person, room: Person['room'], at: { x: number; y: number }) {
+  #go(live: Live, out: Output, p: Person, room: Person['room'], at: { x: number; y: number }, seq: number) {
     if (live.talk?.person === p) this.#endTalk(live, out, 'elsewhere');
     this.#leaveBe(live, p);
-    out.room.push({ type: 'left', room: p.room, id: p.id });
+    this.#tellRoom(live, out, { type: 'left', room: p.room, id: p.id }, p);
     live.here.arrive(p, this.options.ids(), room, at);
-    out.room.push({ type: 'joined', room, id: p.id });
-    this.#place(out, p);
+    this.#tellRoom(live, out, { type: 'joined', room, id: p.id }, p);
+    this.#place(out, p, seq);
   }
 
   // ---------- what a browser asked for ----------
@@ -481,22 +546,36 @@ export class World {
       case 'move':
         if (m.visit !== p.visit) return 'elsewhere';
         if (!DIRS.includes(m.facing) || typeof m.moving !== 'boolean') return 'invalid';
-        return here.move(p, { x: m.x, y: m.y }, m.facing, m.moving);
+        {
+          const why = here.move(p, { x: m.x, y: m.y }, m.facing, m.moving);
+          if (!why) p.moved = m.seq;
+          return why;
+        }
       case 'door': {
         if (m.visit !== p.visit) return 'elsewhere';
+        // One room a pass: every stay is told, and shown, before the next.
+        if (p.placedIn === this.#passes) return 'too-fast';
+        // The step that led to this door wasn't accepted, so neither is the door.
+        if (m.after !== undefined && m.after !== p.moved) return 'too-far';
         const way = through(p.room, m.to, p), { moving } = p;
         if (typeof way === 'string') return way;
-        this.#go(live, out, p, way.room, way.at);
+        this.#go(live, out, p, way.room, way.at, m.seq);
         p.moving = moving; // still walking
         return;
       }
-      case 'travel':
+      case 'travel': {
+        if (m.visit !== undefined && m.visit !== p.visit) return 'elsewhere';
+        if (m.by !== undefined && m.by !== 'lift') return 'invalid';
         if (typeof m.to !== 'string' || !onTheMap(m.to)) return 'closed';
         if (m.to === p.room) return 'repeated';
         if (p.travelledAt !== undefined && sim.tick - p.travelledAt < REST_BETWEEN_JOURNEYS) return 'too-fast';
+        if (p.placedIn === this.#passes) return 'too-fast';
+        const way = m.by ? byLift(p.room, m.to, p) : { room: m.to, at: spawn(m.to) };
+        if (typeof way === 'string') return way;
         p.travelledAt = sim.tick;
-        this.#go(live, out, p, m.to, spawn(m.to));
+        this.#go(live, out, p, way.room, way.at, m.seq);
         return;
+      }
       case 'approach': {
         const { npc } = m;
         if (npc === null) { this.#leaveBe(live, p); return; }

@@ -6,18 +6,21 @@ import { seconds } from './clock';
 
 type Point = { x: number; y: number };
 
-export const GRACE = seconds(15);          // how long a lost connection keeps its place, on the steady clock
+export const GRACE = 15_000;               // ms of the steady clock a lost connection keeps its place
 const SPEED = 3.4;                         // tiles a second, as the game walks
 const PER_TICK = (SPEED * 1.05) / seconds(1);
 const SLACK = 0.35;                        // rounding, and a first step on arrival
 const SAVED_UP = SPEED * 0.6 + SLACK;      // most he can have in hand: updates held up for 0.6 s
 const PASSAGE = 0.8;                       // past the middle of a passage: one update late
 export const REST_BETWEEN_JOURNEYS = seconds(2);
+// The lift: where the game walks him in from, and where it leaves him (bunker/src/elevator.ts).
+const LIFT = { in: 0.95, out: 1.15, reach: 2.5 };
 
 export type Person = {
   readonly key: string;                    // internal. Never leaves the world
   readonly permanent: boolean;
   readonly look: Look;
+  readonly occupation: number;             // this time in the bunker, from coming in to leaving for good. Never used again
   conn?: string;                           // undefined while the connection is lost
   id: string;                              // what the room calls them, new with every visit
   visit: number;
@@ -27,7 +30,9 @@ export type Person = {
   facing: Dir;
   moving: boolean;
   allowance: number;                       // tiles he may cover now
-  lostAt?: number;                         // when the connection was lost, in steady-clock ticks
+  moved: number;                           // seq of the last move accepted on this visit
+  placedIn: number;                        // the pass that last put him in a room
+  lostAt?: number;                         // when the server saw the connection go, in steady ms
   travelledAt?: number;
   approach?: { npc: Npc; until: number };
 };
@@ -37,6 +42,16 @@ export const built = (id: string): id is BuiltId => Object.prototype.hasOwnPrope
 /** A room you can pick on the map: on the plan, built, on a floor that's open. */
 export const onTheMap = (id: string): id is BuiltId =>
   PLACES.some((p) => p.id === id && !!p.room && FLOORS[p.floor]?.arrive !== undefined);
+
+/** By the lift, from beside it: where it leaves you, or why it can't take you. */
+export function byLift(from: BuiltId, to: string, p: Point): { room: BuiltId; at: Point } | Refusal {
+  const stops = (id: string) => Object.values(FLOORS).some((f) => f.arrive === id);
+  if (!built(to) || !stops(from) || !stops(to)) return 'closed';
+  const { elevator: here } = ROOMS[from], { elevator: there } = ROOMS[to];
+  if (!here || !there) return 'closed';
+  if (Math.hypot(p.x - here.at, p.y - LIFT.in) > LIFT.reach) return 'too-far';
+  return { room: to, at: { x: there.at, y: LIFT.out } };
+}
 
 function inside(outline: readonly (readonly [number, number])[], { x, y }: Point) {
   let odd = false;
@@ -80,9 +95,9 @@ export class Presence {
   on(conn: string) { return this.#conns.get(conn); }
   in(room: string) { return [...this.#people.values()].filter((p) => p.room === room); }
 
-  add(who: Pick<Person, 'key' | 'permanent' | 'look'>, conn: string, id: string, room: BuiltId): Person {
+  add(who: Pick<Person, 'key' | 'permanent' | 'look' | 'occupation'>, conn: string, id: string, room: BuiltId): Person {
     const { x, y } = ROOMS[room].spawn;
-    const p: Person = { ...who, conn, id, visit: 1, seq: 0, room, x, y, facing: 'S', moving: false, allowance: SLACK };
+    const p: Person = { ...who, conn, id, visit: 1, seq: 0, moved: 0, placedIn: 0, room, x, y, facing: 'S', moving: false, allowance: SLACK };
     this.#people.set(p.key, p);
     this.#conns.set(conn, p);
     return p;
@@ -90,7 +105,7 @@ export class Presence {
 
   /** Put someone in a room: a new visit under a new name, and the speed check starts again there. */
   arrive(p: Person, id: string, room: BuiltId, at: Point) {
-    Object.assign(p, { id, room, x: at.x, y: at.y, moving: false, allowance: SLACK, approach: undefined });
+    Object.assign(p, { id, room, x: at.x, y: at.y, moving: false, allowance: SLACK, approach: undefined, moved: 0 });
     p.visit++;
   }
 
@@ -99,15 +114,15 @@ export class Presence {
     const old = p.conn;
     if (old !== undefined) this.#conns.delete(old);
     p.conn = conn;
-    p.seq = 0;
+    p.seq = p.moved = 0;
     p.lostAt = undefined;
     this.#conns.set(conn, p);
     return old;
   }
 
-  lose(p: Person, clock: number) {
+  lose(p: Person, at: number) {
     if (p.conn !== undefined) this.#conns.delete(p.conn);
-    Object.assign(p, { conn: undefined, lostAt: clock, moving: false, approach: undefined });
+    Object.assign(p, { conn: undefined, lostAt: at, moving: false, approach: undefined });
   }
 
   remove(p: Person) {

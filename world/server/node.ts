@@ -1,0 +1,161 @@
+// The gateway on this machine: one address for the page, the tickets and the socket. For
+// trying things out only. It answers to this machine alone, and signs anyone in as a
+// made-up employee.
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { createServer, type Request, type Response } from 'node:http';
+import { dirname, extname, join, resolve, sep } from 'node:path';
+import { World, type LogEntry } from '../core/world';
+import { Gateway, type Entry, type Wire } from './gateway';
+import { openFile, SqliteStore } from './sqlite';
+import { MockTickets, type Secrets } from './tickets';
+
+const HOST = '127.0.0.1';                  // not a setting
+const EVERY = 100;                         // ms between passes
+const MARK = 'local-';                     // how a world made here is called, so no other is ever opened
+const MESSAGE = 2048;                      // bytes
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2' };
+
+/** What is used of `ws`. Handed in, so only what starts this needs it installed. */
+type Socket = {
+  readonly bufferedAmount: number;
+  send(text: string): void; ping(): void; close(code: number, why: string): void; terminate(): void;
+  on(event: 'message', heard: (data: { toString(): string }, binary: boolean) => void): void;
+  on(event: 'pong' | 'close' | 'error', heard: () => void): void;
+};
+export type Sockets = new (options: { noServer: true; maxPayload: number; perMessageDeflate: false }) => {
+  handleUpgrade(q: Request, socket: unknown, head: unknown, ready: (ws: Socket) => void): void;
+};
+
+export type Settings = {
+  Sockets: Sockets;
+  /** Anyone can be anyone. Has to be said out loud. */
+  mock: true;
+  /** 0: any free one. */
+  port: number;
+  /** The file the world is kept in. */
+  data: string;
+  /** The built page, if there is one. Nothing outside it is ever served. */
+  site?: string;
+  log?: (entry: Entry | LogEntry | { type: 'started' | 'stopped'; [more: string]: unknown }) => void;
+};
+
+const secrets: Secrets = { make: () => randomBytes(32).toString('base64url'), hash: (s) => createHash('sha256').update(s).digest('base64url') };
+const steady = () => performance.now();
+const within = (dir: string, path: string) => path === dir || path.startsWith(dir + sep);
+
+export async function start({ Sockets, mock, port, data, site, log }: Settings) {
+  if (mock !== true) throw new Error('This server signs anyone in as a made-up employee: say so with --mock');
+  mkdirSync(dirname(resolve(data)), { recursive: true });
+  const file = join(realpathSync(dirname(resolve(data))), resolve(data).slice(dirname(resolve(data)).length + 1));
+  const root = site === undefined ? undefined : realpathSync(resolve(site));
+  if (root && within(root, file)) throw new Error('The world can\'t be kept inside the folder that is served');
+
+  const tickets = new MockTickets(secrets, steady);
+  let gateway: Gateway | undefined, own: string[] = [];
+  /** Asked for by the name it has, from its own page: not by another site through this browser. */
+  const expected = (q: Request, page: boolean) => {
+    const { host, origin } = q.headers;
+    return own.includes(host ?? '') && (page ? origin === undefined || origin === `http://${host}` : origin === `http://${host}`);
+  };
+  const say = (r: Response, code: number, body: string | object = '') => {
+    r.writeHead(code, { 'content-type': typeof body === 'string' ? 'text/plain' : 'application/json', 'cache-control': 'no-store',
+      ...(code === 413 && { connection: 'close' }) }); // the rest isn't read, so nothing else can come this way
+    r.end(typeof body === 'string' ? body : JSON.stringify(body));
+  };
+
+  const server = createServer((q, r) => {
+    if (!expected(q, q.method === 'GET' || q.method === 'HEAD')) return say(r, 403);
+    const path = (q.url ?? '/').split('?')[0];
+    if (path === '/ticket') {
+      if (q.method !== 'POST') return say(r, 405);
+      let body = '';
+      q.on('data', (part) => { if (r.writableEnded) return; body += part; if (body.length > 256) say(r, 413); });
+      q.on('end', () => {
+        if (r.writableEnded) return;
+        let as: unknown;
+        try {
+          const asked = JSON.parse(body || '{}');
+          if (!asked || typeof asked !== 'object' || Object.keys(asked).some((k) => k !== 'as')) return say(r, 400);
+          ({ as } = asked);
+        } catch { return say(r, 400); }
+        if (as !== undefined && typeof as !== 'string') return say(r, 400);
+        const ticket = gateway && tickets.issue(as as string | undefined);
+        return ticket ? say(r, 200, ticket) : say(r, 403);
+      });
+      return;
+    }
+    if (q.method !== 'GET' && q.method !== 'HEAD') return say(r, 405);
+    const found = root && served(root, path);
+    if (!found) return say(r, 404);
+    r.writeHead(200, { 'content-type': TYPES[extname(found)] ?? 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+    r.end(q.method === 'HEAD' ? undefined : readFileSync(found));
+  });
+  server.headersTimeout = server.requestTimeout = 5000;
+  server.maxConnections = 64;
+
+  const sockets = new Sockets({ noServer: true, maxPayload: MESSAGE, perMessageDeflate: false });
+  server.on('upgrade', (q, socket, head) => {
+    const refuse = (what: string) => { socket.on('error', () => {}); socket.end(`HTTP/1.1 ${what}\r\nConnection: close\r\n\r\n`); };
+    if (!expected(q, false) || (q.url ?? '') !== '/world') return refuse('403 Forbidden');
+    if (!gateway || gateway.full) return refuse('503 Service Unavailable');
+    sockets.handleUpgrade(q, socket, head, (ws) => {
+      const wire: Wire = {
+        send: (text) => ws.send(text), ping: () => ws.ping(), cut: () => ws.terminate(),
+        // Two seconds to say goodbye properly.
+        close: (code, why) => { ws.close(code, why); setTimeout(() => ws.terminate(), 2000).unref(); },
+        get buffered() { return ws.bufferedAmount; },
+      };
+      const line = gateway!.open(wire);
+      ws.on('message', (text, binary) => line.text(binary ? '' : text.toString()));
+      ws.on('pong', () => line.pong());
+      ws.on('close', () => line.lost());
+      ws.on('error', () => {}); // a close always follows
+    });
+  });
+
+  // The address first, then the file: a second server stops here, before it could touch it.
+  await new Promise<void>((ok, no) => { server.once('error', no); server.listen(port, HOST, () => { server.off('error', no); ok(); }); });
+  const at = server.address().port;
+  own = [`${HOST}:${at}`, `localhost:${at}`];
+  let db: ReturnType<typeof openFile> | undefined;
+  try {
+    db = openFile(file);
+    const store = new SqliteStore(db), saved = store.load();
+    if (saved && !saved.world.id.startsWith(MARK)) throw new Error('That file holds a world this server didn\'t make');
+    let first = !saved;
+    const ids = () => { const id = randomUUID(); if (!first) return id; first = false; return MARK + id; };
+    gateway = new Gateway(World.open(store, { ids, log }), { tickets, secrets, now: steady, utc: () => Date.now(), log });
+  } catch (e) { server.close(); db?.close(); throw e; }
+
+  const timer = setInterval(() => gateway!.pass(), EVERY);
+  gateway.pass();
+  log?.({ type: 'started', port: at });
+  let stopping: Promise<boolean> | undefined;
+  return {
+    port: at,
+    /** Save, say goodbye, and stop. False if the last save failed. */
+    stop: () => stopping ??= (async () => {
+      clearInterval(timer);
+      const saved = gateway!.stop();
+      const closed = new Promise<void>((ok) => server.close(() => ok()));
+      setTimeout(() => server.closeAllConnections(), 500).unref();
+      await closed;
+      db!.close();
+      log?.({ type: 'stopped', saved });
+      return saved;
+    })(),
+  };
+}
+
+/** The file for a path, if it is really inside the folder: no way out by dots or by links. */
+function served(root: string, path: string) {
+  try {
+    const asked = decodeURIComponent(path);
+    if (asked.includes('\0') || asked.split(/[\\/]/).some((part) => part.startsWith('.'))) return undefined;
+    let found = realpathSync(join(root, asked));
+    if (within(root, found) && statSync(found).isDirectory()) found = realpathSync(join(found, 'index.html'));
+    return within(root, found) && statSync(found).isFile() ? found : undefined;
+  } catch { return undefined; }
+}
