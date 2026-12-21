@@ -79,6 +79,26 @@ export class Routine {
   // A visitor may stand on the junction indefinitely. Remember where we
   // turned off so the return trip also ends short of an occupied centre.
   private junction?: Point;
+  saveState() {
+    const { stop, position, detour, walking, wait, talking, open, alerted, yieldTime, junction } = this;
+    return { stop, position, detour, walking, wait, talking, open, alerted, yieldTime, junction };
+  }
+
+  restoreState(state: ReturnType<Routine['saveState']>) {
+    if (!Number.isInteger(state.stop) || !this.assignment.route[state.stop])
+      throw new Error('Invalid checkpoint stop');
+    Object.assign(this.position, state.position);
+    this.stop = state.stop;
+    this.detour = state.detour;
+    this.walking = state.walking;
+    this.wait = state.wait;
+    this.talking = state.talking;
+    this.open = state.open;
+    this.alerted = state.alerted;
+    this.yieldTime = state.yieldTime;
+    this.junction = state.junction;
+  }
+
   get returnPoint() { return this.junction ?? this.station; }
   constructor(readonly assignment: Assignment) {
     const { x, y, seconds } = this.station;

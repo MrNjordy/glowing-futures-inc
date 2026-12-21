@@ -77,6 +77,12 @@ type Subject = Staff | 'staff';
 export class Reports {
   private heard = new Map<Subject, Report>();
 
+  saveState() { return [...this.heard]; }
+
+  restoreState(entries: ReturnType<Reports['saveState']>) {
+    this.heard = new Map(entries);
+  }
+
   overhear(event: Report) {
     this.heard.set('staff', event);
     for (const id of [event.first, event.second]) this.heard.set(id, event);

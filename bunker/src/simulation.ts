@@ -4,7 +4,7 @@ import { DorisRounds } from './doris';
 import { DorisMemory, type BondChanges, type PreparedReply } from './dorisMemory';
 import { CatRoutine } from './catRoutine';
 import type { Staff } from './social';
-import type { BuiltId } from './roomData';
+import { ROOMS, doorsOf, type BuiltId } from './roomData';
 
 export const TICKS_PER_SECOND = 30;
 const dt = 1 / TICKS_PER_SECOND;
@@ -13,7 +13,7 @@ type Actor = Staff | 'doris';
 
 // World-internal input only. The core supplies unique opaque keys and validates
 // movement, proximity and interaction targets before building this frame.
-export type Visitor = Point & Readonly<{ key: string; room: BuiltId; approaching?: Actor }>;
+export type Visitor = Point & Readonly<{ key: string; room: BuiltId; approaching?: Actor; away?: true }>;
 export type Frame = Readonly<{
   visitors: readonly Visitor[];
   blocked?: readonly Actor[];
@@ -35,6 +35,101 @@ function nearest(point: Point, visitors: readonly Visitor[], eligible: (v: Visit
   return best;
 }
 
+export type Checkpoint = {
+  version: 1;
+  tick: number;
+  routes: string;
+  community: ReturnType<Community['saveState']>;
+  social: ReturnType<Community['social']['saveState']>;
+  doris: ReturnType<DorisRounds['saveState']>;
+  cat: ReturnType<CatRoutine['saveState']>;
+  memory: ReturnType<DorisMemory['saveState']>;
+  listening: boolean;
+};
+
+const count = (n: number) => Number.isSafeInteger(n) && n >= 0;
+const point = (p: Point) => Number.isFinite(p.x) && Number.isFinite(p.y);
+
+// Durable records are never eligible for movement recovery. Validate before
+// constructing maps (duplicate rows would otherwise silently replace data).
+function validateHistory({ social, memory }: Checkpoint) {
+  const cast: Staff[] = ['bea', 'len', 'kit'];
+  const subjects = [...cast, 'staff'];
+  const validId = (n: number) => count(n) && n <= social.sequence;
+  const validKey = (key: string) => typeof key === 'string' && key.length > 0;
+  const fact = (f: NonNullable<typeof social.owed>) =>
+    validId(f.id) && f.id > 0 && cast.includes(f.actor) && cast.includes(f.recipient) && f.actor !== f.recipient;
+  const report = (r: typeof memory.heard[number][1]) =>
+    validId(r.id) && r.id > 0 && cast.includes(r.first) && cast.includes(r.second) && r.first !== r.second &&
+    ['cover', 'repay', 'gossip', 'rivalry', 'truce', 'friendship', 'chat'].includes(r.kind) &&
+    (r.source === undefined ? r.kind !== 'repay' && r.kind !== 'gossip' : fact(r.source) && r.source.id < r.id);
+  function rows<K, V>(items: [K, V][], valid: (key: K, value: V) => boolean) {
+    return Array.isArray(items) && items.every(row => Array.isArray(row) && row.length === 2 && valid(...row))
+      && new Map(items).size === items.length;
+  }
+  if (!count(social.sequence) || !validId(social.lastReported) ||
+      (social.owed !== undefined && !fact(social.owed)) ||
+      !rows(social.visits, (key, visits) => validKey(key) && cast.every(id => count(visits[id]))) ||
+      !rows(memory.heard, (key, r) => subjects.includes(key) && report(r)) ||
+      !Array.isArray(memory.people) || new Set(memory.people.map(p => p.key)).size !== memory.people.length)
+    throw new Error('Invalid checkpoint history');
+  for (const id of cast) {
+    const j = social.journals[id];
+    if (!j || !count(j.visits) || !Array.isArray(j.recent) || !j.recent.every(report) ||
+        !cast.every(other => Number.isInteger(j.opinion[other]) && Math.abs(j.opinion[other]) <= 3))
+      throw new Error('Invalid checkpoint journal');
+  }
+  // Personal rows are stored independently. The core checks their world and revision.
+  for (const { key, bond, last } of memory.people) {
+    const dimensions = ['familiarity', 'affection', 'trust', 'respect', 'attraction',
+      'gratitude', 'resentment', 'curiosity', 'discretion'] as const;
+    if (!validKey(key) || !dimensions.every(name => Number.isSafeInteger(bond[name])) ||
+        !rows(last, (subject, id) => subjects.includes(subject) && count(id)))
+      throw new Error('Invalid checkpoint personal history');
+  }
+}
+
+function validateMovement({ community, cat, doris, listening }: Checkpoint) {
+  if (!point(cat) || !point(doris.position) || !point(doris.heading) ||
+      !Object.prototype.hasOwnProperty.call(ROOMS, doris.position.room) ||
+      !count(doris.next) || !count(doris.index) || typeof listening !== 'boolean' ||
+      ![cat.wait, cat.phase, cat.stride, cat.view, cat.pose, doris.wait, doris.yieldTime,
+        doris.speaking, doris.distance].every(Number.isFinite)) throw new Error('Invalid actor state');
+  for (const p of community.staff) {
+    const r = p.route;
+    if (!point(r.position) || !point(p.before) || (r.detour !== undefined && !point(r.detour)) ||
+        (r.junction !== undefined && !point(r.junction)) ||
+        !['work', 'break', 'meet', 'return', 'rounds'].includes(p.activity) ||
+        ![p.remaining, p.cooldown, p.needs.energy, p.needs.morale, p.needs.social,
+          p.needs.fulfilment, r.wait, r.talking, r.yieldTime].every(Number.isFinite))
+      throw new Error('Invalid staff state');
+  }
+  const m = community.meeting;
+  if (m && (!count(m.host) || (m.guest !== undefined && !count(m.guest)) ||
+      !Number.isFinite(m.elapsed) || !Number.isFinite(m.wait) ||
+      (m.exchange && (!m.exchange.event || m.exchange.lines.length !== 2))))
+    throw new Error('Invalid meeting state');
+}
+
+// Compatibility checksum only. Include physical geometry and the ordered stops,
+// so a change to a line of dialogue alone never sends the cast back home.
+function routeFingerprint({ community, doris, cat }: Simulation) {
+  const rooms = Object.values(ROOMS).map(({ id, w, h, elevator, outline }) =>
+    [id, w, h, elevator, outline, doorsOf(id).map(d => [d.side, d.at, d.half, d.to])]);
+  const routes = community.residents.map(p => [p.role.id, p.route.assignment.route.map(
+    ({ room, x, y, exit, hub }) => [room, x, y, exit, hub])]);
+  const data = JSON.stringify([rooms, routes, community.lobbySpots(), doris.routeStops(), cat.routeStops()]);
+  let hash = 2166136261;
+  for (let i = 0; i < data.length; i++) hash = Math.imul(hash ^ data.charCodeAt(i), 16777619);
+  return data.length + '-' + (hash >>> 0).toString(16);
+}
+
+// Detach both directions. A checkpoint can be held while the world advances
+// and can seed multiple independent worlds without sharing mutable records.
+function copy(data: Checkpoint): Checkpoint {
+  return JSON.parse(JSON.stringify(data));
+}
+
 // One instance per world. Never serialize this object as a public snapshot.
 export class Simulation {
   readonly community = new Community([0, 1, 2].map(onRounds));
@@ -46,7 +141,52 @@ export class Simulation {
   #listener?: string;
   #tick = 0;
 
+  #movementReset?: 'routes-changed' | 'invalid-movement';
+  get movementReset() { return this.#movementReset; }
+
   get tick() { return this.#tick; }
+
+  save(keep: (key: string) => boolean): Checkpoint {
+    return copy({
+      version: 1, tick: this.tick, routes: routeFingerprint(this),
+      community: this.community.saveState(), social: this.community.social.saveState(keep),
+      doris: this.doris.saveState(), cat: this.cat.saveState(), memory: this.#memory.saveState(keep),
+      listening: this.community.exchanging && this.#listening,
+    });
+  }
+
+  // Trusted internal checkpoint only. No sockets, listeners or live replies
+  // survive restart. The core commits this with the corresponding event.
+  static restore(data: Checkpoint): Simulation {
+    if (data?.version !== 1) throw new Error('Unsupported simulation checkpoint version');
+    if (!Number.isSafeInteger(data.tick) || data.tick < 0) throw new Error('Invalid checkpoint tick');
+    const state = copy(data);
+    validateHistory(state);
+    let sim = new Simulation();
+    if (state.routes !== routeFingerprint(sim)) {
+      sim.#movementReset = 'routes-changed';
+    } else {
+      try {
+        validateMovement(state);
+        sim.community.restoreState(state.community);
+        sim.doris.restoreState(state.doris);
+        sim.cat.restoreState(state.cat);
+        if (sim.community.exchanging) {
+          // Empty, never absent. A late arrival cannot inherit the exchange.
+          sim.#witnesses = new Set();
+          sim.#listening = state.listening;
+        }
+      } catch {
+        // Even the last actor can fail. Discard every partially restored actor.
+        sim = new Simulation();
+        sim.#movementReset = 'invalid-movement';
+      }
+    }
+    sim.#tick = state.tick;
+    sim.community.social.restoreState(state.social);
+    sim.#memory.restoreState(state.memory);
+    return sim;
+  }
 
   recall(key: string) {
     return { visits: this.community.social.recognition(key), ...this.#memory.recall(key) };
@@ -70,11 +210,12 @@ export class Simulation {
   }
 
   // One fixed tick. Consume the result immediately, including inside a batch.
-  step({ visitors, blocked, surfaceOpen, listener }: Frame) {
-    if (new Set(visitors.map(v => v.key)).size !== visitors.length)
+  step({ visitors: roster, blocked, surfaceOpen, listener }: Frame) {
+    if (new Set(roster.map(v => v.key)).size !== roster.length)
       throw new Error('Duplicate visitor in simulation frame');
     this.#tick++;
     const { community, doris, cat } = this;
+    const visitors = roster.filter(v => !v.away);
     const lobby = visitors.filter(v => v.room === 'lobby');
     cat.tick(dt, nearest(cat, lobby, () => true));
     community.step(dt, person => {
@@ -91,10 +232,13 @@ export class Simulation {
 
     const room = doris.position.room;
     const nearby = visitors.filter(v => v.room === room);
-    const active = nearby.some(v => v.key === listener) ? listener : undefined;
+    // The core retains a disconnected listener for the 15 s lease grace.
+    // Only the reservation survives. No turn can be prepared or delivered.
+    const reserved = roster.find(v => v.key === listener && v.room === room);
+    const active = reserved?.away ? undefined : reserved?.key;
     if (this.#listener !== undefined && this.#listener !== active) this.#memory.cancel(this.#listener);
     this.#listener = active;
-    const busy = active !== undefined;
+    const busy = reserved !== undefined;
     const event = community.completed;
     // Only credit the full exchange to someone present throughout both lines.
     // Discard the audience on interruption, including an abandoned first line.

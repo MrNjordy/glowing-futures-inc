@@ -182,3 +182,272 @@ test('30 minutes at 10/30/60 Hz and irregular delivery, reversed visitor order',
   for (const intervals of [[6], [1], [7, 1, 3, 12, 2]])
     assert.deepEqual(replay(intervals, true), baseline);
 });
+
+const keepAll = () => true;
+const json = value => JSON.parse(JSON.stringify(value));
+const empty = { visitors: [] };
+function advance(s, ticks, frame = empty) {
+  for (let i = 0; i < ticks; i++) s.step(frame);
+}
+function until(s, condition, frame = empty, limit = 1800) {
+  for (let i = 0; i < limit; i++) {
+    const result = s.step(frame);
+    if (condition(result)) return result;
+  }
+  assert.fail('Expected simulation state was never reached');
+}
+
+test('versioned JSON resumes pending meetings, exchanges, travel and errands at many ticks', () => {
+  const original = new Simulation();
+  const samples = [];
+  let pending = 0, exchanging = 0;
+  for (let i = 0; i < 30000; i++) {
+    const m = original.community.meeting;
+    if (i % 1501 === 0 || (m?.exchange && exchanging < 12 && i % 37 === 0) ||
+        (m && !m.exchange && pending < 8 && i % 53 === 0)) {
+      if (m?.exchange) exchanging++;
+      else if (m) pending++;
+      samples.push(i);
+    }
+    original.step(empty);
+  }
+  assert.ok(samples.length >= 35 && exchanging >= 12 && pending >= 8);
+  const control = new Simulation();
+  for (const tick of samples) {
+    advance(control, tick - control.tick);
+    const state = control.save(keepAll);
+    const frozen = JSON.stringify(state);
+    const resumed = Simulation.restore(JSON.parse(frozen));
+    assert.deepEqual(resumed.save(keepAll), state);
+    const m = resumed.community.meeting;
+    if (m?.exchange) {
+      assert.equal(m.host.facing, m.guest.route.position);
+      assert.equal(m.guest.facing, m.host.route.position);
+    }
+    // Compare to an uninterrupted world, including future event IDs and favours.
+    const reference = new Simulation();
+    advance(reference, tick);
+    for (let i = 0; i < 9000; i++) {
+      const actual = resumed.step(empty), expected = reference.step(empty);
+      if (actual || expected) assert.deepEqual(json(actual ?? null), json(expected ?? null));
+      if (i % 300 === 0) assert.deepEqual(resumed.save(keepAll), reference.save(keepAll));
+    }
+    assert.deepEqual(resumed.save(keepAll), reference.save(keepAll));
+    assert.equal(JSON.stringify(state), frozen);
+  }
+});
+
+test('a restart during a staff exchange preserves Doris hearing it but resets human witnesses', () => {
+  const s = new Simulation();
+  until(s, () => s.community.exchanging, { visitors: [a] });
+  const state = s.save(keepAll);
+  const back = Simulation.restore(state);
+  const result = until(back, Boolean, { visitors: [a, desk('LATE')] });
+  assert.deepEqual(result.observers, []);
+  assert.equal(result.dorisHeard, true);
+  const busy = new Simulation();
+  until(busy, () => busy.community.exchanging, { visitors: [a], listener: 'A' });
+  const restarted = Simulation.restore(busy.save(keepAll));
+  assert.equal(until(restarted, Boolean).dorisHeard, false);
+  listen(back, 'A');
+  assert.match(ask(back, 'A', 'news'), /draught/);
+  const interrupted = Simulation.restore(state);
+  interrupted.step({ visitors: [{ ...a, approaching: 'len' }] });
+  assert.equal(interrupted.community.exchanging, false);
+  assert.equal(interrupted.community.social.journals.len.recent.length, 0);
+});
+
+test('only approved people survive, detached from live state, without pending replies or leases', () => {
+  const s = new Simulation(), guest = 'session-only-137';
+  listen(s, 'A');
+  ask(s, 'A', 'thanks');
+  s.community.residents[0].talk('A');
+  s.step({ visitors: [desk(guest)], listener: guest });
+  ask(s, guest, 'idiot');
+  s.community.residents[1].talk(guest);
+  listen(s, 'A');
+  const reply = s.prepare('A', 'idiot');
+  assert.ok(reply);
+  const state = s.save(key => key === 'A');
+  const snapshot = JSON.stringify(state);
+  assert.ok(!snapshot.includes(guest) && !snapshot.includes(reply.line));
+  const restored = Simulation.restore(state);
+  assert.equal(restored.prepare('A', 'hello'), undefined);
+  assert.equal(restored.complete('A', reply), false);
+  assert.deepEqual(restored.recall('A'), s.recall('A'));
+  assert.deepEqual(restored.recall(guest), new Simulation().recall(guest));
+  assert.ok(s.complete('A', reply));
+  assert.equal(restored.recall('A').bond.resentment, 0);
+  listen(restored, 'A');
+  assert.equal(restored.complete('A', reply), false);
+  ask(restored, 'A', 'thanks');
+  advance(restored, 900);
+  assert.equal(JSON.stringify(state), snapshot);
+  assert.throws(() => Simulation.restore({ ...state, version: 2 }), /version/);
+  assert.throws(() => Simulation.restore({ ...state, tick: -1 }), /tick/);
+});
+
+test('changed route geometry discards old movement while keeping reports, favours and histories', () => {
+  const s = new Simulation();
+  until(s, r => r?.event.kind === 'cover', { visitors: [a] }, 18000);
+  until(s, () => s.doris.position.room === 'lobby' && s.doris.home, empty, 4000);
+  listen(s, 'A');
+  ask(s, 'A', 'news');
+  s.community.residents[0].talk('A');
+  const normal = s.save(keepAll);
+  assert.ok(normal.social.owed && normal.memory.heard.length);
+  // Change a real generated stop in this world only, leaving shared room data intact.
+  const route = s.community.residents[0].route.assignment.route;
+  route[1] = { ...route[1], x: route[1].x + 1 };
+  const changed = s.save(keepAll);
+  assert.notEqual(changed.routes, normal.routes);
+  const back = Simulation.restore(changed);
+  const fresh = new Simulation().save(keepAll), state = back.save(keepAll);
+  assert.equal(back.tick, s.tick);
+  for (const key of ['community', 'doris', 'cat']) assert.deepEqual(state[key], fresh[key]);
+  assert.deepEqual(state.social, normal.social);
+  assert.deepEqual(state.memory, normal.memory);
+  assert.deepEqual(back.recall('A'), s.recall('A'));
+  listen(back, 'A');
+  assert.match(ask(back, 'A', 'news'), /same story/);
+  assert.equal(until(back, Boolean, empty, 9000).event.id, normal.social.sequence + 1);
+});
+
+test('away visitors have no presence, approach, traffic or witness effects', () => {
+  const s = new Simulation(), control = new Simulation();
+  for (let i = 0; i < 6000; i++) {
+    const visitors = [
+      { ...a, away: true, approaching: 'len' },
+      { ...desk('B'), away: true, approaching: 'doris' },
+      { key: 'C', room: 'lobby', x: s.cat.x + .3, y: s.cat.y, away: true },
+    ];
+    assert.deepEqual(s.step({ visitors }), control.step(empty));
+    if (i % 60 === 0) assert.deepEqual(s.save(keepAll), control.save(keepAll));
+  }
+});
+
+test('an away listener holds Doris for grace, with no private turn, then resumes or expires', () => {
+  const grace = 15 * TICKS_PER_SECOND;
+  for (const resume of [true, false]) {
+    const s = new Simulation();
+    until(s, () => s.doris.moving);
+    const person = { ...s.doris.position, key: 'A' };
+    const here = { visitors: [person], listener: 'A' };
+    s.step(here);
+    ask(s, 'A', 'thanks');
+    const pending = s.prepare('A', 'idiot');
+    assert.ok(pending);
+    const away = { visitors: [{ ...person, away: true }], listener: 'A' };
+    advance(s, resume ? grace - 1 : grace, away);
+    assert.deepEqual(s.doris.position, { room: person.room, x: person.x, y: person.y });
+    assert.equal(s.complete('A', pending), false);
+    assert.equal(s.prepare('A', 'news'), undefined);
+    assert.equal(s.recall('A').bond.resentment, 0);
+    if (resume) {
+      s.step(here);
+      assert.equal(s.complete('A', pending), false);
+      assert.match(ask(s, 'A', 'remember'), /lovely manners/);
+    } else {
+      // The world core drops the reservation and expires the session at 15 s.
+      s.forget('A');
+      s.step(empty);
+      assert.ok(s.doris.moving);
+      assert.deepEqual(s.recall('A'), new Simulation().recall('A'));
+      assert.equal(s.prepare('A', 'hello'), undefined);
+    }
+  }
+});
+
+test('a listener missing one tick cannot witness the exchange on reconnect', () => {
+  const s = new Simulation();
+  const here = { visitors: [a, desk('B')], listener: 'B' };
+  until(s, () => s.community.exchanging, here);
+  const reply = s.prepare('B', 'thanks');
+  assert.ok(reply);
+  s.step({ visitors: [a, { ...desk('B'), away: true, approaching: 'len' }], listener: 'B' });
+  assert.ok(s.community.exchanging);
+  const result = until(s, Boolean, here, 200);
+  assert.deepEqual(result.observers, ['A']);
+  assert.equal(result.dorisHeard, false);
+  assert.equal(s.complete('B', reply), false);
+  assert.equal(s.recall('B').bond.familiarity, 0);
+});
+
+function populatedWorld() {
+  const s = new Simulation();
+  until(s, r => r?.event.kind === 'cover', { visitors: [a] }, 18000);
+  until(s, () => s.doris.home, empty, 4000);
+  listen(s, 'A');
+  ask(s, 'A', 'news');
+  ask(s, 'A', 'thanks');
+  s.community.residents[0].talk('A');
+  return s;
+}
+
+function checkReset(data, reason) {
+  const back = Simulation.restore(json(data));
+  assert.equal(back.movementReset, reason);
+  const fresh = new Simulation().save(keepAll), restored = back.save(keepAll);
+  assert.equal(restored.tick, data.tick);
+  for (const key of ['community', 'doris', 'cat']) assert.deepEqual(restored[key], fresh[key]);
+  assert.ok(data.memory.heard.length && data.social.owed && data.social.visits.length);
+  assert.deepEqual(restored.social, data.social);
+  assert.deepEqual(restored.memory, data.memory);
+  assert.equal(back.recall('A').bond.affection, 1);
+  assert.equal(Simulation.restore(restored).movementReset, undefined);
+  back.step(empty);
+}
+
+for (const [name, actor, method, move] of [
+  ['Doris errand', 'doris', 'routeStops', paths => paths[0].path[1].x++],
+  ['cat stop', 'cat', 'routeStops', stops => stops[0][1]++],
+  ['work spot', 'community', 'lobbySpots', spots => spots.duties[0].task.x++],
+  ['break spot', 'community', 'lobbySpots', spots => spots.duties[1].rest.y++],
+  ['meeting spot', 'community', 'lobbySpots', spots => spots.meeting[0].x++],
+]) {
+  test('changed ' + name + ' resets movement and preserves histories', () => {
+    const s = populatedWorld(), original = s.save(keepAll);
+    // Simulate an earlier layout on this instance without mutating shared definitions.
+    const geometry = json(s[actor][method]());
+    move(geometry);
+    s[actor][method] = () => geometry;
+    const changed = s.save(keepAll);
+    assert.notEqual(changed.routes, original.routes);
+    checkReset(changed, 'routes-changed');
+  });
+}
+
+test('bad movement with matching geometry resets even partially restored actors', () => {
+  const saved = populatedWorld().save(keepAll);
+  for (const damage of [
+    x => x.cat.stop = 1000,
+    x => x.doris.trip = 1000,
+    x => delete x.community.staff[2].route.position,
+  ]) {
+    const data = json(saved);
+    damage(data);
+    checkReset(data, 'invalid-movement');
+  }
+});
+
+test('movement recovery never hides version or history damage', () => {
+  const saved = populatedWorld().save(keepAll);
+  for (const damage of [
+    x => x.version++,
+    x => delete x.social.journals.len,
+    x => x.social.sequence = -1,
+    x => x.social.owed.id = -1,
+    x => x.social.visits[0][1].bea = null,
+    x => x.memory.heard[0][1].kind = 'invalid',
+    x => delete x.memory.people[0].bond.trust,
+    x => x.memory.people[0].last = null,
+    x => x.memory.people.push(x.memory.people[0]),
+  ]) {
+    const data = json(saved);
+    damage(data);
+    data.cat.stop = -1;
+    assert.throws(() => Simulation.restore(data));
+    data.routes = 'older';
+    assert.throws(() => Simulation.restore(data));
+  }
+});

@@ -57,6 +57,35 @@ export class DorisRounds {
   distance = 0;
   moving = false;
   heading: Point = { x: -1, y: 0 };
+  routeStops() { return this.visits.map(({ path, seconds }) => ({ path, seconds })); }
+
+  saveState() {
+    const { position, next, index, wait, back, called, yieldTime, greeted, speaking, visitor,
+      line, distance, moving, heading } = this;
+    return { position, next, index, wait, back, called, yieldTime, greeted, speaking, visitor,
+      line, distance, moving, heading, trip: this.trip && this.visits.indexOf(this.trip) };
+  }
+
+  restoreState(state: ReturnType<DorisRounds['saveState']>) {
+    this.trip = state.trip === undefined ? undefined : this.visits[state.trip];
+    if (state.trip !== undefined && (!this.trip || !this.trip.path[state.index]))
+      throw new Error('Invalid checkpoint errand');
+    Object.assign(this.position, state.position);
+    this.next = state.next;
+    this.index = state.index;
+    this.wait = state.wait;
+    this.back = state.back;
+    this.called = state.called;
+    this.yieldTime = state.yieldTime;
+    this.greeted = state.greeted;
+    this.speaking = state.speaking;
+    this.visitor = state.visitor;
+    this.line = state.line;
+    this.distance = state.distance;
+    this.moving = state.moving;
+    this.heading = state.heading;
+  }
+
   get home() { return !this.trip; }
   get recalled() { return this.called; }
   get resting() { return !!this.trip && this.wait > 0; }

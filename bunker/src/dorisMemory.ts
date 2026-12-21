@@ -24,6 +24,18 @@ export class DorisMemory {
 
   overhear(report: Report) { this.#reports.overhear(report); }
 
+  saveState(keep: (key: string) => boolean) {
+    const people = [...this.#people].filter(([key]) => keep(key))
+      .map(([key, history]) => ({ key, bond: history.bond, last: [...history.last] }));
+    return { heard: this.#reports.saveState(), people };
+  }
+
+  restoreState(state: ReturnType<DorisMemory['saveState']>) {
+    this.#pending = undefined;
+    this.#reports.restoreState(state.heard);
+    this.#people = new Map(state.people.map(({ key, bond, last }) => [key, { bond, last: new Map(last) }]));
+  }
+
   recall(listener: string) {
     const history = this.#people.get(listener);
     return {

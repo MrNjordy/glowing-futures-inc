@@ -21,6 +21,26 @@ export class CatRoutine {
   left = true;
   pose = 0;
 
+  routeStops() { return stops.map(({ x, y, wait }) => [x, y, wait]); }
+
+  saveState() {
+    const { x, y, stop, wait, phase, stride, view, left, pose } = this;
+    return { x, y, stop, wait, phase, stride, view, left, pose };
+  }
+
+  restoreState(state: ReturnType<CatRoutine['saveState']>) {
+    if (!Number.isInteger(state.stop) || !stops[state.stop]) throw new Error('Invalid cat stop');
+    this.x = state.x;
+    this.y = state.y;
+    this.stop = state.stop;
+    this.wait = state.wait;
+    this.phase = state.phase;
+    this.stride = state.stride;
+    this.view = state.view;
+    this.left = state.left;
+    this.pose = state.pose;
+  }
+
   // Five rendered views from front to back. Mirror the three leftward views.
   get frame() { return this.view * 32 + this.pose; }
 

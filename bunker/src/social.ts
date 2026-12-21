@@ -54,6 +54,19 @@ export class SocialLife {
   // Solo keeps its original counters. Shared histories use opaque world keys.
   #visits = new Map<string, Record<Staff, number>>();
 
+  saveState(keep: (key: string) => boolean) {
+    const { journals, sequence, owed, lastReported } = this;
+    return { journals, sequence, owed, lastReported, visits: [...this.#visits].filter(([key]) => keep(key)) };
+  }
+
+  restoreState(state: ReturnType<SocialLife['saveState']>) {
+    for (const id of ['bea', 'len', 'kit'] as const) this.journals[id] = state.journals[id];
+    this.sequence = state.sequence;
+    this.owed = state.owed;
+    this.lastReported = state.lastReported;
+    this.#visits = new Map(state.visits);
+  }
+
   recognition(key: string) {
     return { ...(this.#visits.get(key) ?? { bea: 0, len: 0, kit: 0 }) };
   }

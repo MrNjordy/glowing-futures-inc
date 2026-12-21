@@ -42,6 +42,25 @@ export class Resident {
     this.before = { ...route.position };
   }
 
+  saveState() {
+    const { needs, activity, remaining, covering, cooldown, line, emote, before, approached } = this;
+    return { needs, activity, remaining, covering, cooldown, line, emote, before, approached,
+      route: this.route.saveState() };
+  }
+
+  restoreState(state: ReturnType<Resident['saveState']>) {
+    this.route.restoreState(state.route);
+    Object.assign(this.needs, state.needs);
+    Object.assign(this.before, state.before);
+    this.activity = state.activity;
+    this.remaining = state.remaining;
+    this.covering = state.covering;
+    this.cooldown = state.cooldown;
+    this.line = state.line;
+    this.emote = state.emote;
+    this.approached = state.approached;
+  }
+
   get arrived() {
     const { position: p, detour: d } = this.route;
     return d && p.x === d.x && p.y === d.y;
@@ -108,6 +127,37 @@ export class Community {
   readonly social = new SocialLife();
   constructor(routes: Routine[], readonly minutesPerSecond = .5) {
     this.residents = routes.map((r, i) => new Resident(r, i, this.social));
+  }
+
+  saveState() {
+    const m = this.meeting;
+    return {
+      staff: this.residents.map(p => p.saveState()),
+      meeting: m && { host: m.host.index, guest: m.guest?.index, wait: m.wait,
+        elapsed: m.elapsed, exchange: m.exchange },
+    };
+  }
+
+  // Called on a fresh community. Reconnect the live actors, including the
+  // positions used for facing, rather than retaining checkpoint coordinates.
+  restoreState(state: ReturnType<Community['saveState']>) {
+    if (state.staff.length !== this.residents.length) throw new Error('Invalid checkpoint cast');
+    this.residents.forEach((person, i) => person.restoreState(state.staff[i]));
+    const m = state.meeting;
+    if (!m) return;
+    const host = this.residents[m.host];
+    const guest = m.guest === undefined ? undefined : this.residents[m.guest];
+    if (!host || host === guest || ((m.exchange || m.guest !== undefined) && !guest))
+      throw new Error('Invalid checkpoint meeting');
+    this.meeting = { host, guest, wait: m.wait, elapsed: m.elapsed, exchange: m.exchange };
+    if (m.exchange && guest) {
+      host.facing = guest.route.position;
+      guest.facing = host.route.position;
+    }
+  }
+
+  lobbySpots() {
+    return { meeting: spots, duties: roles.map(({ task, rest, focus }) => ({ task, rest, focus })) };
   }
 
   get exchanging() { return !!this.meeting?.exchange; }
