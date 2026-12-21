@@ -3,7 +3,7 @@
 // stays plain script.
 import { createAppKit } from '@reown/appkit'
 import { WagmiAdapter } from '@reown/appkit-adapter-wagmi'
-import { getAccount, sendTransaction, switchChain, waitForTransactionReceipt, watchAccount } from '@wagmi/core'
+import { getAccount, sendTransaction, signMessage, switchChain, waitForTransactionReceipt, watchAccount } from '@wagmi/core'
 import { fallback, http } from 'viem'
 import { robinhood } from 'viem/chains'
 
@@ -60,6 +60,12 @@ window.GFWallet = {
     const receipt = await waitForTransactionReceipt(config, { hash, chainId: robinhood.id, timeout: 180_000 })
     if (receipt.status !== 'success') throw new Error('The transaction failed on-chain.')
     return hash
+  },
+  /** Signs a text. Free: nothing is sent. Throws if it is rejected. */
+  async sign(message) {
+    const account = getAccount(config)
+    if (!account.address) throw new Error('Connect a wallet first.')
+    return signMessage(config, { message, account: account.address })
   },
 }
 announce()

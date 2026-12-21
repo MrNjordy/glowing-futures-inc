@@ -134,12 +134,96 @@ async function bonds(req, env) {
   return res;
 }
 
+// /employee: the employee each wallet keeps (name, occupation, looks), so a player finds them again on any device. Kept in the
+// Cloudflare KV namespace bound as EMPLOYEES, one per wallet, readable by anyone like the names on the terminal. Writing one takes
+// the wallet's signature over exactly what is kept (employeeText, the same in bunker-entrance.js), and never an older save over a newer.
+const LOOKS = { face: 3, skin: 6, hair: 8, colour: 8, eyes: 3, eyeColour: 4, brow: 3, nose: 3, age: 3, facial: 3, glasses: 4, hat: 4, build: 3, height: 3, outfit: 4, fabric: 8, trim: 5, boots: 4, walk: 4, idle: 3, mood: 3 };
+const employeeText = (wallet, e) => ["Glowing Futures Inc. (glowingfutures.xyz)", "Keep my employee with this wallet. This is free and sends no transaction.", "",
+  "Wallet: " + wallet, "Name: " + e.name, "Occupation: " + e.job, "Looks: " + Object.keys(LOOKS).map(k => e.traits[k]).join("-"), "Employee: " + e.id, "Saved: " + new Date(e.at).toISOString()].join("\n");
+const plain = (s, max) => typeof s === "string" && s.length > 0 && s.length <= max && s === s.trim() && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(s);
+function readEmployee(e) {
+  if (!e || typeof e !== "object" || !plain(e.name, 30) || !plain(e.job, 32) || !/^[0-9a-f-]{36}$/.test(e.id) || !Number.isSafeInteger(e.at) || !e.traits) return null;
+  const traits = {};
+  for (const k in LOOKS) { const v = e.traits[k]; if (!Number.isInteger(v) || v < 0 || v >= LOOKS[k]) return null; traits[k] = v; }
+  return { version: 1, id: e.id, name: e.name, job: e.job, traits, at: e.at };
+}
+// keccak-256 of bytes, as hex: what a wallet signs is the hash of the text
+function keccak(bytes) {
+  const M = (1n << 64n) - 1n, rot = (x, n) => n ? ((x << BigInt(n)) | (x >> BigInt(64 - n))) & M : x, s = Array(25).fill(0n), rate = 136;
+  const p = new Uint8Array(Math.ceil((bytes.length + 1) / rate) * rate); p.set(bytes); p[bytes.length] ^= 1; p[p.length - 1] ^= 128;
+  for (let at = 0; at < p.length; at += rate) {
+    for (let i = 0; i < rate / 8; i++) { let w = 0n; for (let b = 7; b >= 0; b--) w = (w << 8n) | BigInt(p[at + i * 8 + b]); s[i] ^= w; }
+    for (let round = 0, lfsr = 1; round < 24; round++) {
+      const c = [0, 1, 2, 3, 4].map(x => s[x] ^ s[x + 5] ^ s[x + 10] ^ s[x + 15] ^ s[x + 20]);
+      for (let i = 0; i < 25; i++) s[i] ^= c[(i + 4) % 5] ^ rot(c[(i + 1) % 5], 1);
+      for (let t = 0, x = 1, y = 0, cur = s[1]; t < 24; t++) { const Y = (2 * x + 3 * y) % 5; x = y; y = Y; const k = x + 5 * y, was = s[k]; s[k] = rot(cur, ((t + 1) * (t + 2) / 2) % 64); cur = was; }
+      for (let y = 0; y < 25; y += 5) { const r = s.slice(y, y + 5); for (let x = 0; x < 5; x++) s[y + x] = r[x] ^ (~r[(x + 1) % 5] & M & r[(x + 2) % 5]); }
+      for (let j = 0; j < 7; j++) { if (lfsr & 1) s[0] ^= 1n << BigInt((1 << j) - 1); lfsr = (lfsr << 1) ^ (lfsr & 128 ? 0x171 : 0); }
+    }
+  }
+  let out = ""; for (let i = 0; i < 4; i++) for (let b = 0; b < 8; b++) out += Number((s[i] >> BigInt(8 * b)) & 255n).toString(16).padStart(2, "0");
+  return out;
+}
+/** true or false; null when the chain could not be asked. A normal wallet's signature gives its address back; a smart wallet's contract is asked. */
+async function signedBy(wallet, text, sig, env) {
+  const body = new TextEncoder().encode(text), hash = keccak(new TextEncoder().encode("\x19Ethereum Signed Message:\n" + body.length + text));
+  const word = v => v.toString(16).padStart(64, "0"), hex = sig.slice(2).toLowerCase();
+  const call = async (to, data) => {
+    for (const u of [env.RPC_URL, env.RPC_URL_2].filter(Boolean)) {
+      try {
+        const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to, data }, "latest"] }) });
+        const j = await r.json();
+        if (typeof j.result === "string") return j.result;
+        if (j.error && (j.error.code === 3 || /revert/i.test(j.error.message || ""))) return "0x";
+      } catch { /* next endpoint */ }
+    }
+    return null;
+  };
+  if (hex.length === 130) {
+    let v = parseInt(hex.slice(128), 16); if (v < 27) v += 27;
+    const got = await call("0x0000000000000000000000000000000000000001", "0x" + hash + word(v) + hex.slice(0, 128));
+    if (got === null) return null;
+    if (got.length === 66 && "0x" + got.slice(26) === wallet) return true;
+  }
+  const said = await call(wallet, "0x1626ba7e" + hash + word(64) + word(hex.length / 2) + hex.padEnd(Math.ceil(hex.length / 64) * 64, "0"));   // isValidSignature(bytes32,bytes)
+  return said === null ? null : said.length >= 66 && said.slice(0, 10) === "0x1626ba7e";
+}
+async function employee(req, env) {
+  const no = (status, error) => new Response(JSON.stringify({ error }), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  if (!env.EMPLOYEES) return no(503, "Not set up");
+  const url = new URL(req.url), ADDRESS = /^0x[0-9a-f]{40}$/;
+  try {
+    if (req.method === "GET") {
+      const wallet = (url.searchParams.get("wallet") || "").toLowerCase();
+      if (!ADDRESS.test(wallet)) return no(400, "Bad wallet");
+      return json({ employee: await env.EMPLOYEES.get(wallet, "json"), now: Date.now() });
+    }
+    if (req.method !== "POST") return no(405, "Method not allowed");
+    const origin = req.headers.get("origin");
+    if (!origin || new URL(origin).host !== url.host) return no(403, "Forbidden");
+    const text = await req.text(); if (text.length > MAX_BODY) return no(413, "Too large");
+    let b; try { b = JSON.parse(text); } catch { return no(400, "Bad request"); }
+    const wallet = String(b && b.wallet).toLowerCase(), e = readEmployee(b && b.employee);
+    if (!ADDRESS.test(wallet) || !e || !/^0x([0-9a-f]{2}){64,6000}$/i.test(b.signature)) return no(400, "Bad request");
+    if (e.at > Date.now() + 5 * 60e3 || e.at < Date.now() - 60 * 60e3) return no(400, "Signed too long ago");
+    const newest = async () => { const k = await env.EMPLOYEES.get(wallet, "json"); return !k || k.at < e.at; };
+    if (!await newest()) return no(409, "A newer save is kept");
+    const ok = await signedBy(wallet, employeeText(wallet, e), b.signature, env);
+    if (ok === null) return no(502, "Could not check the signature");
+    if (!ok) return no(401, "Not signed by this wallet");
+    if (!await newest()) return no(409, "A newer save is kept");
+    await env.EMPLOYEES.put(wallet, JSON.stringify(e));
+    return json({ employee: e });
+  } catch { return no(503, "Storage unavailable"); }
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === "/prices") return req.method === "GET" ? prices(req, ctx) : new Response("Method not allowed", { status: 405 });
     if (url.pathname === "/bonds" || url.pathname === "/bonds/") return bonds(req, env);
     if (url.pathname === "/fund") return req.method === "GET" ? fund(req, env, ctx) : new Response("Method not allowed", { status: 405 });
+    if (url.pathname === "/employee") return employee(req, env);
     if (url.pathname !== "/rpc") return env.ASSETS.fetch(req);
 
     if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });

@@ -19,7 +19,7 @@
 <meta name="twitter:image" content="https://glowingfutures.xyz/assets/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Alfa+Slab+One&family=Courier+Prime:wght@400;700&family=Barlow+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Alfa+Slab+One&family=Courier+Prime:wght@400;700&family=Barlow+Semi+Condensed:wght@400;500;600&family=Pixelify+Sans:wght@400;600;700&family=VT323&display=swap" rel="stylesheet">
 <style>
 :root {
   --plate: #0c2624;
@@ -724,8 +724,9 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 #f-z-hint.warn { color: #e08a6a; }
 @media (max-width: 600px) { .b-tabs { grid-template-columns: repeat(2, 1fr); } .terminal .row.p-stats.f-stats { grid-template-columns: 1fr 1fr; } .f-stats .p-claim-cell { grid-column: 1 / -1; } .f-desk .p-tabs button { font-size: 15px; } #f-zap .fd-with { flex-direction: column; align-items: stretch; } #f-zap .fd-with div button { flex: 1; padding: 6px 6px 4px; white-space: nowrap; } }
 </style>
+<link rel="stylesheet" href="bunker-entrance.css">
 </head>
-<body>
+<body data-view="landing">
 
 <div class="strip">
   <div class="wrap">
@@ -737,6 +738,7 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
 </div>
 
 <nav class="nav" aria-label="Departments">
+  <a class="to-bunker" href="#bunker"><b>Enter the bunker</b> <span>Everything on this site, downstairs</span></a>
   <div class="wrap">
     <a class="brand" href="#home"><img src="assets/logo.webp" alt="">Glowing Futures Inc.</a>
     <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="tabs"><span id="menu-cur">Home</span> &#9662;</button>
@@ -750,6 +752,31 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
     <button type="button" class="wallet-btn" data-wallet>Connect wallet</button>
   </div>
 </nav>
+
+<!-- The entrance: the first thing a visitor sees (bunker-entrance.css, bunker-entrance.js). The old Home is at #home. -->
+<main class="landing" id="view-landing" aria-label="Entrance">
+  <div class="ld-sky" aria-hidden="true">
+    <svg class="ld-ruins far" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice"><path d="M0 300V190h60v-34h44v60h30v-96l26-20 30 26v70h54v-44h70v80h26v-120h18V84h14v28h22v100h40v-60l50-18v90h36v-150l22-8 8 18 24-6v130h50v-70h64v44h30v-94h46l12 14v96h44v-52h30v-70l34 10v88h40v-130l14-40 14 40v112h50v-60h74v76h24v-104l40-16 16 22v90h46v-56h58v70h30v-110h50v30h24v96z"/></svg>
+    <svg class="ld-ruins near" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax slice"><path d="M0 260V150l40-12 16 26h50v50h36V96h20l8-30 14 34 30-6v110h60v-46h80v52h60V120l70-26 14 40 28-8v88h90v-30h120v26h80v-34h150v30h90v-62l60 8v46h50V88l24-12 20 26 34-10v110h56v-50h70v58h44V126l54-20 20 30 40-8v132z"/><g class="lit"><rect x="176" y="126" width="7" height="10"/><rect x="196" y="150" width="7" height="10"/><rect x="432" y="150" width="7" height="10"/><rect x="1196" y="128" width="7" height="10"/><rect x="1216" y="160" width="7" height="10"/><rect x="1492" y="160" width="7" height="10"/></g></svg>
+  </div>
+  <div class="ld-hill" aria-hidden="true"></div>
+  <div class="ld-gate" id="ld-gate" aria-hidden="true">
+    <div class="ld-sign">Bunker 69<small>Please wipe your boots</small></div>
+    <div class="ld-frame"><i class="ld-beacon l"></i><i class="ld-beacon r"></i><div class="ld-hole"></div><img class="ld-cap" src="assets/logo.webp" width="640" height="640" alt=""></div>
+    <div class="ld-step"></div>
+  </div>
+  <div class="ld-words">
+    <p class="ld-co">Glowing Futures Inc. <span>Est. 1957</span></p>
+    <h1>A glowing future for every shareholder.</h1>
+    <p class="ld-lede">The mine, the vault and your pension are all downstairs. The surface has been informed.</p>
+    <div class="ld-go"><a class="ld-enter" id="ld-enter" href="#bunker">Enter the bunker</a><a class="ld-classic" href="#home">Use the classic site</a></div>
+    <dl class="ld-live" aria-label="Live from the mine">
+      <div><dt>On shift now</dt><dd id="ld-worker">Connecting</dd></div>
+      <div><dt>Shift jackpot</dt><dd id="ld-pot">--</dd></div>
+      <div><dt>Surface radiation</dt><dd>Cheerful</dd></div>
+    </dl>
+  </div>
+</main>
 
 <main class="view" id="view-home" data-view="home">
 <header class="hero">
@@ -924,8 +951,8 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
           <div class="s-side">
             <div class="cell wide"><span>WORKER ON SHIFT</span><div class="w-line"><b id="t-worker">VACANT</b><em class="you-tag" id="t-you" hidden>You</em></div><small class="w-addr" id="t-worker-addr" hidden></small><small class="p-sub w-paid" id="t-paid"></small><p class="t-msg" id="t-msg" hidden></p></div>
             <div class="s-jp" id="t-jp" hidden>
-              <div class="cell"><span>SHIFT JACKPOT <button type="button" class="help" data-help="help-jackpot" aria-label="How the Shift Jackpot works">?</button></span><b id="t-pot">--</b><span class="jp-heat" id="t-heat" hidden><i></i></span><small class="p-sub" id="t-heat-sub"></small></div>
-              <div class="cell"><span>LAST WINNER</span><b id="t-winner">NONE YET</b></div>
+              <div class="cell"><span>SHIFT JACKPOT <button type="button" class="help" data-help="help-jackpot" aria-label="How the Shift Jackpot works">?</button></span><b id="t-pot">--</b><span class="jp-heat" id="t-heat" hidden><i></i></span><small class="p-sub" id="t-heat-sub">Reading the jackpot log…</small></div>
+              <div class="cell"><span>LAST WINNER</span><b id="t-winner">--</b></div>
             </div>
             <div class="cell wide m-name" id="m-name-box" hidden>
               <div class="p-amount-top"><label for="m-name">YOUR NAME ON THE TERMINAL</label><span id="m-name-note"></span></div>
@@ -1007,8 +1034,8 @@ footer .links a { color: var(--cream); text-decoration: underline; text-decorati
           <div class="cell"><span>NEXT HALF-LIFE</span><b id="t-hl">--</b></div>
           <div class="cell"><span>CAPS MINED</span><b id="t-mined">--</b></div>
           <div class="cell"><span>DECOMMISSIONED</span><b id="t-burn">0</b></div>
-          <div class="cell"><span>JACKPOTS WON</span><b id="t-wins">0</b></div>
-          <div class="cell"><span>BIGGEST JACKPOT</span><b id="t-best">NONE YET</b><small class="p-sub" id="t-best-sub"></small></div>
+          <div class="cell"><span>JACKPOTS WON</span><b id="t-wins">--</b></div>
+          <div class="cell"><span>BIGGEST JACKPOT</span><b id="t-best">--</b><small class="p-sub" id="t-best-sub"></small></div>
         </div>
         <p class="p-note">Every shift pays out 64 CAPS a second to the worker on shift, halving every 69 days. Decommissioned CAPS have been burned or retired to the vault for good.</p>
       </div>
@@ -1440,7 +1467,9 @@ const crackle = (function () {
 })();
 document.querySelectorAll(".tab, .brand").forEach(el => el.addEventListener("click", () => crackle()));
 
-// Departments: route on #home / #company / #shift / #pension / #vault (#farm opens Benefits on Hazard Pay)
+// Departments: route on #home / #company / #shift / #pension / #vault (#farm opens Benefits on Hazard Pay).
+// No hash is the entrance, #bunker the game (bunker-entrance.js). To go back to the old front page, set ENTRANCE to false.
+const ENTRANCE = true;
 (function () {
   const views = ["home", "company", "shift", "pension", "vault"], alias = { farm: "pension" };
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1448,6 +1477,7 @@ document.querySelectorAll(".tab, .brand").forEach(el => el.addEventListener("cli
   function show() {
     const want = location.hash.slice(1);
     const name = views.includes(want) ? want : alias[want] || "home";
+    document.body.dataset.view = /^bunker(\/|$)/.test(want) ? "bunker" : !want && ENTRANCE ? "landing" : name;
     document.querySelectorAll(".view").forEach(v => {
       const on = v.dataset.view === name;
       v.classList.toggle("on", on);
@@ -1560,7 +1590,15 @@ const LIVE = {
   pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
   farm: { farm: "0x76f7Ee32D087BA5B1F26e4a48BA6978b4EE7113E", zap: "0x22059592c1ff854b2Ee85BaBdc394A75b130ABf8" },   // Hazard Pay: LP Farm + LP Zap (deployed 12 Dec 2026)
   reactor: { bonds: "0x7195135225446B85d47C45F67467c0Df1216867c", vault: "0x789c84C2c4F0d0813f19F3C6Cd971C0652d9749E" },   // Reactor Bonds + Reactor Vault (deployed 11 Dec 2026)
-  jackpotFromBlock: 126027533,   // Jackpot deployment block (winner scan starts here)
+  jackpotFromBlock: 126027533,   // Jackpot deployment block
+  // The jackpots won up to a block, read from the chain on 21 Dec 2026, so a visit only has to read what came after:
+  // [shift, worker, USDG, transaction], with the odds then. Raise it now and then (tools/bunker-preview/jackpots.mjs prints it).
+  jackpotRead: { to: 143000000, odds: 150, wins: [
+    [849, "0x3df1fafeb42d5b6dcde43b806b3d64c14db80be2", 69.095962, "0x8b2ed6d64c79ea5b176fe0e469abb64a9c74dda6986a60bbf6bc7e8f43d91d76"],
+    [1111, "0x295aac32e598286755560d0aab4231d8bc390c04", 100.264921, "0xefd1d0eae4764962ca35fdbfcf7db129cd18cce3c13a848b65d5d46868592034"],
+    [1207, "0xce2c81506a996e29810078f1be26ae73685ad7f0", 18.776487, "0xa02bb14271c99ca64b176313120c226c7c49b2c0afc7c80a5552c4210ad855eb"],
+    [1247, "0xfb38328be66e4924b81fb9eeee74033b44bc072c", 5.235883, "0x0d76707b5f78008e27cd196f5c4ad33f5bf29dd2e4ffebb7cefcf5934719a542"],
+    [1319, "0x6866a6a28129839f67da069ceb68ad258830363e", 20.018356, "0x31d289330e711f189c2fbfab0920723756b4e7e0453ad851ad002900941236cc"]] },
   rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback
   holdings: [
     { t: "OKLO", a: "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774" },
@@ -1785,6 +1823,10 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   const units = (v, d) => v == null ? null : Number(v) / Math.pow(10, d);
 
   let decimals = null, usdgDec = null, decayPeriod = 0, lastSlot = null;
+  // A busy endpoint: try a read again soon, one timer for each, waiting twice as long every time (2.5 to 30 seconds)
+  const retries = {};
+  function again(name, f) { const r = retries[name] || (retries[name] = { n: 0, t: 0 }); clearTimeout(r.t); r.t = setTimeout(f, Math.min(30000, 2500 * Math.pow(2, r.n++))); }
+  function answered(name) { const r = retries[name]; if (r) { clearTimeout(r.t); r.n = 0; } }
   async function chain() {
     if (!LIVE.launchTime || !CAPS || document.hidden) return;
     const b = [{ jsonrpc: "2.0", id: "blk", method: "eth_blockNumber", params: [] }, call("sup", CAPS, "0x18160ddd"),
@@ -1799,7 +1841,8 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     if (VAULT) LIVE.holdings.forEach((h, i) => b.push(call("h" + i, h.a, "0x70a08231" + pad(VAULT))));
     if (VAULT) { b.push(call("lp", LIVE.lp, "0x70a08231" + pad(VAULT))); [VAULT, ...LIVE.usdgHeldBy].forEach((a, i) => b.push(call("u" + i, LIVE.usdg, "0x70a08231" + pad(a)))); }
     const r = await rpc(b);
-    if (!r) { set("t-tag", "Signal lost · retrying"); return; }
+    if (!r || (LIVE.mine && !r.slot)) { set("t-tag", "Signal lost · retrying"); again("chain", chain); if (!r) return; }
+    else answered("chain");
     if (!decimals) decimals = { caps: Number(big(r.dc) ?? 18n), h: LIVE.holdings.map((_, i) => Number(big(r["d" + i]) ?? 18n)) };
     const short = v => v >= 1e6 ? fmt(v / 1e6, 2) + "M" : fmt(Math.round(v), 0);
     const minted = units(big(r.mint), decimals.caps);
@@ -1807,6 +1850,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     const supply = units(big(r.sup), decimals.caps);
     if (supply != null) { set("m-sup", short(supply)); LIVE.supply = supply; }
     const burned = (units(big(r.burn), decimals.caps) || 0) + (VAULT ? (units(big(r.vc), decimals.caps) || 0) : 0);
+    LIVE.retired = burned;
     set("ro-burn", burned >= 1 ? short(burned) : "0", burned >= 1 ? "" : "dim"); set("t-burn", burned >= 1 ? short(burned) : "0");
     if (LIVE.mine && r.slot && r.slot.length > 2) {
       try {
@@ -1824,7 +1868,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
         set("t-shifts", fmt(epoch, 0));
         lastSlot = { init: sInit, start: sStart };
         const changed = LIVE.epoch !== epoch;
-        LIVE.epoch = epoch; LIVE.worker = vacant ? null : miner;
+        LIVE.epoch = epoch; LIVE.worker = vacant ? null : miner; LIVE.since = sStart;
         if (changed) { window.dispatchEvent(new Event("shift-change")); board(); setTimeout(board, 20000); }   // again once the new shift's log is past the lag
         const own = msg && !["ATTENTION SHAREHOLDER", "The surface sends its regards"].some(d => msg.trim().startsWith(d));
         const mm = $("t-msg"); if (own && !vacant) { mm.textContent = msg.slice(0, 200); mm.hidden = false; } else mm.hidden = true;
@@ -1854,6 +1898,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
       const owed = big(r.spOwed) || 0n, waiting = (big(r.spMine) || 0n) + (big(r.spBal) || 0n) - owed;
       const share = waiting > 0n ? (waiting * (big(r.spBps) || 0n)) / 10000n : 0n;
       const pot = units((big(r.pot) || 0n) + owed + share, usdgDec);
+      LIVE.pot = pot;
       if (pot != null) set("t-pot", "$" + (pot >= 100 ? fmt(pot, 0) : pot.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
       $("t-jp").hidden = false;
     }
@@ -1867,6 +1912,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     set("t-log", "> GLOWING FUTURES INC. SHIFT TERMINAL v1.0\n> CONNECTED TO ROBINHOOD CHAIN" + (blk ? " · BLOCK #" + fmt(Number(blk), 0) : "") +
       "\n> All figures read live from the chain. Productivity is patriotism.");
     set("ro-tag", "Live · read from Robinhood Chain"); set("t-tag", "Online · live");
+    window.dispatchEvent(new Event("company-figures"));   // for the entrance and the game
   }
 
   // The vault's stocks at market value: balances from the chain, prices from /prices (cached by the site for 5 minutes)
@@ -2110,7 +2156,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
         // First load: walk back from the head until five shifts turn up
         for (let to = head; to >= LIVE.mineFromBlock && found.length < KEEP; ) {
           const res = await logsBetween(LIVE.mine, MINED, Math.max(LIVE.mineFromBlock, to - 3 * SPAN + 1), to);
-          if (!res) return;
+          if (!res) { again("board", board); return; }
           found.push(...res.logs); to = res.from - 1;
         }
       } else if (head > scanned) {
@@ -2118,7 +2164,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
         if (!res) return;
         found.push(...res.logs);
       }
-      scanned = head;
+      scanned = head; answered("board");
       const seen = new Set(shifts.map(s => s.epoch));
       found.map(decodeMined).filter(s => !seen.has(s.epoch)).forEach(s => shifts.push(s));
       shifts = shifts.sort((a, b) => b.epoch - a.epoch).slice(0, KEEP);
@@ -2154,53 +2200,72 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
 
   // Jackpot winners: the latest JackpotWon event
   const JACKPOT_WON = "0xf75adeadf04a8ca4130d3774f98bdb151c71b80eb8ee92a224bced1c538e9408";
-  let wonScanned = (LIVE.jackpotFromBlock || 0) - 1, lastWin = null, bestWin = null, winCount = 0, winBusy = false, winsReady = false;
+  const WINS_KEY = "gf-wins-v1", asWin = ([epoch, worker, amount, tx]) => ({ epoch, worker, amount, tx });
+  let wonScanned = (LIVE.jackpotFromBlock || 0) - 1, allWins = [], lastWin = null, bestWin = null, winBusy = false, winsReady = false;
+  // Start from what is already known: the list above, or what this browser read since, whichever got further
+  (function () {
+    let known = LIVE.jackpotRead;
+    try { const k = JSON.parse(localStorage.getItem(WINS_KEY) || "null"); if (k && k.jackpot === LIVE.jackpot && Array.isArray(k.wins) && k.to > (known ? known.to : 0)) known = k; } catch (e) { /* private mode */ }
+    if (known) { wonScanned = known.to; allWins = known.wins.map(asWin); }
+  })();
+  function showWins() {
+    if (!winsReady && !allWins.length) return;   // no "none yet" until it's all read
+    lastWin = allWins[allWins.length - 1] || null; bestWin = null;
+    allWins.forEach(w => { if (!bestWin || w.amount > bestWin.amount) bestWin = w; });
+    set("t-wins", fmt(allWins.length, 0));
+    if (!lastWin) { set("t-winner", "NONE YET"); set("t-best", "NONE YET"); }
+    if (bestWin) { set("t-best", "$" + fmt(bestWin.amount, bestWin.amount >= 100 ? 0 : 2)); set("t-best-sub", "Shift " + bestWin.epoch + " \u00b7 " + window.GFNames.label(bestWin.worker)); }
+    if (!lastWin) return;
+    const el = $("t-winner"); el.textContent = "";
+    const a = document.createElement("a"); a.href = LIVE.explorer + "/tx/" + lastWin.tx; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = window.GFNames.label(lastWin.worker) + " \u00b7 $" + fmt(lastWin.amount, lastWin.amount >= 100 ? 0 : 2) + " \u00b7 SHIFT " + lastWin.epoch;
+    el.appendChild(a);
+  }
+  window.addEventListener("names-change", showWins);
   async function winners() {
-    if (!LIVE.jackpot || !LIVE.jackpotFromBlock || winBusy || document.hidden || usdgDec == null) return;
+    if (!LIVE.jackpot || !LIVE.jackpotFromBlock || winBusy || document.hidden) return;
+    if (usdgDec == null) { again("winners", winners); return; }   // the first read of the mine has yet to succeed
     winBusy = true;
+    if (!winsReady) { showWins(); heat(); }   // what is known already, while the newest blocks are read
     try {
       const res = await scanLogs(LIVE.jackpot, JACKPOT_WON, wonScanned + 1);
-      if (!res) { setTimeout(winners, 5000); return; }   // retry soon rather than in a minute
+      if (!res) { again("winners", winners); return; }   // retry soon rather than in a minute
+      answered("winners");
       wonScanned = res.to;
       if (res.done) winsReady = true; else setTimeout(winners, 0);   // catch up from the deploy block without waiting
       const wins = res.logs.map(l => ({ epoch: parseInt(l.topics[1], 16), worker: "0x" + l.topics[2].slice(26),
         amount: units(BigInt(l.data.slice(0, 66)), usdgDec), tx: l.transactionHash }));
-      if (wins.length) lastWin = wins[wins.length - 1];
-      winCount += wins.length;
-      wins.forEach(w => { if (!bestWin || w.amount > bestWin.amount) bestWin = w; });
-      set("t-wins", fmt(winCount, 0));
-      if (bestWin) { set("t-best", "$" + fmt(bestWin.amount, bestWin.amount >= 100 ? 0 : 2)); set("t-best-sub", "Shift " + bestWin.epoch + " \u00b7 " + window.GFNames.label(bestWin.worker)); }
-      if (!lastWin) return;
-      const el = $("t-winner"); el.textContent = "";
-      const a = document.createElement("a"); a.href = LIVE.explorer + "/tx/" + lastWin.tx; a.target = "_blank"; a.rel = "noopener";
-      a.textContent = window.GFNames.label(lastWin.worker) + " \u00b7 $" + fmt(lastWin.amount, lastWin.amount >= 100 ? 0 : 2) + " \u00b7 SHIFT " + lastWin.epoch;
-      el.appendChild(a);
+      const had = new Set(allWins.map(w => w.epoch));
+      allWins = allWins.concat(wins.filter(w => !had.has(w.epoch))).sort((a, b) => a.epoch - b.epoch);
+      // Kept a little short of where it got to, so the next visit reads the newest blocks again
+      try { localStorage.setItem(WINS_KEY, JSON.stringify({ jackpot: LIVE.jackpot, to: wonScanned - 2000, wins: allWins.map(w => [w.epoch, w.worker, w.amount, w.tx]) })); } catch (e) { /* private mode */ }
+      showWins();
     } catch (e) { /* keep last winner */ } finally { winBusy = false; heat(); }
   }
 
   // Jackpot heat: blue right after a hit, turning red as the chance of a hit by now builds up: 1 - (1 - 1/odds)^shifts,
   // full red at odds x 5/3 shifts (250 at 1 in 150, when a hit was ~81% likely). The help table follows the same odds.
-  let jpOdds = null, jpFirst = null;
+  let jpOdds = null, jpFirst = null, oddsNow = null;
   async function heat() {
     if (!LIVE.jackpot || LIVE.epoch == null) return;
     if (jpOdds == null) {
-      const r = await rpc([call("odds", LIVE.jackpot, "0x233de126"), call("first", LIVE.jackpot, "0xddf0b009" + "0".repeat(64))]);
-      if (!r || !r.odds) return;
-      jpOdds = Number(big(r.odds)); jpFirst = r.first && r.first.length > 2 ? Number(big(r.first)) : null;
+      const known = LIVE.jackpotRead, r = await rpc([call("odds", LIVE.jackpot, "0x233de126"), call("first", LIVE.jackpot, "0xddf0b009" + "0".repeat(64))]);
+      if (!r || !r.odds) { if (!known) return; oddsNow = known.odds; }   // asked again next time
+      else { oddsNow = jpOdds = Number(big(r.odds)); jpFirst = r.first && r.first.length > 2 ? Number(big(r.first)) : null; }
       const t = $("jp-odds");
-      if (t) { const n = [1, 2, 3, 4, 5].map(k => Math.round(jpOdds * k / 3));
+      if (t) { const n = [1, 2, 3, 4, 5].map(k => Math.round(oddsNow * k / 3));
         t.innerHTML = "<tr><th>Shifts</th>" + n.map(x => "<td>" + x + "</td>").join("") + "</tr><tr><th>Chance</th>" +
-          n.map(x => "<td>" + Math.round(100 * (1 - Math.pow(1 - 1 / jpOdds, x))) + "%</td>").join("") + "</tr>"; }
+          n.map(x => "<td>" + Math.round(100 * (1 - Math.pow(1 - 1 / oddsNow, x))) + "%</td>").join("") + "</tr>"; }
     }
-    if (!winsReady) return;   // until every past win is read, "no winner yet" could be wrong
+    if (!winsReady && !allWins.length) return;   // until every past win is read, "no winner yet" could be wrong
     const from = lastWin ? lastWin.epoch : jpFirst;
-    if (from == null || !jpOdds) return;
-    const since = Math.max(0, Number(LIVE.epoch) - from), q = 1 - 1 / jpOdds;
-    const h = Math.min(1, (1 - Math.pow(q, since)) / (1 - Math.pow(q, Math.round(jpOdds * 5 / 3))));
+    if (from == null || !oddsNow) return;
+    const since = Math.max(0, Number(LIVE.epoch) - from), q = 1 - 1 / oddsNow;
+    const h = Math.min(1, (1 - Math.pow(q, since)) / (1 - Math.pow(q, Math.round(oddsNow * 5 / 3))));
     const hue = Math.round(215 + 145 * h) % 360, color = "hsl(" + hue + ", 95%, " + (64 - h * 6) + "%)";   // blue, violet, magenta, red
     const pot = $("t-pot"); pot.style.color = color; pot.style.textShadow = "0 0 " + (10 + h * 14) + "px hsla(" + hue + ", 95%, 55%, " + (0.25 + h * 0.35) + ")";
     const bar = $("t-heat"); bar.hidden = false; bar.firstChild.style.left = "calc(" + (h * 100).toFixed(1) + "% - 1px)";
-    set("t-heat-sub", since + " shift" + (since === 1 ? "" : "s") + (lastWin ? " since the last hit" : " without a hit") + " \u00b7 1 in " + jpOdds + " each");
+    set("t-heat-sub", since + " shift" + (since === 1 ? "" : "s") + (lastWin ? " since the last hit" : " without a hit") + (winsReady ? " \u00b7 1 in " + oddsNow + " each" : " \u00b7 checking…"));
   }
   window.addEventListener("shift-change", heat);
 
@@ -2239,9 +2304,14 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   const usd = n => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const toUnits = s => { const m = String(s || "").trim().replace(/,/g, "").match(/^(\d*)(?:\.(\d{0,6})\d*)?$/); if (!m || (m[1] === "" && !m[2])) return null; return BigInt(m[1] || "0") * 1000000n + BigInt((m[2] || "").padEnd(6, "0")); };
   let account = window.GFWallet && window.GFWallet.address ? window.GFWallet.address() : null;
-  let tip = null, mine = [], bal = null, allowance = 0n, unit = 86400, busy = false, view = "open";
+  let tip = null, mine = [], readFor = null, bal = null, allowance = 0n, unit = 86400, busy = false, view = "open";
   // Cancels sent from this page: a node that hasn't caught up yet would still show the order open
   const localCancelled = new Set();
+  // Whose each order is, by number (see load)
+  const OWNERS = "gf-order-owners-v1";
+  let owners = [];
+  const over = new Map();   // this wallet's cancelled and expired orders, for the History: read once per visit
+  try { const k = JSON.parse(localStorage.getItem(OWNERS)); if (k && k.s === S && Array.isArray(k.o) && k.o.every(a => /^0x[0-9a-f]{40}$/.test(a))) owners = k.o; } catch (e) { /* none yet */ }
   const soon = () => { setTimeout(load, 4000); setTimeout(load, 12000); };   // re-read once the nodes catch up
   [["sc-v-open", "open"], ["sc-v-hist", "hist"]].forEach(([id, v]) => $(id).addEventListener("click", () => {
     view = v; $("sc-v-open").setAttribute("aria-selected", v === "open"); $("sc-v-hist").setAttribute("aria-selected", v === "hist"); render(); }));
@@ -2282,6 +2352,22 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     return { owner: "0x" + word(h, b).toString(16).padStart(40, "0"), expiresAt: Number(word(h, b + 1)), cancelled: word(h, b + 2) === 1n,
              maxPrice: word(h, b + 3), budget: word(h, b + 4), shifts: Number(word(h, b + 5)), message: new TextDecoder().decode(bytes) };
   }
+  // Up to 40 orders in one call, through Multicall3 (the same address on every chain); one by one should that refuse. By number, null if any is missing.
+  const MANY = "0xca11bde05977b3631167028862be2a173976ca11";
+  async function orders(ids) {
+    const items = ids.map(k => W(S) + W(64) + W(36) + ("d09ef241" + W(k)).padEnd(128, "0")), out = {};
+    // tryAggregate(true, (address,bytes)[]): each answer is (bool, bytes)
+    const r = await rpc([["m", MANY, "0xbce38bd7" + W(1) + W(64) + W(ids.length) + ids.map((_, i) => W(ids.length * 32 + i * 160)).join("") + items.join("")]]);
+    if (!r) return null;
+    if (r.m && Number(word(r.m, 1)) === ids.length) {
+      const h = r.m.slice(2);
+      ids.forEach((k, i) => { const at = 2 + Number(word(h, 2 + i)) / 32, len = Number(word(h, at + 2)); out[k] = "0x" + h.slice((at + 3) * 64, (at + 3) * 64 + len * 2); });
+    } else {
+      const one = await rpc(ids.map(k => ["o" + k, S, "0xd09ef241" + W(k)])); if (!one) return null;
+      ids.forEach(k => { out[k] = one["o" + k]; });
+    }
+    return ids.every(k => out[k] && out[k].length > 2) ? out : null;
+  }
   const decodeReady = h => { const ok = word(h, 0) === 1n, at = Number(word(h, 1)) / 32, len = Number(word(h, at));
     const hex = h.replace(/^0x/, "").slice((at + 1) * 64, (at + 1) * 64 + len * 2);
     return { ok, why: (hex.match(/../g) || []).map(x => String.fromCharCode(parseInt(x, 16))).join("") }; };
@@ -2289,19 +2375,36 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   async function load() {
     if (document.hidden) return;
     const r = await rpc([["n", S, "0x2453ffa8"], ["t", S, "0x2755cd2d"]].concat(account ? [["b", U, "0x70a08231" + A(account)], ["a", U, "0xdd62ed3e" + A(account) + A(S)]] : []));
-    if (!r || !r.n) return;
+    if (!r || !r.n || !r.t || (account && !(r.b && r.a))) return;
     tip = word(r.t, 0);
     if (account) { bal = word(r.b, 0); allowance = word(r.a, 0); }
-    const n = Number(word(r.n, 0)), list = [];
-    for (let i = 0; i < n; i += 60) {
-      const calls = [];
-      for (let k = i; k < Math.min(n, i + 60); k++) calls.push(["o" + k, S, "0xd09ef241" + W(k)]);
-      const part = await rpc(calls); if (!part) return;
-      for (let k = i; k < Math.min(n, i + 60); k++) if (part["o" + k]) { const o = decodeOrder(part["o" + k]); o.id = k;
+    // Only for a connected wallet with the Schedule tab open. Until its orders are read nothing can be scheduled or
+    // approved: the approval is worked out from the orders already there.
+    if (!account || $("m-sched").hidden) { render(); return; }
+    const who = account, me = who.toLowerCase(), n = Number(word(r.n, 0)), got = new Map();
+    // One order missing would make the approval too small, so it's all of them or nothing (it tries again soon).
+    const read = async ids => {
+      const part = await orders(ids); if (!part) return false;
+      for (const k of ids) { const o = decodeOrder(part[k]); o.id = k;
+        if (k < settled && o.owner === me && (o.cancelled || Date.now() / 1000 > o.expiresAt)) over.set(k, o);
         if (localCancelled.has(k)) { if (o.cancelled) localCancelled.delete(k); else o.cancelled = true; }
-        list.push(o); }
-    }
-    mine = account ? list.filter(o => o.owner.toLowerCase() === account.toLowerCase()).reverse() : [];
+        got.set(k, o); }
+      return true;
+    };
+    // The contract has no list per wallet. An order never changes owner, so whose each one is gets read once and kept in
+    // this browser, and one that is cancelled or expired never opens again. So after the first time only new orders and
+    // this wallet's open ones are read. (The last few are read anew each time, until the chain has settled.)
+    const settled = Math.max(0, n - 5), parts = [];
+    if (owners.length > settled) owners.length = settled;
+    for (let i = owners.length; i < n; i += 40) parts.push(Array.from({ length: Math.min(40, n - i) }, (_, k) => i + k));
+    const came = await Promise.all(parts.map(read)), gap = came.indexOf(false);
+    for (const ids of gap < 0 ? parts : parts.slice(0, gap)) for (const k of ids) if (k < settled && k === owners.length) owners.push(got.get(k).owner);
+    if (parts.length) try { localStorage.setItem(OWNERS, JSON.stringify({ s: S, o: owners })); } catch (e) { /* private mode: kept until the page closes */ }
+    if (gap >= 0) return;
+    const own = []; owners.forEach((o, k) => { if (o !== me || got.has(k)) return; if (over.has(k)) got.set(k, over.get(k)); else own.push(k); });
+    for (let i = 0; i < own.length; i += 40) if (!await read(own.slice(i, i + 40))) return;
+    if (who !== account) return;   // another wallet meanwhile: its own reading is on the way
+    mine = [...got.values()].filter(o => o.owner === me).sort((a, b) => b.id - a.id); readFor = who;
     const open = mine.filter(o => isOpen(o));
     if (open.length) {
       const rr = await rpc(open.map(o => ["r" + o.id, S, "0xf0bd2b9e" + W(o.id)]));
@@ -2334,12 +2437,13 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     else {
       go.textContent = allowance >= committed() + (budget || 0n) ? "Schedule" : "Approve and schedule";
       const len = duration();
-      go.disabled = busy || !limit || !budget || limit <= 0n || budget < limit + t || len == null || len < 60 || len > MAX_LEN;
+      go.disabled = busy || readFor !== account || !limit || !budget || limit <= 0n || budget < limit + t || len == null || len < 60 || len > MAX_LEN;
       go.onclick = place;
     }
     // your orders
     const ul = $("sc-list"); ul.textContent = "";
     if (!account) { const li = document.createElement("li"); li.className = "sc-empty"; li.textContent = "Connect your wallet to see your orders."; ul.appendChild(li); return; }
+    if (readFor !== account) { $("sc-appr").hidden = true; const li = document.createElement("li"); li.className = "sc-empty"; li.textContent = "Reading your orders…"; ul.appendChild(li); return; }
     const open = mine.filter(isOpen), hist = mine.filter(o => !isOpen(o));
     $("sc-v-open").textContent = "Open" + (open.length ? " (" + open.length + ")" : "");
     $("sc-v-hist").textContent = "History" + (hist.length ? " (" + hist.length + ")" : "");
@@ -2446,7 +2550,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   $("sc-now").addEventListener("click", () => { const p = LIVE.shiftPrice ? LIVE.shiftPrice() : null; if (p != null) { $("sc-limit").value = (Math.floor(p / 1e4) / 100).toFixed(2); render(); } });
   ["sc-limit", "sc-budget"].forEach(id => $(id).addEventListener("input", render));
   $("sc-msg").addEventListener("input", () => { $("sc-count").textContent = [...$("sc-msg").value].length + "/50"; });
-  window.addEventListener("wallet-change", e => { account = e.detail.address; mine = []; status(""); load(); });
+  window.addEventListener("wallet-change", e => { account = e.detail.address; mine = []; readFor = null; over.clear(); status(""); load(); });
   window.addEventListener("shift-change", load);
   setInterval(() => { if (!$("m-sched").hidden) render(); }, 1000);
   setInterval(() => { if (!$("m-sched").hidden) load(); }, 20000);
@@ -4373,6 +4477,7 @@ document.querySelectorAll(".howto").forEach(d => {
   });
 })();
 </script>
+<script src="bunker-entrance.js"></script>
 <script type="module" src="assets/wallet/wallet.js"></script>
 </body>
 </html>

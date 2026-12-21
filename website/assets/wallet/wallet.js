@@ -10,13 +10,13 @@ import { a as de, i as fe } from "./wallet-Z_sGGUQg.js";
 import { n as pe, t as R } from "./wallet-Ysi2CJW8.js";
 import { n as me, t as he } from "./wallet-Dr3T97NX.js";
 import { $ as ge, $t as _e, Ft as ve, Ht as ye, Mn as be, Vt as xe, X as Se, Xt as Ce, Y as we, _n as Te, bn as Ee, dn as De, en as z, fn as Oe, l as ke, nt as Ae, pn as je, rn as Me, rt as Ne, t as Pe } from "./wallet-Beiw2zYJ.js";
-import { a as Fe, i as Ie, n as Le, o as Re, r as ze, t as B } from "./wallet-BqMIbCGQ.js";
-import { $ as Be, A as Ve, D as He, G as Ue, J as We, O as Ge, Y as V, Z as H, a as Ke, b as qe, c as Je, d as Ye, j as Xe, k as Ze, m as Qe, n as $e, o as et, p as tt, q as nt, r as rt, s as it, v as at, x as ot, y as st } from "./wallet-CfdE9Pdm.js";
-import { n as ct, t as U } from "./wallet-Do4xd2b1.js";
-import { r as lt, t as ut } from "./wallet-CuKzVxtt.js";
-import { t as dt } from "./wallet-CDZR20bq.js";
+import { a as Fe, i as Ie, n as Le, o as Re, r as ze, t as Be } from "./wallet-BqMIbCGQ.js";
+import { $ as Ve, A as He, D as Ue, G as We, J as Ge, O as Ke, Y as B, Z as V, a as qe, b as Je, c as Ye, d as Xe, j as Ze, k as Qe, m as $e, n as et, o as tt, p as nt, q as rt, r as it, s as at, v as ot, x as st, y as ct } from "./wallet-CfdE9Pdm.js";
+import { n as lt, t as H } from "./wallet-Do4xd2b1.js";
+import { r as ut, t as dt } from "./wallet-CuKzVxtt.js";
+import { t as ft } from "./wallet-CDZR20bq.js";
 // node_modules/viem/_esm/utils/chain/assertCurrentChain.js
-function ft({ chain: e, currentChainId: t }) {
+function pt({ chain: e, currentChainId: t }) {
 	if (!e) throw new Se();
 	if (t !== e.id) throw new we({
 		chain: e,
@@ -24,22 +24,22 @@ function ft({ chain: e, currentChainId: t }) {
 	});
 }
 // node_modules/viem/_esm/actions/wallet/sendTransaction.js
-var pt = new Me(128);
-async function mt(e, t) {
+var mt = new Me(128);
+async function ht(e, t) {
 	let { account: n = e.account, assertChainId: r = !0, chain: i = e.chain, accessList: a, authorizationList: o, blobs: s, data: c, dataSuffix: l = typeof e.dataSuffix == "string" ? e.dataSuffix : e.dataSuffix?.value, gas: u, gasPrice: d, maxFeePerBlobGas: f, maxFeePerGas: p, maxPriorityFeePerGas: m, nonce: h, type: g, value: _, ...v } = t;
-	if (n === void 0) throw new qe({ docsPath: "/docs/actions/wallet/sendTransaction" });
+	if (n === void 0) throw new Je({ docsPath: "/docs/actions/wallet/sendTransaction" });
 	let y = n ? ye(n) : null, b = l ? Ce([c ?? "0x", l.length % 2 ? `0x0${l.slice(2)}` : l]) : c, x;
 	try {
 		ge(t);
 		let n = await (async () => {
 			if (t.to) return t.to;
-			if (t.to !== null && o && o.length > 0) return await Ue({ authorization: o[0] }).catch(() => {
+			if (t.to !== null && o && o.length > 0) return await We({ authorization: o[0] }).catch(() => {
 				throw new be("`to` is required. Could not infer from `authorizationList`.");
 			});
 		})();
 		if (y?.type === "json-rpc" || y === null) {
 			let t;
-			i !== null && (t = await Be(e, Ve, "getChainId")({}), r && ft({
+			i !== null && (t = await Ve(e, He, "getChainId")({}), r && pt({
 				currentChainId: t,
 				chain: i
 			}));
@@ -60,7 +60,7 @@ async function mt(e, t) {
 				to: n,
 				type: g,
 				value: _
-			}, "sendTransaction"), x = pt.get(e.uid), S = x ? "wallet_sendTransaction" : "eth_sendTransaction";
+			}, "sendTransaction"), x = mt.get(e.uid), S = x ? "wallet_sendTransaction" : "eth_sendTransaction";
 			try {
 				return await e.request({
 					method: S,
@@ -72,9 +72,9 @@ async function mt(e, t) {
 				if (n.name === "InvalidInputRpcError" || n.name === "InvalidParamsRpcError" || n.name === "MethodNotFoundRpcError" || n.name === "MethodNotSupportedRpcError") return await e.request({
 					method: "wallet_sendTransaction",
 					params: [l]
-				}, { retryCount: 0 }).then((t) => (pt.set(e.uid, !0), t)).catch((t) => {
+				}, { retryCount: 0 }).then((t) => (mt.set(e.uid, !0), t)).catch((t) => {
 					let r = t;
-					throw r.name === "MethodNotFoundRpcError" || r.name === "MethodNotSupportedRpcError" ? (pt.set(e.uid, !1), n) : r;
+					throw r.name === "MethodNotFoundRpcError" || r.name === "MethodNotSupportedRpcError" ? (mt.set(e.uid, !1), n) : r;
 				});
 				throw n;
 			}
@@ -105,7 +105,7 @@ async function mt(e, t) {
 						return e.reset(t);
 					}
 				};
-			})(), r = await Be(e, Ze, "prepareTransactionRequest")({
+			})(), r = await Ve(e, Qe, "prepareTransactionRequest")({
 				account: y,
 				accessList: a,
 				authorizationList: o,
@@ -119,7 +119,7 @@ async function mt(e, t) {
 				maxPriorityFeePerGas: m,
 				nonce: h,
 				nonceManager: t,
-				parameters: [...Ge, "sidecars"],
+				parameters: [...Ke, "sidecars"],
 				type: g,
 				value: _,
 				...v,
@@ -128,18 +128,18 @@ async function mt(e, t) {
 				serializedTransaction: l,
 				transaction: r
 			}) : l;
-			return await Be(e, st, "sendRawTransaction")({ serializedTransaction: ee });
+			return await Ve(e, ct, "sendRawTransaction")({ serializedTransaction: ee });
 		}
-		throw y?.type === "smart" ? new ot({
+		throw y?.type === "smart" ? new st({
 			metaMessages: ["Consider using the `sendUserOperation` Action instead."],
 			docsPath: "/docs/actions/bundler/sendUserOperation",
 			type: "smart"
-		}) : new ot({
+		}) : new st({
 			docsPath: "/docs/actions/wallet/sendTransaction",
 			type: y?.type
 		});
 	} catch (e) {
-		throw e instanceof ot ? e : (x && y?.nonceManager?.reset(x), Xe(e, {
+		throw e instanceof st ? e : (x && y?.nonceManager?.reset(x), Ze(e, {
 			...t,
 			account: y,
 			chain: t.chain || void 0
@@ -147,27 +147,27 @@ async function mt(e, t) {
 	}
 }
 // node_modules/viem/_esm/actions/wallet/writeContract.js
-async function ht(e, t) {
-	return ht.internal(e, mt, "sendTransaction", t);
+async function gt(e, t) {
+	return gt.internal(e, ht, "sendTransaction", t);
 }
 (function(e) {
 	e.internal = async function(e, t, n, r) {
 		let { abi: i, account: a = e.account, address: o, args: s, functionName: c, ...l } = r;
-		if (a === void 0) throw new qe({ docsPath: "/docs/contract/writeContract" });
+		if (a === void 0) throw new Je({ docsPath: "/docs/contract/writeContract" });
 		let u = a ? ye(a) : null, d = xe({
 			abi: i,
 			args: s,
 			functionName: c
 		});
 		try {
-			return await Be(e, t, n)({
+			return await Ve(e, t, n)({
 				data: d,
 				to: o,
 				account: u,
 				...l
 			});
 		} catch (e) {
-			throw nt(e, {
+			throw rt(e, {
 				abi: i,
 				address: o,
 				args: s,
@@ -177,14 +177,14 @@ async function ht(e, t) {
 			});
 		}
 	};
-})(ht || (ht = {}));
+})(gt || (gt = {}));
 // node_modules/viem/_esm/utils/unit/parseUnits.js
-function gt(e, t) {
+function _t(e, t) {
 	return ve(e, t);
 }
 // node_modules/viem/_esm/actions/wallet/signMessage.js
-async function _t(e, { account: t = e.account, message: n }) {
-	if (!t) throw new qe({ docsPath: "/docs/actions/wallet/signMessage" });
+async function vt(e, { account: t = e.account, message: n }) {
+	if (!t) throw new Je({ docsPath: "/docs/actions/wallet/signMessage" });
 	let r = ye(t);
 	if (r.signMessage) return r.signMessage({ message: n });
 	let i = typeof n == "string" ? Oe(n) : n.raw instanceof Uint8Array ? je(n.raw) : n.raw;
@@ -194,9 +194,9 @@ async function _t(e, { account: t = e.account, message: n }) {
 	}, { retryCount: 0 });
 }
 // node_modules/viem/_esm/clients/transports/custom.js
-function vt(e, t = {}) {
+function yt(e, t = {}) {
 	let { key: n = "custom", methods: r, name: i = "Custom Provider", retryDelay: a } = t;
-	return ({ retryCount: o }) => rt({
+	return ({ retryCount: o }) => it({
 		key: n,
 		methods: r,
 		name: i,
@@ -207,63 +207,63 @@ function vt(e, t = {}) {
 	});
 }
 // node_modules/@reown/appkit-controllers/dist/esm/src/utils/ProviderReauthUtil.js
-var yt = Symbol("appkit.coinbaseReauthWrapped"), bt = 5, xt = /* @__PURE__ */ new WeakMap();
-function St(e) {
+var bt = Symbol("appkit.coinbaseReauthWrapped"), xt = 5, St = /* @__PURE__ */ new WeakMap();
+function Ct(e) {
 	return typeof e == "string" && e.toLowerCase().includes("coinbase");
 }
-function Ct(e, t = 0) {
-	if (!e || typeof e != "object" || t > bt) return !1;
+function wt(e, t = 0) {
+	if (!e || typeof e != "object" || t > xt) return !1;
 	let n = e;
-	return n.code === 4100 || typeof n.message == "string" && n.message.includes("eth_requestAccounts") ? !0 : n.cause && n.cause !== e ? Ct(n.cause, t + 1) : !1;
+	return n.code === 4100 || typeof n.message == "string" && n.message.includes("eth_requestAccounts") ? !0 : n.cause && n.cause !== e ? wt(n.cause, t + 1) : !1;
 }
-async function wt(e) {
+async function Tt(e) {
 	let t = D.getActiveCaipNetwork("eip155")?.id;
 	typeof t == "number" && await e.request({
 		method: "wallet_switchEthereumChain",
 		params: [{ chainId: `0x${t.toString(16)}` }]
 	});
 }
-function Tt(e) {
+function Et(e) {
 	let t = e;
-	if (!e || typeof t.request != "function" || e[yt]) return e;
-	let n = xt.get(e);
+	if (!e || typeof t.request != "function" || e[bt]) return e;
+	let n = St.get(e);
 	if (n) return n;
 	async function r(e) {
 		try {
 			return await t.request(e);
 		} catch (n) {
-			if (!Ct(n)) throw n;
-			return await t.request({ method: "eth_requestAccounts" }), e.method === "eth_sendTransaction" && await wt(t), t.request(e);
+			if (!wt(n)) throw n;
+			return await t.request({ method: "eth_requestAccounts" }), e.method === "eth_sendTransaction" && await Tt(t), t.request(e);
 		}
 	}
 	let i = new Proxy(e, { get(e, t) {
-		if (t === yt) return !0;
+		if (t === bt) return !0;
 		if (t === "request") return r;
 		let n = Reflect.get(e, t, e);
 		return typeof n == "function" ? n.bind(e) : n;
 	} });
-	return xt.set(e, i), i;
+	return St.set(e, i), i;
 }
-function Et(e) {
+function Dt(e) {
 	let { connectorId: t, chainNamespace: n, provider: r } = e;
-	return n === "eip155" && St(t) && typeof r == "object" && r ? Tt(r) : r;
+	return n === "eip155" && Ct(t) && typeof r == "object" && r ? Et(r) : r;
 }
 // node_modules/@reown/appkit-controllers/dist/esm/src/utils/UrlUtils.js
-function Dt(e) {
+function Ot(e) {
 	try {
 		return new URL(e);
 	} catch {
 		return null;
 	}
 }
-function Ot(e) {
+function kt(e) {
 	let t = e.split("/"), n = t.length > 0 && t[0] !== void 0 ? t[0] : "", r = n.lastIndexOf(":");
 	return r === -1 ? { host: n } : {
 		host: n.slice(0, r),
 		port: n.slice(r + 1)
 	};
 }
-function kt(e) {
+function At(e) {
 	let t = e.indexOf("://");
 	if (t === -1) return null;
 	let n = e.slice(0, t), r = t + 3, i = e.indexOf("/", r);
@@ -278,22 +278,22 @@ function kt(e) {
 		port: a.slice(o + 1)
 	};
 }
-function At(e, t) {
+function jt(e, t) {
 	if (t.includes("://")) {
-		let n = Dt(t);
+		let n = Ot(t);
 		return n ? n.origin === e : !1;
 	}
-	let { host: n, port: r } = Ot(t), i = e.indexOf("://");
+	let { host: n, port: r } = kt(t), i = e.indexOf("://");
 	if (i !== -1) {
 		let t = i + 3, a = e.indexOf("/", t);
 		a === -1 && (a = e.length);
 		let o = e.slice(t, a);
 		return r === void 0 ? n === o.split(":")[0] : `${n}:${r}` === o;
 	}
-	let a = Dt(e);
+	let a = Ot(e);
 	return a ? r === void 0 ? n === a.hostname : n === a.hostname && r === (a.port || void 0) : !1;
 }
-function jt(e, t, n) {
+function Mt(e, t, n) {
 	let r = n, i, a = r.indexOf("://");
 	a !== -1 && (i = r.slice(0, a), r = r.slice(a + 3));
 	let o = r.indexOf("/");
@@ -304,7 +304,7 @@ function jt(e, t, n) {
 	for (let e of u) if (e.includes("*") && e !== "*") return !1;
 	let d = e.protocol.replace(/:$/u, "");
 	if (i && i !== d || c !== void 0 && c !== "*" && c !== e.port) return !1;
-	let f = kt(t), p = (f ? f.host : e.hostname).split(".");
+	let f = At(t), p = (f ? f.host : e.hostname).split(".");
 	if (u.length !== p.length) return !1;
 	for (let e = u.length - 1; e >= 0; --e) {
 		let t = u[e], n = p[e];
@@ -313,7 +313,7 @@ function jt(e, t, n) {
 	return !0;
 }
 // node_modules/@reown/appkit-controllers/dist/esm/src/utils/WalletConnectUtil.js
-var Mt = {
+var Nt = {
 	ton: ["ton_sendMessage", "ton_signData"],
 	solana: [
 		"solana_signMessage",
@@ -362,13 +362,13 @@ var Mt = {
 		"stellar_signMessage",
 		"stellar_signAuthEntry"
 	]
-}, W = {
+}, U = {
 	RPC_ERROR_CODE: {
 		USER_REJECTED: 5e3,
 		USER_REJECTED_METHODS: 5002
 	},
 	getMethodsByChainNamespace(e) {
-		return Mt[e] || [];
+		return Nt[e] || [];
 	},
 	createDefaultNamespace(e) {
 		return {
@@ -435,7 +435,7 @@ var Mt = {
 	isUserRejectedRequestError(e) {
 		try {
 			if (typeof e == "object" && e) {
-				let t = e, n = typeof t.code == "number", r = n && t.code === W.RPC_ERROR_CODE.USER_REJECTED_METHODS, i = n && t.code === W.RPC_ERROR_CODE.USER_REJECTED;
+				let t = e, n = typeof t.code == "number", r = n && t.code === U.RPC_ERROR_CODE.USER_REJECTED_METHODS, i = n && t.code === U.RPC_ERROR_CODE.USER_REJECTED;
 				return r || i;
 			}
 			return !1;
@@ -446,17 +446,17 @@ var Mt = {
 	isOriginAllowed(e, t, n) {
 		let r = [...t, ...n];
 		if (t.length === 0) return !0;
-		let i = Dt(e);
+		let i = Ot(e);
 		if (!i) return r.some((t) => !t.includes("*") && t === e);
 		if (i.hostname === "localhost" || i.hostname === "127.0.0.1") return !0;
 		for (let t of r) if (t.includes("*")) {
-			if (jt(i, e, t)) return !0;
-		} else if (At(e, t)) return !0;
+			if (Mt(i, e, t)) return !0;
+		} else if (jt(e, t)) return !0;
 		return !1;
 	},
 	listenWcProvider({ universalProvider: e, namespace: t, onConnect: n, onDisconnect: r, onAccountsChanged: i, onChainChanged: a, onDisplayUri: o }) {
 		n && e.on("connect", () => {
-			n(W.getWalletConnectAccounts(e, t));
+			n(U.getWalletConnectAccounts(e, t));
 		}), r && e.on("disconnect", () => {
 			r();
 		}), i && e.on("accountsChanged", (n) => {
@@ -485,7 +485,7 @@ var Mt = {
 		let n = /* @__PURE__ */ new Set(), r = e?.session?.namespaces?.[t]?.accounts?.map((e) => g.parseCaipAddress(e)).filter(({ address: e }) => !n.has(e.toLowerCase()) && (n.add(e.toLowerCase()), !0));
 		return r && r.length > 0 ? r : [];
 	}
-}, Nt = [w.CONNECTOR_ID.AUTH, w.CONNECTOR_ID.WALLET_CONNECT], Pt = class {
+}, Pt = [w.CONNECTOR_ID.AUTH, w.CONNECTOR_ID.WALLET_CONNECT], Ft = class {
 	constructor(e) {
 		this.availableConnectors = [], this.availableConnections = [], this.providerHandlers = {}, this.eventListeners = /* @__PURE__ */ new Map(), this.getCaipNetworks = (e) => D.getCaipNetworks(e), this.getConnectorId = (e) => A.getConnectorId(e), e && this.construct(e);
 	}
@@ -557,7 +557,7 @@ var Mt = {
 		try {
 			return { clientId: (await this.getWalletConnectConnector().connectWalletConnect()).clientId };
 		} catch (e) {
-			throw W.isUserRejectedRequestError(e) ? new m(e) : e;
+			throw U.isUserRejectedRequestError(e) ? new m(e) : e;
 		}
 	}
 	async switchNetwork(e) {
@@ -635,7 +635,7 @@ var Mt = {
 		}), this.getConnectorId(w.CHAIN.EVM)?.toLowerCase() === t.toLowerCase() && this.emit("switchNetwork", { chainId: n });
 	}
 	listenProviderEvents(e, t) {
-		if (Nt.includes(e)) return;
+		if (Pt.includes(e)) return;
 		let n = (t) => this.onAccountsChanged(t, e), r = (t) => this.onChainChanged(t, e), i = () => this.onDisconnect(e);
 		this.providerHandlers[e] || (t.on("disconnect", i), t.on("accountsChanged", n), t.on("chainChanged", r), this.providerHandlers[e] = {
 			provider: t,
@@ -686,7 +686,7 @@ var Mt = {
 		}
 		return null;
 	}
-}, Ft = class {
+}, It = class {
 	constructor({ provider: e, namespace: t }) {
 		this.id = w.CONNECTOR_ID.WALLET_CONNECT, this.name = "WalletConnect", this.type = "WALLET_CONNECT", this.imageId = "ef1a1fcf-7fe8-4d69-bd6d-fda1345b4400", this.getCaipNetworks = D.getCaipNetworks.bind(D), this.caipNetworks = this.getCaipNetworks(), this.provider = e, this.chain = t;
 	}
@@ -695,7 +695,7 @@ var Mt = {
 	}
 	async connectWalletConnect() {
 		if (!await this.authenticate()) {
-			let e = this.getCaipNetworks(), t = s.state.universalProviderConfigOverride, n = W.createNamespaces(e, t);
+			let e = this.getCaipNetworks(), t = s.state.universalProviderConfigOverride, n = U.createNamespaces(e, t);
 			await this.provider.connect({ optionalNamespaces: n });
 		}
 		return {
@@ -711,10 +711,10 @@ var Mt = {
 		return N.universalProviderAuthenticate({
 			universalProvider: this.provider,
 			chains: e,
-			methods: t ?? It
+			methods: t ?? Lt
 		});
 	}
-}, It = [
+}, Lt = [
 	"eth_accounts",
 	"eth_requestAccounts",
 	"eth_sendRawTransaction",
@@ -738,7 +738,7 @@ var Mt = {
 	"wallet_grantPermissions",
 	"wallet_revokePermissions",
 	"wallet_getAssets"
-], Lt = {
+], Rt = {
 	getInitialWallets() {
 		return ie.connectorList().map((e) => e.kind === "connector" ? this.mapConnectorToWalletItem(e.connector, e.subtype) : e.kind === "wallet" ? this.mapWalletToWalletItem(e.wallet) : null).filter(Boolean);
 	},
@@ -807,7 +807,7 @@ var Mt = {
 			chains: e.walletInfo.supportedChains
 		};
 	}
-}, G = {
+}, W = {
 	async fetchWallets(e) {
 		let { query: t, ...r } = e ?? {}, i = r.search ?? t;
 		i ? await n.searchWallet({
@@ -820,8 +820,8 @@ var Mt = {
 	},
 	getWalletList() {
 		return {
-			wallets: Lt.getInitialWallets(),
-			wcWallets: Lt.getWalletConnectWallets(n.state.wallets, n.state.search),
+			wallets: Rt.getInitialWallets(),
+			wcWallets: Rt.getWalletConnectWallets(n.state.wallets, n.state.search),
 			page: n.state.page,
 			count: n.state.count
 		};
@@ -869,7 +869,7 @@ var Mt = {
 			if (e?.isInjected && a) await _.connectExternal(a);
 			else if (o) await _.connectExternal(o);
 			else if (r) {
-				let t = Lt.mapWalletItemToWcWallet(e);
+				let t = Rt.mapWalletItemToWcWallet(e);
 				t.mobile_link ? (b.assertWcUriForDeeplink(), b.onConnectMobile(t, n?.wcPayUrl)) : d.handleMobileDeeplinkRedirect(e.id, i, { isCoinbaseDisabled: s.state.enableCoinbase === !1 });
 			} else await C.connectWalletConnect({ cache: "never" });
 		} catch (e) {
@@ -882,17 +882,17 @@ var Mt = {
 	resetConnectingWallet() {
 		y.set({ connectingWallet: void 0 });
 	}
-}, Rt = {
+}, zt = {
 	TOKEN_ADDRESSES_BY_SYMBOL: { USDC: {
 		8453: me.asset,
 		84532: he.asset
 	} },
 	getTokenSymbolByAddress(e) {
 		if (!e) return;
-		let [t] = Object.entries(Rt.TOKEN_ADDRESSES_BY_SYMBOL).find(([t, n]) => Object.values(n).includes(e)) ?? [];
+		let [t] = Object.entries(zt.TOKEN_ADDRESSES_BY_SYMBOL).find(([t, n]) => Object.values(n).includes(e)) ?? [];
 		return t;
 	}
-}, zt = { createLogger(e, t = "error") {
+}, Bt = { createLogger(e, t = "error") {
 	let n = se({ level: t }), { logger: r } = ae({ opts: n });
 	return r.error = (...t) => {
 		for (let n of t) if (n instanceof Error) {
@@ -901,7 +901,7 @@ var Mt = {
 		}
 		e(void 0, ...t);
 	}, r;
-} }, Bt = class e {
+} }, Vt = class e {
 	constructor() {}
 	static getInstance({ projectId: t, chainId: n, enableLogger: r, onTimeout: i, abortController: a, getActiveCaipNetwork: o, getCaipNetworks: c }) {
 		let { metadata: l, sdkVersion: u, sdkType: d } = s.getSnapshot();
@@ -921,7 +921,7 @@ var Mt = {
 	}
 };
 // node_modules/base-x/src/esm/index.js
-function Vt(e) {
+function Ht(e) {
 	if (e.length >= 255) throw TypeError("Alphabet too long");
 	let t = /* @__PURE__ */ new Uint8Array(256);
 	for (let e = 0; e < t.length; e++) t[e] = 255;
@@ -982,14 +982,14 @@ function Vt(e) {
 		decode: c
 	};
 }
-var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
+var Ut = Ht("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), G = {
 	ERROR_CODE_UNRECOGNIZED_CHAIN_ID: 4902,
 	ERROR_CODE_DEFAULT: 5e3,
 	ERROR_INVALID_CHAIN_ID: 32603
-}, Ut = class extends Pt {
+}, Wt = class extends Ft {
 	async setUniversalProvider(e) {
 		if (!this.namespace) throw Error("UniversalAdapter:setUniversalProvider - namespace is required");
-		return this.addConnector(new Ft({
+		return this.addConnector(new It({
 			provider: e,
 			caipNetworks: this.getCaipNetworks(),
 			namespace: this.namespace
@@ -1051,7 +1051,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 		return i = D.state.activeCaipNetwork?.chainNamespace === w.CHAIN.SOLANA ? (await t.request({
 			method: "solana_signMessage",
 			params: {
-				message: Ht.encode(new TextEncoder().encode(n)),
+				message: Ut.encode(new TextEncoder().encode(n)),
 				pubkey: r
 			}
 		}, D.state.activeCaipNetwork?.caipNetworkId)).signature : await t.request({
@@ -1104,7 +1104,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 				params: [{ chainId: je(t.id) }]
 			});
 		} catch (e) {
-			if (e.code === K.ERROR_CODE_UNRECOGNIZED_CHAIN_ID || e.code === K.ERROR_INVALID_CHAIN_ID || e.code === K.ERROR_CODE_DEFAULT || e?.data?.originalError?.code === K.ERROR_CODE_UNRECOGNIZED_CHAIN_ID) try {
+			if (e.code === G.ERROR_CODE_UNRECOGNIZED_CHAIN_ID || e.code === G.ERROR_INVALID_CHAIN_ID || e.code === G.ERROR_CODE_DEFAULT || e?.data?.originalError?.code === G.ERROR_CODE_UNRECOGNIZED_CHAIN_ID) try {
 				await n.provider?.request({
 					method: "wallet_addEthereumChain",
 					params: [{
@@ -1124,7 +1124,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 	getWalletConnectProvider() {
 		return this.connectors.find((e) => e.type === "WALLET_CONNECT")?.provider;
 	}
-}, Wt = [
+}, Gt = [
 	"email",
 	"socials",
 	"swaps",
@@ -1137,7 +1137,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 	"payments",
 	"reownAuthentication",
 	"headless"
-], Gt = {
+], Kt = {
 	email: {
 		apiFeatureName: "social_login",
 		localFeatureName: "email",
@@ -1262,19 +1262,19 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 		processApi: (e) => !!e.isEnabled,
 		processFallback: () => f.DEFAULT_REMOTE_FEATURES.headless
 	}
-}, Kt = {
+}, qt = {
 	localSettingsOverridden: /* @__PURE__ */ new Set(),
 	getApiConfig(e, t) {
 		return t?.find((t) => t.id === e);
 	},
 	addWarning(e, t) {
 		if (e !== void 0) {
-			let e = Gt[t], n = e.isLegacy ? `"features.${e.localFeatureName}" (now "${t}")` : `"features.${t}"`;
+			let e = Kt[t], n = e.isLegacy ? `"features.${e.localFeatureName}" (now "${t}")` : `"features.${t}"`;
 			this.localSettingsOverridden.add(n);
 		}
 	},
 	processFeature(e, t, n, r, i) {
-		let a = Gt[e], o = t[a.localFeatureName];
+		let a = Kt[e], o = t[a.localFeatureName];
 		if (i && !a.isAvailableOnBasic) return !1;
 		if (r) {
 			let t = this.getApiConfig(a.apiFeatureName, n);
@@ -1283,10 +1283,10 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 		return this.processFallbackFeature(e, o);
 	},
 	processApiFeature(e, t) {
-		return Gt[e].processApi(t);
+		return Kt[e].processApi(t);
 	},
 	processFallbackFeature(e, t) {
-		return Gt[e].processFallback(t);
+		return Kt[e].processFallback(t);
 	},
 	async fetchRemoteFeatures(e) {
 		let t = e.basic ?? !1, r = e.features || {};
@@ -1299,7 +1299,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 		}
 		let o = a && !t ? f.DEFAULT_REMOTE_FEATURES : f.DEFAULT_REMOTE_FEATURES_DISABLED;
 		try {
-			for (let e of Wt) {
+			for (let e of Gt) {
 				let n = this.processFeature(e, r, i, a, t);
 				Object.assign(o, { [e]: n });
 			}
@@ -1312,7 +1312,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 		}
 		return o;
 	}
-}, qt = class {
+}, Jt = class {
 	constructor(t) {
 		this.chainNamespaces = [], this.features = {}, this.remoteFeatures = {}, this.reportedAlertErrors = {}, this.getCaipNetwork = (e, t) => e ? D.getCaipNetworks(e)?.find((e) => e.id === t) || D.getNetworkData(e)?.caipNetwork || D.getRequestedCaipNetworks(e).filter((t) => t.chainNamespace === e)?.[0] : D.state.activeCaipNetwork || this.defaultCaipNetwork, this.getCaipNetworkId = () => {
 			let e = this.getCaipNetwork();
@@ -1409,7 +1409,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 			fetchConnectorImages: !1,
 			fetchWalletRanks: !1,
 			fetchRecommendedWallets: !0
-		}), s.state.enableReconnect ? (await this.syncExistingConnection(), await this.syncAdapterConnections()) : await this.unSyncExistingConnection(), !e.basic && !e.manualWCControl && (this.remoteFeatures = await Kt.fetchRemoteFeatures(e)), await n.fetchUsage(), s.setRemoteFeatures(this.remoteFeatures), this.remoteFeatures.onramp && ue.setOnrampProviders(this.remoteFeatures.onramp), (s.state.remoteFeatures?.email || Array.isArray(s.state.remoteFeatures?.socials) && s.state.remoteFeatures?.socials.length > 0) && await this.checkAllowedOrigins(), s.state.features?.reownAuthentication || s.state.remoteFeatures?.reownAuthentication) {
+		}), s.state.enableReconnect ? (await this.syncExistingConnection(), await this.syncAdapterConnections()) : await this.unSyncExistingConnection(), !e.basic && !e.manualWCControl && (this.remoteFeatures = await qt.fetchRemoteFeatures(e)), await n.fetchUsage(), s.setRemoteFeatures(this.remoteFeatures), this.remoteFeatures.onramp && ue.setOnrampProviders(this.remoteFeatures.onramp), (s.state.remoteFeatures?.email || Array.isArray(s.state.remoteFeatures?.socials) && s.state.remoteFeatures?.socials.length > 0) && await this.checkAllowedOrigins(), s.state.features?.reownAuthentication || s.state.remoteFeatures?.reownAuthentication) {
 			let { ReownAuthentication: e } = await import("./wallet-BeJLMmxz.js").then((e) => e.t), t = s.state.siwx;
 			t instanceof e || (t && console.warn("ReownAuthentication option is enabled, SIWX configuration will be overridden."), s.setSIWX(new e()));
 		}
@@ -1423,7 +1423,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 			await this.switchNetwork(n, { throwOnFailure: !0 });
 		}
 		try {
-			let t = Rt.getTokenSymbolByAddress(e.assetAddress);
+			let t = zt.getTokenSymbolByAddress(e.assetAddress);
 			t && await n.fetchTokenImages([t]);
 		} catch {}
 		return await k.open({
@@ -1454,7 +1454,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 			let e = await n.fetchAllowedOrigins();
 			if (!p.isClient()) return;
 			let t = window.location.origin;
-			W.isOriginAllowed(t, e, w.DEFAULT_ALLOWED_ANCESTORS) || P.open(F.ALERT_ERRORS.ORIGIN_NOT_ALLOWED, "error");
+			U.isOriginAllowed(t, e, w.DEFAULT_ALLOWED_ANCESTORS) || P.open(F.ALERT_ERRORS.ORIGIN_NOT_ALLOWED, "error");
 		} catch (e) {
 			if (!(e instanceof Error)) return;
 			switch (e.message) {
@@ -1681,7 +1681,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 					chainNamespace: e
 				}), D.getAccountData()?.profileImage || !1;
 			},
-			getEnsAddress: async (e) => await W.resolveReownName(e),
+			getEnsAddress: async (e) => await U.resolveReownName(e),
 			writeContract: async (e) => {
 				let t = D.state.activeChain, n = this.getAdapter(t);
 				if (!t) throw Error("writeContract: namespace is required but got undefined");
@@ -1838,7 +1838,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 				namespace: n,
 				projectId: this.options?.projectId,
 				networks: this.caipNetworks?.filter(({ chainNamespace: e }) => e === n)
-			}), t[n] = r) : t[n] = new Ut({
+			}), t[n] = r) : t[n] = new Wt({
 				namespace: n,
 				networks: this.getCaipNetworks()
 			}), t;
@@ -2048,7 +2048,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 		await Promise.all(t);
 	}
 	syncProvider({ type: e, provider: t, id: n, chainNamespace: r }) {
-		T.setProviderId(r, e), T.setProvider(r, Et({
+		T.setProviderId(r, e), T.setProvider(r, Dt({
 			connectorId: n,
 			chainNamespace: r,
 			provider: t
@@ -2153,7 +2153,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 		}
 	}
 	async initializeUniversalAdapter() {
-		let e = zt.createLogger((e, ...t) => {
+		let e = Bt.createLogger((e, ...t) => {
 			e && this.handleAlertError(e), console.error(...t);
 		}), t = {
 			projectId: this.options?.projectId,
@@ -2178,7 +2178,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 	}
 	listenWalletConnect() {
 		this.universalProvider && this.chainNamespaces.forEach((e) => {
-			W.listenWcProvider({
+			U.listenWcProvider({
 				universalProvider: this.universalProvider,
 				namespace: e,
 				onDisplayUri: (e) => {
@@ -2280,31 +2280,31 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 		await C.disconnect({ namespace: e });
 	}
 	async fetchWallets(e) {
-		await G.fetchWallets(e);
+		await W.fetchWallets(e);
 	}
 	getWalletList() {
-		return G.getWalletList();
+		return W.getWalletList();
 	}
 	subscribeWalletList(e) {
-		return G.subscribeWalletList(e);
+		return W.subscribeWalletList(e);
 	}
 	async prefetchWalletConnectUri(e) {
-		await G.prefetchWalletConnectUri(e);
+		await W.prefetchWalletConnectUri(e);
 	}
 	getWalletConnectUri() {
-		return G.getWalletConnectUri();
+		return W.getWalletConnectUri();
 	}
 	subscribeWalletConnectUri(e) {
-		return G.subscribeWalletConnectUri(e);
+		return W.subscribeWalletConnectUri(e);
 	}
 	resetWalletConnectUri() {
-		G.resetWcUri();
+		W.resetWcUri();
 	}
 	resetConnectingWallet() {
-		G.resetConnectingWallet();
+		W.resetConnectingWallet();
 	}
 	async connectWallet(e, t, n) {
-		await G.connect(e, t, n);
+		await W.connect(e, t, n);
 	}
 	getSIWX() {
 		return s.state.siwx;
@@ -2500,7 +2500,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 		if (this.chainAdapters && !this.chainAdapters[e]) throw Error(`Adapter for namespace ${e} doesn't exist`);
 		this.getCaipNetworks().find((e) => e.id === t) && D.removeNetwork(e, t);
 	}
-}, Jt = !1, Yt = class extends qt {
+}, Yt = !1, Xt = class extends Jt {
 	async onAuthProviderConnected(e) {
 		let t = I.userChainIdToChainNamespace(e?.chainId);
 		if (e.message && e.signature && e.siwxMessage && await N.addEmbeddedWalletSession({
@@ -2636,7 +2636,7 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 	createAuthProvider(e) {
 		if (!w.AUTH_CONNECTOR_SUPPORTED_CHAINS.includes(e)) return;
 		let t = this.remoteFeatures?.email, n = Array.isArray(this.remoteFeatures?.socials) && this.remoteFeatures.socials.length > 0, r = t || n, i = I.getActiveNamespaceConnectedToAuth() || e;
-		!this.authProvider && this.options?.projectId && r && (this.authProvider = Bt.getInstance({
+		!this.authProvider && this.options?.projectId && r && (this.authProvider = Vt.getInstance({
 			projectId: this.options.projectId,
 			enableLogger: this.options.enableAuthLogger,
 			chainId: this.getCaipNetwork(i)?.caipNetworkId,
@@ -2724,13 +2724,13 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 			...f.DEFAULT_FEATURES,
 			...this.options.features
 		};
-		if (!e.headless && !Jt) try {
+		if (!e.headless && !Yt) try {
 			let t = this.remoteFeatures;
 			if (await this.loadModalComponents(e, t), p.isClient() && !document.querySelector("w3m-modal")) {
 				let e = document.createElement("w3m-modal");
 				!s.state.disableAppend && !s.state.enableEmbedded && document.body.insertAdjacentElement("beforeend", e);
 			}
-			Jt = !0;
+			Yt = !0;
 		} catch (e) {
 			console.error("Error injecting modal UI:", e);
 		}
@@ -2744,23 +2744,23 @@ var Ht = Vt("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), K = {
 			import("./wallet-ZBgvxqqS.js")
 		]);
 	}
-}, Xt = "2.0.0";
+}, Zt = "2.0.0";
 // node_modules/@reown/appkit/dist/esm/exports/index.js
-function Zt(e) {
-	return new Yt({
+function Qt(e) {
+	return new Xt({
 		...e,
-		sdkVersion: p.generateSdkVersion(e.adapters ?? [], "html", Xt)
+		sdkVersion: p.generateSdkVersion(e.adapters ?? [], "html", Zt)
 	});
 }
 // node_modules/@wagmi/core/dist/esm/utils/getAction.js
-function q(e, t, n) {
+function K(e, t, n) {
 	let r = e[t.name];
 	if (typeof r == "function") return r;
 	let i = e[n];
 	return typeof i == "function" ? i : (n) => t(e, n);
 }
 // node_modules/@wagmi/core/dist/esm/actions/connect.js
-async function Qt(e, t) {
+async function $t(e, t) {
 	let n;
 	if (n = typeof t.connector == "function" ? e._internal.connectors.setup(t.connector) : t.connector, n.uid === e.state.current) throw new ze();
 	try {
@@ -2793,7 +2793,7 @@ async function Qt(e, t) {
 	}
 }
 // node_modules/@wagmi/core/dist/esm/actions/getConnectorClient.js
-async function J(e, t = {}) {
+async function q(e, t = {}) {
 	let { assertChainId: n = !0 } = t, r;
 	if (t.connector) {
 		let { connector: n } = t;
@@ -2822,18 +2822,18 @@ async function J(e, t = {}) {
 		connector: o
 	});
 	let c = e.chains.find((e) => e.id === i), l = await r.connector.getProvider({ chainId: i });
-	return Qe({
+	return $e({
 		account: s,
 		chain: c,
 		name: "Connector Client",
-		transport: (e) => vt(l)({
+		transport: (e) => yt(l)({
 			...e,
 			retryCount: 0
 		})
 	});
 }
 // node_modules/@wagmi/core/dist/esm/actions/disconnect.js
-async function $t(e, t = {}) {
+async function en(e, t = {}) {
 	let n;
 	if (t.connector) n = t.connector;
 	else {
@@ -2864,21 +2864,21 @@ async function $t(e, t = {}) {
 	}
 }
 // node_modules/@wagmi/core/dist/esm/actions/estimateGas.js
-async function en(e, t) {
+async function tn(e, t) {
 	let { chainId: n, connector: r, ...i } = t, a;
-	return a = t.account ? t.account : (await J(e, {
+	return a = t.account ? t.account : (await q(e, {
 		account: t.account,
 		assertChainId: !1,
 		chainId: n,
 		connector: r
-	})).account, q(e.getClient({ chainId: n }), He, "estimateGas")({
+	})).account, K(e.getClient({ chainId: n }), Ue, "estimateGas")({
 		...i,
 		account: a
 	});
 }
 // node_modules/@wagmi/core/dist/esm/actions/getBalance.js
-async function tn(e, t) {
-	let { address: n, blockNumber: r, blockTag: i, chainId: a } = t, o = e.getClient({ chainId: a }), s = await q(o, tt, "getBalance")(r === void 0 ? {
+async function nn(e, t) {
+	let { address: n, blockNumber: r, blockTag: i, chainId: a } = t, o = e.getClient({ chainId: a }), s = await K(o, nt, "getBalance")(r === void 0 ? {
 		address: n,
 		blockTag: i
 	} : {
@@ -2892,14 +2892,14 @@ async function tn(e, t) {
 	};
 }
 // node_modules/@wagmi/core/dist/esm/utils/deepEqual.js
-function Y(e, t) {
+function J(e, t) {
 	if (e === t) return !0;
 	if (e && t && typeof e == "object" && typeof t == "object") {
 		if (e.constructor !== t.constructor) return !1;
 		let n, r;
 		if (Array.isArray(e) && Array.isArray(t)) {
 			if (n = e.length, n !== t.length) return !1;
-			for (r = n; r-- !== 0;) if (!Y(e[r], t[r])) return !1;
+			for (r = n; r-- !== 0;) if (!J(e[r], t[r])) return !1;
 			return !0;
 		}
 		if (typeof e.valueOf == "function" && e.valueOf !== Object.prototype.valueOf) return e.valueOf() === t.valueOf();
@@ -2909,14 +2909,14 @@ function Y(e, t) {
 		for (r = n; r-- !== 0;) if (!Object.hasOwn(t, i[r])) return !1;
 		for (r = n; r-- !== 0;) {
 			let n = i[r];
-			if (n && !Y(e[n], t[n])) return !1;
+			if (n && !J(e[n], t[n])) return !1;
 		}
 		return !0;
 	}
 	return e !== e && t !== t;
 }
 // node_modules/@wagmi/core/dist/esm/actions/getConnection.js
-function X(e) {
+function Y(e) {
 	let t = e.state.current, n = e.state.connections.get(t), r = n?.accounts, i = r?.[0], a = e.chains.find((e) => e.id === n?.chainId), o = e.state.status;
 	switch (o) {
 		case "connected": return {
@@ -2970,29 +2970,29 @@ function X(e) {
 	}
 }
 // node_modules/@wagmi/core/dist/esm/actions/getConnections.js
-var nn = [];
-function Z(e) {
+var rn = [];
+function X(e) {
 	let t = [...e.state.connections.values()];
-	return e.state.status === "reconnecting" || Y(nn, t) ? nn : (nn = t, t);
+	return e.state.status === "reconnecting" || J(rn, t) ? rn : (rn = t, t);
 }
 // node_modules/@wagmi/core/dist/esm/actions/prepareTransactionRequest.js
-async function rn(e, t) {
+async function an(e, t) {
 	let { account: n, chainId: r, connector: i, ...a } = t, o;
-	return o = typeof n == "object" && n?.type === "local" ? e.getClient({ chainId: r }) : await J(e, {
+	return o = typeof n == "object" && n?.type === "local" ? e.getClient({ chainId: r }) : await q(e, {
 		account: n ?? void 0,
 		assertChainId: !1,
 		chainId: r,
 		connector: i
-	}), q(o, Ze, "prepareTransactionRequest")({
+	}), K(o, Qe, "prepareTransactionRequest")({
 		...a,
 		...n ? { account: n } : {}
 	});
 }
 // node_modules/@wagmi/core/dist/esm/actions/reconnect.js
-var an = /* @__PURE__ */ new WeakSet();
-async function on(e, t = {}) {
-	if (an.has(e)) return [];
-	an.add(e);
+var on = /* @__PURE__ */ new WeakSet();
+async function sn(e, t = {}) {
+	if (on.has(e)) return [];
+	on.add(e);
 	try {
 		e.setState((e) => ({
 			...e,
@@ -3043,20 +3043,20 @@ async function on(e, t = {}) {
 			status: "disconnected"
 		}))), s;
 	} finally {
-		an.delete(e);
+		on.delete(e);
 	}
 }
 // node_modules/@wagmi/core/dist/esm/actions/sendTransaction.js
-async function sn(e, t) {
+async function cn(e, t) {
 	let { account: n, chainId: r, connector: i, ...a } = t, o;
-	o = typeof n == "object" && n?.type === "local" ? e.getClient({ chainId: r }) : await J(e, {
+	o = typeof n == "object" && n?.type === "local" ? e.getClient({ chainId: r }) : await q(e, {
 		account: n ?? void 0,
 		assertChainId: !1,
 		chainId: r,
 		connector: i
 	});
 	let s = !r || o.chain?.id === r ? o.chain : { id: r };
-	return await q(o, mt, "sendTransaction")({
+	return await K(o, ht, "sendTransaction")({
 		...a,
 		...n ? { account: n } : {},
 		assertChainId: !!r,
@@ -3065,42 +3065,42 @@ async function sn(e, t) {
 	});
 }
 // node_modules/@wagmi/core/dist/esm/actions/signMessage.js
-async function cn(e, t) {
+async function ln(e, t) {
 	let { account: n, connector: r, ...i } = t, a;
-	return a = typeof n == "object" && n.type === "local" ? e.getClient() : await J(e, {
+	return a = typeof n == "object" && n.type === "local" ? e.getClient() : await q(e, {
 		account: n,
 		connector: r
-	}), q(a, _t, "signMessage")({
+	}), K(a, vt, "signMessage")({
 		...i,
 		...n ? { account: n } : {}
 	});
 }
 // node_modules/@wagmi/core/dist/esm/actions/switchChain.js
-async function ln(e, t) {
+async function un(e, t) {
 	let { addEthereumChainParameter: n, chainId: r } = t, i = e.state.connections.get(t.connector?.uid ?? e.state.current);
 	if (i) {
 		let e = i.connector;
-		if (!e.switchChain) throw new ct({ connector: e });
+		if (!e.switchChain) throw new lt({ connector: e });
 		return await e.switchChain({
 			addEthereumChainParameter: n,
 			chainId: r
 		});
 	}
 	let a = e.chains.find((e) => e.id === r);
-	if (!a) throw new B();
+	if (!a) throw new Be();
 	return e.setState((e) => ({
 		...e,
 		chainId: r
 	})), a;
 }
 // node_modules/@wagmi/core/dist/esm/actions/waitForTransactionReceipt.js
-async function un(e, t) {
-	let { chainId: n, timeout: r = 0, ...i } = t, a = e.getClient({ chainId: n }), o = await q(a, et, "waitForTransactionReceipt")({
+async function dn(e, t) {
+	let { chainId: n, timeout: r = 0, ...i } = t, a = e.getClient({ chainId: n }), o = await K(a, tt, "waitForTransactionReceipt")({
 		...i,
 		timeout: r
 	});
 	if (o.status === "reverted") throw await Pe(async () => {
-		let { from: e, ...t } = await q(a, it, "getTransaction")({ hash: o.transactionHash }), n = await q(a, ke, "call")({
+		let { from: e, ...t } = await K(a, at, "getTransaction")({ hash: o.transactionHash }), n = await K(a, ke, "call")({
 			...t,
 			account: e,
 			data: t.input,
@@ -3119,43 +3119,43 @@ async function un(e, t) {
 	};
 }
 // node_modules/@wagmi/core/dist/esm/actions/watchConnection.js
-function dn(e, t) {
+function fn(e, t) {
 	let { onChange: n } = t;
-	return e.subscribe(() => X(e), n, { equalityFn(e, t) {
+	return e.subscribe(() => Y(e), n, { equalityFn(e, t) {
 		let { connector: n, ...r } = e, { connector: i, ...a } = t;
-		return Y(r, a) && n?.id === i?.id && n?.uid === i?.uid;
+		return J(r, a) && n?.id === i?.id && n?.uid === i?.uid;
 	} });
 }
 // node_modules/@wagmi/core/dist/esm/actions/watchConnections.js
-function fn(e, t) {
+function pn(e, t) {
 	let { onChange: n } = t;
-	return e.subscribe(() => Z(e), n, { equalityFn: Y });
+	return e.subscribe(() => X(e), n, { equalityFn: J });
 }
 // node_modules/@wagmi/core/dist/esm/actions/watchConnectors.js
-function pn(e, t) {
+function mn(e, t) {
 	let { onChange: n } = t;
 	return e._internal.connectors.subscribe((e, t) => {
 		n(Object.values(e), t);
 	});
 }
 // node_modules/@wagmi/core/dist/esm/actions/watchPendingTransactions.js
-function mn(e, t) {
-	let { syncConnectedChain: n = e._internal.syncConnectedChain, ...r } = t, i, a = (t) => (i && i(), i = q(e.getClient({ chainId: t }), Ke, "watchPendingTransactions")(r), i), o = a(t.chainId), s;
+function hn(e, t) {
+	let { syncConnectedChain: n = e._internal.syncConnectedChain, ...r } = t, i, a = (t) => (i && i(), i = K(e.getClient({ chainId: t }), qe, "watchPendingTransactions")(r), i), o = a(t.chainId), s;
 	return n && !t.chainId && (s = e.subscribe(({ chainId: e }) => e, async (e) => a(e))), () => {
 		o?.(), s?.();
 	};
 }
 // node_modules/@wagmi/core/dist/esm/actions/writeContract.js
-async function hn(e, t) {
+async function gn(e, t) {
 	let { account: n, chainId: r, connector: i, ...a } = t, o;
-	o = typeof n == "object" && n?.type === "local" ? e.getClient({ chainId: r }) : await J(e, {
+	o = typeof n == "object" && n?.type === "local" ? e.getClient({ chainId: r }) : await q(e, {
 		account: n ?? void 0,
 		assertChainId: !1,
 		chainId: r,
 		connector: i
 	});
 	let s = !r || o.chain?.id === r ? o.chain : { id: r };
-	return await q(o, ht, "writeContract")({
+	return await K(o, gt, "writeContract")({
 		...a,
 		...n ? { account: n } : {},
 		assertChainId: !!r,
@@ -3163,8 +3163,8 @@ async function hn(e, t) {
 	});
 }
 // node_modules/@wagmi/core/dist/esm/connectors/injected.js
-gn.type = "injected";
-function gn(e = {}) {
+_n.type = "injected";
+function _n(e = {}) {
 	let { shimDisconnect: t = !0, unstable_shimAsyncInject: n } = e;
 	function r() {
 		let t = e.target;
@@ -3172,7 +3172,7 @@ function gn(e = {}) {
 			let e = t();
 			if (e) return e;
 		}
-		return typeof t == "object" ? t : typeof t == "string" ? { ..._n[t] ?? {
+		return typeof t == "object" ? t : typeof t == "string" ? { ...vn[t] ?? {
 			id: t,
 			name: `${t[0].toUpperCase()}${t.slice(1)}`,
 			provider: `is${t[0].toUpperCase()}${t.slice(1)}`
@@ -3185,7 +3185,7 @@ function gn(e = {}) {
 		};
 	}
 	let i, a, o, s;
-	return ut((c) => ({
+	return dt((c) => ({
 		get icon() {
 			return r().icon;
 		},
@@ -3195,14 +3195,14 @@ function gn(e = {}) {
 		get name() {
 			return r().name;
 		},
-		type: gn.type,
+		type: _n.type,
 		async setup() {
 			let t = await this.getProvider();
 			t?.on && e.target && (o || (o = this.onConnect.bind(this), t.on("connect", o)), i || (i = this.onAccountsChanged.bind(this), t.on("accountsChanged", i)));
 		},
 		async connect({ chainId: n, isReconnecting: r, withCapabilities: l } = {}) {
 			let u = await this.getProvider();
-			if (!u) throw new U();
+			if (!u) throw new H();
 			let d = [];
 			if (r) d = await this.getAccounts().catch(() => []);
 			else if (t) try {
@@ -3212,14 +3212,14 @@ function gn(e = {}) {
 				}))[0]?.caveats?.[0]?.value?.map((e) => z(e)), d.length > 0 && (d = await this.getAccounts());
 			} catch (e) {
 				let t = e;
-				if (t.code === H.code) throw new H(t);
-				if (t.code === We.code) throw t;
+				if (t.code === V.code) throw new V(t);
+				if (t.code === Ge.code) throw t;
 			}
 			try {
 				!d?.length && !r && (d = (await u.request({ method: "eth_requestAccounts" })).map((e) => z(e))), o && (u.removeListener("connect", o), o = void 0), i || (i = this.onAccountsChanged.bind(this), u.on("accountsChanged", i)), a || (a = this.onChainChanged.bind(this), u.on("chainChanged", a)), s || (s = this.onDisconnect.bind(this), u.on("disconnect", s));
 				let f = await this.getChainId();
 				return n && f !== n && (f = (await this.switchChain({ chainId: n }).catch((e) => {
-					if (e.code === H.code) throw e;
+					if (e.code === V.code) throw e;
 					return { id: f };
 				}))?.id ?? f), t && await c.storage?.removeItem(`${this.id}.disconnected`), e.target || await c.storage?.setItem("injected.connected", !0), {
 					accounts: l ? d.map((e) => ({
@@ -3230,12 +3230,12 @@ function gn(e = {}) {
 				};
 			} catch (e) {
 				let t = e;
-				throw t.code === H.code ? new H(t) : t.code === We.code ? new We(t) : t;
+				throw t.code === V.code ? new V(t) : t.code === Ge.code ? new Ge(t) : t;
 			}
 		},
 		async disconnect() {
 			let n = await this.getProvider();
-			if (!n) throw new U();
+			if (!n) throw new H();
 			a && (n.removeListener("chainChanged", a), a = void 0), s && (n.removeListener("disconnect", s), s = void 0), o || (o = this.onConnect.bind(this), n.on("connect", o));
 			try {
 				await Pe(() => n.request({
@@ -3247,19 +3247,19 @@ function gn(e = {}) {
 		},
 		async getAccounts() {
 			let e = await this.getProvider();
-			if (!e) throw new U();
+			if (!e) throw new H();
 			return (await e.request({ method: "eth_accounts" })).map((e) => z(e));
 		},
 		async getChainId() {
 			let e = await this.getProvider();
-			if (!e) throw new U();
+			if (!e) throw new H();
 			let t = await e.request({ method: "eth_chainId" });
 			return Number(t);
 		},
 		async getProvider() {
 			if (typeof window > "u") return;
 			let e, t = r();
-			return e = typeof t.provider == "function" ? t.provider(window) : typeof t.provider == "string" ? vn(window, t.provider) : t.provider, e && !e.removeListener && ("off" in e && typeof e.off == "function" ? e.removeListener = e.off : e.removeListener = () => {}), e;
+			return e = typeof t.provider == "function" ? t.provider(window) : typeof t.provider == "string" ? yn(window, t.provider) : t.provider, e && !e.removeListener && ("off" in e && typeof e.off == "function" ? e.removeListener = e.off : e.removeListener = () => {}), e;
 		},
 		async isAuthorized() {
 			try {
@@ -3269,18 +3269,18 @@ function gn(e = {}) {
 						let e = async () => (typeof window < "u" && window.removeEventListener("ethereum#initialized", e), !!await this.getProvider()), t = typeof n == "number" ? n : 1e3;
 						if (await Promise.race([...typeof window < "u" ? [new Promise((t) => window.addEventListener("ethereum#initialized", () => t(e()), { once: !0 }))] : [], new Promise((n) => setTimeout(() => n(e()), t))])) return !0;
 					}
-					throw new U();
+					throw new H();
 				}
-				return !!(await at(() => this.getAccounts())).length;
+				return !!(await ot(() => this.getAccounts())).length;
 			} catch {
 				return !1;
 			}
 		},
 		async switchChain({ addEthereumChainParameter: e, chainId: t }) {
 			let n = await this.getProvider();
-			if (!n) throw new U();
+			if (!n) throw new H();
 			let r = c.chains.find((e) => e.id === t);
-			if (!r) throw new V(new B());
+			if (!r) throw new B(new Be());
 			let i = new Promise((e) => {
 				let n = ((r) => {
 					"chainId" in r && r.chainId === t && (c.emitter.off("change", n), e());
@@ -3314,12 +3314,12 @@ function gn(e = {}) {
 						params: [u]
 					}).then(async () => {
 						if (await this.getChainId() === t) c.emitter.emit("change", { chainId: t });
-						else throw new H(/* @__PURE__ */ Error("User rejected switch after adding network."));
+						else throw new V(/* @__PURE__ */ Error("User rejected switch after adding network."));
 					}), i]), r;
 				} catch (e) {
-					throw new H(e);
+					throw new V(e);
 				}
-				throw o.code === H.code ? new H(o) : new V(o);
+				throw o.code === V.code ? new V(o) : new B(o);
 			}
 		},
 		async onAccountsChanged(e) {
@@ -3350,19 +3350,19 @@ function gn(e = {}) {
 		}
 	}));
 }
-var _n = {
+var vn = {
 	coinbaseWallet: {
 		id: "coinbaseWallet",
 		name: "Coinbase Wallet",
 		provider(e) {
-			return e?.coinbaseWalletExtension ? e.coinbaseWalletExtension : vn(e, "isCoinbaseWallet");
+			return e?.coinbaseWalletExtension ? e.coinbaseWalletExtension : yn(e, "isCoinbaseWallet");
 		}
 	},
 	metaMask: {
 		id: "metaMask",
 		name: "MetaMask",
 		provider(e) {
-			return vn(e, (e) => {
+			return yn(e, (e) => {
 				if (!e.isMetaMask || e.isBraveWallet && !e._events && !e._state) return !1;
 				for (let t of [
 					"isApexWallet",
@@ -3392,11 +3392,11 @@ var _n = {
 		id: "phantom",
 		name: "Phantom",
 		provider(e) {
-			return e?.phantom?.ethereum ? e.phantom?.ethereum : vn(e, "isPhantom");
+			return e?.phantom?.ethereum ? e.phantom?.ethereum : yn(e, "isPhantom");
 		}
 	}
 };
-function vn(e, t) {
+function yn(e, t) {
 	function n(e) {
 		return typeof t == "function" ? t(e) : typeof t != "string" || e[t];
 	}
@@ -3405,14 +3405,14 @@ function vn(e, t) {
 	if (r && n(r)) return r;
 }
 // node_modules/mipd/dist/esm/utils.js
-function yn(e) {
+function bn(e) {
 	if (typeof window > "u") return;
 	let t = (t) => e(t.detail);
 	return window.addEventListener("eip6963:announceProvider", t), window.dispatchEvent(new CustomEvent("eip6963:requestProvider")), () => window.removeEventListener("eip6963:announceProvider", t);
 }
 // node_modules/mipd/dist/esm/store.js
-function bn() {
-	let e = /* @__PURE__ */ new Set(), t = [], n = () => yn((n) => {
+function xn() {
+	let e = /* @__PURE__ */ new Set(), t = [], n = () => bn((n) => {
 		t.some(({ info: e }) => e.uuid === n.info.uuid) || (t = [...t, n], e.forEach((e) => e(t, { added: [n] })));
 	}), r = n();
 	return {
@@ -3439,7 +3439,7 @@ function bn() {
 		}
 	};
 }
-var xn = (e) => (t, n, r) => {
+var Sn = (e) => (t, n, r) => {
 	let i = r.subscribe;
 	return r.subscribe = (e, t, n) => {
 		let a = e;
@@ -3456,7 +3456,7 @@ var xn = (e) => (t, n, r) => {
 		return i(a);
 	}, e(t, n, r);
 };
-function Sn(e, t) {
+function Cn(e, t) {
 	let n;
 	try {
 		n = e();
@@ -3472,12 +3472,12 @@ function Sn(e, t) {
 		removeItem: (e) => n.removeItem(e)
 	};
 }
-var Cn = (e) => (t) => {
+var wn = (e) => (t) => {
 	try {
 		let n = e(t);
 		return n instanceof Promise ? n : {
 			then(e) {
-				return Cn(e)(n);
+				return wn(e)(n);
 			},
 			catch(e) {
 				return this;
@@ -3489,13 +3489,13 @@ var Cn = (e) => (t) => {
 				return this;
 			},
 			catch(t) {
-				return Cn(t)(e);
+				return wn(t)(e);
 			}
 		};
 	}
-}, wn = (e, t) => (n, r, i) => {
+}, Tn = (e, t) => (n, r, i) => {
 	let a = {
-		storage: Sn(() => localStorage),
+		storage: Cn(() => localStorage),
 		partialize: (e) => e,
 		version: 0,
 		merge: (e, t) => ({
@@ -3525,7 +3525,7 @@ var Cn = (e) => (t) => {
 		if (!l) return;
 		o = !1, s.forEach((e) => e(r() ?? f));
 		let e = a.onRehydrateStorage?.call(a, r() ?? f) || void 0;
-		return Cn(l.getItem.bind(l))(a.name).then((e) => {
+		return wn(l.getItem.bind(l))(a.name).then((e) => {
 			if (e) {
 				if (typeof e.version == "number" && e.version !== a.version) {
 					if (a.migrate) return [!0, a.migrate(e.state, e.version)];
@@ -3562,7 +3562,7 @@ var Cn = (e) => (t) => {
 			c.delete(e);
 		})
 	}, a.skipHydration || m(), p || f;
-}, Tn = (e) => {
+}, En = (e) => {
 	let t, n = /* @__PURE__ */ new Set(), r = (e, r) => {
 		let i = typeof e == "function" ? e(t) : e;
 		if (!Object.is(i, t)) {
@@ -3576,7 +3576,7 @@ var Cn = (e) => (t) => {
 		subscribe: (e) => (n.add(e), () => n.delete(e))
 	}, o = t = e(r, i, a);
 	return a;
-}, En = (e) => e ? Tn(e) : Tn, Dn = class {
+}, Dn = (e) => e ? En(e) : En, On = class {
 	constructor(e) {
 		Object.defineProperty(this, "uid", {
 			enumerable: !0,
@@ -3587,7 +3587,7 @@ var Cn = (e) => (t) => {
 			enumerable: !0,
 			configurable: !0,
 			writable: !0,
-			value: new dt.default()
+			value: new ft.default()
 		});
 	}
 	on(e, t) {
@@ -3610,41 +3610,41 @@ var Cn = (e) => (t) => {
 		return this._emitter.listenerCount(e);
 	}
 };
-function On(e) {
-	return new Dn(e);
+function kn(e) {
+	return new On(e);
 }
 // node_modules/@wagmi/core/dist/esm/utils/deserialize.js
-function kn(e, t) {
+function An(e, t) {
 	return JSON.parse(e, (e, n) => {
 		let r = n;
 		return r?.__type === "bigint" && (r = BigInt(r.value)), r?.__type === "Map" && (r = new Map(r.value)), t?.(e, r) ?? r;
 	});
 }
 // node_modules/@wagmi/core/dist/esm/utils/serialize.js
-function An(e, t) {
+function jn(e, t) {
 	return e.slice(0, t).join(".") || ".";
 }
-function jn(e, t) {
+function Mn(e, t) {
 	let { length: n } = e;
 	for (let r = 0; r < n; ++r) if (e[r] === t) return r + 1;
 	return 0;
 }
-function Mn(e, t) {
+function Nn(e, t) {
 	let n = typeof e == "function", r = typeof t == "function", i = [], a = [];
 	return function(o, s) {
 		if (typeof s == "object") {
 			if (i.length) {
-				let e = jn(i, this);
+				let e = Mn(i, this);
 				e === 0 ? i[i.length] = this : (i.splice(e), a.splice(e)), a[a.length] = o;
-				let n = jn(i, s);
-				if (n !== 0) return r ? t.call(this, o, s, An(a, n)) : `[ref=${An(a, n)}]`;
+				let n = Mn(i, s);
+				if (n !== 0) return r ? t.call(this, o, s, jn(a, n)) : `[ref=${jn(a, n)}]`;
 			} else i[0] = s, a[0] = o;
 		}
 		return n ? e.call(this, o, s) : s;
 	};
 }
-function Nn(e, t, n, r) {
-	return JSON.stringify(e, Mn((e, n) => {
+function Pn(e, t, n, r) {
+	return JSON.stringify(e, Nn((e, n) => {
 		let r = n;
 		return typeof r == "bigint" && (r = {
 			__type: "bigint",
@@ -3656,8 +3656,8 @@ function Nn(e, t, n, r) {
 	}, r), n ?? void 0);
 }
 // node_modules/@wagmi/core/dist/esm/createStorage.js
-function Pn(e) {
-	let { deserialize: t = kn, key: n = "wagmi", serialize: r = Nn, storage: i = Fn } = e;
+function Fn(e) {
+	let { deserialize: t = An, key: n = "wagmi", serialize: r = Pn, storage: i = In } = e;
 	function a(e) {
 		return e instanceof Promise ? e.then((e) => e).catch(() => null) : e;
 	}
@@ -3677,13 +3677,13 @@ function Pn(e) {
 		}
 	};
 }
-var Fn = {
+var In = {
 	getItem: () => null,
 	setItem: () => {},
 	removeItem: () => {}
 };
-function In() {
-	let e = typeof window < "u" && window.localStorage ? window.localStorage : Fn;
+function Ln() {
+	let e = typeof window < "u" && window.localStorage ? window.localStorage : In;
 	return {
 		getItem(t) {
 			return e.getItem(t);
@@ -3699,17 +3699,17 @@ function In() {
 	};
 }
 // node_modules/@wagmi/core/dist/esm/utils/uid.js
-var Ln = 256, Rn = Ln, zn;
-function Bn(e = 11) {
-	if (!zn || Rn + e > Ln * 2) {
-		zn = "", Rn = 0;
-		for (let e = 0; e < Ln; e++) zn += (256 + Math.random() * 256 | 0).toString(16).substring(1);
+var Rn = 256, zn = Rn, Bn;
+function Vn(e = 11) {
+	if (!Bn || zn + e > Rn * 2) {
+		Bn = "", zn = 0;
+		for (let e = 0; e < Rn; e++) Bn += (256 + Math.random() * 256 | 0).toString(16).substring(1);
 	}
-	return zn.substring(Rn, Rn++ + e);
+	return Bn.substring(zn, zn++ + e);
 }
 // node_modules/@wagmi/core/dist/esm/createConfig.js
-function Vn(e) {
-	let { multiInjectedProviderDiscovery: t = !0, storage: n = Pn({ storage: In() }), syncConnectedChain: r = !0, ssr: i = !1, ...a } = e, o = typeof window < "u" && t ? bn() : void 0, s = En(() => a.chains), c = En(() => {
+function Hn(e) {
+	let { multiInjectedProviderDiscovery: t = !0, storage: n = Fn({ storage: Ln() }), syncConnectedChain: r = !0, ssr: i = !1, ...a } = e, o = typeof window < "u" && t ? xn() : void 0, s = Dn(() => a.chains), c = Dn(() => {
 		let e = [], t = /* @__PURE__ */ new Set();
 		for (let n of a.connectors ?? []) {
 			let r = l(n);
@@ -3725,7 +3725,7 @@ function Vn(e) {
 		return e;
 	});
 	function l(e) {
-		let t = On(Bn()), r, i = {
+		let t = kn(Vn()), r, i = {
 			...e({
 				emitter: t,
 				chains: s.getState(),
@@ -3744,7 +3744,7 @@ function Vn(e) {
 	}
 	function u(e) {
 		let { info: t } = e, n = e.provider;
-		return gn({ target: {
+		return _n({ target: {
 			...t,
 			id: t.rdns,
 			provider: n
@@ -3753,11 +3753,11 @@ function Vn(e) {
 	let d = /* @__PURE__ */ new Map();
 	function f(e = {}) {
 		let t = e.chainId ?? g.getState().chainId, n = s.getState().find((e) => e.id === t);
-		if (e.chainId && !n) throw new B();
+		if (e.chainId && !n) throw new Be();
 		{
 			let e = d.get(g.getState().chainId);
 			if (e && !n) return e;
-			if (!n) throw new B();
+			if (!n) throw new Be();
 		}
 		{
 			let e = d.get(t);
@@ -3776,7 +3776,7 @@ function Vn(e) {
 					}
 				} else i[n] = r;
 			}
-			r = Qe({
+			r = $e({
 				...i,
 				chain: n,
 				batch: i.batch ?? { multicall: !0 },
@@ -3797,8 +3797,8 @@ function Vn(e) {
 		};
 	}
 	let m, h = "0.0.0-canary-";
-	m = "3.6.9".startsWith(h) ? Number.parseInt(lt.replace(h, ""), 10) : Number.parseInt("3.6.9".split(".")[0] ?? "0", 10);
-	let g = En(xn(n ? wn(p, {
+	m = "3.6.9".startsWith(h) ? Number.parseInt(ut.replace(h, ""), 10) : Number.parseInt("3.6.9".split(".")[0] ?? "0", 10);
+	let g = Dn(Sn(n ? Tn(p, {
 		migrate(e, t) {
 			if (t === m) return e;
 			let n = p(), r = _(e, n.chainId);
@@ -3984,7 +3984,7 @@ function Vn(e) {
 	};
 }
 // node_modules/viem/_esm/chains/definitions/robinhood.js
-var Q = /*#__PURE__*/ Ye({
+var Z = /*#__PURE__*/ Xe({
 	id: 4663,
 	name: "Robinhood Chain",
 	nativeCurrency: {
@@ -4005,7 +4005,7 @@ var Q = /*#__PURE__*/ Ye({
 	contracts: { multicall3: { address: "0xca11bde05977b3631167028862be2a173976ca11" } }
 });
 // node_modules/@reown/appkit-adapter-wagmi/dist/esm/src/connectors/AuthConnector.js
-function Hn(e) {
+function Un(e) {
 	let t = [], n, r;
 	function i(e) {
 		let t = D.getCaipNetworks(w.CHAIN.EVM), n = Number(re.parseEvmChainId(e));
@@ -4017,7 +4017,7 @@ function Hn(e) {
 		return n;
 	}
 	function a() {
-		return n || (n = Bt.getInstance({
+		return n || (n = Vt.getInstance({
 			projectId: e.options.projectId,
 			chainId: E()?.caipNetworkId,
 			enableLogger: e.options.enableAuthLogger,
@@ -4054,7 +4054,7 @@ function Hn(e) {
 			}
 		};
 	}
-	return ut((n) => ({
+	return dt((n) => ({
 		id: w.CONNECTOR_ID.AUTH,
 		name: w.CONNECTOR_NAMES.AUTH,
 		type: "AUTH",
@@ -4089,7 +4089,7 @@ function Hn(e) {
 			return t?.length ? (n.emitter.emit("change", { accounts: t }), Promise.resolve(t)) : Promise.resolve([]);
 		},
 		async getProvider() {
-			return this.provider || (this.provider = Bt.getInstance({
+			return this.provider || (this.provider = Vt.getInstance({
 				projectId: e.options.projectId,
 				chainId: E()?.caipNetworkId,
 				enableLogger: e.options.enableAuthLogger,
@@ -4114,7 +4114,7 @@ function Hn(e) {
 		async switchChain({ chainId: e }) {
 			try {
 				let r = n.chains.find((t) => t.id === e);
-				if (!r) throw new V(/* @__PURE__ */ Error("chain not found on connector."));
+				if (!r) throw new B(/* @__PURE__ */ Error("chain not found on connector."));
 				let i = await this.getProvider(), a = x("eip155"), o = await i.connect({
 					chainId: e,
 					preferredAccountType: a
@@ -4124,7 +4124,7 @@ function Hn(e) {
 					accounts: t
 				}), r;
 			} catch (e) {
-				throw e instanceof Error ? new V(e) : e;
+				throw e instanceof Error ? new B(e) : e;
 			}
 		},
 		onAccountsChanged(e) {
@@ -4140,13 +4140,13 @@ function Hn(e) {
 	}));
 }
 // node_modules/@reown/appkit-adapter-wagmi/dist/esm/src/connectors/WalletConnectConnector.js
-Un.type = "walletConnect";
-function Un(e) {
+Wn.type = "walletConnect";
+function Wn(e) {
 	let t = e.isNewChainsStale ?? !0, n, r, i, a, c, l, u;
-	return ut((d) => ({
+	return dt((d) => ({
 		id: "walletConnect",
 		name: "WalletConnect",
-		type: Un.type,
+		type: Wn.type,
 		provider: e.universalProvider,
 		async setup() {
 			let e = await this.getProvider().catch(() => null);
@@ -4155,13 +4155,13 @@ function Un(e) {
 		async connect({ ...e } = {}) {
 			try {
 				let t = D.getCaipNetworks(), n = await this.getProvider();
-				if (!n) throw new U();
+				if (!n) throw new H();
 				c || (c = this.onDisplayUri, n.on("display_uri", c));
 				let o = await this.isChainsStale();
 				n.session && o && await n.disconnect();
 				let d = s.state.universalProviderConfigOverride;
 				if (!n.session || o) {
-					let r = W.createNamespaces(t, d);
+					let r = U.createNamespaces(t, d);
 					await n.connect({
 						optionalNamespaces: r,
 						..."pairingTopic" in e ? { pairingTopic: e.pairingTopic } : {}
@@ -4175,7 +4175,7 @@ function Un(e) {
 					chainId: g
 				};
 			} catch (e) {
-				throw /(user rejected|connection request reset)/i.test(e?.message) ? new H(e) : e;
+				throw /(user rejected|connection request reset)/i.test(e?.message) ? new V(e) : e;
 			}
 		},
 		async disconnect() {
@@ -4222,9 +4222,9 @@ function Un(e) {
 		},
 		async switchChain({ addEthereumChainParameter: e, chainId: t }) {
 			let n = await this.getProvider();
-			if (!n) throw new U();
+			if (!n) throw new H();
 			let r = D.getCaipNetworks().find((e) => e.id === t);
-			if (!r) throw new V(new B());
+			if (!r) throw new B(new Be());
 			try {
 				await n.request({
 					method: "wallet_switchEthereumChain",
@@ -4237,7 +4237,7 @@ function Un(e) {
 				};
 			} catch (i) {
 				let a = i;
-				if (/(?:user rejected)/iu.test(a.message)) throw new H(a);
+				if (/(?:user rejected)/iu.test(a.message)) throw new V(a);
 				try {
 					let i;
 					i = e?.blockExplorerUrls ? e.blockExplorerUrls : r.blockExplorers?.default.url ? [r.blockExplorers?.default.url] : [];
@@ -4259,7 +4259,7 @@ function Un(e) {
 						id: r.id
 					};
 				} catch (e) {
-					throw new H(e);
+					throw new V(e);
 				}
 			}
 		},
@@ -4310,19 +4310,19 @@ function Un(e) {
 	}));
 }
 // node_modules/@reown/appkit-adapter-wagmi/dist/esm/src/utils/LimitterUtil.js
-var Wn = ee({ pendingTransactions: 0 }), Gn = {
-	state: Wn,
+var Q = ee({ pendingTransactions: 0 }), Gn = {
+	state: Q,
 	subscribeKey(e, t) {
-		return O(Wn, e, t);
+		return O(Q, e, t);
 	},
 	increase(e) {
-		Wn[e] += 1;
+		Q[e] += 1;
 	},
 	decrease(e) {
-		--Wn[e];
+		--Q[e];
 	},
 	reset(e) {
-		Wn[e] = 0;
+		Q[e] = 0;
 	}
 };
 // node_modules/@reown/appkit-adapter-wagmi/dist/esm/src/utils/helpers.js
@@ -4351,7 +4351,7 @@ async function Jn(e, t) {
 var Yn = {
 	enable: !1,
 	pollingInterval: 3e4
-}, Xn = class extends Pt {
+}, Xn = class extends Ft {
 	constructor(e) {
 		let t = R.extendCaipNetworks(e.networks, {
 			projectId: e.projectId,
@@ -4384,14 +4384,14 @@ var Yn = {
 				type: e.type
 			})) });
 		}
-		let { addresses: n, address: r, chainId: i } = X(this.wagmiConfig);
+		let { addresses: n, address: r, chainId: i } = Y(this.wagmiConfig);
 		return Promise.resolve({ accounts: i ? [...new Set(n || [r])].map((e) => p.createAccount({
 			caipAddress: `eip155:${i}:${e || ""}`,
 			type: "eoa"
 		})) : [] });
 	}
 	checkChainId() {
-		let { chainId: e } = X(this.wagmiConfig);
+		let { chainId: e } = Y(this.wagmiConfig);
 		e && this.emit("switchNetwork", { chainId: e });
 	}
 	getWagmiConnector(e) {
@@ -4403,7 +4403,7 @@ var Yn = {
 		this.wagmiChains.forEach((n) => {
 			let r = e.transports?.[n.id], i = R.getCaipNetworkId(n);
 			r ? t[n.id] = R.extendWagmiTransports(n, e.projectId, r) : t[n.id] = R.getViemTransport(n, e.projectId, e.customRpcUrls?.[i]);
-		}), this.wagmiConfig = Vn({
+		}), this.wagmiConfig = Hn({
 			...e,
 			chains: this.wagmiChains,
 			connectors: n,
@@ -4412,7 +4412,7 @@ var Yn = {
 	}
 	setupWatchPendingTransactions() {
 		if (!this.pendingTransactionsFilter.enable || this.unwatchPendingTransactions) return;
-		this.unwatchPendingTransactions = mn(this.wagmiConfig, {
+		this.unwatchPendingTransactions = hn(this.wagmiConfig, {
 			pollingInterval: this.pendingTransactionsFilter.pollingInterval,
 			onError: () => {},
 			onTransactions: () => {
@@ -4424,7 +4424,7 @@ var Yn = {
 		});
 	}
 	setupWatchers() {
-		fn(this.wagmiConfig, { onChange: (e) => {
+		pn(this.wagmiConfig, { onChange: (e) => {
 			this.clearConnections(), this.addConnection(...e.map((e) => {
 				let t = this.getCaipNetworks().find((t) => t.id === e.chainId), n = e.connector.id === w.CONNECTOR_ID.AUTH;
 				return {
@@ -4437,7 +4437,7 @@ var Yn = {
 					} : void 0
 				};
 			}));
-		} }), dn(this.wagmiConfig, { onChange: (e, t) => {
+		} }), fn(this.wagmiConfig, { onChange: (e, t) => {
 			if (e.status === "disconnected" && t.address && this.emit("disconnect"), e?.chainId && e?.chainId !== t?.chainId && this.emit("switchNetwork", { chainId: e.chainId }), e.status === "connected") {
 				let n = e.address !== t?.address, r = e.connector.id !== t.connector?.id, i = t.status !== "connected";
 				(n || r || i) && (this.setupWatchPendingTransactions(), this.handleAccountChanged({
@@ -4466,9 +4466,9 @@ var Yn = {
 	}
 	addWagmiConnectors() {
 		let e = [];
-		s.state.enableInjected !== !1 && e.push(gn({ shimDisconnect: !0 }));
+		s.state.enableInjected !== !1 && e.push(_n({ shimDisconnect: !0 }));
 		let { features: t, remoteFeatures: n, projectId: r, enableAuthLogger: i } = s.state, a = n?.email ?? t?.email ?? !0, o = n?.socials ?? t?.socials, c = Array.isArray(o) && o?.length > 0;
-		(a || c) && e.push(Hn({
+		(a || c) && e.push(Un({
 			chains: this.wagmiChains,
 			options: {
 				projectId: r,
@@ -4512,7 +4512,7 @@ var Yn = {
 					params: [t, e.address]
 				}, e.caipNetworkId) };
 			}
-			return { signature: await cn(this.wagmiConfig, {
+			return { signature: await ln(this.wagmiConfig, {
 				message: e.message,
 				account: e.address
 			}) };
@@ -4521,7 +4521,7 @@ var Yn = {
 		}
 	}
 	async sendTransaction(e) {
-		let { chainId: t, address: n } = X(this.wagmiConfig), r = this.wagmiChains?.find((e) => e.id === t), i = {
+		let { chainId: t, address: n } = Y(this.wagmiConfig), r = this.wagmiChains?.find((e) => e.id === t), i = {
 			account: n,
 			to: e.to,
 			value: Number.isNaN(Number(e.value)) ? BigInt(0) : BigInt(e.value),
@@ -4532,16 +4532,16 @@ var Yn = {
 			type: "legacy",
 			parameters: ["nonce"]
 		};
-		await rn(this.wagmiConfig, i);
-		let a = await sn(this.wagmiConfig, i);
-		return await un(this.wagmiConfig, {
+		await an(this.wagmiConfig, i);
+		let a = await cn(this.wagmiConfig, i);
+		return await dn(this.wagmiConfig, {
 			hash: a,
 			timeout: 25e3
 		}), { hash: a };
 	}
 	async writeContract(e) {
 		let { caipNetwork: t, ...n } = e, r = Number(re.caipNetworkIdToNumber(t.caipNetworkId)), i = this.wagmiChains?.find((e) => e.id === r);
-		return { hash: await hn(this.wagmiConfig, {
+		return { hash: await gn(this.wagmiConfig, {
 			chainId: r,
 			chain: i,
 			address: n.tokenAddress,
@@ -4553,7 +4553,7 @@ var Yn = {
 	}
 	async estimateGas(e) {
 		try {
-			return { gas: await en(this.wagmiConfig, {
+			return { gas: await tn(this.wagmiConfig, {
 				account: e.address,
 				to: e.to,
 				data: e.data,
@@ -4564,10 +4564,10 @@ var Yn = {
 		}
 	}
 	parseUnits(e) {
-		return gt(e.value, e.decimals);
+		return _t(e.value, e.decimals);
 	}
 	formatUnits(e) {
-		return Je(e.value, e.decimals);
+		return Ye(e.value, e.decimals);
 	}
 	async addWagmiConnector(e) {
 		if (!this.namespace) throw Error("WagmiAdapter:addWagmiConnector - namespace is required");
@@ -4590,7 +4590,7 @@ var Yn = {
 		});
 	}
 	async syncConnectors() {
-		pn(this.wagmiConfig, { onChange: (e) => {
+		mn(this.wagmiConfig, { onChange: (e) => {
 			e.forEach((e) => this.addWagmiConnector(e));
 		} }), this.addWagmiConnectors(), await Promise.all(this.wagmiConfig.connectors.map((e) => this.addWagmiConnector(e))), await this.addThirdPartyConnectors();
 	}
@@ -4599,14 +4599,14 @@ var Yn = {
 			let { hasDisconnected: t, hasConnected: n } = I.getConnectorStorageInfo(e.id, this.namespace);
 			return !t && n;
 		}).map((e) => this.getWagmiConnector(e.id)).filter(Boolean);
-		await on(this.wagmiConfig, { connectors: e });
+		await sn(this.wagmiConfig, { connectors: e });
 	}
 	async syncConnection(e) {
-		let { id: t, chainId: n } = e, r = Z(this.wagmiConfig).find((e) => e.connector.id === t), i = await this.getWagmiConnector(t)?.getProvider();
+		let { id: t, chainId: n } = e, r = X(this.wagmiConfig).find((e) => e.connector.id === t), i = await this.getWagmiConnector(t)?.getProvider();
 		if (p.isSafeApp() && t === w.CONNECTOR_ID.SAFE && !r?.accounts.length) {
 			let e = this.getWagmiConnector("safe");
 			if (e) {
-				let t = await Qt(this.wagmiConfig, {
+				let t = await $t(this.wagmiConfig, {
 					connector: e,
 					chainId: Number(n)
 				}), i = await e.getProvider();
@@ -4633,13 +4633,13 @@ var Yn = {
 			await t.authenticate();
 			let n = this.getWagmiConnector("walletConnect");
 			if (!n) throw Error("UniversalAdapter:connectWalletConnect - connector not found");
-			let r = await Qt(this.wagmiConfig, {
+			let r = await $t(this.wagmiConfig, {
 				connector: n,
 				chainId: e ? Number(e) : void 0
 			});
-			return r.chainId !== Number(e) && await ln(this.wagmiConfig, { chainId: r.chainId }), { clientId: await t.provider.client.core.crypto.getClientId() };
+			return r.chainId !== Number(e) && await un(this.wagmiConfig, { chainId: r.chainId }), { clientId: await t.provider.client.core.crypto.getClientId() };
 		} catch (e) {
-			throw e instanceof H || h.isUserRejectedRequestError(e) ? new m(e) : e;
+			throw e instanceof V || h.isUserRejectedRequestError(e) ? new m(e) : e;
 		}
 	}
 	async connect(e) {
@@ -4671,7 +4671,7 @@ var Yn = {
 					id: t
 				};
 			}
-			let u = await Qt(this.wagmiConfig, {
+			let u = await $t(this.wagmiConfig, {
 				connector: c,
 				chainId: o ? Number(o) : void 0,
 				socialUri: s
@@ -4684,7 +4684,7 @@ var Yn = {
 				id: t
 			};
 		} catch (e) {
-			throw e instanceof H || h.isUserRejectedRequestError(e) ? new m(e) : e;
+			throw e instanceof V || h.isUserRejectedRequestError(e) ? new m(e) : e;
 		}
 	}
 	get connections() {
@@ -4696,7 +4696,7 @@ var Yn = {
 	async reconnect(e) {
 		let { id: t } = e, n = this.getWagmiConnector(t);
 		if (!n) throw Error("connectionControllerClient:connectExternal - connector is undefined");
-		await on(this.wagmiConfig, { connectors: [n] });
+		await sn(this.wagmiConfig, { connectors: [n] });
 	}
 	async getBalance(e) {
 		let t = e.address, n = this.getCaipNetworks().find((t) => t.id === e.chainId);
@@ -4713,10 +4713,10 @@ var Yn = {
 				symbol: i.symbol
 			} : (this.balancePromises[t] = new Promise(async (n) => {
 				try {
-					let r = Number(e.chainId), i = await tn(this.wagmiConfig, {
+					let r = Number(e.chainId), i = await nn(this.wagmiConfig, {
 						address: e.address,
 						chainId: r
-					}), a = Je(i.value, i.decimals);
+					}), a = Ye(i.value, i.decimals);
 					o.updateNativeBalanceCache({
 						caipAddress: t,
 						balance: a,
@@ -4749,8 +4749,8 @@ var Yn = {
 	}
 	async disconnect(e) {
 		if (e.id) {
-			let t = this.getWagmiConnector(e.id), n = Z(this.wagmiConfig).find((t) => I.isLowerCaseMatch(t.connector.id, e.id));
-			return await $t(this.wagmiConfig, { connector: t }), s.state.enableReconnect === !1 && this.deleteConnection(e.id), n ? { connections: [{
+			let t = this.getWagmiConnector(e.id), n = X(this.wagmiConfig).find((t) => I.isLowerCaseMatch(t.connector.id, e.id));
+			return await en(this.wagmiConfig, { connector: t }), s.state.enableReconnect === !1 && this.deleteConnection(e.id), n ? { connections: [{
 				accounts: n.accounts.map((e) => ({ address: this.toChecksummedAddress(e) })),
 				connectorId: n.connector.id
 			}] } : { connections: [] };
@@ -4758,9 +4758,9 @@ var Yn = {
 		return this.disconnectAll();
 	}
 	async disconnectAll() {
-		let e = Z(this.wagmiConfig), t = await Promise.allSettled(e.map(async (e) => {
+		let e = X(this.wagmiConfig), t = await Promise.allSettled(e.map(async (e) => {
 			let t = this.getWagmiConnector(e.connector.id);
-			return t && await $t(this.wagmiConfig, { connector: t }), e;
+			return t && await en(this.wagmiConfig, { connector: t }), e;
 		}));
 		return this.wagmiConfig.state.connections.clear(), { connections: t.filter((e) => e.status === "fulfilled").map(({ value: e }) => ({
 			accounts: e.accounts.map((e) => ({ address: this.toChecksummedAddress(e) })),
@@ -4777,12 +4777,12 @@ var Yn = {
 			blockExplorerUrls: [l]
 		};
 		try {
-			await ln(this.wagmiConfig, {
+			await un(this.wagmiConfig, {
 				chainId: s,
 				addEthereumChainParameter: d
 			});
 		} catch (e) {
-			let t = e?.code === K.ERROR_CODE_UNRECOGNIZED_CHAIN_ID || e?.code === K.ERROR_INVALID_CHAIN_ID || e?.code === K.ERROR_CODE_DEFAULT || e?.data?.originalError?.code === K.ERROR_CODE_UNRECOGNIZED_CHAIN_ID ? await Z(this.wagmiConfig)?.[0]?.connector.getProvider().catch(() => void 0) : void 0;
+			let t = e?.code === G.ERROR_CODE_UNRECOGNIZED_CHAIN_ID || e?.code === G.ERROR_INVALID_CHAIN_ID || e?.code === G.ERROR_CODE_DEFAULT || e?.data?.originalError?.code === G.ERROR_CODE_UNRECOGNIZED_CHAIN_ID ? await X(this.wagmiConfig)?.[0]?.connector.getProvider().catch(() => void 0) : void 0;
 			if (!t) throw e;
 			await t.request({
 				method: "wallet_addEthereumChain",
@@ -4796,7 +4796,7 @@ var Yn = {
 	}
 	async getCapabilities(e) {
 		if (!this.wagmiConfig) throw Error("connectionControllerClient:getCapabilities - wagmiConfig is undefined");
-		let t = Z(this.wagmiConfig)[0], n = t ? this.getWagmiConnector(t.connector.id) : null;
+		let t = X(this.wagmiConfig)[0], n = t ? this.getWagmiConnector(t.connector.id) : null;
 		if (!n) throw Error("connectionControllerClient:getCapabilities - connector is undefined");
 		let r = await n.getProvider();
 		if (!r) throw Error("connectionControllerClient:getCapabilities - provider is undefined");
@@ -4807,7 +4807,7 @@ var Yn = {
 	}
 	async grantPermissions(e) {
 		if (!this.wagmiConfig) throw Error("connectionControllerClient:grantPermissions - wagmiConfig is undefined");
-		let t = Z(this.wagmiConfig)[0], n = t ? this.getWagmiConnector(t.connector.id) : null;
+		let t = X(this.wagmiConfig)[0], n = t ? this.getWagmiConnector(t.connector.id) : null;
 		if (!n) throw Error("connectionControllerClient:grantPermissions - connector is undefined");
 		let r = await n.getProvider();
 		if (!r) throw Error("connectionControllerClient:grantPermissions - provider is undefined");
@@ -4818,7 +4818,7 @@ var Yn = {
 	}
 	async revokePermissions(e) {
 		if (!this.wagmiConfig) throw Error("connectionControllerClient:revokePermissions - wagmiConfig is undefined");
-		let t = Z(this.wagmiConfig)[0], n = t ? this.getWagmiConnector(t.connector.id) : null;
+		let t = X(this.wagmiConfig)[0], n = t ? this.getWagmiConnector(t.connector.id) : null;
 		if (!n) throw Error("connectionControllerClient:revokePermissions - connector is undefined");
 		let r = await n.getProvider();
 		if (!r) throw Error("connectionControllerClient:revokePermissions - provider is undefined");
@@ -4829,7 +4829,7 @@ var Yn = {
 	}
 	async walletGetAssets(e) {
 		if (!this.wagmiConfig) throw Error("connectionControllerClient:walletGetAssets - wagmiConfig is undefined");
-		let t = Z(this.wagmiConfig)[0], n = t ? this.getWagmiConnector(t.connector.id) : null;
+		let t = X(this.wagmiConfig)[0], n = t ? this.getWagmiConnector(t.connector.id) : null;
 		if (!n) throw Error("connectionControllerClient:walletGetAssets - connector is undefined");
 		let r = await n.getProvider();
 		if (!r) throw Error("connectionControllerClient:walletGetAssets - provider is undefined");
@@ -4852,14 +4852,14 @@ var Yn = {
 	}
 	async setUniversalProvider(e) {
 		e.on("connect", () => {
-			let e = Z(this.wagmiConfig), t = this.getWagmiConnector("walletConnect");
+			let e = X(this.wagmiConfig), t = this.getWagmiConnector("walletConnect");
 			if (t && !e.find((e) => e.connector.id === t.id)) {
 				if (D.state.activeChain === "eip155") return;
-				on(this.wagmiConfig, { connectors: [t] });
+				sn(this.wagmiConfig, { connectors: [t] });
 			}
 		});
-		let t = Un({ universalProvider: e });
-		return this.configureInternalConnector(t), this.addConnector(new Ft({
+		let t = Wn({ universalProvider: e });
+		return this.configureInternalConnector(t), this.addConnector(new It({
 			provider: e,
 			caipNetworks: this.getCaipNetworks(),
 			namespace: "eip155"
@@ -4873,14 +4873,14 @@ var Yn = {
 			return e;
 		}
 	}
-}, Zn = "7e7f4cf443224aec556a9a21b9b4ca76", Qn = pe([$e("/rpc"), $e("https://rpc.mainnet.chain.robinhood.com")]), $n = new Xn({
+}, Zn = "7e7f4cf443224aec556a9a21b9b4ca76", Qn = pe([et("/rpc"), et("https://rpc.mainnet.chain.robinhood.com")]), $n = new Xn({
 	projectId: Zn,
-	networks: [Q],
-	transports: { [Q.id]: Qn }
-}), $ = $n.wagmiConfig, er = Zt({
+	networks: [Z],
+	transports: { [Z.id]: Qn }
+}), $ = $n.wagmiConfig, er = Qt({
 	adapters: [$n],
-	networks: [Q],
-	defaultNetwork: Q,
+	networks: [Z],
+	defaultNetwork: Z,
 	projectId: Zn,
 	metadata: {
 		name: "Glowing Futures Inc.",
@@ -4908,31 +4908,39 @@ var Yn = {
 		"--w3m-z-index": 100
 	}
 }), tr = () => {
-	let { address: e, chainId: t } = X($);
+	let { address: e, chainId: t } = Y($);
 	window.dispatchEvent(new CustomEvent("wallet-change", { detail: {
 		address: e || null,
 		chainId: t || null
 	} }));
 };
-dn($, { onChange: tr }), window.GFWallet = {
+fn($, { onChange: tr }), window.GFWallet = {
 	open: () => er.open(),
-	address: () => X($).address || null,
+	address: () => Y($).address || null,
 	async send({ to: e, data: t, value: n, gas: r }) {
-		let i = X($);
+		let i = Y($);
 		if (!i.address) throw Error("Connect a wallet first.");
-		i.chainId !== Q.id && await ln($, { chainId: Q.id });
-		let a = await sn($, {
+		i.chainId !== Z.id && await un($, { chainId: Z.id });
+		let a = await cn($, {
 			to: e,
 			data: t,
 			value: n ? BigInt(n) : void 0,
 			gas: r ? BigInt(r) : void 0,
-			chainId: Q.id
+			chainId: Z.id
 		});
-		if ((await un($, {
+		if ((await dn($, {
 			hash: a,
-			chainId: Q.id,
+			chainId: Z.id,
 			timeout: 18e4
 		})).status !== "success") throw Error("The transaction failed on-chain.");
 		return a;
+	},
+	async sign(e) {
+		let t = Y($);
+		if (!t.address) throw Error("Connect a wallet first.");
+		return ln($, {
+			message: e,
+			account: t.address
+		});
 	}
 }, tr(), window.dispatchEvent(new Event("wallet-ready"));

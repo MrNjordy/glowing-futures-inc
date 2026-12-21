@@ -1,0 +1,558 @@
+// The bunker as the website's entrance: the landing's door, the game in its frame, the Service Desk, and the Mine's
+// Shift Console.
+//
+// The page keeps the wallet and every transaction. The game (bunker/, built into website/bunker/) only says which
+// service somebody asked for, and is told what to react to; the two talk by message, same origin only
+// (bunker/src/site.ts is the other end).
+//
+// A service's screen is a new layout over the tested code in index.html: the pieces that code fills in and listens to
+// (found by id) are moved into the screen while it is open and put back when it closes. Nothing here builds, prices or
+// sends a transaction.
+//
+// Addresses: #bunker, #bunker/<room>, #bunker/<room>/<service>. A phone that drops the page while the wallet app is
+// open comes back to the same room and the same screen.
+(function () {
+  const $ = id => document.getElementById(id);
+  const make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+  const phone = () => window.innerWidth <= 760;
+
+  // ---------- the page round the game ----------
+  const root = make(`
+<div id="bunker" hidden>
+  <div class="bk-load" id="bk-load">
+    <div class="bk-load-in">
+      <img src="assets/logo.webp" width="120" height="120" alt="">
+      <p class="bk-load-t" id="bk-load-t">Going down</p>
+      <p class="bk-load-s" id="bk-load-s">Doris is putting the lights on.</p>
+      <p class="bk-load-x" id="bk-load-x" hidden><a href="#home">Use the classic site</a></p>
+    </div>
+  </div>
+  <button type="button" id="bk-desk-btn" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a8 8 0 0 1 16 0zM2.500 20.500h19M12 9V6M9.500 5.500h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="long">Service Desk</span><span class="short">Desk</span></button>
+  <div class="bk-away" id="bk-away" hidden></div>
+
+  <section class="dk" id="dk" role="dialog" aria-label="Service Desk" tabindex="-1" hidden>
+    <header><b>Service Desk</b><span>Every department, no walking</span><button type="button" class="bk-x" data-close aria-label="Close">Close</button></header>
+    <div class="dk-wallet"><span id="dk-who">No wallet connected</span><button type="button" id="dk-connect">Connect wallet</button></div>
+    <div class="dk-list" id="dk-list"></div>
+    <footer><a href="#home">Use the classic site</a><a href="#">Back to the surface</a></footer>
+  </section>
+
+  <section class="mc" id="mc" role="dialog" aria-label="Shift Console" tabindex="-1" data-mode="take" hidden>
+    <i class="mc-rivet a"></i><i class="mc-rivet b"></i><i class="mc-rivet c"></i><i class="mc-rivet d"></i>
+    <header class="mc-top">
+      <div class="mc-plate"><b>Shift Console</b><span>Mine No. 1</span></div>
+      <div class="mc-jackpot" data-slot="jackpot"></div>
+      <button type="button" class="bk-x" data-close aria-label="Step away from the console">Close</button>
+    </header>
+    <nav class="mc-keys" role="tablist" aria-label="Console">
+      <button type="button" role="tab" data-mode="take"><i></i>Take a shift</button>
+      <button type="button" role="tab" data-mode="sched"><i></i>Schedule</button>
+      <button type="button" role="tab" data-mode="report"><i></i>Report</button>
+    </nav>
+    <div class="mc-screen"><div class="mc-glass" id="mc-glass">
+      <div class="mc-page" data-page="take"><div data-slot="worker"></div><div data-slot="quote"></div>
+        <div class="mc-emp"><span>YOUR NAME ON THE TERMINAL</span><div><b id="mc-emp-name"></b><button type="button" id="mc-emp-edit"></button></div><p id="mc-emp-say" role="status"></p><button type="button" id="mc-emp-put" hidden>Put it on the terminal</button><div data-slot="name" hidden></div></div>
+        <div data-slot="message"></div><div data-slot="board"><p class="mc-wait">Reading the last five shifts…</p></div></div>
+      <div class="mc-page" data-page="sched" data-slot="sched"></div>
+      <div class="mc-page" data-page="report"><div data-slot="records"></div></div>
+    </div></div>
+    <div class="mc-side">
+      <div class="mc-pay" data-slot="pay"></div>
+      <div class="mc-lever" id="mc-lever"><div class="mc-slot" aria-hidden="true"><i class="mc-arm"><i class="mc-knob"></i></i></div><i class="mc-lamp" aria-hidden="true"></i><div class="mc-go" data-slot="go"></div></div>
+      <div class="mc-ticket"><p class="mc-ready" id="mc-ready">Ticket printer ready.</p><div data-slot="status"></div><div data-slot="owed"></div></div>
+      <div class="mc-small" data-slot="hint"></div>
+    </div>
+  </section>
+</div>`.replace(/(\d)\.500/g, "$1.5"));
+  document.body.append(root);
+  const slip = make(`<div class="slip" id="slip" role="status" hidden><b>Message from the mine</b><p id="slip-t"></p><div><button type="button" id="slip-reset" hidden>Restart the console</button><button type="button" id="slip-ok">Understood</button></div></div>`);
+  document.body.append(slip);
+
+  // ---------- the game in its frame ----------
+  let employee = "", atCreator = false;
+  let frame = null, ready = false, room = null, going = null, seen = false;
+  const post = m => { if (ready && frame) frame.contentWindow.postMessage({ gf: "page", ...m }, location.origin); };
+  const canDraw = () => { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; } };
+
+  function trouble(title, words) {
+    $("bk-load").hidden = false; $("bk-load-t").textContent = title; $("bk-load-s").textContent = words; $("bk-load-x").hidden = false;
+  }
+  // The game's own files, fetched ahead: all of them while he's still on the landing, and his uniform at the same time as
+  // the scripts when the frame opens first (the frame asks for those itself). Only what the first room needs: the player's
+  // own uniform and what hangs on the walls, not the staff.
+  const SAVE = "gfi.employee.save.v2", SHEETS = ["standard", "utility", "lab", "dress"];
+  let ahead = false;
+  function fetchAhead(scripts) {
+    if (ahead) return; ahead = true;
+    let sheet = "stride";
+    try { const s = JSON.parse(localStorage.getItem(SAVE)), e = s.rows.find(r => r.id === s.activeId); if (e) sheet = "crew-" + SHEETS[e.traits.outfit]; } catch (e) { /* no employee yet */ }
+    const get = url => fetch(url, { priority: "low" }).then(r => r.ok ? r.text() : "", () => "");
+    if (scripts) get("bunker/index.html").then(t => { for (const m of t.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)) get("bunker/" + m[1]); });
+    for (const m of ["posters", "news"]) get("bunker/" + m + "/manifest.json").then(t => { for (const w of t.matchAll(/"wall":\s*"([^"]+)"/g)) get("bunker/" + w[1]); });
+    get("bunker/sprites/" + sheet + ".webp");
+  }
+  const sparing = () => { const c = navigator.connection; return !!c && (c.saveData || /2g/.test(c.effectiveType || "")); };
+  window.addEventListener("load", () => setTimeout(() => { if (document.body.dataset.view === "landing" && !sparing() && canDraw()) fetchAhead(true); }, 600));
+
+  let slow = 0;
+  function load(want) {
+    if (frame) return;
+    if (!canDraw()) { trouble("The lift is out of order", "This browser can't draw the bunker. Everything also works on the classic site."); return; }
+    frame = document.createElement("iframe");
+    frame.title = "The bunker"; frame.id = "bk-frame"; frame.allow = "autoplay; fullscreen";
+    const q = new URLSearchParams(location.search);   // ?quiet, ?speed and the like reach the game
+    if (want && want !== "lobby") q.set("room", want);
+    const s = q.toString();
+    frame.src = "bunker/index.html" + (s ? "?" + s : "");
+    root.prepend(frame); fetchAhead(false);
+    frame.addEventListener("load", () => {   // the employee creator is a page of its own, without rooms or services
+      const creating = /creator\.html$/.test(frame.contentWindow.location.pathname);
+      root.classList.toggle("creating", creating); if (creating) ready = false; atCreator = creating;
+    });
+    slow = setTimeout(() => { if (!ready) trouble("Still going down", "The lift is slow today. You can wait, or use the classic site."); }, 20000);
+  }
+
+  // Which address means what
+  const parse = () => { const p = location.hash.slice(1).split("/"); return p[0] === "bunker" ? { room: p[1] || null, service: p[2] || null } : null; };
+  const address = (r, s) => "#bunker" + (r || s ? "/" + (r || "lobby") : "") + (s ? "/" + s : "");
+  const put = (hash, push) => { if (location.hash !== hash) history[push ? "pushState" : "replaceState"](null, "", hash); };
+
+  function reveal() { if (room && !$("bk-load").hidden) { $("bk-load").hidden = true; focusGame(); cover(); } }
+
+  /** Make what is shown match the address. */
+  function sync() {
+    const at = parse();
+    root.hidden = !at; document.documentElement.classList.toggle("in-bunker", !!at);
+    document.body.toggleAttribute("data-bunker", !!at);
+    if (!at) { closeDesk(); showService(null); if (seen) { post({ type: "rest", on: true }); seen = false; } return; }
+    document.body.dataset.view = "bunker";
+    load(at.room);
+    if (!seen) { seen = true; post({ type: "rest", on: false }); }
+    reveal();
+    if (ready && at.room && at.room !== room) { going = at.room; post({ type: "go", room: at.room }); }
+    showService(at.service && SERVICES[at.service] ? at.service : null);
+  }
+  window.addEventListener("hashchange", sync); window.addEventListener("popstate", sync);
+
+  window.addEventListener("message", e => {
+    if (!frame || e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || e.data.gf !== "game") return;
+    const m = e.data;
+    if (m.type === "ready") { ready = true; clearTimeout(slow); if (open || !$("dk").hidden) cover(); }
+    else if (m.type === "figures") figures();
+    else if (m.type === "employee") { employee = String(m.name || "").trim().slice(0, 30); nameplate(); who(); }
+    else if (m.type === "service") openService(m.id);
+    else if (m.type === "creator") { atCreator = true; tellCreator(); }
+    else if (m.type === "connect") { if (window.GFWallet) window.GFWallet.open(); }
+    else if (m.type === "name-check") checkName(String(m.name));
+    else if (m.type === "employee-save") keepEmployee(m.employee);
+    else if (m.type === "room") {
+      ready = true; atCreator = false; clearTimeout(slow); setTimeout(meet, 1200);
+      const had = going; room = m.id;
+      if (going === room) going = null;
+      const at = parse(); if (!at) { post({ type: "rest", on: true }); return; }   // quicker than the door: sync() shows it
+      reveal();
+      if (backTo) { const s = backTo; backTo = null; openService(s); return; }   // from the employee creator, back to the console he left
+      if (!going) {
+        // He walked, or went back, somewhere else: the address follows, and a console stays in its own room.
+        const keep = at.service && SERVICES[at.service] && (SERVICES[at.service].room === room || had) ? at.service : null;
+        put(address(room, keep)); if (!keep) showService(null);
+      }
+    }
+  });
+  const focusGame = () => { if (frame && !open && $("dk").hidden) frame.contentWindow.focus(); };
+
+  /** What the page has read of the company, for the shift board and the console's own little screen. */
+  function figures() {
+    if (LIVE.epoch == null || LIVE.pot == null) return;
+    const who = LIVE.worker ? window.GFNames.label(LIVE.worker) : "VACANT";
+    $("ld-worker").textContent = LIVE.worker ? who : "Vacant"; $("ld-pot").textContent = $("t-pot").textContent;
+    post({ type: "figures", company: { worker: LIVE.worker, who, since: LIVE.since || 0, epoch: LIVE.epoch, pot: LIVE.pot, retired: LIVE.retired || 0, at: Date.now() } });
+  }
+  window.addEventListener("company-figures", figures); window.addEventListener("names-change", figures);
+  let epoch = null;
+  window.addEventListener("shift-change", () => { if (epoch != null && LIVE.epoch !== epoch) post({ type: "happened", what: "shift-change" }); epoch = LIVE.epoch; });
+
+  // ---------- a service's screen ----------
+  // Where each piece of the Shift page goes on the console. `up` takes the block a piece sits in.
+  const SERVICES = {
+    shift: { room: "mine", el: $("mc"), pieces: [
+      ["worker", "#t-worker", ".cell"], ["jackpot", "#t-jp"], ["quote", "#m-take .m-quote"], ["message", "#m-msg", ".p-amount"], ["name", "#m-name-box"],
+      ["pay", "#m-take .m-pay-with"], ["go", "#m-go"], ["status", "#m-status"], ["owed", "#m-owed"], ["hint", "#m-hint"],
+      ["sched", "#m-sched"], ["records", "#s-records"], ["board", "#board"]] },
+  };
+  let open = null, borrowed = [], backTo = null;
+  function borrow(s) {
+    for (const [slot, sel, up] of s.pieces) {
+      let node = document.querySelector(sel); if (node && up) node = node.closest(up);
+      const to = s.el.querySelector('[data-slot="' + slot + '"]');
+      if (!node || !to) { console.error("[bunker] missing piece", slot); continue; }
+      const mark = document.createComment(slot); node.replaceWith(mark); to.append(node); borrowed.push([mark, node]);
+    }
+  }
+  function giveBack() { for (const [mark, node] of borrowed.reverse()) mark.replaceWith(node); borrowed = []; }
+
+  function showService(id) {
+    if (id === open) return;
+    if (open) { SERVICES[open].el.hidden = true; giveBack(); classicName(); }
+    open = id;
+    if (id) { closeDesk(); borrow(SERVICES[id]); SERVICES[id].el.hidden = false; readMode(); nameplate(); SERVICES[id].el.focus({ preventScroll: true }); }
+    cover(); if (!id) focusGame();
+  }
+  /** Open a service from the game or the Service Desk: he's taken to its room, its screen opens over it. */
+  function openService(id, mode) {
+    if (!SERVICES[id]) { location.hash = "#" + id; return; }   // not down here yet: the classic page
+    put(address(SERVICES[id].room, id), true); sync();
+    if (mode) setMode(mode);
+  }
+  function closeService() { if (!open) return; put(address(room || SERVICES[open].room)); showService(null); }
+
+  /** Tell the game how much of the view a screen covers, so he stays in sight beside it. */
+  function cover() {
+    const el = open ? SERVICES[open].el : $("dk").hidden ? null : $("dk");
+    $("bk-away").hidden = !el; root.classList.toggle("busy", !!el);
+    if (!el) { post({ type: "panel", open: false }); return; }
+    const r = { w: el.offsetWidth, h: el.offsetHeight };
+    post({ type: "panel", open: true, service: open, right: phone() ? 0 : r.w + 24, bottom: phone() ? r.h : 0 });
+  }
+  window.addEventListener("resize", () => { if (open || !$("dk").hidden) cover(); });
+  root.addEventListener("click", e => {
+    if (e.target.id === "bk-away" || e.target.closest("[data-close]")) { if (!$("dk").hidden) closeDesk(); else closeService(); }
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || root.hidden || document.querySelector("dialog[open], w3m-modal.open")) return;
+    if (!$("dk").hidden) closeDesk(); else closeService();
+  });
+
+  // ---------- the Shift Console ----------
+  // The three keys press the page's own tabs, so its code knows what is showing; the console follows what they show.
+  const mc = $("mc"), KEYS = { take: ["s-tab-shift", "m-tab-take"], sched: ["s-tab-shift", "m-tab-sched"], report: ["s-tab-records"] };
+  function setMode(m) { KEYS[m].forEach(id => $(id).click()); readMode(); $("mc-glass").scrollTop = 0; }
+  function readMode() {
+    const m = !$("s-records").hidden ? "report" : !$("m-sched").hidden ? "sched" : "take";
+    if (mc.dataset.mode !== m) mc.dataset.mode = m;
+    mc.querySelectorAll(".mc-keys button").forEach(b => b.setAttribute("aria-selected", b.dataset.mode === m));
+  }
+  mc.querySelectorAll(".mc-keys button").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+
+  // The lever is the page's own button; it stays down while the wallet is being asked, and the lamp shows how it went.
+  const lever = $("mc-lever");
+  function readLever() {
+    const said = $("m-status").textContent, asking = /confirm in your wallet/i.test(said) && $("m-go").disabled;
+    lever.classList.toggle("down", asking); lever.classList.toggle("off", $("m-go").disabled && !asking);
+    lever.dataset.lamp = asking ? "wait" : /^> (Welcome|Your pay)/.test(said) ? "good" : said ? "stop" : "";
+    $("mc-ready").hidden = !!said;
+  }
+  const watch = new MutationObserver(readLever);
+  watch.observe($("m-go"), { attributes: true, attributeFilter: ["disabled"], childList: true, characterData: true, subtree: true });
+  watch.observe($("m-status"), { childList: true, characterData: true, subtree: true });
+  readLever();
+  window.addEventListener("shift-taken", () => { if (/^> Welcome/.test($("m-status").textContent)) post({ type: "happened", what: "shift-taken" }); });
+
+  // ---------- his name ----------
+  // The name on the terminal is his employee's, from the creator (the game says who he is). Others only see it once it is
+  // saved on the chain, one confirmation in the wallet: the page's own name form does that, filled in and pressed from here.
+  let account = null;
+  const onChain = () => account ? window.GFNames.get(account) : "";
+  function typeName(v) { const i = $("m-name"); if (i.value !== v) { i.value = v; i.dispatchEvent(new Event("input")); } }
+  /** The Shift page shows the form itself: leave it as it was found. */
+  function classicName() { if (account) typeName(onChain()); }
+  function nameplate() {
+    if (open !== "shift") return;
+    const old = onChain(), note = $("m-name-note").textContent, put = $("mc-emp-put"), same = employee && employee === old;
+    const show = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+    if (employee && account && !same) typeName(employee);
+    const can = !!employee && !!account && !same && !$("m-name-save").disabled;
+    show("mc-emp-name", employee || old || "No employee yet"); show("mc-emp-edit", employee ? "Change" : "Create your employee");
+    show("mc-emp-say", !employee ? (old ? "Create your employee to change it." : "Your employee's name goes on the terminal.")
+      : !account ? "Connect your wallet to put it on the terminal." : same ? "Other workers see this name."
+      : note === "Taken" ? "Another worker has this name. Give your employee a different one."
+      : /^Letters/.test(note) ? "The terminal only takes letters, digits, spaces, - _ and . (up to 20)."
+      : note === "Available" ? (old ? "The terminal still says " + old + "." : "Other workers see your wallet address for now.") : note);
+    put.hidden = !can;
+  }
+  setInterval(nameplate, 1000);
+  new MutationObserver(nameplate).observe($("m-name-note"), { childList: true, characterData: true, subtree: true });
+  window.addEventListener("names-change", () => { nameplate(); who(); tellCreator(); });
+  $("mc-emp-put").addEventListener("click", () => $("m-name-save").click());
+  $("mc-emp-edit").addEventListener("click", () => openCreator());
+  /** The employee creator, in the game's frame. Afterwards he's back where he was. */
+  function openCreator() {
+    if (!frame || !ready) return;
+    backTo = open; closeDesk(); closeService(); frame.contentWindow.location.href = "bunker/creator.html";
+  }
+
+  // ---------- his employee, kept with his wallet ----------
+  // The browser's copy is the quick one; the wallet's (one per wallet, _worker.js) comes back on any device. Saving in the
+  // creator asks the wallet twice at most: a free signature over the employee, then the transaction that reserves the name.
+  // Neither copy replaces a different one unasked.
+  const TRAITS = ["face", "skin", "hair", "colour", "eyes", "eyeColour", "brow", "nose", "age", "facial", "glasses", "hat", "build", "height", "outfit", "fabric", "trim", "boots", "walk", "idle", "mood"];
+  const employeeText = (wallet, e) => ["Glowing Futures Inc. (glowingfutures.xyz)", "Keep my employee with this wallet. This is free and sends no transaction.", "",
+    "Wallet: " + wallet, "Name: " + e.name, "Occupation: " + e.job, "Looks: " + TRAITS.map(k => e.traits[k]).join("-"), "Employee: " + e.id, "Saved: " + new Date(e.at).toISOString()].join("\n");
+  const alike = (a, b) => a.name === b.name && a.job === b.job && TRAITS.every(k => a.traits[k] === b.traits[k]);
+  const nap = ms => new Promise(ok => setTimeout(ok, ms));
+  const memo = { get(k) { try { return JSON.parse(localStorage.getItem(k) || "{}") || {}; } catch (e) { return {}; } }, set(k, a, v) { try { localStorage.setItem(k, JSON.stringify({ ...memo.get(k), [a]: v })); } catch (e) { /* private mode */ } } };
+  const SEEN = "gf-kept-seen-v1", LEFT = "gf-kept-left-v1";   // per wallet: the last kept save this browser knows; the pair he chose to leave as it is
+  function mine() {
+    try { const s = JSON.parse(localStorage.getItem(SAVE)), e = s.rows.find(r => r.id === s.activeId); return e && e.traits && typeof e.name === "string" ? e : null; } catch (e) { return null; }
+  }
+  // What this wallet keeps: undefined while it isn't known (or can't be), null for nothing.
+  let kept, skew = 0, reading = Promise.resolve();
+  function readKept(a) {
+    kept = undefined; if (!a) return;
+    reading = fetch("/employee?wallet=" + a, { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => {
+      if (a !== account || !j || !("employee" in j)) return;
+      kept = j.employee; skew = j.now - Date.now(); who(); meet();
+    }).catch(() => {});
+  }
+  const toCreator = m => { if (atCreator && frame) frame.contentWindow.postMessage({ gf: "page", ...m }, location.origin); };
+  const tellCreator = () => toCreator({ type: "wallet", wallet: account ? { address: account, short: window.GFNames.short(account), name: onChain() } : null });
+
+  /** Whether a name is free, from the page's own name form: ok, mine, taken, bad or unknown. */
+  let asking = 0;
+  async function nameState(v) {
+    const turn = ++asking, until = Date.now() + 15000, note = $("m-name-note");
+    while (Date.now() < until) {
+      if (turn !== asking || !account) return null;
+      typeName(v);   // (again if the form has just been filled with the name on the chain)
+      const t = note.textContent;
+      if (t === "Your name" || v === onChain()) return "mine";
+      if (t === "Available") return "ok"; if (t === "Taken") return "taken"; if (/^Letters/.test(t)) return "bad"; if (/^No answer/.test(t)) return "unknown";
+      if (/^(Cancelled|Not saved|Saved|Cleared)/.test(t)) $("m-name").dispatchEvent(new Event("input"));   // what became of the last try: ask again
+      await nap(120);
+    }
+    return "unknown";
+  }
+  let keeping = false;
+  async function checkName(name) { if (keeping) return; const state = await nameState(name); if (state) toCreator({ type: "name", name, state }); }
+
+  let saving = 0;
+  async function keepEmployee(e) { keeping = true; try { await keep(e); } finally { keeping = false; } }
+  async function keep(e) {
+    const turn = ++saving, a = account, w = window.GFWallet, now = () => turn === saving && a === account;
+    const step = words => { if (now()) toCreator({ type: "saving", words }); };
+    // He may have gone into the bunker meanwhile: then only bad news is worth a slip.
+    const done = (ok, words) => { if (turn !== saving) return; who(); if (atCreator) toCreator({ type: "saved", ok, words }); else if (!ok) tell(words, { kind: "bad" }); };
+    if (!a || !w) return done(false, "Saved on this browser only. Connect your wallet to reserve the name.");
+    step("Checking the name\u2026");
+    const name = await nameState(e.name); await reading;
+    if (!now() || !name) return done(false, "Saved on this browser only. The wallet changed meanwhile. Save again to use this one.");
+    if (name === "taken") return done(false, "Another worker has this name. Your employee is saved on this browser: give them a different name to reserve it.");
+    const reserve = name === "ok"; let said = "";
+    if (kept === undefined || !w.sign) said = " They couldn't be kept with your wallet just now. Save again later.";
+    else if (!kept || !alike(kept, e)) {
+      if (kept && memo.get(SEEN)[a] !== kept.at && !confirm("Your wallet already keeps " + kept.name + ", saved on " + new Date(kept.at).toLocaleDateString() + ".\n\nReplace them with " + e.name + "?"))
+        return done(false, "Your wallet still keeps " + kept.name + ". " + e.name + " is saved on this browser only.");
+      step((reserve ? "Step 1 of 2: sign" : "Sign") + " in your wallet. It's free, and keeps your employee with it.");
+      const save = { id: e.id, name: e.name, job: e.job, traits: Object.fromEntries(TRAITS.map(k => [k, e.traits[k]])), at: Math.max(Math.round(Date.now() + skew), kept ? kept.at + 1 : 0) };
+      let signature;
+      try { signature = await w.sign(employeeText(a.toLowerCase(), save)); }
+      catch (err) { return done(false, "Saved on this browser only. Nothing was signed, so your wallet doesn't keep this employee yet" + (reserve ? " and the name isn't reserved." : ".")); }
+      const r = await fetch("/employee", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: a.toLowerCase(), employee: save, signature }) }).catch(() => null);
+      if (r && r.ok) { if (a === account) kept = save; memo.set(SEEN, a, save.at); }
+      else if (r && r.status === 409) { readKept(a); return done(false, "Another device saved a newer employee with this wallet. Yours is saved on this browser. Save again to choose."); }
+      else said = " They couldn't be kept with your wallet just now. Save again later.";
+      if (!now()) return done(false, "Saved on this browser only. The wallet changed meanwhile.");
+    }
+    if (reserve) {
+      step((said ? "Confirm" : "Last step: confirm") + " the name in your wallet. There's a small network fee.");
+      if (await nameState(e.name) === "ok" && now()) {
+        const note = $("m-name-note"); $("m-name-save").click();
+        while (turn === saving && /^(Confirm|Available)/.test(note.textContent)) await nap(200);
+        if (onChain() !== e.name) return done(false, (/^Taken/.test(note.textContent) ? "Another worker was quicker and has this name now." : /^Cancelled/.test(note.textContent) ? "The name isn't reserved: the wallet cancelled it." : "The name couldn't be reserved.")
+          + (said ? " Your employee is saved on this browser." : " Your employee is saved."));
+      } else return done(false, "The name couldn't be reserved just now." + (said || " Your employee is saved."));
+    }
+    // (Settled for good: the pair he may have left apart is one again.)
+    done(!said, (name === "unknown" ? "Saved. The chain didn't answer, so the name couldn't be reserved. Save again later."
+      : name === "bad" ? "Saved. This name can't go on the terminal, so it isn't reserved." : "Saved. " + e.name + " is on file.") + said);
+  }
+
+  /** A wallet that keeps an employee, and a browser with none or another one. */
+  const kinds = make('<div class="slip" id="who-slip" role="dialog" aria-label="Message from Personnel" hidden><b>Message from Personnel</b><p id="who-t"></p><div><button type="button" id="who-here"></button><button type="button" id="who-kept"></button></div></div>');
+  document.body.append(kinds);
+  let returned = 0;
+  function meet() {
+    if (!kinds.hidden) kinds.hidden = true;
+    if (!kept || !ready || atCreator || root.hidden || !room || !slip.hidden || !frame) return;
+    const here = mine(), a = account, theirs = kept, back = () => { memo.set(SEEN, a, theirs.at); returned = theirs.at; ready = false; frame.contentWindow.postMessage({ gf: "page", type: "employee-back", employee: { version: 1, ...theirs } }, location.origin); };
+    if (here && alike(here, theirs)) { memo.set(SEEN, a, theirs.at); return; }
+    if (!here && !employee) { if (returned !== theirs.at) { back(); tell("Welcome back. Your wallet kept " + theirs.name + " for you.", { kind: "good" }); } return; }
+    const pair = theirs.at + "|" + (here ? [here.id, here.name, here.job, ...TRAITS.map(k => here.traits[k])].join() : employee);
+    if (memo.get(LEFT)[a] === pair || returned === theirs.at) return;
+    const mineName = here ? here.name : employee;
+    $("who-t").textContent = "Your wallet keeps " + theirs.name + ", saved on " + new Date(theirs.at).toLocaleDateString() + ". This browser has " + (mineName === theirs.name ? "a different version of them" : mineName) + ". A wallet keeps one employee. Who is coming to work?";
+    $("who-here").textContent = mineName === theirs.name ? "This browser's" : mineName; $("who-kept").textContent = mineName === theirs.name ? "My wallet's" : theirs.name;
+    $("who-here").onclick = () => { kinds.hidden = true; memo.set(LEFT, a, pair); if (here) { memo.set(SEEN, a, theirs.at); keepEmployee(here); } };
+    $("who-kept").onclick = () => { kinds.hidden = true; back(); };
+    kinds.hidden = false;
+  }
+
+  // ---------- the Service Desk ----------
+  const old = (label, note, href) => ({ label, note, href, old: true });
+  const DESK = [
+    ["You", [{ label: "Your employee", note: "Create one", id: "dk-emp", go: () => openCreator() }]],
+    ["Mine", [{ label: "Shift Console", note: "Take or schedule a shift, jackpot, your name, records", go: () => openService("shift", "take") }]],
+    ["Pension Office", [old("Employee Pension", "Stake, claim, withdraw", "#pension")]],
+    ["Hydroponics", [old("Hazard Pay", "Zap in, stake LP, claim, withdraw", "#farm")]],
+    ["Vault", [old("The Vault", "Holdings, auctions, operations", "#vault")]],
+    ["Reactor Room", [old("Reactor bonds", "Bond, redeem, your notes", "/bonds")]],
+    ["Lobby", [{ label: "Company radio", note: "Off", id: "dk-radio", go: () => $("radio-btn").click() },
+      { label: "CAPS contract address", note: "Copy it", id: "dk-ca", go: () => { $("ca-addr").click(); $("dk-ca").querySelector("small").textContent = "Copied"; } },
+      old("Prospectus", "The company, its accounts and its plans", "#company"), old("Public information films", "Three on file", "#home"),
+      { label: "Company Bulletin", note: "Opens in a new tab", href: "/bulletin", out: true }, { label: "Whitepaper", note: "Opens in a new tab", href: "/whitepaper", out: true },
+      { label: "X", note: "@GlowingFutures", href: "https://x.com/GlowingFutures", out: true },
+      { label: "Break room", note: "On Telegram", href: "https://t.me/GlowingFuturesBreakRoom", out: true }]],
+  ];
+  for (const [name, items] of DESK) {
+    const g = document.createElement("section"), h = document.createElement("h3"), ul = document.createElement("div");
+    h.textContent = name; g.append(h, ul); $("dk-list").append(g);
+    for (const it of items) {
+      const b = document.createElement(it.href ? "a" : "button"), t = document.createElement("b"), n = document.createElement("small");
+      t.textContent = it.label; n.textContent = it.note; b.append(t, n); if (it.id) b.id = it.id;
+      if (it.href) { b.href = it.href; if (it.out) { b.target = "_blank"; b.rel = "noopener"; } } else { b.type = "button"; b.addEventListener("click", it.go); }
+      if (it.old) { const e = document.createElement("em"); e.textContent = "Classic site"; b.append(e); }
+      ul.append(b);
+    }
+  }
+  $("radio").addEventListener("play", () => { $("dk-radio").querySelector("small").textContent = "On"; });
+  $("radio").addEventListener("pause", () => { $("dk-radio").querySelector("small").textContent = "Off"; });
+  function openDesk() { closeService(); $("dk").hidden = false; $("bk-desk-btn").setAttribute("aria-expanded", "true"); cover(); $("dk").focus({ preventScroll: true }); }
+  function closeDesk() { if ($("dk").hidden) return; $("dk").hidden = true; $("bk-desk-btn").setAttribute("aria-expanded", "false"); cover(); focusGame(); }
+  $("bk-desk-btn").addEventListener("click", () => $("dk").hidden ? openDesk() : closeDesk());
+  $("dk-connect").addEventListener("click", () => window.GFWallet && window.GFWallet.open());
+  window.addEventListener("wallet-change", e => {
+    const a = e.detail.address; if (a !== account) { account = a; readKept(a); tellCreator(); }
+    who(); nameplate();
+    $("dk-connect").textContent = a ? "Wallet" : "Connect wallet";
+  });
+
+  function who() {
+    $("dk-who").textContent = (employee ? employee + " \u00b7 " : "") + (account ? window.GFNames.short(account) : employee ? "no wallet connected" : "No wallet connected");
+    $("dk-emp").querySelector("small").textContent = employee ? employee + ". Change the name or the looks" : "Create one, with a name for the terminal";
+    const here = account && kept !== undefined && mine();
+    if (here) $("dk-emp").querySelector("small").textContent = employee + (kept && alike(kept, here) ? ". Kept with your wallet" : ". Only saved on this browser. Save them again to keep them with your wallet");
+  }
+  who();
+
+  // ---------- the landing's door ----------
+  $("ld-enter").addEventListener("click", e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { location.hash = "#bunker"; return; }
+    document.body.classList.add("ld-open"); load(null);   // the game starts loading while the door rolls
+    setTimeout(() => { location.hash = "#bunker"; }, 1150);
+    setTimeout(() => document.body.classList.remove("ld-open"), 1800);
+  });
+
+  // ---------- back from the wallet app ----------
+  // A phone may drop this page while the wallet app is in front, and with it the answer to what was being signed. So
+  // each request is noted before it goes (what it was, never keys or signatures) and crossed off when it is answered.
+  // One still on file when the page starts again, or when the visitor is back and no answer comes, is looked up on the chain.
+  const KEY = "gf-asked-v1", HOUR = 3600e3, MINED = "0x1370903d27242f38e218dd67602b91c750a7d6ad0fbd80f0e3a1e8eed7e9c6b6";
+  const file = {
+    get() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } },
+    set(v) { try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch (e) { /* private mode */ } },
+  };
+  const pad = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  async function ask(method, params) {
+    for (const url of method === "eth_getLogs" ? [...LIVE.rpcs].reverse() : LIVE.rpcs) {
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+        if (!r.ok) continue; const j = await r.json(); if (j.result !== undefined && j.result !== null) return j.result;
+      } catch (e) { /* next endpoint */ }
+    }
+    return null;
+  }
+  const read = (to, data) => ask("eth_call", [{ to, data }, "latest"]);
+  const KINDS = { "0xd95878c9": "take", "0x095ea7b3": "approve", "0x3593564c": "swap", "0x31b0459f": "claim", "0xff575e65": "order", "0x40e58ee5": "cancel", "0xc47f0027": "name" };
+
+  const waiting = new Map();   // the requests this page is still holding an answer for
+  function keepNote() {
+    const w = window.GFWallet; if (!w || w.noted) return;
+    const send = w.send.bind(w); w.noted = true;
+    w.send = tx => {
+      const from = w.address(), note = { id: Date.now() + "-" + Math.random().toString(36).slice(2, 7), at: Date.now(), kind: KINDS[tx.data && tx.data.slice(0, 10)] || "other",
+        to: tx.to, from, epoch: LIVE.epoch, spender: tx.data && tx.data.slice(10, 74), amount: tx.data && tx.data.slice(74, 138) };
+      waiting.set(note.id, note);
+      if (from) {
+        file.set(note);
+        // How far the account and the chain had got, to tell a request that never arrived from one that failed. Not waited for.
+        Promise.all([ask("eth_getTransactionCount", [from, "latest"]), ask("eth_blockNumber", [])]).then(([n, b]) => {
+          note.nonce = n; note.block = b; const f = file.get(); if (f && f.id === note.id) file.set(note);
+        });
+      }
+      const over = () => { waiting.delete(note.id); const f = file.get(); if (f && f.id === note.id) file.set(null); if (telling === note.id) hush(); };
+      return send(tx).then(h => { over(); return h; }, e => { over(); throw e; });
+    };
+  }
+  window.addEventListener("wallet-ready", keepNote); keepNote();
+
+  const SAID = {
+    take: "You are on shift, employee. The shift went through while you were in your wallet.",
+    approve: "Your approval went through. One step is left: do the same again to finish.",
+    swap: "Your ETH was changed into USDG, and the USDG is in your wallet. Pick USDG and take the shift again to finish.",
+    claim: "Your pay from the last shift is in your wallet.",
+    order: "Your request went through. Check your scheduled shifts.", cancel: "Your cancellation went through.", name: "Your new name is on file.", other: "Your request went through.",
+  };
+  /** true: it went through. false: it reached the chain and failed. null: no sign of it yet. */
+  async function outcome(n) {
+    const count = await ask("eth_getTransactionCount", [n.from, "latest"]);
+    const moved = n.nonce != null && count != null && BigInt(count) > BigInt(n.nonce);
+    if (n.kind === "take") {
+      const slot = await read(LIVE.mine, "0x1a88bc66");
+      if (slot && n.epoch != null) {
+        const h = slot.slice(2), w = i => h.slice(i * 64, i * 64 + 64), b = Number(BigInt("0x" + w(0))) / 32;
+        if (Number(BigInt("0x" + w(b))) > n.epoch && "0x" + w(b + 4).slice(24) === n.from.toLowerCase()) return true;
+      }
+      if (moved && n.block) {   // somebody else may have taken over since: look for the shift itself
+        const logs = await ask("eth_getLogs", [{ address: LIVE.mine, topics: [MINED, null, "0x" + pad(n.from)], fromBlock: n.block, toBlock: "latest" }]);
+        if (logs && logs.length) return true;
+        return logs && Date.now() - (n.movedAt || (n.movedAt = Date.now())) > 15000 ? false : null;   // give the log a moment to turn up
+      }
+      return null;
+    }
+    if (n.kind === "approve") { const a = await read(n.to, "0xdd62ed3e" + pad(n.from) + n.spender); if (moved && a && n.amount && BigInt(a) >= BigInt("0x" + n.amount)) return true; }
+    if (n.kind === "claim") { const o = await read(LIVE.mine, "0xe7452fbe" + pad(n.from)); return moved && o ? BigInt(o) === 0n : null; }
+    return moved ? true : null;
+  }
+  let telling = null, turn = 0;
+  function tell(words, o) {
+    $("slip-t").textContent = words; slip.dataset.kind = (o && o.kind) || ""; $("slip-reset").hidden = !(o && o.reset); $("slip-ok").hidden = !!(o && o.busy); slip.hidden = false;
+  }
+  function hush() { slip.hidden = true; telling = null; turn++; setTimeout(meet, 400); }
+  $("slip-ok").addEventListener("click", () => { hush(); });
+  $("slip-reset").addEventListener("click", () => location.reload());
+
+  /** Find out what became of a request. `here`: this page still waits for its answer too, so it only speaks up with news. */
+  async function lookUp(n, here) {
+    if (telling === n.id) return;
+    telling = n.id;
+    const mine = ++turn, until = Date.now() + 120000, wait = ms => new Promise(ok => setTimeout(ok, ms));
+    if (!here) tell("Checking what became of your last request.", { busy: true });
+    while (Date.now() < until) {
+      const r = await outcome(n).catch(() => null);
+      if (mine !== turn) return;
+      if (r !== null) {
+        if (here) { await wait(6000); if (mine !== turn || !waiting.has(n.id)) return; }   // its own answer may be a moment behind
+        file.set(null);
+        tell(r ? SAID[n.kind] : n.kind === "take" ? "Your request reached the mine but did not go through. Somebody may have taken the shift first. Check the price and try again."
+          : "Your request reached the chain but did not go through.", { kind: r ? "good" : "bad", reset: here });
+        if (r && n.kind === "take") post({ type: "happened", what: "shift-taken" });
+        window.dispatchEvent(new Event("shift-taken"));   // the page reads its figures again
+        return;
+      }
+      await wait(4000);
+      if (mine !== turn) return;
+    }
+    if (here) { telling = null; return; }
+    file.set(null);
+    tell("No sign of your last request on the chain. If your wallet shows no transaction, nothing was sent. If it is still waiting there, confirm or reject it first.", { kind: "bad" });
+  }
+  const left = file.get();
+  if (left && left.from && Date.now() - left.at < HOUR) lookUp(left, false); else if (left) file.set(null);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) setTimeout(() => { const n = [...waiting.values()].pop(); if (n && n.from && !document.hidden) lookUp(n, true); }, 8000);
+  });
+
+  sync();
+})();
