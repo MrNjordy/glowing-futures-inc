@@ -44,15 +44,15 @@ Follow Kit west through the Pension Office to the Vault, or follow Len to the el
 
 ## Rooms
 
-Each room is a setting in `src/rooms.ts`: its size in tiles, wall height, where you
-start, its name on the HUD, how the camera frames it, and its own look: its floor, its
-wall colours, its light (ambient colour and how dark the screen's edges go) and its one
-landmark. A room is a rectangle unless its look gives the floor its own outline (the
-mine's is uneven all round); he stays inside it, and its cut edges get the floor's
-thickness. The gold stripe, the signs and the wear are common to every room. The scene
-builds the player, walking, the camera, lamps, posters and the notice board the same way
-everywhere; what fills a room comes from its own builder. `?whole` zooms out to show the
-whole room.
+Each room is a setting. In `src/roomData.ts`: its size in tiles, wall height, where you
+start, its name on the HUD. In `src/rooms.ts`: how the camera frames it, and its own
+look: its floor, its wall colours, its light (ambient colour and how dark the screen's
+edges go) and its one landmark. A room is a rectangle unless its look gives the floor
+its own outline (the mine's is uneven all round); he stays inside it, and its cut edges
+get the floor's thickness. The gold stripe, the signs and the wear are common to every
+room. The scene builds the player, walking, the camera, lamps, posters and the notice
+board the same way everywhere; what fills a room comes from its own builder. `?whole`
+zooms out to show the whole room.
 
 Everything you can use follows one rule, built once in `src/interact.ts` (a room only
 registers what can be used, with `scene.interact.add`):
@@ -74,17 +74,19 @@ and its tunnel. Elsewhere: the doorways.
 
 ### The layout
 
-Where everything is lives in one place, at the bottom of `src/rooms.ts`: `FLOORS`, the
-elevator's stops, and `PLACES`, every room and corridor, built or not, floor by floor,
-west to east, each with where its back corner stands on its floor's plan (`at`, in tiles)
-and its doorways (`doors`: any of the four sides, as many as it needs, each with where it
-leads, its size, its sign and how its door looks). Rooms stand side by side on the plan,
-and a doorway in one lines up exactly with the doorway that faces it; where two walls
-don't quite touch, as between the Pension Office and the Vault, a short passage is drawn
-between them. `planProblems` checks all that when the game starts and says in the console
-what doesn't fit. The elevator, the doors (their signs and tags, open or closed) and the
-wall map all read from the list: moving or reconnecting a room is editing it, and building
-a room that's on it opens every way to it.
+Where everything is lives in one place, at the bottom of `src/roomData.ts` (plain data
+and sums, no Phaser, so a server can load it; the game still imports it all from
+`src/rooms.ts`): `FLOORS`, the elevator's stops, and `PLAN`, every room and corridor,
+built or not, floor by floor, west to east, each with where its back corner stands on
+its floor's plan (`at`, in tiles) and its doorways (`doors`: any of the four sides, as
+many as it needs, each with where it leads, its size, its sign and how its door looks).
+Rooms stand side by side on the plan, and a doorway in one lines up exactly with the
+doorway that faces it; where two walls don't quite touch, as between the Pension Office
+and the Vault, a short passage is drawn between them. `planProblems` checks all that
+when the game starts and says in the console what doesn't fit. The elevator, the doors
+(their signs and tags, open or closed) and the wall map all read from the list: moving
+or reconnecting a room is editing it, and building a room that's on it opens every way
+to it.
 
 - LEVEL 0 · MAIN FLOOR: The Vault · Pension Office · West Corridor · **Lobby** · East
   Corridor · Break Room · Residential Wing.

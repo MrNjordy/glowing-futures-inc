@@ -2,11 +2,12 @@ import Phaser from 'phaser';
 import { C, decal, text } from './decor';
 import { HH, HW, iso } from './iso';
 import { KEEP, type Pt, canvas, poly, put, standing } from './draw';
+import type { DoorLook } from './roomData';
 import { type DoorSpot, type Link, type RoomSpec, type Side, atDoor, doorOn, doorsOf, linksOf, pastDoor, placeOf } from './rooms';
 import type { BunkerScene } from './BunkerScene';
 
 // The doorways, the same in every room. Where they are and where they lead is the layout's
-// business (PLACES in src/rooms.ts); a room only paints its own frame round the ones in its
+// business (PLAN in src/roomData.ts); a room only paints its own frame round the ones in its
 // back walls (with `doorSign` and `cutWest`). The rest is here.
 //
 // Where two rooms meet there is one real door, in the wall of the room on the east or south
@@ -68,12 +69,6 @@ export function paintDoorFrame(ctx: CanvasRenderingContext2D, room: RoomSpec, fl
 
 // ---------- the doors ----------
 
-/** steel: two plates that slide into the wall. office: a panelled door with frosted glass.
- * vault: the thick square bank door. In the Works: timber: two plank gates on runners;
- * glass: a greenhouse door, misted; lead: two thick slabs, lead-lined; hatch: a round-cornered
- * steel door with a wheel, frosted. The office, vault, glass and hatch ones swing back
- * against the wall, the others slide into it. */
-export type DoorLook = 'steel' | 'office' | 'vault' | 'timber' | 'glass' | 'lead' | 'hatch';
 const SLIDES = new Set<DoorLook>(['steel', 'timber', 'lead']);
 type Leaf = { face: HTMLCanvasElement; edge: string; thick: number; swings: boolean; near: number; time: number };
 

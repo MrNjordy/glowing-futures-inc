@@ -20,7 +20,7 @@ async function modules(t, search = '') {
       enforce: 'pre',
       resolveId(id, importer) {
         // Load the real plan without starting the room art or Phaser.
-        if (importer?.endsWith('/rooms.ts') && id.startsWith('./') && id !== './iso') return '\0room-art';
+        if (importer?.endsWith('/rooms.ts') && id.startsWith('./') && !['./iso', './roomData'].includes(id)) return '\0room-art';
         if (['phaser', './draw', './decor', './localArt', './screen'].includes(id)) return '\0mock:' + id;
       },
       load(id) {

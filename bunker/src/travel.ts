@@ -1,4 +1,4 @@
-import { atDoor, linksOf, ROOMS, FLOORS } from './rooms';
+import { atDoor, linksOf, ROOMS, FLOORS } from './roomData';
 import { Routine, shift, type Stop } from './shift';
 
 type Tile = [number, number];

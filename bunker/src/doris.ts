@@ -1,4 +1,4 @@
-import { atDoor, linksOf, ROOMS } from './rooms';
+import { atDoor, linksOf, ROOMS } from './roomData';
 import type { Dir } from './dweller';
 
 export const desk = { room: 'lobby', x: 3.42, y: 8.4 };

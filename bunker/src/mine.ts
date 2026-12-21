@@ -6,6 +6,7 @@ import { type Pt, canvas, poly, put, rng, standing } from './draw';
 import { Elevator, cutLift } from './elevator';
 import type { BunkerScene } from './BunkerScene';
 import { ShiftConsole } from './console';
+import { MINE_OUTLINE as OUTLINE } from './roomData';
 import type { RoomContent } from './rooms';
 
 // Mine Shaft No. 1, down the elevator: a cave cut into the rock, nothing like the Lobby.
@@ -29,12 +30,6 @@ const WALL_H = 280;
 const U = 100; // floor drawing units per tile
 const W = 18, H = 13;
 
-/** The floor: cut into the rock, uneven all round (clockwise on screen, from the back corner). */
-const OUTLINE: [number, number][] = [
-  [0, 0], [16.8, 0], [17.3, 0.6], [17.9, 1.5], [17.6, 2.9], [18, 4.2], [17.5, 5.6], [17.9, 7.0], [17.2, 8.3], [18, 9.2],
-  [18, 11.2], [17.1, 11.9], [15.6, 12.6], [13.8, 12.1], [12.4, 13], [9.4, 13], [8.2, 12.5], [6.4, 12.7], [4.6, 12.9],
-  [3.0, 12.2], [1.6, 12.4], [0.6, 11.7], [0, 11.3],
-];
 const NE_LEN = 16.8, NW_LEN = 11.3;
 /** The rail track, along gx, and the tunnel it comes out of in the left wall. */
 const RAIL = { gy: 9.95, gauge: 0.6, tunnel: { half: 0.8, h: 150 } };
@@ -56,7 +51,6 @@ const HEAP = { gx: 7.45, gy: 4.2 };
 const WARM = 0xffb867;
 
 export class Mine implements RoomContent {
-  static OUTLINE = OUTLINE;
   private scene!: BunkerScene;
   private bit!: Phaser.Textures.CanvasTexture;
   private bitCv!: ReturnType<typeof standing>;
