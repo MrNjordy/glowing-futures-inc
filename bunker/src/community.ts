@@ -177,11 +177,11 @@ export class Community {
     }
   }
 
-  private converse(dt: number) {
+  private converse(dt: number, finishExchange: boolean) {
     const m = this.meeting!;
     const { host, guest } = m;
     const interrupted = (p: Resident) => p.route.speaking || p.approached || p.route.watchingDoor;
-    if (!interrupted(host) && !(guest && interrupted(guest))) {
+    if ((finishExchange && m.exchange) || (!interrupted(host) && !(guest && interrupted(guest)))) {
       if (guest && host.arrived && guest.arrived) {
         const [first, second] = host.index < guest.index ? [host, guest] : [guest, host];
         const { event, lines } = m.exchange ??= this.social.plan(first.role.id, second.role.id);
@@ -214,7 +214,7 @@ export class Community {
     this.meeting = undefined;
   }
 
-  step(dt: number, input?: (p: Resident) => Input | undefined) {
+  step(dt: number, input?: (p: Resident) => Input | undefined, finishExchange = false) {
     this.completed = undefined;
     for (const p of this.residents) {
       const r = p.route, control = input?.(p);
@@ -243,6 +243,6 @@ export class Community {
         this.decide(p);
       }
     }
-    if (this.meeting) this.converse(dt);
+    if (this.meeting) this.converse(dt, finishExchange);
   }
 }

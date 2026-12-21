@@ -35,8 +35,14 @@ function nearest(point: Point, visitors: readonly Visitor[], eligible: (v: Visit
   return best;
 }
 
+const approachLimit = TICKS_PER_SECOND;
+const greetingTicks = 159; // Three seconds for Doris and 2.3 for the reply.
+type Greeting = { staff: Staff; remaining: number };
+
 export type Checkpoint = {
-  version: 1;
+  greeting?: Greeting;
+  approaches: Record<Actor, number>;
+  version: 2;
   tick: number;
   routes: string;
   community: ReturnType<Community['saveState']>;
@@ -139,6 +145,9 @@ export class Simulation {
   #witnesses?: Set<string>;
   #listening = false;
   #listener?: string;
+  #reserved?: string;
+  #greeting?: Greeting;
+  #approaches: Record<Actor, number> = { bea: 0, len: 0, kit: 0, doris: 0 };
   #tick = 0;
 
   #movementReset?: 'routes-changed' | 'invalid-movement';
@@ -148,7 +157,8 @@ export class Simulation {
 
   save(keep: (key: string) => boolean): Checkpoint {
     return copy({
-      version: 1, tick: this.tick, routes: routeFingerprint(this),
+      greeting: this.#greeting, approaches: this.#approaches,
+      version: 2, tick: this.tick, routes: routeFingerprint(this),
       community: this.community.saveState(), social: this.community.social.saveState(keep),
       doris: this.doris.saveState(), cat: this.cat.saveState(), memory: this.#memory.saveState(keep),
       listening: this.community.exchanging && this.#listening,
@@ -158,7 +168,7 @@ export class Simulation {
   // Trusted internal checkpoint only. No sockets, listeners or live replies
   // survive restart. The core commits this with the corresponding event.
   static restore(data: Checkpoint): Simulation {
-    if (data?.version !== 1) throw new Error('Unsupported simulation checkpoint version');
+    if (data?.version !== 2) throw new Error('Unsupported simulation checkpoint version');
     if (!Number.isSafeInteger(data.tick) || data.tick < 0) throw new Error('Invalid checkpoint tick');
     const state = copy(data);
     validateHistory(state);
@@ -171,6 +181,19 @@ export class Simulation {
         sim.community.restoreState(state.community);
         sim.doris.restoreState(state.doris);
         sim.cat.restoreState(state.cat);
+        for (const actor of Object.keys(sim.#approaches) as Actor[]) {
+          const ticks = state.approaches[actor];
+          if (!count(ticks) || ticks > approachLimit + 1) throw new Error('Invalid approach');
+          sim.#approaches[actor] = ticks;
+        }
+        const g = state.greeting;
+        if (g) {
+          const partner = sim.community.residents.find(p => p.role.id === g.staff);
+          if (!partner || partner.route.room !== sim.doris.position.room || sim.doris.home ||
+              !count(g.remaining) || !g.remaining || g.remaining > greetingTicks)
+            throw new Error('Invalid greeting');
+          sim.#greeting = g;
+        }
         if (sim.community.exchanging) {
           // Empty, never absent. A late arrival cannot inherit the exchange.
           sim.#witnesses = new Set();
@@ -186,6 +209,43 @@ export class Simulation {
     sim.community.social.restoreState(state.social);
     sim.#memory.restoreState(state.memory);
     return sim;
+  }
+
+  // The core checks reach and generation. Busy never identifies the listener.
+  ring(): 'busy' | 'called' | 'unavailable' {
+    if (this.#reserved !== undefined || this.doris.talkingToVisitor) return 'busy';
+    if (!this.doris.ring()) return 'unavailable';
+    this.endGreeting();
+    return 'called';
+  }
+
+  talk(staff: Staff, key: string) {
+    const p = this.community.residents.find(person => person.role.id === staff);
+    if (!p || p.route.riding || p.route.speaking ||
+        (p.activity === 'meet' && this.community.exchanging)) return;
+    if (this.#greeting?.staff === staff) this.endGreeting();
+    return p.talk(key);
+  }
+
+  private endGreeting() {
+    if (this.#greeting) this.doris.interruptGreeting();
+    this.#greeting = undefined;
+  }
+
+  // Public staff speech only. The core emits a line once when its turn starts.
+  get greeting() {
+    const g = this.#greeting;
+    if (!g) return;
+    const replies = { bea: 'Already on the form, Doris.', len: 'I’ll give it another turn.',
+      kit: 'Above the fold, naturally.' };
+    return { staff: g.staff, reply: g.remaining <= 69 ? replies[g.staff] : '' };
+  }
+
+  // A held approach must be released before it can stop this actor again.
+  private approach(actor: Actor, requested: boolean) {
+    const ticks = requested ? Math.min(approachLimit + 1, this.#approaches[actor] + 1) : 0;
+    this.#approaches[actor] = ticks;
+    return requested && ticks <= approachLimit;
   }
 
   recall(key: string) {
@@ -204,6 +264,7 @@ export class Simulation {
 
   forget(key: string) {
     this.#witnesses?.delete(key);
+    if (key === this.#reserved) this.#reserved = undefined;
     if (key === this.#listener) this.#listener = undefined;
     this.community.social.forget(key);
     this.#memory.forget(key);
@@ -220,15 +281,19 @@ export class Simulation {
     cat.tick(dt, nearest(cat, lobby, () => true));
     community.step(dt, person => {
       const r = person.route;
+      const id = person.role.id;
+      const protectedTurn = community.exchanging && person.activity === 'meet';
+      const approached = this.approach(id, !r.riding && !protectedTurn &&
+        visitors.some(v => v.room === r.room && v.approaching === id));
       if (r.riding) return;
       const here = visitors.filter(v => v.room === r.room);
       return {
         open: r.room === 'lobby' && surfaceOpen,
-        blocked: blocked?.includes(person.role.id),
-        approached: here.some(v => v.approaching === person.role.id),
+        blocked: this.#greeting?.staff === id || blocked?.includes(id),
+        approached,
         visitor: nearest(r.position, here, v => r.yieldingTo(v)),
       };
-    });
+    }, true);
 
     const room = doris.position.room;
     const nearby = visitors.filter(v => v.room === room);
@@ -238,7 +303,17 @@ export class Simulation {
     const active = reserved?.away ? undefined : reserved?.key;
     if (this.#listener !== undefined && this.#listener !== active) this.#memory.cancel(this.#listener);
     this.#listener = active;
+    this.#reserved = reserved?.key;
     const busy = reserved !== undefined;
+    const approached = this.approach('doris', nearby.some(v => v.approaching === 'doris'));
+    const g = this.#greeting;
+    if (g) {
+      const p = community.residents.find(person => person.role.id === g.staff)!;
+      if (--g.remaining === 0 || busy || approached || doris.recalled || doris.talkingToVisitor ||
+          p.approached || p.route.speaking || p.route.watchingDoor || p.activity !== 'rounds' ||
+          p.route.room !== room || p.line) this.endGreeting();
+      else if (g.remaining === 69) doris.interruptGreeting();
+    }
     const event = community.completed;
     // Only credit the full exchange to someone present throughout both lines.
     // Discard the audience on interruption, including an abandoned first line.
@@ -250,13 +325,25 @@ export class Simulation {
       } else {
         for (const key of this.#witnesses) if (!present.has(key)) this.#witnesses.delete(key);
       }
-      this.#listening &&= room === 'lobby' && !busy;
+      this.#listening &&= room === 'lobby' && !busy && !this.#greeting;
     } else this.#witnesses = undefined;
     if (event && this.#listening) this.#memory.overhear(event);
     const traffic = community.residents.filter(p => !p.route.riding && p.route.room === room)
       .map(p => p.route.position);
-    doris.step(dt, busy || nearby.some(v => v.approaching === 'doris'),
+    doris.step(dt, busy || approached || !!this.#greeting,
       blocked?.includes('doris'), [...traffic, ...nearby]);
+
+    if (!this.#greeting && !busy && !approached && !doris.home && !doris.recalled &&
+        !blocked?.includes('doris') && room === doris.position.room) {
+      const partner = community.residents.find(p => p.activity === 'rounds' && !p.line && !p.approached &&
+        p.route.room === room && !p.route.riding && !p.route.station.exit && !p.route.speaking &&
+        !p.route.watchingDoor && !blocked?.includes(p.role.id) &&
+        Math.hypot(p.route.position.x - doris.position.x, p.route.position.y - doris.position.y) < 1.7);
+      if (partner && doris.greet(partner.route.assignment.profile.name.split(' ')[0])) {
+        partner.route.walking = false;
+        this.#greeting = { staff: partner.role.id, remaining: greetingTicks };
+      }
+    }
 
     if (!event) return;
     const observers = [...(this.#witnesses ?? [])].sort();

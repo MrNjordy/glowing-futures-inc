@@ -108,11 +108,11 @@ test('trusted changes are independent, applied once and only after delivery', ()
   assert.throws(() => s.prepare('A', 'hello', { respect: NaN }), RangeError);
 });
 
-test('one fixed visitor matches the existing 30 Hz social history', () => {
+test('solo Community with one visitor retains the original 30 Hz social history', () => {
   const s = new Simulation(), events = [];
   for (let i = 0; i < 54000; i++) {
-    const result = s.step({ visitors: [a] });
-    if (result) events.push([i / 30, result.event]);
+    s.community.step(1 / 30, p => p.route.room === 'lobby' ? { visitor: a } : undefined);
+    if (s.community.completed) events.push([i / 30, s.community.completed]);
   }
   assert.equal(events.length, 11);
   assert.equal(createHash('sha256').update(JSON.stringify(events)).digest('hex').slice(0, 16),
@@ -144,9 +144,10 @@ test('whole exchanges only, shared reports with private follow-ups, no transcrip
 
 test('interrupted meetings leave no record and a busy Doris does not overhear', () => {
   const s = new Simulation();
-  for (let i = 0; i < 900 && !s.community.exchanging; i++) s.step({ visitors: [a] });
-  assert.ok(s.community.exchanging);
-  s.step({ visitors: [{ ...a, approaching: 'len' }] });
+  until(s, () => s.community.meeting?.guest && !s.community.exchanging, { visitors: [a] });
+  const host = s.community.meeting.host;
+  s.step({ visitors: [{ ...a, ...host.route.position, approaching: host.role.id }] });
+  assert.equal(s.community.meeting, undefined);
   assert.ok(!s.community.exchanging);
   assert.equal(s.community.social.journals.len.recent.length, 0);
   const busy = new Simulation();
@@ -251,10 +252,16 @@ test('a restart during a staff exchange preserves Doris hearing it but resets hu
   assert.equal(until(restarted, Boolean).dorisHeard, false);
   listen(back, 'A');
   assert.match(ask(back, 'A', 'news'), /draught/);
-  const interrupted = Simulation.restore(state);
-  interrupted.step({ visitors: [{ ...a, approaching: 'len' }] });
-  assert.equal(interrupted.community.exchanging, false);
-  assert.equal(interrupted.community.social.journals.len.recent.length, 0);
+  const protectedPair = Simulation.restore(state);
+  const frame = { visitors: [{ ...a, approaching: 'len' }] };
+  assert.equal(protectedPair.talk('len', 'A'), undefined);
+  assert.equal(protectedPair.recall('A').visits.len, 0);
+  const finished = until(protectedPair, Boolean, frame, 190);
+  assert.deepEqual(finished.event, result.event);
+  assert.equal(protectedPair.community.social.journals.len.recent.length, 1);
+  assert.ok(protectedPair.talk('len', 'A'));
+  assert.equal(protectedPair.talk('len', 'B'), undefined);
+  assert.equal(protectedPair.recall('B').visits.len, 0);
 });
 
 test('only approved people survive, detached from live state, without pending replies or leases', () => {
@@ -283,7 +290,8 @@ test('only approved people survive, detached from live state, without pending re
   ask(restored, 'A', 'thanks');
   advance(restored, 900);
   assert.equal(JSON.stringify(state), snapshot);
-  assert.throws(() => Simulation.restore({ ...state, version: 2 }), /version/);
+  assert.equal(state.version, 2);
+  for (const version of [1, 3]) assert.throws(() => Simulation.restore({ ...state, version }), /version/);
   assert.throws(() => Simulation.restore({ ...state, tick: -1 }), /tick/);
 });
 
@@ -450,4 +458,97 @@ test('movement recovery never hides version or history damage', () => {
     data.routes = 'older';
     assert.throws(() => Simulation.restore(data));
   }
+});
+
+test('a held approach expires across a restart and rearms only on release', () => {
+  const s = new Simulation();
+  const frame = { visitors: [{ ...a, approaching: 'bea' }] };
+  advance(s, 25, frame);
+  const back = Simulation.restore(s.save(keepAll));
+  const [bea] = back.community.residents;
+  advance(back, 5, frame);
+  assert.ok(bea.approached);
+  advance(back, 1, frame);
+  assert.ok(!bea.approached);
+  advance(back, 4, frame);
+  assert.ok(!bea.approached);
+  back.step(empty);
+  back.step(frame);
+  assert.ok(bea.approached);
+});
+
+test('bell refusal is neutral, lasts through grace and never queues a recall', () => {
+  const s = new Simulation();
+  assert.equal(s.ring(), 'unavailable');
+  until(s, () => s.doris.moving);
+  const person = { ...s.doris.position, key: 'private-key' };
+  s.step({ visitors: [person], listener: person.key });
+  assert.equal(s.ring(), 'busy');
+  advance(s, 450, { visitors: [{ ...person, away: true }], listener: person.key });
+  assert.equal(s.ring(), 'busy');
+  s.step(empty);
+  assert.equal(s.doris.recalled, false);
+  assert.equal(s.ring(), 'called');
+  assert.equal(s.ring(), 'unavailable');
+});
+
+function greetingWorld() {
+  const s = new Simulation();
+  until(s, () => s.greeting, empty, 54000);
+  return s;
+}
+
+test('greeting pauses both actors, resumes mid-line, gives the colleague a turn and ends', () => {
+  const s = greetingWorld();
+  const partner = s.community.residents.find(p => p.role.id === s.greeting.staff);
+  const positions = json([s.doris.position, partner.route.position]);
+  assert.ok(s.doris.line);
+  advance(s, 45);
+  const back = Simulation.restore(s.save(keepAll));
+  assert.equal(back.movementReset, undefined);
+  assert.deepEqual(back.greeting, s.greeting);
+  for (let i = 46; i <= 159; i++) {
+    s.step(empty);
+    back.step(empty);
+    assert.deepEqual(s.greeting, back.greeting);
+    if (i === 159) break;
+    assert.deepEqual([s.doris.position, partner.route.position], positions);
+    assert.equal(!!s.doris.line, i < 90);
+    assert.equal(!!s.greeting.reply, i >= 90);
+  }
+  assert.equal(s.greeting, undefined);
+  assert.deepEqual(s.save(keepAll), back.save(keepAll));
+});
+
+test('an approach, visitor conversation, staff talk or accepted bell cancels the greeting', () => {
+  const state = greetingWorld().save(keepAll);
+  for (const action of ['doris', 'staff', 'listener', 'talk', 'bell']) {
+    const s = Simulation.restore(state), id = s.greeting.staff;
+    const who = { ...s.doris.position, key: 'A' };
+    if (action === 'bell') assert.equal(s.ring(), 'called');
+    else if (action === 'talk') assert.ok(s.talk(id, 'A'));
+    else if (action === 'listener') s.step({ visitors: [who], listener: 'A' });
+    else s.step({ visitors: [{ ...who, approaching: action === 'staff' ? id : 'doris' }] });
+    assert.equal(s.greeting, undefined);
+    assert.equal(s.doris.line, '');
+  }
+});
+
+test('five regular visitors leave time for staff exchanges over 30 minutes', () => {
+  function run(crowd) {
+    const s = new Simulation();
+    let events = 0;
+    for (let i = 0; i < 54000; i++) {
+      const visitors = crowd ? [0, 1, 2, 3, 4].map(k => {
+        const p = s.community.residents[(k + Math.floor(i / 1800)) % 3];
+        const { room, position } = p.route;
+        return { key: 'v' + k, room, x: position.x + 1, y: position.y,
+          approaching: (i + k * 360) % 1800 < 150 ? p.role.id : undefined };
+      }) : [];
+      if (s.step({ visitors })) events++;
+    }
+    return events;
+  }
+  const quiet = run(false), crowded = run(true);
+  assert.ok(quiet >= 6 && crowded >= quiet / 2, JSON.stringify({ quiet, crowded }));
 });
