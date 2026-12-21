@@ -300,7 +300,9 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
 - **Hydroponics** (`?room=hydroponics`, `src/hydro.ts`): the farm, 20×9, humid and alive:
   wet white tiles gone green at the joints, puddles, dripping pipes, misted windows, mossy
   cream walls with the gold stripe, six long troughs (LETTUCE, BEANS, DO NOT LICK) under
-  violet grow lamps. Floor by the Rail Tunnel's door is left clear for a terminal.
+  violet grow lamps. By the Rail Tunnel's door stands the mixing
+  tank (`src/feeder.ts`): a glass of ETH and a glass of CAPS piped into a glowing tank of
+  plant feed. It opens Hazard Pay on the website.
   - *Landmark:* one enormous tomato plant that has burst its planter and climbed both
     walls, its tomatoes glowing, and its award beside it: "EMPLOYEE OF THE MONTH (PLANT
     DIVISION)".

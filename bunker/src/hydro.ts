@@ -4,6 +4,7 @@ import { HH, HW, iso } from './iso';
 import { type Pt, box, canvas, poly, put, rng, standing } from './draw';
 import { FT, U, type Ctx, layFloor, longProp, raiseWall, sidePipe, downPipe, signPlate, splat, valve } from './works';
 import type { BunkerScene } from './BunkerScene';
+import { MixingTank } from './feeder';
 import type { RoomContent } from './rooms';
 
 // Hydroponics, the shelter's farm: humid and very much alive. Wet white tiles gone green at
@@ -12,7 +13,7 @@ import type { RoomContent } from './rooms';
 //
 // The landmark: one enormous tomato plant in the corner that has climbed the wall and the
 // pipes, its tomatoes glowing. EMPLOYEE OF THE MONTH (PLANT DIVISION).
-// The floor by the way in from the Rail Tunnel (gx over 14.5) is kept clear for a terminal.
+// By the way in from the Rail Tunnel stands the mixing tank (src/feeder.ts), for Hazard Pay.
 
 const W = 20, H = 9, WALL_H = 310, TILE = 118, STRIPE = 132;
 /** The troughs: three rows, each in two, with a way through between. */
@@ -24,6 +25,8 @@ export class Hydroponics implements RoomContent {
   private drips: { drop: Phaser.GameObjects.Image; ring: Phaser.GameObjects.Image; x: number; y: number; z: number; t: number }[] = [];
   private glows: Phaser.GameObjects.Image[] = [];
   private mist: { img: Phaser.GameObjects.Image; x: number; s: number }[] = [];
+
+  private tank?: MixingTank;
 
   *build(scene: BunkerScene): Generator<void, void> {
     const rand = rng(401);
@@ -63,6 +66,9 @@ export class Hydroponics implements RoomContent {
     raiseWall(scene, 'hydroAward', 'ne', W, WALL_H, (ctx, _w, h) => award(ctx, 6.15 * FT, h - 206), { depth: -4940 });
     yield;
 
+    this.tank = new MixingTank(scene);
+    yield;
+
     // The troughs, each full of something, and the grow lamps over them.
     ROWS.forEach((gy, r) => RUNS.forEach((gx, k) => longProp(scene, `hydroTrough${r}${k}`, paintTrough(rng(70 + r * 2 + k), (r * 2 + k) % 3), gx, gy, TROUGH.w, TROUGH.d, TROUGH.tall, 12)));
     yield;
@@ -88,6 +94,7 @@ export class Hydroponics implements RoomContent {
   rad(p: { x: number; y: number }) { return 0.15 + 0.5 / (Math.hypot(p.x - 1.5, p.y - 1.4) + 1) + Math.random() * 0.03; }
 
   update(dt: number, time: number) {
+    this.tank?.update(dt, time);
     const k = 1 + 0.16 * Math.sin(time / 1100);
     for (const g of this.glows) g.setAlpha(0.45 * k);
     for (const d of this.drips) {

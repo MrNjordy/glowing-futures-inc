@@ -25,5 +25,7 @@ Tests, in a hidden Brave with its own profile, against `HOST=127.0.0.1 PORT=8091
 - `shots-phone.mjs`: the phone console in `shots/`. Needs `fork.sh`.
 - `test-pension.mjs [desktop|phone|return|farm]`: the Pension Office's savings book: stake, claim, withdraw, and back from the wallet app. Needs `fork.sh`. The practice wallet gets 50,000 pretend CAPS from it.
 - `shots-pension.mjs [room|book]`: the Pension Office in `shots/`. Needs `fork.sh`.
+- `test-farm.mjs [desktop|phone|return|kinds]`: Hydroponics' mixing tank: zap in with ETH, USDG and ETH + CAPS, claim, withdraw, stake LP, and back from the wallet app. Needs `fork.sh`.
+- `shots-farm.mjs [room|tank]`: Hydroponics in `shots/`. Needs `fork.sh`.
 - `pension-paid.mjs`: prints `pensionRead` for `website/index.html` (USDG claimed so far). `test-paid.mjs`: that figure fills in, also when the public node refuses. Real chain, read only.
 - `test-orders.mjs`: the Schedule tab reads only the orders it needs, and approves the right amount. Made-up scheduler, no `fork.sh` needed.

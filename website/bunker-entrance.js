@@ -1,5 +1,5 @@
 // The bunker as the website's entrance: the landing's door, the game in its frame, the Service Desk, the Mine's
-// Shift Console and the Pension Office's savings book.
+// Shift Console, the Pension Office's savings book and Hydroponics' mixing tank.
 //
 // The page keeps the wallet and every transaction. The game (bunker/, built into website/bunker/) only says which
 // service somebody asked for, and is told what to react to; the two talk by message, same origin only
@@ -74,6 +74,18 @@
       <p class="pb-intro">Put your CAPS in the book and draw USDG from every shift worked at the mine. The longer they stay, the more they earn.</p>
       <div data-slot="connect"></div><div data-slot="me"></div>
       <div class="pb-stamp" id="pb-stamp" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section class="fh" id="fh" role="dialog" aria-label="Hazard Pay" tabindex="-1" hidden>
+    <header class="fh-top"><div class="fh-title"><b>Hazard Pay</b><span>The mixing tank</span></div><div data-slot="tag"></div><div data-slot="how"></div><button type="button" class="bk-x" data-close aria-label="Close the mixing tank">Close</button></header>
+    <div class="fh-lamp" aria-hidden="true"></div>
+    <div class="fh-line"><div data-slot="total"></div><div data-slot="apr"></div></div>
+    <div class="fh-body">
+      <div class="fh-glass" id="fh-glass" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="fh-holder"><span>Tank attendant</span><b id="fh-name"></b></div>
+      <p class="fh-intro">Pour ETH and CAPS into the company pool, and draw CAPS for every second you stay on the line. Bring only ETH or USDG if you like: the tank does the mixing.</p>
+      <div data-slot="connect"></div><div data-slot="me"></div>
     </div>
   </section>
 </div>`.replace(/(\d)\.500/g, "$1.5"));
@@ -195,6 +207,11 @@
     pension: { room: "pension", el: $("pb"), pieces: [
       ["tag", "#p-tag"], ["how", "#pension .howto-link"], ["total", "#p-total", ".cell"], ["paid", "#p-paid", ".cell"], ["apr", "#p-apr", ".cell"],
       ["connect", "#p-connect"], ["me", "#p-me"]] },
+    farm: { room: "hydroponics", el: $("fh"), pieces: [
+      ["tag", "#f-tag"], ["how", "#lpfarm .howto-link"], ["total", "#f-total", ".cell"], ["apr", "#f-apr", ".cell"],
+      ["connect", "#f-connect"], ["me", "#f-me"]],
+      // The farm's code only reads the chain while its tab on the classic page is picked: it counts as picked while the tank is open.
+      opened() { $("lpfarm").hidden = false; window.dispatchEvent(new Event("farm-shown")); }, closed() { $("lpfarm").hidden = !$("pension").hidden; } },
   };
   let open = null, borrowed = [], backTo = null;
   function borrow(s) {
@@ -209,9 +226,9 @@
 
   function showService(id) {
     if (id === open) return;
-    if (open) { SERVICES[open].el.hidden = true; giveBack(); if (open === "shift") classicName(); }
+    if (open) { SERVICES[open].el.hidden = true; giveBack(); if (open === "shift") classicName(); if (SERVICES[open].closed) SERVICES[open].closed(); }
     open = id;
-    if (id) { closeDesk(); borrow(SERVICES[id]); SERVICES[id].el.hidden = false; readMode(); nameplate(); readBook(); SERVICES[id].el.focus({ preventScroll: true }); }
+    if (id) { closeDesk(); borrow(SERVICES[id]); SERVICES[id].el.hidden = false; readMode(); nameplate(); readBook(); SERVICES[id].el.focus({ preventScroll: true }); if (SERVICES[id].opened) SERVICES[id].opened(); }
     cover(); if (!id) focusGame();
   }
   /** Open a service from the game or the Service Desk: he's taken to its room, its screen opens over it. */
@@ -268,7 +285,7 @@
   // The page's pension code fills in every figure; the book adds whose it is, and marks the seniority he has reached.
   function readBook() {
     const name = employee || onChain() || (account ? window.GFNames.short(account) : "Not identified yet");
-    if ($("pb-name").textContent !== name) $("pb-name").textContent = name;
+    for (const id of ["pb-name", "fh-name"]) if ($(id).textContent !== name) $(id).textContent = name;
     const has = account ? parseFloat($("p-mult").textContent) || 0 : 0;
     $("pb-ladder").querySelectorAll("li").forEach(li => { const x = +li.dataset.x; li.classList.toggle("done", x <= has); li.toggleAttribute("aria-current", x === has); });
   }
@@ -281,6 +298,21 @@
     const s = $("pb-stamp"); s.textContent = STAMPS[what]; s.classList.remove("on"); void s.offsetWidth; s.classList.add("on");
     clearTimeout(stampOff); stampOff = setTimeout(() => s.classList.remove("on"), 5000);
   }
+
+  // ---------- the mixing tank ----------
+  // The page's farm code fills in every figure; the tank stands higher once he has LP in it, and boils up when something goes through.
+  new MutationObserver(() => $("fh-glass").classList.toggle("in", /[1-9]/.test($("f-staked").textContent))).observe($("f-staked"), { childList: true, characterData: true, subtree: true });
+  let boilOff = 0;
+  function boil(what) {
+    post({ type: "happened", what });
+    const g = $("fh-glass"); g.classList.add("boil"); clearTimeout(boilOff); boilOff = setTimeout(() => g.classList.remove("boil"), 4000);
+  }
+  // Both keep their own record on the chain of what each address did there.
+  const COUNTERS = {
+    pension: { at: LIVE.pension, from: "Message from the Pension Office", done: stampBook },
+    farm: { at: LIVE.farm && LIVE.farm.farm, from: "Message from Hydroponics", done: boil },
+  };
+  const counter = kind => COUNTERS[String(kind || "").split("-")[0]];
 
   // ---------- his name ----------
   // The name on the terminal is his employee's, from the creator (the game says who he is). Others only see it once it is
@@ -427,7 +459,7 @@
     ["You", [{ label: "Your employee", note: "Create one", id: "dk-emp", go: () => openCreator() }]],
     ["Mine", [{ label: "Shift Console", note: "Take or schedule a shift, jackpot, your name, records", go: () => openService("shift", "take") }]],
     ["Pension Office", [{ label: "Employee Pension", note: "Your savings book: stake, claim, withdraw", go: () => openService("pension") }]],
-    ["Hydroponics", [old("Hazard Pay", "Zap in, stake LP, claim, withdraw", "#farm")]],
+    ["Hydroponics", [{ label: "Hazard Pay", note: "The mixing tank: zap in, stake LP, claim, withdraw", go: () => openService("farm") }]],
     ["Vault", [old("The Vault", "Holdings, auctions, operations", "#vault")]],
     ["Reactor Room", [old("Reactor bonds", "Bond, redeem, your notes", "/bonds")]],
     ["Lobby", [{ label: "Company radio", note: "Off", id: "dk-radio", go: () => $("radio-btn").click() },
@@ -499,9 +531,14 @@
   }
   const read = (to, data) => ask("eth_call", [{ to, data }, "latest"]);
   const KINDS = { "0xd95878c9": "take", "0x095ea7b3": "approve", "0x3593564c": "swap", "0x31b0459f": "claim", "0xff575e65": "order", "0x40e58ee5": "cancel", "0xc47f0027": "name" };
-  // The pension's calls look the same as the LP farm's, so these only count when they go to the pension.
-  const PENSION_KINDS = { "0xa694fc3a": "pension-stake", "0x3d18b912": "pension-claim", "0x2e1a7d4d": "pension-withdraw", "0xe9fad8ee": "pension-withdraw" };
-  const kindOf = tx => { const f = (tx.data || "").slice(0, 10); return (LIVE.pension && String(tx.to).toLowerCase() === LIVE.pension.toLowerCase() ? PENSION_KINDS[f] : KINDS[f]) || "other"; };
+  // The pension's calls and the LP farm's look the same, so these only count when they go to one of the two.
+  const STAKING = { "0xa694fc3a": "stake", "0x3d18b912": "claim", "0x2e1a7d4d": "withdraw", "0xe9fad8ee": "withdraw" };
+  const kindOf = tx => {
+    const f = (tx.data || "").slice(0, 10), to = a => !!a && String(tx.to).toLowerCase() === a.toLowerCase();
+    for (const c in COUNTERS) if (to(COUNTERS[c].at)) return STAKING[f] ? c + "-" + STAKING[f] : "other";
+    if (LIVE.farm && to(LIVE.farm.zap)) return f === "0x1cf2cc31" ? "farm-zap" : "other";
+    return KINDS[f] || "other";
+  };
 
   const waiting = new Map();   // the requests this page is still holding an answer for
   function keepNote() {
@@ -519,7 +556,7 @@
         });
       }
       const over = () => { waiting.delete(note.id); const f = file.get(); if (f && f.id === note.id) file.set(null); if (telling === note.id) hush(); };
-      return send(tx).then(h => { over(); if (STAMPS[note.kind]) stampBook(note.kind); return h; }, e => { over(); throw e; });
+      return send(tx).then(h => { over(); if (counter(note.kind)) counter(note.kind).done(note.kind); return h; }, e => { over(); throw e; });
     };
   }
   window.addEventListener("wallet-ready", keepNote); keepNote();
@@ -531,7 +568,9 @@
     claim: "Your pay from the last shift is in your wallet.",
     order: "Your request went through. Check your scheduled shifts.", cancel: "Your cancellation went through.", name: "Your new name is on file.",
     "pension-stake": "Welcome to the pension, employee. Your CAPS are in the savings book.", "pension-claim": "Your USDG is in your wallet. Your seniority is untouched.",
-    "pension-withdraw": "Your withdrawal went through. The CAPS are in your wallet.", other: "Your request went through.",
+    "pension-withdraw": "Your withdrawal went through. The CAPS are in your wallet.",
+    "farm-zap": "Clocked in. Your liquidity is mixed, staked and on the line.", "farm-stake": "Your LP is on the line. Hazard pay starts now.",
+    "farm-claim": "Your hazard pay is in your wallet.", "farm-withdraw": "Your withdrawal went through. The LP is in your wallet.", other: "Your request went through.",
   };
   /** true: it went through. false: it reached the chain and failed. null: no sign of it yet. */
   async function outcome(n) {
@@ -552,9 +591,9 @@
     }
     if (n.kind === "approve") { const a = await read(n.to, "0xdd62ed3e" + pad(n.from) + n.spender); if (moved && a && n.amount && BigInt(a) >= BigInt("0x" + n.amount)) return true; }
     if (n.kind === "claim") { const o = await read(LIVE.mine, "0xe7452fbe" + pad(n.from)); return moved && o ? BigInt(o) === 0n : null; }
-    if (STAMPS[n.kind] && n.block) {   // the pension notes every payment in and out under his address
+    if (counter(n.kind) && n.block) {   // the pension and the farm note everything in and out under his address (a zap stakes for him, so it's there too)
       if (!moved) return null;
-      const logs = await ask("eth_getLogs", [{ address: LIVE.pension, topics: [null, "0x" + pad(n.from)], fromBlock: n.block, toBlock: "latest" }]);
+      const logs = await ask("eth_getLogs", [{ address: counter(n.kind).at, topics: [null, "0x" + pad(n.from)], fromBlock: n.block, toBlock: "latest" }]);
       if (logs && logs.length) return true;
       return logs && Date.now() - (n.movedAt || (n.movedAt = Date.now())) > 15000 ? false : null;
     }
@@ -562,7 +601,7 @@
   }
   let telling = null, turn = 0;
   function tell(words, o) {
-    $("slip-from").textContent = o && STAMPS[o.about] ? "Message from the Pension Office" : "Message from the mine";
+    $("slip-from").textContent = o && counter(o.about) ? counter(o.about).from : "Message from the mine";
     $("slip-t").textContent = words; slip.dataset.kind = (o && o.kind) || ""; $("slip-reset").hidden = !(o && o.reset); $("slip-ok").hidden = !!(o && o.busy); slip.hidden = false;
   }
   function hush() { slip.hidden = true; telling = null; turn++; setTimeout(meet, 400); }
@@ -583,7 +622,7 @@
         file.set(null);
         tell(r ? SAID[n.kind] : n.kind === "take" ? "Your request reached the mine but did not go through. Somebody may have taken the shift first. Check the price and try again."
           : "Your request reached the chain but did not go through.", { kind: r ? "good" : "bad", reset: here, about: n.kind });
-        if (r && STAMPS[n.kind]) stampBook(n.kind);
+        if (r && counter(n.kind)) counter(n.kind).done(n.kind);
         if (r && n.kind === "take") post({ type: "happened", what: "shift-taken" });
         window.dispatchEvent(new Event("shift-taken"));   // the page reads its figures again
         return;
