@@ -51,9 +51,24 @@ export class SocialLife {
     return this.journals[who].opinion[host] * 4;
   }
 
-  visit(who: Staff) {
+  // Solo keeps its original counters. Shared histories use opaque world keys.
+  #visits = new Map<string, Record<Staff, number>>();
+
+  recognition(key: string) {
+    return { ...(this.#visits.get(key) ?? { bea: 0, len: 0, kit: 0 }) };
+  }
+
+  forget(key: string) { this.#visits.delete(key); }
+
+  visit(who: Staff, key?: string) {
     const j = this.journals[who];
-    const previous = j.visits++;
+    let previous: number;
+    if (key === undefined) previous = j.visits++;
+    else {
+      const counts = this.recognition(key);
+      previous = counts[who]++;
+      this.#visits.set(key, counts);
+    }
     // Leave room for the changing station lines between greetings.
     if (previous % 3 === 0) return;
     if (who === 'kit') {

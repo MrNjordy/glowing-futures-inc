@@ -10,11 +10,19 @@ The Lobby establishes the light and material reference. The inlaid floor ring ce
 
 - `src/polish.ts` selects the visual defaults. Plain launch uses the active employee or the standard uniform. `?stride` shows the standard walk without reading the active hire. `?legacy` restores the original player and Lobby. The older `?studio`, `?optionC` and `?castPass` studies remain available. Compare with `?player=pixel`, `?as=toon` or `?compare=1` as needed.
 - `src/main.ts` adds the editor link. `vite.config.ts` builds both HTML entries. `creator.html`, `src/creator.css` and `src/creator.ts` provide the intake form, preview and roster. Enter bunker saves and loads the Lobby. It does not restore a previous room position.
-- `src/employee.ts` defines appearance, validation, scale, animation timing and material colours. `src/toon.ts` renders the head for the preview and game. `src/cast.ts` changes the painted eyes and cheeks on existing cast members. Those characters still have their own renderer.
+- `src/employeeData.ts` defines profile choices and types. `src/employee.ts` re-exports them and handles validation, scale, animation timing and material colours. `src/toon.ts` renders the head for the preview and game. `src/cast.ts` changes the painted eyes and cheeks on existing cast members. Those characters still have their own renderer.
 - `src/dweller.ts` prepares the selected body texture and positions the head. `src/tailor.ts` registers directional frames and provides a procedural fallback. `src/stride-data.ts` stores baked neck anchors. Preserve direction order S, W, E, N, SW, NW, SE, NE. Each relaxed row has one standing pose and 24 walking frames at 152 × 184 pixels each.
 - The editor tints individual frames. Phaser tints the whole selected material sheet once. Both call `paintSuit`. The red channel identifies the material, green controls brightness and blue carries highlights. Keep the palette and generator in sync. Walking styles currently change cadence and share the same poses.
 
 ## Multiple employees
+
+### Headless simulation
+
+Import `Simulation` and `TICKS_PER_SECOND` from `src/simulation.ts`. Each `step(frame)` advances one fixed tick. Supply validated room positions and interaction targets with unique opaque keys. Collect the optional completed event after every tick. Observer keys and private recall belong inside the world. Never broadcast them or serialize the simulation directly. Call `forget(key)` on expiry. This module has no clock, network or storage.
+
+Run `node scripts/check-simulation.mjs` from `bunker/` for strict ES-only compilation, two visitors, private follow-ups, interrupted events and fixed-step replay. The browser still drives its own solo routines.
+
+### Solo browser
 
 The desk and walking actor both open `src/dorisChat.ts` with their own greeting. Its native dialog participates in the existing overlay check. The visitor and Doris pause movement during the conversation while staff routines continue. The dialog closes on room sleep, scene shutdown and parent service, navigation or rest messages. Keep the bubble fallback for browsers without modal dialog support.
 
@@ -40,7 +48,7 @@ Run `node tools/isotope.mjs` from bunker to bake the original cat model with the
 
 One pair can reserve the rug. An invitation expires after 15 seconds. Two three-second turns restore social connection and morale only on completion. Each participant then waits at least 45 seconds before another invitation. Player approaches, direct speech and door alerts cancel the exchange. Interrupted pairs wait 12 seconds and gain no credit.
 
-Each Community owns one SocialLife in `src/social.ts`. One visitor per game session. Repeat conversations can prompt a greeting, with door, job and break lines taking priority. No identity lookup or storage. Room changes retain the session and reloading clears it.
+Each Community owns one SocialLife in `src/social.ts`. Solo has one visitor per game session. Repeat conversations can prompt a greeting, with door, job and break lines taking priority. No identity lookup or storage. Room changes retain the session and reloading clears it.
 
 The cast keys bea, len and kit identify the speakers in cast order. Plan once when both arrive. Only complete the event after six seconds. Each speaker retains eight recent events and independent opinions from −3 to +3. Friendship starts at +2 and rivalry at −2. Opinions and outstanding favours affect invitations. Bea covering the watch and Len returning the favour each restore up to 35 fulfilment for the colleague helped. One outstanding watch survives history eviction. Kit learns the story from a participant and retains the original event number and both parties alongside the teller. Keep structured events separate from the two display lines when adding stories.
 

@@ -1,5 +1,5 @@
-import { keys, type Employee, type Trait } from './employee';
-import type { Dir, Emote } from './dweller';
+import { keys, type Employee, type Trait } from './employeeData';
+import type { Dir, Emote } from './actorTypes';
 
 type Point = { x: number; y: number };
 export type Stop = Point & { hub?: boolean; room?: string; exit?: 'lift' | 'door'; seconds: number; face: Dir; line: string };

@@ -1,6 +1,6 @@
 import { SocialLife, type Exchange, type Staff } from './social';
 import type { Routine } from './shift';
-import type { Emote } from './dweller';
+import type { Emote } from './actorTypes';
 
 // Independent of appearance, player saves and the active room. Positions are
 // spokes off the Lobby rug, so a detour never cuts across a doorway or desk.
@@ -87,9 +87,9 @@ export class Resident {
     }
   }
 
-  talk() {
+  talk(visitorKey?: string) {
     const greeting = this.route.watchingDoor || this.route.speaking
-      ? undefined : this.social.visit(this.role.id);
+      ? undefined : this.social.visit(this.role.id, visitorKey);
     if (this.activity === 'work') return this.route.talk(this.covering ? this.role.duty : this.role.line);
     if (this.activity === 'break') return this.route.talk(this.role.pause);
     return this.route.talk(greeting);
@@ -109,6 +109,8 @@ export class Community {
   constructor(routes: Routine[], readonly minutesPerSecond = .5) {
     this.residents = routes.map((r, i) => new Resident(r, i, this.social));
   }
+
+  get exchanging() { return !!this.meeting?.exchange; }
 
   private decide(person: Resident) {
     const pending = this.meeting;

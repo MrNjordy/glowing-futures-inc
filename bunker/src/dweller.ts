@@ -1,3 +1,4 @@
+import { DIRS, EMOTES, type Dir, type Emote } from './actorTypes';
 import { useLocalArt } from './localArt';
 import { player } from './roster';
 import { bodyKey, headKey, retain } from './appearance';
@@ -17,10 +18,7 @@ import { KEEP } from './draw';
 // recoloured (teal jumpsuit, gold trim, dark 1950s hair), stacked into one sheet, and
 // given some personality: a bouncy walk, idle fidgets and emote bubbles.
 const DIR = 'assets/pvgames/chars/packed/';
-export const DIRS = ['S', 'W', 'E', 'N', 'SW', 'NW', 'SE', 'NE'] as const;
-export type Dir = (typeof DIRS)[number];
-export const EMOTES = ['rad', 'bang', 'heart'] as const;
-export type Emote = (typeof EMOTES)[number];
+export { DIRS, EMOTES, type Dir, type Emote } from './actorTypes';
 export const VARIANTS = ['dweller-13', 'dweller-18', 'hybrid'] as const;
 export type Variant = (typeof VARIANTS)[number];
 

@@ -1,0 +1,75 @@
+import { Reports, topic, type Report } from './dorisDialogue';
+import type { Staff } from './social';
+
+function initialBond() {
+  return {
+    familiarity: 0, affection: 0, trust: 0, respect: 0, attraction: 0,
+    gratitude: 0, resentment: 0, curiosity: 0, discretion: 0,
+  };
+}
+
+type Bond = ReturnType<typeof initialBond>;
+// Only trusted character rules can supply these. Never take changes from
+// a visitor frame, question or provider response.
+export type BondChanges = Readonly<Partial<Bond>>;
+type History = { bond: Bond; last: Map<Staff | 'staff', number> };
+export type PreparedReply = Readonly<{ line: string }>;
+
+// Internal only. One listener at a time. The core validates lease, generation
+// and turn before delivery. A prepared reply is a single-use object capability.
+export class DorisMemory {
+  #reports = new Reports();
+  #people = new Map<string, History>();
+  #pending?: { listener: string; reply: PreparedReply; next: History };
+
+  overhear(report: Report) { this.#reports.overhear(report); }
+
+  recall(listener: string) {
+    const history = this.#people.get(listener);
+    return {
+      bond: { ...(history?.bond ?? initialBond()) },
+      last: Object.fromEntries(history?.last ?? []),
+    };
+  }
+
+  prepare(listener: string, input: string, changes: BondChanges = {}): PreparedReply | undefined {
+    const question = input.trim().slice(0, 180);
+    if (!question || this.#pending) return;
+    const previous = this.#people.get(listener);
+    const bond = { ...(previous?.bond ?? initialBond()) };
+    const last = new Map(previous?.last);
+    const act = topic(question);
+    const opinion = bond.resentment > 0 ? -1 : Math.sign(bond.affection);
+    const line = this.#reports.answer(act, last, !!previous, opinion);
+    bond.familiarity++;
+    if (act === 'thanks') bond.affection++;
+    if (act === 'rude') bond.resentment++;
+    if (act === 'sorry') bond.resentment = Math.max(0, bond.resentment - 1);
+    for (const name of Object.keys(bond) as (keyof Bond)[]) {
+      const delta = changes[name] ?? 0;
+      if (!Number.isSafeInteger(delta) || !Number.isSafeInteger(bond[name] + delta))
+        throw new RangeError('Invalid bond change');
+      bond[name] += delta;
+    }
+    const reply = Object.freeze({ line });
+    this.#pending = { listener, reply, next: { bond, last } };
+    return reply;
+  }
+
+  complete(listener: string, reply: PreparedReply) {
+    const turn = this.#pending;
+    if (!turn || turn.listener !== listener || turn.reply !== reply) return false;
+    this.#pending = undefined;
+    this.#people.set(listener, turn.next);
+    return true;
+  }
+
+  cancel(listener: string) {
+    if (this.#pending?.listener === listener) this.#pending = undefined;
+  }
+
+  forget(listener: string) {
+    this.cancel(listener);
+    this.#people.delete(listener);
+  }
+}

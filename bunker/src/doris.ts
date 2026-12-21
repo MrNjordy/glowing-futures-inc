@@ -1,5 +1,5 @@
 import { atDoor, linksOf, ROOMS } from './roomData';
-import type { Dir } from './dweller';
+import type { Dir } from './actorTypes';
 
 export const desk = { room: 'lobby', x: 3.42, y: 8.4 };
 type Point = { x: number; y: number };
@@ -142,9 +142,9 @@ export class DorisRounds {
   }
 }
 
-const sessions = new WeakMap<Phaser.Game, DorisRounds>();
-export function startRounds(game: Phaser.Game) {
+const sessions = new WeakMap<object, DorisRounds>();
+export function startRounds(game: object) {
   if (!sessions.has(game)) sessions.set(game, new DorisRounds());
   return sessions.get(game)!;
 }
-export function rounds(game: Phaser.Game) { return sessions.get(game); }
+export function rounds(game: object) { return sessions.get(game); }
