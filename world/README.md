@@ -2,8 +2,8 @@
 
 One bunker for everyone: the same staff, the same Doris and the same clock, on a server.
 `core/` is that world without a network. `server/` keeps it on a disk and lets browsers on
-**this machine only** connect to it, as made-up employees. Nothing here is used by the game or
-the website yet: no page connects to it, only tests do.
+**this machine only** connect to it, as made-up employees. The game people play and the website
+use none of it: only a build of its own does ("The game in it", below).
 
 It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor plan
 (`bunker/src/roomData.ts`) as they are.
@@ -97,12 +97,49 @@ outside it.
   no new place, so it is never refused for that. News of a lost line is never refused either.
 - **Doris can't be talked to yet:** the gateway answers `unavailable` and the world never hears.
 
+## The game in it
+
+```
+cd bunker && npx vite build -c vite.world.config.ts      # into .runtime/world-build
+cd .. && node world/run.mjs --mock --site .runtime/world-build
+```
+
+Then http://127.0.0.1:8092/?who=alice in one window and `?who=bob` in another (carol and dave too;
+without `?who=`, a new visitor each time). `?room=mine` asks to be taken to a room.
+
+It is the ordinary game started by `bunker/src/net/boot.ts` instead of `src/main.ts`. The game
+itself knows one small file, `net/seam.ts`, which is empty unless that page fills it, so the
+website's build has none of this in it.
+
+- **The world says where everyone is.** Your own steps show at once and are sent ten times a
+  second; a step it refuses is eased back. A door opens for you straight away and is undone if the
+  world says no. The map, the elevator and the back button wait for its answer in the dark, or
+  with the doors shut. Back always works as the map does.
+- **The others** are drawn a quarter of a second ago, between two known places, never guessed
+  ahead. Someone who leaves the room goes at once.
+- **No news for a second and a half** and everything stands still under a sign: nobody walks on in
+  a world that isn't there. The map can still be read. It tries again by itself, more and more
+  slowly, and carries on where it was within 15 seconds, or in the Lobby after that.
+- **One tab.** A second asks first; the first then stops for good, until somebody presses its button.
+- **Not here yet:** the staff, Doris on her rounds, her bell, talking to her, and the cat. She sits
+  at her desk and nothing about them runs in the page.
+- A picture that never arrives holds a room for 20 seconds at most; it opens without it.
+
 ## Tests
 
 ```
 node --test world/tests/*.test.mjs        # from the repo root, after npm install in bunker/ and world/
 ```
 
-About 30 seconds. The SQLite and socket ones need Node 22 or later and are skipped without it.
-They compile with the TypeScript in `bunker/`, use no browser, and keep to temporary files and
+The ones with real pages need the build above and Brave, which stays hidden, each with a profile
+of its own; without `WORLD_SITE` they are skipped. `ONLY` picks some by name:
+
+```
+WORLD_SITE=$PWD/.runtime/world-build ONLY='tabs|elevator' node --test world/tests/two-browsers.test.mjs
+WORLD_SITE=$PWD/.runtime/world-build node world/tests/measure-pages.mjs path     # or slow, leave, frames, long
+```
+
+The rest: about 30 seconds. The SQLite and socket ones need Node 22 or later and are skipped without it.
+They compile with the TypeScript in `bunker/`, use no browser (`page.test.mjs` runs the page's own
+code against the server without one), and keep to temporary files and
 free ports. Type check alone: `bunker/node_modules/.bin/tsc -p world`.

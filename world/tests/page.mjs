@@ -1,0 +1,93 @@
+// The browser's side of the line (bunker/src/net), without a browser: the same Session and
+// Timeline the page uses, against the real gateway, on a clock the test moves.
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { Hall } from './lines.mjs';
+
+const req = createRequire(new URL('../../bunker/package.json', import.meta.url)), { buildSync } = createRequire(req.resolve('vite'))('esbuild');
+const src = (f) => fileURLToPath(new URL('../../bunker/src/net/' + f, import.meta.url));
+/** `change`: try it with another number in it. */
+export function bundle(change = (t) => t) {
+  const [out] = buildSync({ stdin: { contents: "export * from './session'; export * from './timeline'; export * from '../roomData';", resolveDir: src('.'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'neutral' }).outputFiles, m = { exports: {} };
+  new Function('module', 'exports', change(out.text))(m, m.exports); return m.exports;
+}
+export const net = bundle();
+
+/** A hall whose clock moves a frame at a time, with things due in between. */
+export class Street extends Hall {
+  due = []; order = 0; pages = []; history = []; at60 = 0;
+  constructor(store, o) { super(store, o); this.next = this.t + 100; }
+  later(f, ms) { this.due.push({ f, at: this.t + ms, n: this.order++ }); }
+  /** Until `ms` have gone: 60 frames a second for the pages, a pass every 100 ms for the world. */
+  go(ms, each) {
+    for (const end = this.t + ms; this.t < end - 1e-6;) {
+      this.t = Math.min(end, this.t + 1000 / 60);
+      for (;;) { const i = this.due.filter((d) => d.at <= this.t).sort((a, b) => a.at - b.at || a.n - b.n)[0]; if (!i) break; this.due.splice(this.due.indexOf(i), 1); i.f(); }
+      if (this.t >= this.next && !this.asleep) { this.gate.pass(); this.next += 100; this.passed?.(); }
+      for (const p of this.pages) p.frame();
+      each?.();
+    }
+    return this;
+  }
+  until(what, ms = 10_000) { for (const end = this.t + ms; !what();) { if (this.t > end) throw new Error('never: ' + what); this.go(1000 / 60); } return this; }
+}
+
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+/** A page: the session, the timeline, and a walker like the game's, without walls. */
+export class Page {
+  delay = 0; jitter = 0; down = false; silent = false; opened = 0; phases = []; placed = []; sent = []; heard = []; fixes = []; walking; facing = 'S'; kept; wires = [];
+  constructor(street, as, lib = net) {
+    Object.assign(this, { street, as, lib }); street.pages.push(this); this.timeline = new lib.Timeline(); this.load();
+  }
+  load() {
+    const { street, lib } = this;
+    this.session = new lib.Session({
+      open: () => this.open(), now: () => street.t, later: (f, ms) => street.later(f, ms), random: rnd,
+      ticket: async () => { if (this.down) throw new Error('down'); return street.tickets.issue(this.as).ticket; },
+      secret: { get: () => this.kept, set: (s) => { this.kept = s; } },
+      placed: (p) => { this.placed.push(p); this.timeline.clear(); if (p.back) this.timeline.snap(); },
+      frame: (tick, actors) => { this.timeline.frame(tick, street.t, [...actors].filter((a) => a.kind === 'human' && a.id !== this.session.self)); },
+      phase: (p) => this.phases.push([p, street.t]),
+    });
+    this.session.start();
+  }
+  /** One way: in order, however late. */
+  way(f) { let last = 0; return (...a) => { const at = Math.max(last, this.street.t + this.delay + rnd() * this.jitter); last = at; this.street.later(() => f(...a), at - this.street.t); }; }
+  open() {
+    this.opened++;
+    const { street } = this, page = this; let line, ended = false;
+    const wire = { onopen: null, onmessage: null, onclose: null, send: null, close: null }, quiet = () => wire.quiet;
+    const toPage = this.way((kind, x) => { if (!quiet()) wire[kind]?.(x); }), toWorld = this.way((f) => { if (!quiet()) f(); });
+    wire.end = (code) => { if (ended) return; ended = true; toPage('onclose', { code }); };
+    wire.cut = () => { toWorld(() => line?.lost()); wire.end(1006); };
+    wire.send = (text) => { page.sent.push({ ...JSON.parse(text), t: street.t }); toWorld(() => { if (!ended) line?.text(text); }); };
+    wire.close = () => { ended = true; toWorld(() => line?.lost()); };
+    this.wires.push(wire); this.wire = wire;
+    if (this.down || street.gate.full) { wire.end(1006); return wire; }
+    toWorld(() => { line = street.gate.open({ send: (text) => { page.heard.push(text); toPage('onmessage', { data: text }); }, ping: () => { if (!quiet()) line.pong(); }, close: (code) => wire.end(code), cut: () => wire.end(1006), buffered: 0 }); toPage('onopen'); });
+    return wire;
+  }
+  /** What the game does each frame, in the room on screen. */
+  frame() {
+    const s = this.session; if (this.hidden) return;
+    if (!s.silent) this.timeline.advance(this.street.t);
+    if (!this.at && s.phase === 'here' && s.whole) { this.room = s.room; this.at = { ...s.pose }; }
+    if (!this.at) { s.tick(); return; }
+    const fix = this.busy ? undefined : s.correction(this.room);
+    if (fix) { this.fixes.push(fix); this.room = fix.room; this.at = { ...fix.at }; if (!this.keep) this.walking = undefined; }
+    let moving = false;
+    if (this.walking?.length && !s.frozen) {
+      const [to] = this.walking, dx = to.x - this.at.x, dy = to.y - this.at.y, d = Math.hypot(dx, dy), step = 3.4 / 60; moving = true;
+      this.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : dy > 0 ? 'S' : 'N';
+      if (d <= step) { this.at = { ...to }; this.walking.shift(); } else this.at = { x: this.at.x + dx * step / d, y: this.at.y + dy * step / d };
+    }
+    s.moved(this.room, this.at, this.facing, moving);
+    this.trail?.push({ t: this.street.t, ...this.at });
+    const l = this.link; if (l && this.lib.pastDoor(this.lib.ROOMS[this.room], l.door, this.at).out > l.gap / 2 + 0.12 && !s.between) {
+      s.walked(l.to); this.room = l.to; this.at = { x: this.at.x - l.offset.x, y: this.at.y - l.offset.y }; this.link = undefined; this.walking = [this.lib.atDoor(this.lib.ROOMS[l.to], l.back, -1.8)]; }
+  }
+  walk(...to) { this.walking = to; }
+  through(to) { const { linksOf, atDoor, ROOMS } = this.lib, l = this.link = linksOf(this.room).find((k) => k.to === to), r = ROOMS[this.room]; this.walk(atDoor(r, l.door, -0.6), atDoor(r, l.door, l.gap / 2 + 0.6)); }
+  async travel(to, by) { this.busy = true; try { const p = await this.session.travel(to, by); this.room = p.room; this.at = p.at; this.walking = undefined; return p; } finally { this.busy = false; } }
+  get refusals() { return this.heard.filter((t) => t.includes('"refused"')).map((t) => JSON.parse(t)); }
+}
