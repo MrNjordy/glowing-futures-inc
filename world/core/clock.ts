@@ -10,6 +10,8 @@ export const seconds = (n: number) => Math.round(n * TICKS_PER_SECOND);
 export class Ticker {
   #start?: number;
   #done = 0;
+  /** Ticks of the steady clock so far, run or dropped. */
+  get count() { return this.#done; }
 
   constructor(readonly most = TICKS_PER_SECOND) {}
 
@@ -17,7 +19,8 @@ export class Ticker {
   due(now: number) {
     if (!Number.isFinite(now)) throw new RangeError('Invalid steady time');
     this.#start ??= now;
-    const target = Math.floor(((now - this.#start) * TICKS_PER_SECOND) / 1000);
+    // A hair over, so that exactly a tick's worth of time is never rounded down to none.
+    const target = Math.floor(((now - this.#start) * TICKS_PER_SECOND) / 1000 + 1e-9);
     const owed = Math.max(0, target - this.#done);
     this.#done += owed;
     const ticks = Math.min(owed, this.most);

@@ -79,7 +79,13 @@ export class Person {
     }
     return this;
   }
-  post(message) { this.bench.world.send({ type: 'message', conn: this.conn, message: { seq: ++this.seq, ...message } }); return this; }
+  /** Send a message. Left out, a room-bound one gets this visit and a talk a fresh act name. */
+  post(message) {
+    const m = { seq: ++this.seq, ...message };
+    if (['approach', 'talk.request', 'bell'].includes(m.type) && !('visit' in m)) m.visit = this.visit;
+    if ((m.type === 'talk.say' || (m.type === 'talk.request' && m.npc !== 'doris')) && !('act' in m)) m.act = `${this.conn}-${m.seq}`;
+    this.bench.world.send({ type: 'message', conn: this.conn, message: m }); return this;
+  }
   /** Send one thing, let one tick go by, and return what came back. */
   ask(message) { this.post(message).after(1); return this.heard; }
   step(x, y, moving = true) { this.x = x; this.y = y; return this.post({ type: 'move', visit: this.visit, x, y, facing: 'S', moving }); }

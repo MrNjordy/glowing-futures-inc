@@ -188,7 +188,7 @@ test('refused: duplicate joins, old connections, repeated and malformed messages
     b.world.send({ type: 'message', conn: again.conn, message: m }); again.after(1); assert.equal(why(again.heard), 'invalid');
   }
   again.seq = 100;
-  for (const m of [{ type: 'erase', key: 'ann' }, { type: 'constructor' }, { type: 'approach', npc: '__proto__' }, { type: 'talk.request', npc: 'toString' }, { type: 'talk.request', npc: 'len', once: 'x'.repeat(99) }]) assert.equal(why(again.ask(m)), 'invalid', JSON.stringify(m));
+  for (const m of [{ type: 'erase', key: 'ann' }, { type: 'constructor' }, { type: 'talk.request', npc: 'bea', act: 'has space' }, { type: 'talk.request', npc: 'bea', act: 5 }, { type: 'approach', npc: '__proto__' }, { type: 'talk.request', npc: 'toString' }, { type: 'talk.request', npc: 'len', act: 'x'.repeat(99) }]) assert.equal(why(again.ask(m)), 'invalid', JSON.stringify(m));
   for (const m of [{ x: NaN, y: 1 }, { x: '10', y: 9 }, { x: Infinity, y: 0 }, {}]) assert.equal(why(again.ask({ type: 'move', visit: 1, facing: 'S', moving: true, ...m })), 'out-of-bounds');
   assert.equal(why(again.ask({ type: 'move', visit: 1, x: 10, y: 9.1, facing: 'UP', moving: true })), 'invalid');
   assert.equal(b.world.up, true);
@@ -266,9 +266,9 @@ test('one conversation at a time; it survives a short cut, never a late or stale
   assert.equal(cut.private.length, 0); assert.equal(b.world.recall('ann', true).bond.affection, 0);
   assert.equal(seen(b, 'doris').busy, true); assert.equal(why(bob.ask({ type: 'talk.request', npc: 'doris' })), 'busy'); assert.equal(why(bob.ask({ type: 'bell' })), 'busy');
   ann.resume(); assert.equal(ann.heard[0].conv, ann.conv);
-  ann.post({ type: 'talk.say', conv: ann.conv, text: 'thanks', once: 'a1' }).after(70);
+  ann.post({ type: 'talk.say', conv: ann.conv, text: 'thanks', act: 'a1' }).after(70);
   assert.deepEqual(types(ann.heard), ['talk.reply']); assert.equal(b.world.recall('ann', true).bond.affection, 1);
-  assert.equal(why(ann.ask({ type: 'talk.say', conv: ann.conv, text: 'thanks', once: 'a1' })), 'repeated');
+  assert.equal(why(ann.ask({ type: 'talk.say', conv: ann.conv, text: 'thanks', act: 'a1' })), 'repeated');
   // Taken over from another device in the middle of a turn: the old one gets nothing.
   ann.ask({ type: 'talk.say', conv: ann.conv, text: 'thanks' }); const old = ann.conn; ann.resume();
   assert.equal(b.run(200, 1).private.length, 0); assert.ok(!b.seen.slice(-200).some((o) => o.private.some((p) => p.conn === old)));

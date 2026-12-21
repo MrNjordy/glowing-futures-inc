@@ -10,11 +10,12 @@
 import { Simulation, type Visitor } from '../../bunker/src/simulation';
 import { EMOTES, DIRS } from '../../bunker/src/actorTypes';
 import { ROOMS } from '../../bunker/src/roomData';
+import { choices } from '../../bunker/src/employeeData';
 import type { PreparedReply } from '../../bunker/src/dorisMemory';
 import type { ClientMessage, ClockMessage, Look, Npc, PrivateMessage, Refusal, RoomMessage, RoomView, StaffId } from '../protocol';
 import { calendar, seconds, Ticker, type Cycle } from './clock';
 import { GRACE, onTheMap, Presence, REST_BETWEEN_JOURNEYS, through, type Person } from './presence';
-import { Damaged, DONE_KEPT, join, SCHEMA, split, type EventRow, type Store } from './store';
+import { Damaged, join, SCHEMA, split, type EventRow, type Receipt, type Store } from './store';
 import { roomView, spoken } from './view';
 
 const SAVE_EVERY = seconds(60);
@@ -25,6 +26,7 @@ const REACH = { staff: 1.85, doris: 3, approach: 3, bell: 1.85 }; // tiles, half
 const BELL = { x: 4.9, y: 9.15 };              // on the reception desk (bunker/src/reception.ts)
 const TRY_AGAIN = 1000;                        // ms between tries while storage is unreachable
 const LONGEST = 180;                           // characters in one turn with Doris
+const ACT = /^[A-Za-z0-9_-]{1,64}$/;            // an act's name: opaque, never what was said
 
 const STAFF: readonly StaffId[] = ['bea', 'len', 'kit'];
 const spawn = (room: Person['room']) => ({ ...ROOMS[room].spawn });
@@ -68,20 +70,24 @@ export type Options = {
   cycle?: Cycle;
   /** Ticks before Doris answers, standing in for whoever writes her replies. */
   replyTicks?: number;
-  /** Called with every input as it is applied, and the tick it comes before. */
+  /** Called with every input as it is applied, and the tick it comes before. Inputs hold
+   * what people said to Doris: for tests only, never on real traffic. */
   record?: (tick: number, input: Input) => void;
 };
 
 type Talk = {
   conv: number; person: Person; activeAt: number;
-  said?: { text: string; once?: string };
-  reply?: { prepared: PreparedReply; due: number; once?: string };
+  said?: { text: string; act: string };
+  reply?: { prepared: PreparedReply; due: number; act: string };
 };
 
 /** Everything that is lost when a world is dropped. */
 type Live = {
   sim: Simulation; here: Presence; revision: number; savedAt: number;
-  done: Map<string, string[]>;
+  /** Acts under way, not stored yet, by employee. A session employee's stay here until they go. */
+  acts: Map<string, Map<string, string>>;
+  /** Acts done in this tick, stored with it. */
+  receipts: Receipt[];
   talk?: Talk; talks: number;
   rest: Map<Npc, number>;
   asking: Map<Npc, Person>;
@@ -95,9 +101,15 @@ const internal = (key: string, permanent: boolean) => (permanent ? 'p:' : 's:') 
 const kept = (key: string) => key.startsWith('p:');
 const near = (a: { x: number; y: number }, b: { x: number; y: number }, reach: number) => Math.hypot(a.x - b.x, a.y - b.y) <= reach;
 
+/** Only the creator's own traits, each within its choices. Anything else the server passes is dropped. */
 function safeLook(look: unknown): Look {
-  const traits = look && typeof look === 'object' ? Object.entries(look) : [];
-  return Object.fromEntries(traits.filter(([k, n]) => /^[a-zA-Z]{1,16}$/.test(k) && Number.isInteger(n) && n >= 0 && n < 100).slice(0, 32));
+  const out: Look = {};
+  if (!look || typeof look !== 'object') return out;
+  for (const [trait, options] of Object.entries(choices)) {
+    const n = Object.prototype.hasOwnProperty.call(look, trait) ? (look as Record<string, unknown>)[trait] : undefined;
+    if (Number.isInteger(n) && (n as number) >= 0 && (n as number) < options.length) out[trait] = n as number;
+  }
+  return out;
 }
 
 export class World {
@@ -107,6 +119,7 @@ export class World {
   #ticker = new Ticker();
   #tryAt = -Infinity;
   #clock?: ClockMessage;
+  #now = 0; // this pass's own time, in ticks of the steady clock (dropped ticks too)
   #cycle: Cycle;
   #closed = false;
 
@@ -122,8 +135,8 @@ export class World {
     else {
       if (options.expect !== undefined) throw new Damaged('That world is not in this storage');
       const sim = new Simulation(), row = { id: options.ids(), schema: SCHEMA, revision: 1, data: split(sim.save(kept)).world };
-      store.commit({ after: 0, world: row, people: [], erase: [] });
-      world.#start(sim, row.id, 1, new Map());
+      store.commit({ after: 0, world: row, people: [], receipts: [], erase: [] });
+      world.#start(sim, row.id, 1);
       options.log?.({ type: 'created', world: row.id, revision: 1 });
     }
     return world;
@@ -151,6 +164,7 @@ export class World {
     const { cycle, phase } = calendar(utc, this.#cycle);
     if (this.#clock && (this.#clock.cycle !== cycle || this.#clock.phase !== phase)) out.all.push(this.#clock = this.#time(utc));
     this.#clock ??= this.#time(utc);
+    this.#now = this.#ticker.count; // the same for every tick below: catching up doesn't turn time back
     for (let left = ticks; left > 0; left--) {
       const at = Math.round(utc - ((left - 1) * 1000) / seconds(1));
       if (!this.#step(out, at, now)) break;
@@ -186,16 +200,16 @@ export class World {
 
   // ---------- loading and storing ----------
 
-  #start(sim: Simulation, id: string, revision: number, done: Map<string, string[]>) {
+  #start(sim: Simulation, id: string, revision: number) {
     this.#id = id;
     this.#ticker = new Ticker(); // resumes where it stopped: nothing to catch up
-    this.#live = { sim, here: new Presence(), revision, savedAt: sim.tick, done, talks: 0, rest: new Map(), asking: new Map(),
+    this.#live = { sim, here: new Presence(), revision, savedAt: sim.tick, acts: new Map(), receipts: [], talks: 0, rest: new Map(), asking: new Map(),
       said: new Map(spoken(sim).map(({ id, line }) => [id, line])) };
   }
 
   #load(saved: NonNullable<ReturnType<Store['load']>>, expected?: string) {
-    const { checkpoint, done } = join(saved, expected), sim = Simulation.restore(checkpoint);
-    this.#start(sim, saved.world.id, saved.world.revision, done);
+    const sim = Simulation.restore(join(saved, expected));
+    this.#start(sim, saved.world.id, saved.world.revision);
     this.options.log?.({ type: 'loaded', world: saved.world.id, revision: saved.world.revision });
     if (sim.movementReset) this.options.log?.({ type: 'movement-reset', why: sim.movementReset });
   }
@@ -220,13 +234,16 @@ export class World {
   }
 
   #commit(live: Live, changed: Set<string>, erase: Set<string>, event?: EventRow) {
-    const { sim, done } = live, revision = live.revision + 1, id = this.#id;
-    const rows = split(sim.save((key) => changed.has(key)), new Map([...changed].map((key) => [key, done.get(key) ?? []])));
+    const { sim } = live, revision = live.revision + 1, id = this.#id, receipts = live.receipts;
+    const rows = split(sim.save((key) => changed.has(key)));
     this.store.commit({
       after: live.revision, world: { id, schema: SCHEMA, revision, data: rows.world },
       people: [...rows.people].map(([key, data]) => ({ key, world: id, revision, data })),
-      event, erase: [...erase],
+      event, receipts, erase: [...erase],
     });
+    // Stored now: the store answers for them from here on.
+    for (const r of receipts) live.acts.get(r.person)?.delete(r.act);
+    live.receipts = [];
     live.revision = revision;
     live.savedAt = sim.tick;
   }
@@ -256,7 +273,9 @@ export class World {
   #tick(live: Live, inputs: readonly Input[], at: number): Output {
     const { sim, here } = live, mine = empty(), changed = new Set<string>(), erase = new Set<string>();
     here.tick();
-    for (const p of [...here.all]) if (p.lostAt !== undefined && sim.tick - p.lostAt >= GRACE) this.#remove(live, mine, p);
+    // Grace is kept on the steady clock, by the time of the pass and not of the tick being caught up,
+    // so neither a stall nor a batch can stretch it. It ends before anything that came in is applied.
+    for (const p of [...here.all]) if (p.lostAt !== undefined && this.#now - p.lostAt >= GRACE) this.#remove(live, mine, p);
     for (const input of inputs) {
       this.options.record?.(sim.tick + 1, input);
       this.#apply(live, mine, input, changed, erase, at);
@@ -294,7 +313,8 @@ export class World {
       this.#leaveBe(live, p);
     if (!talk) return;
     if (!this.#within(live, talk.person, 'doris', REACH.doris + 0.5)) this.#endTalk(live, out, 'elsewhere');
-    else if (sim.tick - talk.activeAt >= IDLE) this.#endTalk(live, out, 'idle');
+    // Nobody is idle while their connection is lost: grace decides that.
+    else if (talk.person.conn !== undefined && sim.tick - talk.activeAt >= IDLE) this.#endTalk(live, out, 'idle');
   }
 
   #converse(live: Live, out: Output, changed: Set<string>) {
@@ -304,7 +324,7 @@ export class World {
     if (said) {
       const prepared = sim.prepare(p.key, said.text);
       if (prepared) {
-        talk.reply = { prepared, due: sim.tick + (this.options.replyTicks ?? 0), once: said.once };
+        talk.reply = { prepared, due: sim.tick + (this.options.replyTicks ?? 0), act: said.act };
         talk.said = undefined;
       }
     }
@@ -313,8 +333,8 @@ export class World {
     talk.reply = undefined;
     talk.activeAt = sim.tick;
     if (!sim.complete(p.key, reply.prepared)) return;
-    this.#did(live, p, changed, reply.once);
-    this.#tell(out, p, { type: 'talk.reply', conv: talk.conv, line: reply.prepared.line });
+    this.#did(live, p, changed, reply.act, 'doris');
+    this.#tell(out, p, { type: 'talk.reply', conv: talk.conv, act: reply.act, line: reply.prepared.line });
   }
 
   // ---------- people ----------
@@ -334,10 +354,23 @@ export class World {
     this.#tell(out, p, { type: 'placed', room: p.room, visit: p.visit, self: p.id, x: p.x, y: p.y });
   }
 
-  /** Something they will be remembered by. `once` names the act, so it can't be done twice. */
-  #did(live: Live, p: Person, changed: Set<string>, once?: string) {
-    if (p.permanent) changed.add(p.key);
-    if (once !== undefined) live.done.set(p.key, [...(live.done.get(p.key) ?? []), once].slice(-DONE_KEPT));
+  /** Why an act can't be done: already done or under way, or its name used for something else. */
+  #known(live: Live, p: Person, act: string, what: string, erase: Set<string>): Refusal | undefined {
+    // Erased in this very tick and back: what storage still holds is going with this tick's write.
+    const was = live.acts.get(p.key)?.get(act) ?? (p.permanent && !erase.has(p.key) ? this.store.receipt(p.key, act) : undefined);
+    return was === undefined ? undefined : was === what ? 'repeated' : 'invalid';
+  }
+  /** Hold an act's name from now, before anything happens. */
+  #reserve(live: Live, p: Person, act: string, what: string) {
+    let acts = live.acts.get(p.key);
+    if (!acts) live.acts.set(p.key, (acts = new Map()));
+    acts.set(act, what);
+  }
+  /** Done, and remembered: the act is stored with what it changed, in this tick's write. */
+  #did(live: Live, p: Person, changed: Set<string>, act: string, what: string) {
+    if (!p.permanent) return;
+    changed.add(p.key);
+    live.receipts.push({ person: p.key, act, what });
   }
 
   #apply(live: Live, out: Output, input: Input, changed: Set<string>, erase: Set<string>, utc: number) {
@@ -346,8 +379,9 @@ export class World {
       const key = internal(input.key, true), p = here.get(key);
       if (p) { this.#tell(out, p, { type: 'gone' }); this.#remove(live, out, p); }
       sim.forget(key);
-      live.done.delete(key);
+      live.acts.delete(key);
       changed.delete(key);
+      live.receipts = live.receipts.filter((r) => r.person !== key); // acts done earlier in this tick
       erase.add(key);
       out.erased.push(input.key);
       return;
@@ -365,14 +399,15 @@ export class World {
       if (!p) return only({ type: 'gone' });
       this.#hush(live, p);
       this.#leaveBe(live, p);
+      if (live.talk?.person === p) live.talk.activeAt = sim.tick; // back in time: the conversation goes on
       const old = here.connect(p, conn);
       if (old !== undefined) out.private.push({ conn: old, message: { type: 'replaced' } });
       return this.#greet(live, out, p, utc);
     }
     if (!on) return input.type === 'message' ? only({ type: 'gone' }) : undefined;
     if (input.type === 'leave') { this.#tell(out, on, { type: 'gone' }); this.#remove(live, out, on); }
-    else if (input.type === 'lost') { this.#hush(live, on); this.#leaveBe(live, on); here.lose(on, sim.tick); }
-    else this.#message(live, out, on, input.message, changed);
+    else if (input.type === 'lost') { this.#hush(live, on); this.#leaveBe(live, on); here.lose(on, this.#now); }
+    else this.#message(live, out, on, input.message, changed, erase);
   }
 
   /** Gone for good. A session employee is forgotten here; a permanent one is kept. */
@@ -381,14 +416,17 @@ export class World {
     this.#leaveBe(live, p);
     live.here.remove(p);
     out.room.push({ type: 'left', room: p.room, id: p.id });
-    if (!p.permanent) { live.sim.forget(p.key); live.done.delete(p.key); }
+    if (!p.permanent) { live.sim.forget(p.key); live.acts.delete(p.key); }
   }
 
-  /** Drop the answer on its way. Doris goes on waiting for them. */
+  /** Drop the answer on its way, and free its act to be sent again. Doris goes on waiting for them. */
   #hush(live: Live, p: Person) {
-    if (live.talk?.person !== p) return;
+    const talk = live.talk;
+    if (talk?.person !== p) return;
     live.sim.cancel(p.key);
-    live.talk.said = live.talk.reply = undefined;
+    const act = talk.said?.act ?? talk.reply?.act;
+    if (act !== undefined) live.acts.get(p.key)?.delete(act);
+    talk.said = talk.reply = undefined;
   }
 
   #endTalk(live: Live, out: Output, why: 'done' | 'idle' | 'elsewhere') {
@@ -423,21 +461,22 @@ export class World {
 
   // ---------- what a browser asked for ----------
 
-  #message(live: Live, out: Output, p: Person, raw: unknown, changed: Set<string>) {
+  #message(live: Live, out: Output, p: Person, raw: unknown, changed: Set<string>, erase: Set<string>) {
     // Fields are only trusted once checked below, whatever the type says.
     const m = raw as ClientMessage;
     const seq = m && typeof m === 'object' ? m.seq : undefined;
     if (!Number.isSafeInteger(seq) || seq! < 1) return this.#tell(out, p, { type: 'refused', seq: 0, why: 'invalid' });
-    const why = seq! <= p.seq ? 'repeated' : this.#ask(live, out, p, m, changed);
+    const why = seq! <= p.seq ? 'repeated' : this.#ask(live, out, p, m, changed, erase);
     p.seq = Math.max(p.seq, seq!);
     if (why) this.#tell(out, p, { type: 'refused', seq: seq!, why, at: m.type === 'move' || m.type === 'door' ? { x: p.x, y: p.y } : undefined });
   }
 
-  #ask(live: Live, out: Output, p: Person, m: ClientMessage, changed: Set<string>): Refusal | undefined {
+  #ask(live: Live, out: Output, p: Person, m: ClientMessage, changed: Set<string>, erase: Set<string>): Refusal | undefined {
     const { sim, here, talk } = live;
-    const once = 'once' in m ? m.once : undefined;
-    if (once !== undefined && (typeof once !== 'string' || !once || once.length > 40)) return 'invalid';
-    const already = once !== undefined && !!live.done.get(p.key)?.includes(once);
+    const act = 'act' in m ? m.act : undefined;
+    if (act !== undefined && (typeof act !== 'string' || !ACT.test(act))) return 'invalid';
+    // Everything that happens in a room is for this visit only.
+    if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'bell') && m.visit !== p.visit) return 'elsewhere';
     switch (m.type) {
       case 'move':
         if (m.visit !== p.visit) return 'elsewhere';
@@ -481,23 +520,27 @@ export class World {
           this.#tell(out, p, { type: 'talk.grant', seq: m.seq, conv: live.talk.conv });
           return;
         }
-        if (!isStaff(npc)) return 'invalid';
-        if (already) return 'repeated';
+        if (!isStaff(npc) || act === undefined) return 'invalid';
+        const what = 'staff:' + npc, known = this.#known(live, p, act, what, erase);
+        if (known) return known;
         if (!this.#within(live, p, npc, REACH.staff)) return 'too-far';
         const line = sim.talk(npc, p.key);
         if (line === undefined) return 'busy';
+        this.#reserve(live, p, act, what);
         this.#leaveBe(live, p);
         live.asking.set(npc, p);
-        this.#did(live, p, changed, once);
-        this.#tell(out, p, { type: 'answer', seq: m.seq, npc, line });
+        this.#did(live, p, changed, act, what);
+        this.#tell(out, p, { type: 'answer', seq: m.seq, act, npc, line });
         return;
       }
       case 'talk.say': {
         if (!talk || talk.person !== p || m.conv !== talk.conv) return 'elsewhere';
-        if (typeof m.text !== 'string' || !m.text.trim() || m.text.length > LONGEST) return 'invalid';
-        if (already) return 'repeated';
+        if (typeof m.text !== 'string' || !m.text.trim() || m.text.length > LONGEST || act === undefined) return 'invalid';
+        const known = this.#known(live, p, act, 'doris', erase);
+        if (known) return known;
         if (talk.said || talk.reply) return 'busy';
-        talk.said = { text: m.text, once };
+        this.#reserve(live, p, act, 'doris');
+        talk.said = { text: m.text, act };
         talk.activeAt = sim.tick;
         return;
       }

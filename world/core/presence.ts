@@ -6,7 +6,7 @@ import { seconds } from './clock';
 
 type Point = { x: number; y: number };
 
-export const GRACE = seconds(15);          // how long a lost connection keeps its place
+export const GRACE = seconds(15);          // how long a lost connection keeps its place, on the steady clock
 const SPEED = 3.4;                         // tiles a second, as the game walks
 const PER_TICK = (SPEED * 1.05) / seconds(1);
 const SLACK = 0.35;                        // rounding, and a first step on arrival
@@ -27,7 +27,7 @@ export type Person = {
   facing: Dir;
   moving: boolean;
   allowance: number;                       // tiles he may cover now
-  lostAt?: number;                         // tick the connection was lost
+  lostAt?: number;                         // when the connection was lost, in steady-clock ticks
   travelledAt?: number;
   approach?: { npc: Npc; until: number };
 };
@@ -105,9 +105,9 @@ export class Presence {
     return old;
   }
 
-  lose(p: Person, tick: number) {
+  lose(p: Person, clock: number) {
     if (p.conn !== undefined) this.#conns.delete(p.conn);
-    Object.assign(p, { conn: undefined, lostAt: tick, moving: false, approach: undefined });
+    Object.assign(p, { conn: undefined, lostAt: clock, moving: false, approach: undefined });
   }
 
   remove(p: Person) {

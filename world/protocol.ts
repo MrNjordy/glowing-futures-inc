@@ -13,22 +13,24 @@ export const PROTOCOL = 1;
 export type Dir = 'S' | 'W' | 'E' | 'N' | 'SW' | 'NW' | 'SE' | 'NE';
 export type StaffId = 'bea' | 'len' | 'kit';
 export type Npc = StaffId | 'doris';
-/** An employee's look: small whole numbers by trait. No name, no wallet, no account. */
+/** An employee's look: the creator's traits, each a choice by number. No name, no wallet, no account. */
 export type Look = Record<string, number>;
 
 /** Every message carries `seq`, a whole number that only goes up on a connection.
  * `visit` is the number the world gave for this stay in this room (see `placed`), so a
  * message sent before a door or a journey can never act on the room after it.
- * `once` names one act: sent again after a lost connection, it is not done twice. */
+ * `act` names one act, chosen by the browser and never reused: an act sent again, after a
+ * lost connection or from another device, is refused as `repeated` and not done twice. */
 export type ClientMessage =
   | { type: 'move'; seq: number; visit: number; x: number; y: number; facing: Dir; moving: boolean }
   | { type: 'door'; seq: number; visit: number; to: string }     // on foot, from beside that door. Send a move first
   | { type: 'travel'; seq: number; to: string }                  // from the map: any room open on it
-  | { type: 'approach'; seq: number; npc: Npc | null }           // walking up to someone; null: changed my mind
-  | { type: 'talk.request'; seq: number; npc: Npc; once?: string }
-  | { type: 'talk.say'; seq: number; conv: number; text: string; once?: string } // one short line a turn
+  | { type: 'approach'; seq: number; visit: number; npc: Npc | null } // walking up to someone; null: changed my mind
+  | { type: 'talk.request'; seq: number; visit: number; npc: 'doris' }
+  | { type: 'talk.request'; seq: number; visit: number; npc: StaffId; act: string }
+  | { type: 'talk.say'; seq: number; conv: number; text: string; act: string } // one short line a turn
   | { type: 'talk.end'; seq: number; conv: number }
-  | { type: 'bell'; seq: number };
+  | { type: 'bell'; seq: number; visit: number };
   // later: hello{v, ticket}, emote{seq, id}, phrase{seq, id}, resync{seq}, and a place in Doris's queue
 
 export type Refusal =
@@ -48,9 +50,9 @@ export type PrivateMessage =
   /** After a refused move, stand at `at`. */
   | { type: 'refused'; seq: number; why: Refusal; at?: { x: number; y: number } }
   /** A colleague's answer to you alone. */
-  | { type: 'answer'; seq: number; npc: StaffId; line: string }
+  | { type: 'answer'; seq: number; act: string; npc: StaffId; line: string }
   | { type: 'talk.grant'; seq: number; conv: number }
-  | { type: 'talk.reply'; conv: number; line: string }
+  | { type: 'talk.reply'; conv: number; act: string; line: string }
   | { type: 'talk.closed'; conv: number; why: 'done' | 'idle' | 'elsewhere' }
   | { type: 'bell'; seq: number; called: boolean }
   /** This employee is already here, on another connection: take it over by resuming. */

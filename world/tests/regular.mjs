@@ -1,5 +1,5 @@
 // Someone who stands at reception, talks to Bea and to Doris, and tries again after a cut,
-// asking for each thing under one name so it can only count once.
+// asking for each thing under one act name so it can only count once.
 import assert from 'node:assert/strict';
 import { Person } from './harness.mjs';
 
@@ -21,13 +21,13 @@ export class Regular extends Person {
       this.step(this.x + (dx * s) / d, this.y + (dy * s) / d, s < d); return;
     }
     // Something sent but never confirmed comes first.
-    if (!this.todo) { if (t < this.next) return; this.todo = { kind: ++this.n % 2 ? 'doris' : 'staff', once: this.key + '-' + this.n }; }
-    const { kind, once } = this.todo;
-    if (kind === 'staff') { const bea = here(b, 'bea'); if (near(bea, this, 1.8) && !bea.busy) this.send({ type: 'talk.request', npc: 'bea', once }); }
-    else if (this.talking) this.send({ type: 'talk.say', conv: this.conv, text: 'news', once });
+    if (!this.todo) { if (t < this.next) return; this.todo = { kind: ++this.n % 2 ? 'doris' : 'staff', act: this.key + '-' + this.n }; }
+    const { kind, act } = this.todo;
+    if (kind === 'staff') { const bea = here(b, 'bea'); if (near(bea, this, 1.8) && !bea.busy) this.send({ type: 'talk.request', npc: 'bea', act }); }
+    else if (this.talking) this.send({ type: 'talk.say', conv: this.conv, text: 'news', act });
     else { const d = here(b, 'doris'); if (near(d, this, 2.9) && !d.busy) this.send({ type: 'talk.request', npc: 'doris' }); }
   }
-  send(m) { this.post(m); this.waiting = this.seq; if (m.once) this.todo.sent = true; }
+  send(m) { this.post(m); this.waiting = this.seq; if (m.act) this.todo.sent = true; }
   listen(out) {
     this.hear(out);
     for (const m of this.heard) {
@@ -51,7 +51,7 @@ export class Regular extends Person {
 export function checkHistory(list, saved) {
   assert.deepEqual(list.map((e) => e.sequence), list.map((_, i) => i + 1));
   assert.equal(new Set(list.map((e) => e.id)).size, list.length);
-  assert.deepEqual(saved.events, { count: list.length, last: list.length });
+  assert.deepEqual(saved.events, { count: list.length, first: list.length ? 1 : 0, last: list.length });
   const world = JSON.parse(saved.world.data); assert.equal(world.social.sequence, list.length);
   let owed; const told = new Set();
   for (const e of list) {

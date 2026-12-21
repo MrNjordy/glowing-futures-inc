@@ -36,9 +36,15 @@ room sees now. `close()` saves and stops.
   wallet. `conn` is its name for a connection and is never used twice. A session employee
   (`permanent: false`) is forgotten when they go.
 - **Nothing is told before it is stored.** A tick that changed something worth keeping is
-  written in one go: the world, the people it changed and the event. If that fails, the world
-  goes back to what is stored, everyone gets `stale` and joins again. An act sent with the
-  same `once` as before is not done twice.
+  written in one go: the world, the people it changed, the event and the receipts of the acts
+  done. If that fails, the world goes back to what is stored, everyone gets `stale` and joins
+  again.
+- **An act is done once.** Every talk and every turn with Doris carries an `act` name from the
+  browser. It is held from the moment it is accepted and stored with what it changed, until
+  the employee is erased: sent again, from anywhere, at any time, it is refused as `repeated`.
+- **Grace is 15 seconds of real time** (450 ticks of the steady clock, stalls included), from
+  the pass that handles the lost connection to the pass that handles the resume.
+- **A look** keeps only the creator's own traits, each within its choices.
 - **Storage it can't trust is refused**, never repaired or overwritten.
 - `core/store.ts` is the only file that knows how the simulation's checkpoint is laid out
   (version 2).
@@ -49,6 +55,6 @@ room sees now. `close()` saves and stops.
 node --test world/tests/*.test.mjs        # from the repo root, after npm install in bunker/
 ```
 
-About 20 seconds. The SQLite ones need Node 22 or later and are skipped without it. They
+About 20 seconds, 76 tests. The SQLite ones need Node 22 or later and are skipped without it. They
 compile with the TypeScript in `bunker/`; there is nothing else to install. Type check alone:
 `bunker/node_modules/.bin/tsc -p world`.

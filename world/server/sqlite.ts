@@ -8,6 +8,8 @@ const TABLES = `
   CREATE TABLE IF NOT EXISTS people (key TEXT PRIMARY KEY, world TEXT NOT NULL, revision INTEGER NOT NULL, data TEXT NOT NULL) STRICT;
   CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, sequence INTEGER NOT NULL UNIQUE, tick INTEGER NOT NULL,
     at INTEGER NOT NULL, data TEXT NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS receipts (person TEXT NOT NULL, act TEXT NOT NULL, what TEXT NOT NULL,
+    PRIMARY KEY (person, act)) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS witnesses (person TEXT NOT NULL, event TEXT NOT NULL REFERENCES events (id),
     PRIMARY KEY (person, event)) STRICT, WITHOUT ROWID;`;
 
@@ -32,10 +34,15 @@ export class SqliteStore implements Store {
       const { db } = this;
       const world = db.prepare('SELECT id, schema, revision, data FROM world').get() as WorldRow | undefined;
       const people = db.prepare('SELECT key, world, revision, data FROM people ORDER BY key').all() as PersonRow[];
-      const events = db.prepare('SELECT count(*) AS count, coalesce(max(sequence), 0) AS last FROM events').get() as Saved['events'];
+      const events = db.prepare('SELECT count(*) AS count, coalesce(min(sequence), 0) AS first, coalesce(max(sequence), 0) AS last FROM events').get() as Saved['events'];
       if (!world && (people.length || events.count)) throw new Error('Rows without a world');
       return world && { world: { ...world }, people: people.map((p) => ({ ...p })), events: { ...events } };
     });
+  }
+
+  receipt(person: string, act: string) {
+    const row = this.db.prepare('SELECT what FROM receipts WHERE person = ? AND act = ?').get(person, act) as { what: string } | undefined;
+    return row?.what;
   }
 
   commit(write: Write) {
@@ -63,8 +70,13 @@ export class SqliteStore implements Store {
         for (const person of witnesses) run('INSERT INTO witnesses (person, event) VALUES (?, ?)', person, id);
         return;
       }
+      case 'receipt': {
+        const { person, act, what } = step.row;
+        return run('INSERT INTO receipts (person, act, what) VALUES (?, ?, ?)', person, act, what);
+      }
       case 'erase':
         run('DELETE FROM people WHERE key = ?', step.key);
+        run('DELETE FROM receipts WHERE person = ?', step.key);
         run('DELETE FROM witnesses WHERE person = ?', step.key);
     }
   }

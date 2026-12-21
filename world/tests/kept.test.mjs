@@ -39,7 +39,7 @@ each('a save every minute, and only what changed', (store) => {
 each('a session employee leaves nothing in storage, not even as a witness', (store) => {
   const b = new Bench(store), bob = b.person('session-bob', false).join(), ann = b.person('ann').join(); bob.walk(9, 7); ann.walk(9.5, 7.5);
   const heard = b.run(20_000, 1).events; assert.ok(heard.length && heard.some((e) => e.witnesses.includes('p:ann')));
-  for (let i = 0; i < 60; i++) { b.run(100); for (const npc of ['bea', 'len', 'kit']) bob.ask({ type: 'talk.request', npc, once: 'mine' + i + npc }); }
+  for (let i = 0; i < 60; i++) { b.run(100); for (const npc of ['bea', 'len', 'kit']) bob.ask({ type: 'talk.request', npc, act: 'mine' + i + npc }); }
   assert.ok(Object.values(b.world.recall('session-bob', false).visits).some((n) => n > 0));
   assert.ok(b.world.close()); assert.ok(!/session-bob|s:|mine\d/.test(b.store.text())); assert.ok(!/hair/.test(b.store.text()));
   b.store = b.store.reopen(); b.open(); assert.deepEqual(b.world.recall('session-bob', false).visits, { bea: 0, len: 0, kit: 0 });
@@ -75,7 +75,7 @@ each('either half of a memory can be missing, and rows are joined by name', (sto
   const rows = people(b.store); assert.deepEqual(Object.keys(rows['p:visits-only']), ['visits']); assert.deepEqual(Object.keys(rows['p:doris-only']), ['doris']);
   const was = [b.world.recall('visits-only', true), b.world.recall('doris-only', true)]; assert.equal(was[1].bond.affection, 1);
   b.store = b.store.reopen(); b.open(); assert.deepEqual([b.world.recall('visits-only', true), b.world.recall('doris-only', true)], was);
-  const { checkpoint } = stored.join(b.store.load()); assert.ok(Simulation.restore(checkpoint).movementReset === undefined);
+  const checkpoint = stored.join(b.store.load()); assert.ok(Simulation.restore(checkpoint).movementReset === undefined);
 });
 
 each('damaged or foreign storage is refused, and left exactly as it was', (store, kind) => {

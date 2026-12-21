@@ -13,13 +13,18 @@ export type WorldRow = { id: string; schema: number; revision: number; data: str
 export type PersonRow = { key: string; world: string; revision: number; data: string };
 export type EventRow = { id: string; sequence: number; tick: number; at: number; data: string; witnesses: string[] };
 
-export type Saved = { world: WorldRow; people: PersonRow[]; events: { count: number; last: number } };
+export type Saved = { world: WorldRow; people: PersonRow[]; events: { count: number; first: number; last: number } };
+/** One act an employee asked for, under the name they gave it. It is kept until they are
+ * erased, so it can never be done again, however late it is sent. `what`: the kind of act,
+ * never anything they said. */
+export type Receipt = { person: string; act: string; what: string };
 export type Write = {
   /** The revision this follows. If the store has moved on, the write is refused. 0: a new world. */
   after: number;
   world: WorldRow;
   people: PersonRow[];
   event?: EventRow;
+  receipts: Receipt[];
   /** Employees to erase: their row, and their name on every stored event. */
   erase: string[];
 };
@@ -29,6 +34,8 @@ export type Write = {
 export interface Store {
   load(): Saved | undefined;
   commit(write: Write): void;
+  /** What a stored act was, if this employee has done it. */
+  receipt(person: string, act: string): string | undefined;
 }
 
 /** The stored world can't be trusted. Nothing is repaired or overwritten. */
@@ -38,19 +45,16 @@ export class Damaged extends Error { name = 'Damaged'; }
 
 type Visits = Checkpoint['social']['visits'][number][1];
 type History = Omit<Checkpoint['memory']['people'][number], 'key'>;
-/** One employee: either half can be missing. `done`: the last acts they asked for once. */
-type Person = { visits?: Visits; doris?: History; done?: string[] };
-
-export const DONE_KEPT = 8;
+/** One employee: either half can be missing, not both. */
+type Person = { visits?: Visits; doris?: History };
 
 /** A checkpoint as rows: the world without people, and one entry for each person in it. */
-export function split(checkpoint: Checkpoint, done: ReadonlyMap<string, readonly string[]> = new Map()) {
+export function split(checkpoint: Checkpoint) {
   if (checkpoint.version !== LAYOUT) throw new Damaged('Unknown checkpoint layout');
   const people = new Map<string, Person>();
   const of = (key: string) => { let p = people.get(key); if (!p) people.set(key, p = {}); return p; };
   for (const [key, visits] of checkpoint.social.visits) of(key).visits = visits;
   for (const { key, ...history } of checkpoint.memory.people) of(key).doris = history;
-  for (const [key, acts] of done) if (acts.length) of(key).done = acts.slice(-DONE_KEPT);
   const world: Checkpoint = { ...checkpoint,
     social: { ...checkpoint.social, visits: [] }, memory: { ...checkpoint.memory, people: [] } };
   return { world: JSON.stringify(world), people: new Map([...people].map(([key, p]) => [key, JSON.stringify(p)])) };
@@ -66,7 +70,7 @@ function parse(data: string, what: string) {
 
 /** The rows as one checkpoint again, joined by key, after checking that they belong
  * together. The simulation checks the rest when it restores it. */
-export function join({ world, people, events }: Saved, expected?: string) {
+export function join({ world, people, events }: Saved, expected?: string): Checkpoint {
   if (world.schema !== SCHEMA) throw new Damaged('Unknown storage schema');
   if (!world.id || (expected !== undefined && world.id !== expected)) throw new Damaged('Not this world');
   if (!whole(world.revision) || world.revision < 1) throw new Damaged('Invalid revision');
@@ -76,50 +80,76 @@ export function join({ world, people, events }: Saved, expected?: string) {
   if (!Array.isArray(social?.visits) || !Array.isArray(memory?.people)) throw new Damaged('Unreadable world');
   if (social.visits.length || memory.people.length) throw new Damaged('People stored inside the world');
   // Every completed exchange is stored with its event, so the numbers run without a gap.
-  // That makes any report from 1 to the sequence one that exists.
-  if (!whole(social.sequence) || events.count !== social.sequence || events.last !== social.sequence)
+  // Numbers are unique, so as many as the last, starting at 1, is every one from 1 to the last:
+  // any report in that range exists.
+  if (!whole(social.sequence) || events.count !== social.sequence || events.last !== social.sequence ||
+      (events.count > 0 && events.first !== 1))
     throw new Damaged('Events and world disagree');
 
-  const done = new Map<string, string[]>(), seen = new Set<string>();
+  const seen = new Set<string>();
   for (const row of people) {
-    if (!row.key || seen.has(row.key)) throw new Damaged('Duplicate employee');
+    if (typeof row.key !== 'string' || !/^p:./.test(row.key)) throw new Damaged('Not a permanent employee');
+    if (seen.has(row.key)) throw new Damaged('Duplicate employee');
     seen.add(row.key);
     if (row.world !== world.id) throw new Damaged('An employee from another world');
     if (!whole(row.revision) || row.revision < 1 || row.revision > world.revision) throw new Damaged('An employee newer than the world');
-    const p = parse(row.data, 'employee') as Person;
+    const p = person(parse(row.data, 'employee'), social.sequence);
     if (p.visits) social.visits.push([row.key, p.visits]);
-    if (p.doris) {
-      if (!Array.isArray(p.doris.last) || p.doris.last.some(([, id]) => !whole(id) || id > social.sequence))
-        throw new Damaged('A memory of a report that never happened');
-      memory.people.push({ ...p.doris, key: row.key });
-    }
-    if (p.done) {
-      if (!Array.isArray(p.done) || !p.done.every((act) => typeof act === 'string')) throw new Damaged('Unreadable employee');
-      done.set(row.key, p.done);
-    }
+    if (p.doris) memory.people.push({ ...p.doris, key: row.key });
   }
-  return { checkpoint, done };
+  return checkpoint;
+}
+
+// Every field that is there must be whole and right: a damaged half is never taken for a missing one.
+const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const exactly = (v: Record<string, unknown>, names: readonly string[]) =>
+  Object.keys(v).length === names.length && names.every((n) => Object.prototype.hasOwnProperty.call(v, n));
+const STAFF = ['bea', 'len', 'kit'] as const;
+const SUBJECTS = [...STAFF, 'staff'];
+const BOND = ['familiarity', 'affection', 'trust', 'respect', 'attraction', 'gratitude', 'resentment', 'curiosity', 'discretion'];
+
+function person(p: object, sequence: number): Person {
+  const { visits, doris } = p as Record<string, unknown>;
+  const fields = Object.keys(p);
+  if (!fields.length || !fields.every((f) => f === 'visits' || f === 'doris')) throw new Damaged('Unreadable employee');
+  if ('visits' in p && !(record(visits) && exactly(visits, STAFF) && STAFF.every((s) => whole(visits[s]))))
+    throw new Damaged('Unreadable visits');
+  if ('doris' in p) {
+    if (!record(doris) || !exactly(doris, ['bond', 'last'])) throw new Damaged('Unreadable memories');
+    const { bond, last } = doris;
+    if (!record(bond) || !exactly(bond, BOND) || !BOND.every((n) => Number.isSafeInteger(bond[n]))) throw new Damaged('Unreadable bond');
+    if (!Array.isArray(last) || new Set(last.map((l) => Array.isArray(l) && l[0])).size !== last.length ||
+        !last.every((l) => Array.isArray(l) && l.length === 2 && SUBJECTS.includes(l[0]) && whole(l[1])))
+      throw new Damaged('Unreadable memories');
+    if (last.some(([, id]) => id > sequence)) throw new Damaged('A memory of a report that never happened');
+  }
+  return p as Person;
 }
 
 // ---------- storage in memory ----------
 
-type Tables = { world?: WorldRow; people: Map<string, PersonRow>; events: Map<string, EventRow> };
+type Tables = { world?: WorldRow; people: Map<string, PersonRow>; events: Map<string, EventRow>; receipts: Map<string, string> };
+const receiptKey = (person: string, act: string) => JSON.stringify([person, act]);
 
 /** For tests and quick local runs. It outlives a World, not the process. */
 export class MemoryStore implements Store {
-  #tables: Tables = { people: new Map(), events: new Map() };
+  #tables: Tables = { people: new Map(), events: new Map(), receipts: new Map() };
 
   load(): Saved | undefined {
-    const { world, people, events } = this.#tables;
+    const { world, people, events } = this.#tables, numbers = [...events.values()].map((e) => e.sequence);
     return world && structured({ world, people: [...people.values()],
-      events: { count: events.size, last: Math.max(0, ...[...events.values()].map((e) => e.sequence)) } });
+      events: { count: events.size, first: numbers.length ? Math.min(...numbers) : 0, last: Math.max(0, ...numbers) } });
+  }
+
+  receipt(person: string, act: string) {
+    return this.#tables.receipts.get(receiptKey(person, act));
   }
 
   commit(write: Write) {
-    const { world, people, events } = this.#tables;
+    const { world, people, events, receipts } = this.#tables;
     if ((world?.revision ?? 0) !== write.after || (world && world.id !== write.world.id)) throw new Error('The store has moved on');
     // Build the next state beside this one. Nothing shows until the last line.
-    const next: Tables = { world, people: new Map(people), events: new Map(events) };
+    const next: Tables = { world, people: new Map(people), events: new Map(events), receipts: new Map(receipts) };
     for (const step of steps(write)) this.apply(next, step);
     this.#tables = next;
   }
@@ -133,8 +163,13 @@ export class MemoryStore implements Store {
         if (next.events.has(step.row.id)) throw new Error('That event is already stored');
         next.events.set(step.row.id, structured(step.row));
         break;
+      case 'receipt':
+        if (next.receipts.has(receiptKey(step.row.person, step.row.act))) throw new Error('That act is already stored');
+        next.receipts.set(receiptKey(step.row.person, step.row.act), step.row.what);
+        break;
       case 'erase':
         next.people.delete(step.key);
+        for (const key of next.receipts.keys()) if (JSON.parse(key)[0] === step.key) next.receipts.delete(key);
         for (const [id, e] of next.events) if (e.witnesses.includes(step.key))
           next.events.set(id, { ...e, witnesses: e.witnesses.filter((w) => w !== step.key) });
     }
@@ -146,15 +181,16 @@ export class MemoryStore implements Store {
 
 export type Step =
   | { put: 'world'; row: WorldRow } | { put: 'person'; row: PersonRow }
-  | { put: 'event'; row: EventRow } | { put: 'erase'; key: string };
+  | { put: 'event'; row: EventRow } | { put: 'receipt'; row: Receipt } | { put: 'erase'; key: string };
 
 /** A write, step by step, in the order both storages apply it. */
-export function steps({ world, people, event, erase }: Write): Step[] {
+export function steps({ world, people, event, receipts, erase }: Write): Step[] {
   return [
     // Erased first: someone can come back as a new employee within the same tick.
     ...erase.map((key) => ({ put: 'erase' as const, key })),
     ...(event ? [{ put: 'event' as const, row: event }] : []),
     ...people.map((row) => ({ put: 'person' as const, row })),
+    ...receipts.map((row) => ({ put: 'receipt' as const, row })),
     { put: 'world', row: world },
   ];
 }
