@@ -3212,8 +3212,9 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   $("o-go").addEventListener("click", runOps);
 
   function refreshNow() { if (active === "v-auctions") loadAuctions(); else if (active === "v-ops") loadOps(); }
-  setInterval(() => { if (!document.hidden && location.hash === "#vault") refreshNow(); }, 30000);
-  setInterval(() => { if (active === "v-auctions" && location.hash === "#vault") renderAuctions(); }, 1000);
+  const shown = () => location.hash === "#vault" || /^#bunker\/\w+\/vault$/.test(location.hash);   // here, or on the treasury desk's screen in the bunker
+  setInterval(() => { if (!document.hidden && shown()) refreshNow(); }, 30000);
+  setInterval(() => { if (active === "v-auctions" && shown() && !$("a-list").matches(":active")) renderAuctions(); }, 1000);   // not under a finger on its way to a button
   window.addEventListener("stock-prices", renderAuctions); window.addEventListener("caps-price", renderAuctions);
   window.addEventListener("hashchange", () => { if (location.hash === "#vault") refreshNow(); });
 })();

@@ -5,6 +5,7 @@ import { type Pt, box, canvas, poly, put, rng, standing } from './draw';
 import { bottleCap, paintHeap } from './mine';
 import type { BunkerScene } from './BunkerScene';
 import { type RoomContent, doorOn } from './rooms';
+import { TreasuryDesk } from './treasury';
 
 // The Vault: the company's treasure room. Grand, silent and proud. Dark polished steel
 // underfoot, softly reflecting, the company seal inlaid in brass at the centre; dark teal
@@ -14,7 +15,7 @@ import { type RoomContent, doorOn } from './rooms';
 // The landmark: five tall glass display columns in a half circle round the seal, each on
 // a steel base with a brass plate and something glowing inside: POWER, PROTECTION, PEACE
 // OF MIND, PORTABLE POWER, THINKING MACHINES. Behind them, neat stacks and a few spilled
-// heaps of bottle caps. The floor by the way in is kept clear for the terminal to come.
+// heaps of bottle caps. By the way in stands the treasury desk (src/treasury.ts).
 // The way in is the open square bank door from the Pension Office.
 
 const FT = 70, U = 100;
@@ -37,6 +38,7 @@ export class Vault implements RoomContent {
   private lens?: Phaser.GameObjects.Image;
   private lensIris?: Phaser.GameObjects.Image;
   private lensAt = { x: 0, y: 0 };
+  private desk?: TreasuryDesk;
 
   *build(scene: BunkerScene): Generator<void, void> {
     const rand = rng(97);
@@ -110,9 +112,12 @@ export class Vault implements RoomContent {
     spot(6.6, 1.8, 1.4, 350);
     spot(1.8, 8.6, 1.25, 320);
     void dd;
+    yield;
+    this.desk = new TreasuryDesk(scene);
   }
 
-  update(_dt: number, time: number) {
+  update(dt: number, time: number) {
+    this.desk?.update(dt, time);
     for (const it of this.items) it.img.y = it.y + Math.sin(time / 900 + it.k * 1.3) * 2.2;
     // The lens turns, slowly, to look round the room.
     if (this.lens && this.lensIris) {

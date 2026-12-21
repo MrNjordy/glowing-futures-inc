@@ -351,7 +351,11 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     an edge nearly as thick as a wall. It swings open as he comes up to it.
 - **The Vault** (`?room=vault`, `src/vault.ts`): 16×12, its walls about a third taller
   than the other rooms' (390 px), so he feels small in there: the company's treasure room.
-  Grand, silent and proud. Empty for now.
+  Grand, silent and proud.
+  - *To use:* the treasury desk (`src/treasury.ts`), by the way in: a steel desk with
+    safe-deposit boxes, an auction dial, a gavel and a brass balance. It opens the page's
+    screen for holdings, auctions and operations (`service('vault')`); when something goes
+    through, the balance tips and coins ring.
   - *Landmark:* five tall glass display columns in a half circle round the seal, each on
     a steel base with a brass plate and something glowing inside, floating a little:
     POWER (a small reactor core in three rings), PROTECTION (a polished riveted shield),
@@ -366,8 +370,7 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
   - *Light:* dark, no warm lamps: gold spotlights from above, the columns' own glow, and
     a soft light that goes where he goes.
   - *The way in:* the bank door's frame, thick steel, bolted (its near side cut away low,
-    like the room's front, so it never hides him). The floor by it is kept clear for the
-    terminal to come.
+    like the room's front, so it never hides him).
 - **Dormitory** (`?room=dormitory`, `src/dormitory.ts`): the first test room, 10×10, kept
   as it was only until it's deleted. Everything that is only its own is in that file;
   deleting it and its entry in `src/rooms.ts` leaves the rest of the game working.

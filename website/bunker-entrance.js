@@ -1,5 +1,5 @@
 // The bunker as the website's entrance: the landing's door, the game in its frame, the Service Desk, the Mine's
-// Shift Console, the Pension Office's savings book and Hydroponics' mixing tank.
+// Shift Console, the Pension Office's savings book, Hydroponics' mixing tank and the Vault's treasury desk.
 //
 // The page keeps the wallet and every transaction. The game (bunker/, built into website/bunker/) only says which
 // service somebody asked for, and is told what to react to; the two talk by message, same origin only
@@ -86,6 +86,20 @@
       <div class="fh-holder"><span>Tank attendant</span><b id="fh-name"></b></div>
       <p class="fh-intro">Pour ETH and CAPS into the company pool, and draw CAPS for every second you stay on the line. Bring only ETH or USDG if you like: the tank does the mixing.</p>
       <div data-slot="connect"></div><div data-slot="me"></div>
+    </div>
+  </section>
+
+  <section class="vd" id="vd" role="dialog" aria-label="The Treasury" tabindex="-1" hidden>
+    <header class="vd-top"><div class="vd-title"><b>The Treasury</b><span>Everything is counted</span></div><div data-slot="tag"></div><button type="button" class="bk-x" data-close aria-label="Close the treasury desk">Close</button></header>
+    <div class="vd-keys" role="tablist" aria-label="Treasury desk">
+      <button type="button" role="tab" data-tab="readout">Holdings</button><button type="button" role="tab" data-tab="auctions">Auctions</button><button type="button" role="tab" data-tab="ops">Operations</button>
+    </div>
+    <div class="vd-body" id="vd-body">
+      <div data-slot="readout"></div>
+      <p class="vd-word" data-for="auctions">The company pays USDG for everything it collects. What it asks in return falls every second. Hand it over at the right moment and the USDG is yours.</p>
+      <div data-slot="auctions"></div>
+      <p class="vd-word" data-for="ops">The company's money moves in steps, and somebody has to set them off. Anybody may.</p>
+      <div data-slot="ops"></div>
     </div>
   </section>
 </div>`.replace(/(\d)\.500/g, "$1.5"));
@@ -212,6 +226,9 @@
       ["connect", "#f-connect"], ["me", "#f-me"]],
       // The farm's code only reads the chain while its tab on the classic page is picked: it counts as picked while the tank is open.
       opened() { $("lpfarm").hidden = false; window.dispatchEvent(new Event("farm-shown")); }, closed() { $("lpfarm").hidden = !$("pension").hidden; } },
+    vault: { room: "vault", el: $("vd"), pieces: [["tag", "#ro-tag"], ["readout", "#v-readout"], ["auctions", "#v-auctions"], ["ops", "#v-ops"]],
+      // Pressing a tab makes the page read the chain again. The Reactor has a room of its own, so its tab isn't on the desk.
+      opened() { setTab(TABS.find(t => !$("v-" + t).hidden) || "readout"); }, closed() { $("fill-dlg").close(); } },
   };
   let open = null, borrowed = [], backTo = null;
   function borrow(s) {
@@ -307,10 +324,19 @@
     post({ type: "happened", what });
     const g = $("fh-glass"); g.classList.add("boil"); clearTimeout(boilOff); boilOff = setTimeout(() => g.classList.remove("boil"), 4000);
   }
-  // Both keep their own record on the chain of what each address did there.
+
+  // ---------- the treasury desk ----------
+  // Its three keys press the page's own tabs; the page's vault code does the rest, the fill panel included.
+  const TABS = ["readout", "auctions", "ops"], vd = $("vd");
+  function setTab(t) { $("v-tab-" + t).click(); vd.dataset.tab = t; vd.querySelectorAll(".vd-keys button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t)); $("vd-body").scrollTop = 0; }
+  vd.querySelectorAll(".vd-keys button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  const counted = what => post({ type: "happened", what });
+
+  // Who keeps a record on the chain of what each address did there, and where.
   const COUNTERS = {
     pension: { at: LIVE.pension, from: "Message from the Pension Office", done: stampBook },
     farm: { at: LIVE.farm && LIVE.farm.farm, from: "Message from Hydroponics", done: boil },
+    vault: { from: "Message from the Treasury", done: counted },
   };
   const counter = kind => COUNTERS[String(kind || "").split("-")[0]];
 
@@ -460,7 +486,7 @@
     ["Mine", [{ label: "Shift Console", note: "Take or schedule a shift, jackpot, your name, records", go: () => openService("shift", "take") }]],
     ["Pension Office", [{ label: "Employee Pension", note: "Your savings book: stake, claim, withdraw", go: () => openService("pension") }]],
     ["Hydroponics", [{ label: "Hazard Pay", note: "The mixing tank: zap in, stake LP, claim, withdraw", go: () => openService("farm") }]],
-    ["Vault", [old("The Vault", "Holdings, auctions, operations", "#vault")]],
+    ["Vault", [{ label: "The Treasury", note: "The treasury desk: holdings, auctions, operations", go: () => openService("vault") }]],
     ["Reactor Room", [old("Reactor bonds", "Bond, redeem, your notes", "/bonds")]],
     ["Lobby", [{ label: "Company radio", note: "Off", id: "dk-radio", go: () => $("radio-btn").click() },
       { label: "CAPS contract address", note: "Copy it", id: "dk-ca", go: () => { $("ca-addr").click(); $("dk-ca").querySelector("small").textContent = "Copied"; } },
@@ -533,8 +559,11 @@
   const KINDS = { "0xd95878c9": "take", "0x095ea7b3": "approve", "0x3593564c": "swap", "0x31b0459f": "claim", "0xff575e65": "order", "0x40e58ee5": "cancel", "0xc47f0027": "name" };
   // The pension's calls and the LP farm's look the same, so these only count when they go to one of the two.
   const STAKING = { "0xa694fc3a": "stake", "0x3d18b912": "claim", "0x2e1a7d4d": "withdraw", "0xe9fad8ee": "withdraw" };
+  // Filling an auction in USDG or in the asset itself, and running the maintenance: these calls are like no others.
+  const VAULT_KINDS = { "0xb4387ca9": "vault-fill", "0x445837f3": "vault-fill", "0xd0b775af": "vault-run" };
   const kindOf = tx => {
     const f = (tx.data || "").slice(0, 10), to = a => !!a && String(tx.to).toLowerCase() === a.toLowerCase();
+    if (VAULT_KINDS[f]) return VAULT_KINDS[f];
     for (const c in COUNTERS) if (to(COUNTERS[c].at)) return STAKING[f] ? c + "-" + STAKING[f] : "other";
     if (LIVE.farm && to(LIVE.farm.zap)) return f === "0x1cf2cc31" ? "farm-zap" : "other";
     return KINDS[f] || "other";
@@ -570,7 +599,8 @@
     "pension-stake": "Welcome to the pension, employee. Your CAPS are in the savings book.", "pension-claim": "Your USDG is in your wallet. Your seniority is untouched.",
     "pension-withdraw": "Your withdrawal went through. The CAPS are in your wallet.",
     "farm-zap": "Clocked in. Your liquidity is mixed, staked and on the line.", "farm-stake": "Your LP is on the line. Hazard pay starts now.",
-    "farm-claim": "Your hazard pay is in your wallet.", "farm-withdraw": "Your withdrawal went through. The LP is in your wallet.", other: "Your request went through.",
+    "farm-claim": "Your hazard pay is in your wallet.", "farm-withdraw": "Your withdrawal went through. The LP is in your wallet.",
+    "vault-fill": "Auction filled. The USDG is in your wallet and the asset is in the vault.", "vault-run": "Your maintenance request reached the chain. The list under Operations shows what is left to do.", other: "Your request went through.",
   };
   /** true: it went through. false: it reached the chain and failed. null: no sign of it yet. */
   async function outcome(n) {
@@ -591,7 +621,13 @@
     }
     if (n.kind === "approve") { const a = await read(n.to, "0xdd62ed3e" + pad(n.from) + n.spender); if (moved && a && n.amount && BigInt(a) >= BigInt("0x" + n.amount)) return true; }
     if (n.kind === "claim") { const o = await read(LIVE.mine, "0xe7452fbe" + pad(n.from)); return moved && o ? BigInt(o) === 0n : null; }
-    if (counter(n.kind) && n.block) {   // the pension and the farm note everything in and out under his address (a zap stakes for him, so it's there too)
+    if (n.kind === "vault-fill" && n.block) {   // a fill pays its USDG straight to him
+      if (!moved) return null;
+      const logs = await ask("eth_getLogs", [{ address: LIVE.usdg, topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", null, "0x" + pad(n.from)], fromBlock: n.block, toBlock: "latest" }]);
+      if (logs && logs.length) return true;
+      return logs && Date.now() - (n.movedAt || (n.movedAt = Date.now())) > 15000 ? false : null;
+    }
+    if (counter(n.kind) && counter(n.kind).at && n.block) {   // the pension and the farm note everything in and out under his address (a zap stakes for him, so it's there too)
       if (!moved) return null;
       const logs = await ask("eth_getLogs", [{ address: counter(n.kind).at, topics: [null, "0x" + pad(n.from)], fromBlock: n.block, toBlock: "latest" }]);
       if (logs && logs.length) return true;
@@ -622,7 +658,7 @@
         file.set(null);
         tell(r ? SAID[n.kind] : n.kind === "take" ? "Your request reached the mine but did not go through. Somebody may have taken the shift first. Check the price and try again."
           : "Your request reached the chain but did not go through.", { kind: r ? "good" : "bad", reset: here, about: n.kind });
-        if (r && counter(n.kind)) counter(n.kind).done(n.kind);
+        if (r && counter(n.kind) && n.kind !== "vault-run") counter(n.kind).done(n.kind);   // a maintenance run leaves no name behind, so nobody can say it was his
         if (r && n.kind === "take") post({ type: "happened", what: "shift-taken" });
         window.dispatchEvent(new Event("shift-taken"));   // the page reads its figures again
         return;
