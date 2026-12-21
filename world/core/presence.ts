@@ -1,0 +1,132 @@
+// Who is here, on which connection, and whether what they ask is possible from where they
+// stand. Nothing in this file is kept: after a restart everyone comes in again.
+import { FLOORS, ROOMS, PLACES, atDoor, linksOf, pastDoor, type BuiltId } from '../../bunker/src/roomData';
+import type { Dir, Look, Npc, Refusal } from '../protocol';
+import { seconds } from './clock';
+
+type Point = { x: number; y: number };
+
+export const GRACE = seconds(15);          // how long a lost connection keeps its place
+const SPEED = 3.4;                         // tiles a second, as the game walks
+const PER_TICK = (SPEED * 1.05) / seconds(1);
+const SLACK = 0.35;                        // rounding, and a first step on arrival
+const SAVED_UP = SPEED * 0.6 + SLACK;      // most he can have in hand: updates held up for 0.6 s
+const PASSAGE = 0.8;                       // past the middle of a passage: one update late
+export const REST_BETWEEN_JOURNEYS = seconds(2);
+
+export type Person = {
+  readonly key: string;                    // internal. Never leaves the world
+  readonly permanent: boolean;
+  readonly look: Look;
+  conn?: string;                           // undefined while the connection is lost
+  id: string;                              // what the room calls them, new with every visit
+  visit: number;
+  seq: number;
+  room: BuiltId;
+  x: number; y: number;
+  facing: Dir;
+  moving: boolean;
+  allowance: number;                       // tiles he may cover now
+  lostAt?: number;                         // tick the connection was lost
+  travelledAt?: number;
+  approach?: { npc: Npc; until: number };
+};
+
+export const built = (id: string): id is BuiltId => Object.prototype.hasOwnProperty.call(ROOMS, id);
+
+/** A room you can pick on the map: on the plan, built, on a floor that's open. */
+export const onTheMap = (id: string): id is BuiltId =>
+  PLACES.some((p) => p.id === id && !!p.room && FLOORS[p.floor]?.arrive !== undefined);
+
+function inside(outline: readonly (readonly [number, number])[], { x, y }: Point) {
+  let odd = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [ax, ay] = outline[i], [bx, by] = outline[j];
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) odd = !odd;
+  }
+  return odd;
+}
+
+/** On the room's floor, or in the way through one of its open doors. Furniture isn't checked. */
+export function standable(id: BuiltId, p: Point) {
+  const room = ROOMS[id];
+  if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
+  if (p.x >= 0 && p.x <= room.w && p.y >= 0 && p.y <= room.h && (!room.outline || inside(room.outline, p))) return true;
+  return linksOf(id).some((l) => {
+    const { out, along } = pastDoor(room, l.door, p);
+    return Math.abs(along) <= Math.min(l.door.half, l.back.half) && out > -1 && out <= l.gap / 2 + PASSAGE;
+  });
+}
+
+/** Through a doorway: where that leaves you in the next room, or why you can't. */
+export function through(from: BuiltId, to: string, p: Point): { room: BuiltId; at: Point } | Refusal {
+  const link = linksOf(from).find((l) => l.to === to);
+  if (!link || !built(to)) return 'closed';
+  const { out, along } = pastDoor(ROOMS[from], link.door, p), half = Math.min(link.door.half, link.back.half);
+  if (Math.abs(along) > half || out < -1) return 'too-far';
+  // The same spot, in the next room's tiles, no further back than the middle of the passage.
+  const there = pastDoor(ROOMS[to], link.back, { x: p.x - link.offset.x, y: p.y - link.offset.y });
+  return { room: to, at: atDoor(ROOMS[to], link.back, Math.min(there.out, link.gap / 2), Math.max(-half, Math.min(half, there.along))) };
+}
+
+/** Everyone in the bunker, by key and by connection. */
+export class Presence {
+  #people = new Map<string, Person>();
+  #conns = new Map<string, Person>();
+
+  get all(): Iterable<Person> { return this.#people.values(); }
+  get connections() { return [...this.#conns.keys()]; }
+  get(key: string) { return this.#people.get(key); }
+  on(conn: string) { return this.#conns.get(conn); }
+  in(room: string) { return [...this.#people.values()].filter((p) => p.room === room); }
+
+  add(who: Pick<Person, 'key' | 'permanent' | 'look'>, conn: string, id: string, room: BuiltId): Person {
+    const { x, y } = ROOMS[room].spawn;
+    const p: Person = { ...who, conn, id, visit: 1, seq: 0, room, x, y, facing: 'S', moving: false, allowance: SLACK };
+    this.#people.set(p.key, p);
+    this.#conns.set(conn, p);
+    return p;
+  }
+
+  /** Put someone in a room: a new visit under a new name, and the speed check starts again there. */
+  arrive(p: Person, id: string, room: BuiltId, at: Point) {
+    Object.assign(p, { id, room, x: at.x, y: at.y, moving: false, allowance: SLACK, approach: undefined });
+    p.visit++;
+  }
+
+  /** Hand someone to a new connection. Returns the one it replaces, if it was still up. */
+  connect(p: Person, conn: string) {
+    const old = p.conn;
+    if (old !== undefined) this.#conns.delete(old);
+    p.conn = conn;
+    p.seq = 0;
+    p.lostAt = undefined;
+    this.#conns.set(conn, p);
+    return old;
+  }
+
+  lose(p: Person, tick: number) {
+    if (p.conn !== undefined) this.#conns.delete(p.conn);
+    Object.assign(p, { conn: undefined, lostAt: tick, moving: false, approach: undefined });
+  }
+
+  remove(p: Person) {
+    if (p.conn !== undefined) this.#conns.delete(p.conn);
+    this.#people.delete(p.key);
+  }
+
+  /** One tick of walking saved up. */
+  tick() {
+    for (const p of this.#people.values()) p.allowance = Math.min(SAVED_UP, p.allowance + PER_TICK);
+  }
+
+  move(p: Person, to: Point, facing: Dir, moving: boolean): Refusal | undefined {
+    if (!standable(p.room, to)) return 'out-of-bounds';
+    const far = Math.hypot(to.x - p.x, to.y - p.y);
+    if (far > p.allowance) return 'too-fast';
+    p.allowance -= far;
+    p.x = to.x; p.y = to.y;
+    p.facing = facing; p.moving = moving;
+    return undefined;
+  }
+}
