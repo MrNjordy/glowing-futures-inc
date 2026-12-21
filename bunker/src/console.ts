@@ -2,8 +2,8 @@ import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
 import { type Company, companyFeed } from './company';
 import { C, text } from './decor';
-import { type Pt, box, poly, put, rng, standing } from './draw';
-import { HH, HW, iso } from './iso';
+import { box, onFront, poly, put, rng, standing } from './draw';
+import { iso } from './iso';
 import { onHappening, panel, service } from './site';
 
 // The Shift Console in the Mine: where a shift is reported for. This file is only how it
@@ -20,12 +20,6 @@ export const CONSOLE = { gx: 6.3, gy: 6.75, w: 2, h: 0.8, spot: { x: 7.3, y: 8.2
 const TALL = 150, PAD = 14, FT = 70; // FT: drawing units a tile, on its front
 const DESK = 58, BACK = 0.42;        // the desk's height, px; how deep the upright part is, tiles
 const SCREEN = { u: 0.16, w: 1.16, z: 74, h: 56 };
-
-/** Draw on a face that looks toward him (v = const): x along it in units of FT a tile, y down from the floor line. */
-function onFront(ctx: CanvasRenderingContext2D, P: (u: number, v: number, z?: number) => Pt, v: number, draw: () => void) {
-  const [x, y] = P(0, v, 0);
-  ctx.save(); ctx.transform(HW / FT, HH / FT, 0, 1, x, y); draw(); ctx.restore();
-}
 
 function paintConsole() {
   const { w, h } = CONSOLE, s = standing(w, h, TALL, PAD), { ctx, P } = s, rand = rng(19);
@@ -98,7 +92,7 @@ export class ShiftConsole {
     this.draw();
     const stop = companyFeed((c) => { this.data = c; this.draw(); });
     scene.life.addEventListener('abort', stop, { once: true });
-    onHappening(() => { this.spin = 6; }, scene.life);
+    onHappening((what) => { if (what.startsWith('shift')) this.spin = 6; }, scene.life);
   }
 
   /** Whether somebody has just taken the shift (the borer works harder for a moment). */

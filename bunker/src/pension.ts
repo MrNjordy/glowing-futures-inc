@@ -6,6 +6,7 @@ import { cutWest } from './doors';
 import { audio, soundOn } from './sound';
 import type { BunkerScene } from './BunkerScene';
 import { type RoomContent, doorOn } from './rooms';
+import { SavingsCounter } from './savings';
 
 // The Pension Office: a quiet, cosy old savings office, warm and a little sleepy. Worn
 // herringbone wood under a long faded green runner; dark wood panelling below, faded
@@ -17,8 +18,8 @@ import { type RoomContent, doorOn } from './rooms';
 // The landmark: the brass seniority clock on the back wall, showing time served, marked
 // DAY 0 · 1x to DAY 28 · 3x, its pendulum swinging slowly (a soft tick with the sound on):
 // PATIENCE IS PAID. Walls of small numbered brass drawers either side, one a little open
-// with a bottle cap showing. The floor in front of the clock is kept clear for the counter
-// to come. The vault's door, a heavy square bank door (src/doors.ts), is in the left wall.
+// with a bottle cap showing. In front of the clock stands the savings counter
+// (src/savings.ts). The vault's door, a heavy square bank door (src/doors.ts), is in the left wall.
 
 const FT = 70, U = 100;
 const W = 11, H = 9, WALL_H = 280; // snug
@@ -33,6 +34,7 @@ const RUNNER = { gy: 5.6, half: 0.62 };
 export class Pension implements RoomContent {
   private pendulum!: Phaser.GameObjects.Image;
   private lastSide = 0;
+  private counter!: SavingsCounter;
 
   *build(scene: BunkerScene): Generator<void, void> {
     const rand = rng(83), room = scene.room, vd = doorOn(room.id, 'west')!;
@@ -86,6 +88,9 @@ export class Pension implements RoomContent {
     scene.addLamp({ x: lampAt.x, y: lampAt.y - 90 }, lampAt, 0xffd890, { radius: 300, intensity: 1.1, pool: 1.3, poolAlpha: 0.14, halo: false, steady: true });
     scene.add.image(lampAt.x + 4, lampAt.y - 82, 'glow').setTint(0xa8ff8a).setBlendMode(Phaser.BlendModes.ADD).setScale(0.22, 0.1).setAlpha(0.55).setDepth(5000);
 
+    this.counter = new SavingsCounter(scene);
+    yield;
+
     // A bench for the patient, under the drawers on the right.
     const bench = paintBench();
     put(scene, 'penBench', bench.c);
@@ -111,7 +116,8 @@ export class Pension implements RoomContent {
     scene.addLamp({ x: ef.x, y: ef.y - 220 }, ef, 0xffe0b0, { radius: 420, intensity: 0.7, pool: 1.5, poolAlpha: 0.05, halo: false, steady: true });
   }
 
-  update(_dt: number, time: number) {
+  update(dt: number, time: number) {
+    this.counter?.update(dt);
     // Two seconds a swing; a tick at each end.
     const s = Math.sin((time / 1000) * Math.PI);
     this.pendulum.setRotation(s * 0.11);

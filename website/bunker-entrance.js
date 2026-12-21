@@ -1,5 +1,5 @@
-// The bunker as the website's entrance: the landing's door, the game in its frame, the Service Desk, and the Mine's
-// Shift Console.
+// The bunker as the website's entrance: the landing's door, the game in its frame, the Service Desk, the Mine's
+// Shift Console and the Pension Office's savings book.
 //
 // The page keeps the wallet and every transaction. The game (bunker/, built into website/bunker/) only says which
 // service somebody asked for, and is told what to react to; the two talk by message, same origin only
@@ -63,9 +63,22 @@
       <div class="mc-small" data-slot="hint"></div>
     </div>
   </section>
+
+  <section class="pb" id="pb" role="dialog" aria-label="Savings Book" tabindex="-1" hidden>
+    <header class="pb-top"><div class="pb-title"><b>Savings Book</b><span>Employee Pension</span></div><div data-slot="tag"></div><div data-slot="how"></div><button type="button" class="bk-x" data-close aria-label="Close the savings book">Close</button></header>
+    <div class="pb-fund"><div data-slot="total"></div><div data-slot="paid"></div><div data-slot="apr"></div></div>
+    <div class="pb-book">
+      <div class="pb-holder"><span>Account holder</span><b id="pb-name"></b></div>
+      <div class="pb-ladder" id="pb-ladder"><span>Patience is paid</span><ol>
+        <li data-x="1"><b>1x</b><small>Day 0</small></li><li data-x="1.5"><b>1.5x</b><small>Day 3</small></li><li data-x="2"><b>2x</b><small>Day 7</small></li><li data-x="2.5"><b>2.5x</b><small>Day 14</small></li><li data-x="3"><b>3x</b><small>Day 28</small></li></ol></div>
+      <p class="pb-intro">Put your CAPS in the book and draw USDG from every shift worked at the mine. The longer they stay, the more they earn.</p>
+      <div data-slot="connect"></div><div data-slot="me"></div>
+      <div class="pb-stamp" id="pb-stamp" aria-hidden="true"></div>
+    </div>
+  </section>
 </div>`.replace(/(\d)\.500/g, "$1.5"));
   document.body.append(root);
-  const slip = make(`<div class="slip" id="slip" role="status" hidden><b>Message from the mine</b><p id="slip-t"></p><div><button type="button" id="slip-reset" hidden>Restart the console</button><button type="button" id="slip-ok">Understood</button></div></div>`);
+  const slip = make(`<div class="slip" id="slip" role="status" hidden><b id="slip-from">Message from the mine</b><p id="slip-t"></p><div><button type="button" id="slip-reset" hidden>Restart the console</button><button type="button" id="slip-ok">Understood</button></div></div>`);
   document.body.append(slip);
 
   // ---------- the game in its frame ----------
@@ -139,7 +152,7 @@
     const m = e.data;
     if (m.type === "ready") { ready = true; clearTimeout(slow); if (open || !$("dk").hidden) cover(); }
     else if (m.type === "figures") figures();
-    else if (m.type === "employee") { employee = String(m.name || "").trim().slice(0, 30); nameplate(); who(); }
+    else if (m.type === "employee") { employee = String(m.name || "").trim().slice(0, 30); nameplate(); readBook(); who(); }
     else if (m.type === "service") openService(m.id);
     else if (m.type === "creator") { atCreator = true; tellCreator(); }
     else if (m.type === "connect") { if (window.GFWallet) window.GFWallet.open(); }
@@ -179,6 +192,9 @@
       ["worker", "#t-worker", ".cell"], ["jackpot", "#t-jp"], ["quote", "#m-take .m-quote"], ["message", "#m-msg", ".p-amount"], ["name", "#m-name-box"],
       ["pay", "#m-take .m-pay-with"], ["go", "#m-go"], ["status", "#m-status"], ["owed", "#m-owed"], ["hint", "#m-hint"],
       ["sched", "#m-sched"], ["records", "#s-records"], ["board", "#board"]] },
+    pension: { room: "pension", el: $("pb"), pieces: [
+      ["tag", "#p-tag"], ["how", "#pension .howto-link"], ["total", "#p-total", ".cell"], ["paid", "#p-paid", ".cell"], ["apr", "#p-apr", ".cell"],
+      ["connect", "#p-connect"], ["me", "#p-me"]] },
   };
   let open = null, borrowed = [], backTo = null;
   function borrow(s) {
@@ -193,9 +209,9 @@
 
   function showService(id) {
     if (id === open) return;
-    if (open) { SERVICES[open].el.hidden = true; giveBack(); classicName(); }
+    if (open) { SERVICES[open].el.hidden = true; giveBack(); if (open === "shift") classicName(); }
     open = id;
-    if (id) { closeDesk(); borrow(SERVICES[id]); SERVICES[id].el.hidden = false; readMode(); nameplate(); SERVICES[id].el.focus({ preventScroll: true }); }
+    if (id) { closeDesk(); borrow(SERVICES[id]); SERVICES[id].el.hidden = false; readMode(); nameplate(); readBook(); SERVICES[id].el.focus({ preventScroll: true }); }
     cover(); if (!id) focusGame();
   }
   /** Open a service from the game or the Service Desk: he's taken to its room, its screen opens over it. */
@@ -248,6 +264,24 @@
   readLever();
   window.addEventListener("shift-taken", () => { if (/^> Welcome/.test($("m-status").textContent)) post({ type: "happened", what: "shift-taken" }); });
 
+  // ---------- the savings book ----------
+  // The page's pension code fills in every figure; the book adds whose it is, and marks the seniority he has reached.
+  function readBook() {
+    const name = employee || onChain() || (account ? window.GFNames.short(account) : "Not identified yet");
+    if ($("pb-name").textContent !== name) $("pb-name").textContent = name;
+    const has = account ? parseFloat($("p-mult").textContent) || 0 : 0;
+    $("pb-ladder").querySelectorAll("li").forEach(li => { const x = +li.dataset.x; li.classList.toggle("done", x <= has); li.toggleAttribute("aria-current", x === has); });
+  }
+  new MutationObserver(readBook).observe($("p-mult"), { childList: true, characterData: true, subtree: true });
+  const STAMPS = { "pension-stake": "Paid in", "pension-claim": "Paid out", "pension-withdraw": "Withdrawn" };
+  let stampOff = 0;
+  /** Something went through at the counter: the room hears of it, and the book is stamped. */
+  function stampBook(what) {
+    post({ type: "happened", what });
+    const s = $("pb-stamp"); s.textContent = STAMPS[what]; s.classList.remove("on"); void s.offsetWidth; s.classList.add("on");
+    clearTimeout(stampOff); stampOff = setTimeout(() => s.classList.remove("on"), 5000);
+  }
+
   // ---------- his name ----------
   // The name on the terminal is his employee's, from the creator (the game says who he is). Others only see it once it is
   // saved on the chain, one confirmation in the wallet: the page's own name form does that, filled in and pressed from here.
@@ -272,7 +306,7 @@
   }
   setInterval(nameplate, 1000);
   new MutationObserver(nameplate).observe($("m-name-note"), { childList: true, characterData: true, subtree: true });
-  window.addEventListener("names-change", () => { nameplate(); who(); tellCreator(); });
+  window.addEventListener("names-change", () => { nameplate(); readBook(); who(); tellCreator(); });
   $("mc-emp-put").addEventListener("click", () => $("m-name-save").click());
   $("mc-emp-edit").addEventListener("click", () => openCreator());
   /** The employee creator, in the game's frame. Afterwards he's back where he was. */
@@ -392,7 +426,7 @@
   const DESK = [
     ["You", [{ label: "Your employee", note: "Create one", id: "dk-emp", go: () => openCreator() }]],
     ["Mine", [{ label: "Shift Console", note: "Take or schedule a shift, jackpot, your name, records", go: () => openService("shift", "take") }]],
-    ["Pension Office", [old("Employee Pension", "Stake, claim, withdraw", "#pension")]],
+    ["Pension Office", [{ label: "Employee Pension", note: "Your savings book: stake, claim, withdraw", go: () => openService("pension") }]],
     ["Hydroponics", [old("Hazard Pay", "Zap in, stake LP, claim, withdraw", "#farm")]],
     ["Vault", [old("The Vault", "Holdings, auctions, operations", "#vault")]],
     ["Reactor Room", [old("Reactor bonds", "Bond, redeem, your notes", "/bonds")]],
@@ -422,7 +456,7 @@
   $("dk-connect").addEventListener("click", () => window.GFWallet && window.GFWallet.open());
   window.addEventListener("wallet-change", e => {
     const a = e.detail.address; if (a !== account) { account = a; readKept(a); tellCreator(); }
-    who(); nameplate();
+    who(); nameplate(); readBook();
     $("dk-connect").textContent = a ? "Wallet" : "Connect wallet";
   });
 
@@ -465,13 +499,16 @@
   }
   const read = (to, data) => ask("eth_call", [{ to, data }, "latest"]);
   const KINDS = { "0xd95878c9": "take", "0x095ea7b3": "approve", "0x3593564c": "swap", "0x31b0459f": "claim", "0xff575e65": "order", "0x40e58ee5": "cancel", "0xc47f0027": "name" };
+  // The pension's calls look the same as the LP farm's, so these only count when they go to the pension.
+  const PENSION_KINDS = { "0xa694fc3a": "pension-stake", "0x3d18b912": "pension-claim", "0x2e1a7d4d": "pension-withdraw", "0xe9fad8ee": "pension-withdraw" };
+  const kindOf = tx => { const f = (tx.data || "").slice(0, 10); return (LIVE.pension && String(tx.to).toLowerCase() === LIVE.pension.toLowerCase() ? PENSION_KINDS[f] : KINDS[f]) || "other"; };
 
   const waiting = new Map();   // the requests this page is still holding an answer for
   function keepNote() {
     const w = window.GFWallet; if (!w || w.noted) return;
     const send = w.send.bind(w); w.noted = true;
     w.send = tx => {
-      const from = w.address(), note = { id: Date.now() + "-" + Math.random().toString(36).slice(2, 7), at: Date.now(), kind: KINDS[tx.data && tx.data.slice(0, 10)] || "other",
+      const from = w.address(), note = { id: Date.now() + "-" + Math.random().toString(36).slice(2, 7), at: Date.now(), kind: kindOf(tx),
         to: tx.to, from, epoch: LIVE.epoch, spender: tx.data && tx.data.slice(10, 74), amount: tx.data && tx.data.slice(74, 138) };
       waiting.set(note.id, note);
       if (from) {
@@ -482,7 +519,7 @@
         });
       }
       const over = () => { waiting.delete(note.id); const f = file.get(); if (f && f.id === note.id) file.set(null); if (telling === note.id) hush(); };
-      return send(tx).then(h => { over(); return h; }, e => { over(); throw e; });
+      return send(tx).then(h => { over(); if (STAMPS[note.kind]) stampBook(note.kind); return h; }, e => { over(); throw e; });
     };
   }
   window.addEventListener("wallet-ready", keepNote); keepNote();
@@ -492,7 +529,9 @@
     approve: "Your approval went through. One step is left: do the same again to finish.",
     swap: "Your ETH was changed into USDG, and the USDG is in your wallet. Pick USDG and take the shift again to finish.",
     claim: "Your pay from the last shift is in your wallet.",
-    order: "Your request went through. Check your scheduled shifts.", cancel: "Your cancellation went through.", name: "Your new name is on file.", other: "Your request went through.",
+    order: "Your request went through. Check your scheduled shifts.", cancel: "Your cancellation went through.", name: "Your new name is on file.",
+    "pension-stake": "Welcome to the pension, employee. Your CAPS are in the savings book.", "pension-claim": "Your USDG is in your wallet. Your seniority is untouched.",
+    "pension-withdraw": "Your withdrawal went through. The CAPS are in your wallet.", other: "Your request went through.",
   };
   /** true: it went through. false: it reached the chain and failed. null: no sign of it yet. */
   async function outcome(n) {
@@ -513,10 +552,17 @@
     }
     if (n.kind === "approve") { const a = await read(n.to, "0xdd62ed3e" + pad(n.from) + n.spender); if (moved && a && n.amount && BigInt(a) >= BigInt("0x" + n.amount)) return true; }
     if (n.kind === "claim") { const o = await read(LIVE.mine, "0xe7452fbe" + pad(n.from)); return moved && o ? BigInt(o) === 0n : null; }
+    if (STAMPS[n.kind] && n.block) {   // the pension notes every payment in and out under his address
+      if (!moved) return null;
+      const logs = await ask("eth_getLogs", [{ address: LIVE.pension, topics: [null, "0x" + pad(n.from)], fromBlock: n.block, toBlock: "latest" }]);
+      if (logs && logs.length) return true;
+      return logs && Date.now() - (n.movedAt || (n.movedAt = Date.now())) > 15000 ? false : null;
+    }
     return moved ? true : null;
   }
   let telling = null, turn = 0;
   function tell(words, o) {
+    $("slip-from").textContent = o && STAMPS[o.about] ? "Message from the Pension Office" : "Message from the mine";
     $("slip-t").textContent = words; slip.dataset.kind = (o && o.kind) || ""; $("slip-reset").hidden = !(o && o.reset); $("slip-ok").hidden = !!(o && o.busy); slip.hidden = false;
   }
   function hush() { slip.hidden = true; telling = null; turn++; setTimeout(meet, 400); }
@@ -528,7 +574,7 @@
     if (telling === n.id) return;
     telling = n.id;
     const mine = ++turn, until = Date.now() + 120000, wait = ms => new Promise(ok => setTimeout(ok, ms));
-    if (!here) tell("Checking what became of your last request.", { busy: true });
+    if (!here) tell("Checking what became of your last request.", { busy: true, about: n.kind });
     while (Date.now() < until) {
       const r = await outcome(n).catch(() => null);
       if (mine !== turn) return;
@@ -536,7 +582,8 @@
         if (here) { await wait(6000); if (mine !== turn || !waiting.has(n.id)) return; }   // its own answer may be a moment behind
         file.set(null);
         tell(r ? SAID[n.kind] : n.kind === "take" ? "Your request reached the mine but did not go through. Somebody may have taken the shift first. Check the price and try again."
-          : "Your request reached the chain but did not go through.", { kind: r ? "good" : "bad", reset: here });
+          : "Your request reached the chain but did not go through.", { kind: r ? "good" : "bad", reset: here, about: n.kind });
+        if (r && STAMPS[n.kind]) stampBook(n.kind);
         if (r && n.kind === "take") post({ type: "happened", what: "shift-taken" });
         window.dispatchEvent(new Event("shift-taken"));   // the page reads its figures again
         return;
@@ -546,7 +593,7 @@
     }
     if (here) { telling = null; return; }
     file.set(null);
-    tell("No sign of your last request on the chain. If your wallet shows no transaction, nothing was sent. If it is still waiting there, confirm or reject it first.", { kind: "bad" });
+    tell("No sign of your last request on the chain. If your wallet shows no transaction, nothing was sent. If it is still waiting there, confirm or reject it first.", { kind: "bad", about: n.kind });
   }
   const left = file.get();
   if (left && left.from && Date.now() - left.at < HOUR) lookUp(left, false); else if (left) file.set(null);

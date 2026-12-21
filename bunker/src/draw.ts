@@ -35,4 +35,8 @@ export function box(ctx: CanvasRenderingContext2D, P: (u: number, v: number, z?:
   poly(ctx, [P(u1, v0, z0), P(u1, v1, z0), P(u1, v1, z1), P(u1, v0, z1)], col[2]);
   poly(ctx, [P(u0, v0, z1), P(u1, v0, z1), P(u1, v1, z1), P(u0, v1, z1)], col[0]);
 }
-
+/** Draw on a face that looks toward him (v = const): x along it at 70 units a tile, y down from the floor line. */
+export function onFront(ctx: CanvasRenderingContext2D, P: (u: number, v: number, z?: number) => Pt, v: number, draw: () => void) {
+  const [x, y] = P(0, v, 0);
+  ctx.save(); ctx.transform(HW / 70, HH / 70, 0, 1, x, y); draw(); ctx.restore();
+}

@@ -408,7 +408,10 @@ picture and is remembered on the device.
   help, it goes back and stays.
 - The rooms next door are made in smaller pieces with a few free frames between them, and the
   glow round everything usable is drawn in advance. So a room's builder should `yield` often.
-- The staff are drawn once, as the game loads (`src/ready.ts`), and kept. Someone walking by
+- The room shows as soon as the player's own sheet is there. The staff, the cat and Doris's walk are
+  fetched after that (`src/later.ts`), and the staff drawn a piece at a time (`src/ready.ts`), then
+  kept on a phone. The game loads the uniforms as WebP: after `tools/shift-suit.mjs`, run
+  `node tools/web-sheets.mjs`. Someone walking by
   has a new glow drawn a few times a second, not every frame.
 - `?speed` shows the numbers: frame rate, the game's own time, drawing size, lights, pictures
   in memory, and the slowest frames through and after the last door. START OVER clears them.

@@ -6,11 +6,12 @@ const ALLOWED = new Set([
   "eth_getBalance", "eth_getCode", "eth_getTransactionCount", "eth_estimateGas", "eth_gasPrice",
   "eth_maxPriorityFeePerGas", "eth_feeHistory", "eth_getBlockByNumber", "eth_getTransactionByHash", "eth_getTransactionReceipt",
 ]);
-// eth_getLogs is limited to these events over a bounded block range: the Mine's Mined event (message board)
-// and the Jackpot's JackpotWon event (last winner).
+// eth_getLogs is limited to these events over a bounded block range: the Mine's Mined event (message board),
+// the Jackpot's JackpotWon event (last winner) and the pension's RewardPaid event (USDG distributed).
 const LOG_FILTERS = [
   ["0x01afa96afccde2039073039b00a9631b74ae7465", "0x1370903d27242f38e218dd67602b91c750a7d6ad0fbd80f0e3a1e8eed7e9c6b6"],
   ["0xfa7ecd27051281fcef2b7f39be9af8d3075222e8", "0xf75adeadf04a8ca4130d3774f98bdb151c71b80eb8ee92a224bced1c538e9408"],
+  ["0xf9bf69282d7c1918bc41148d4fb37c2469b2fa1c", "0xe2403640ba68fed3a2f88b7557551d1993f84b99bb10ff833f0cf8db0c5e0486"],
 ];
 const MAX_SPAN = 200000;
 function okCall(c) {

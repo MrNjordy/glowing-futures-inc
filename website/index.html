@@ -1588,6 +1588,9 @@ const LIVE = {
   jackpot: "0xFA7ecd27051281fcEF2b7f39be9Af8D3075222E8",
   splitter: "0xF0B86628962695C6cb2d8c4f01e711E3fef3A264",   // Fee Splitter: the jackpot's share waits here until distributed
   pension: "0xf9Bf69282d7C1918bc41148d4fB37C2469b2fa1c",
+  // The USDG claimed from the pension up to a block (6 decimals), so a visit only has to read what came after.
+  // Raise it now and then (tools/bunker-preview/pension-paid.mjs prints it).
+  pensionRead: { to: 143000000, paid: "212289096" },
   farm: { farm: "0x76f7Ee32D087BA5B1F26e4a48BA6978b4EE7113E", zap: "0x22059592c1ff854b2Ee85BaBdc394A75b130ABf8" },   // Hazard Pay: LP Farm + LP Zap (deployed 12 Dec 2026)
   reactor: { bonds: "0x7195135225446B85d47C45F67467c0Df1216867c", vault: "0x789c84C2c4F0d0813f19F3C6Cd971C0652d9749E" },   // Reactor Bonds + Reactor Vault (deployed 11 Dec 2026)
   jackpotFromBlock: 126027533,   // Jackpot deployment block
@@ -3263,16 +3266,17 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   // Paid to pensioners: USDG already claimed (RewardPaid events) plus what stakers have earned and not claimed yet
   // (USDG on record minus what is still to stream). Counts up every second while the stream runs.
   const PENSION_FROM = 126079289, REWARD_PAID = "0xe2403640ba68fed3a2f88b7557551d1993f84b99bb10ff833f0cf8db0c5e0486";
-  let claimedTotal = null, claimedTo = PENSION_FROM - 1, paidBusy = false;
+  // Starts from LIVE.pensionRead and keeps what it has read, so a refused request only repeats its own part.
+  let claimedTotal = null, paidBusy = false, claimedTo = LIVE.pensionRead ? LIVE.pensionRead.to : PENSION_FROM - 1, claimedSum = BigInt(LIVE.pensionRead ? LIVE.pensionRead.paid : 0);
   async function loadPaid() {
     if (paidBusy) return; paidBusy = true;
     try {
-      for (const url of [...LIVE.rpcs].reverse()) {   // the public endpoint first: the private one allows only tiny log ranges
+      for (const url of [...LIVE.rpcs].reverse()) {   // the public endpoint first, the site's own when that refuses
         try {
           const h = await (await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
             body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }) })).json();
-          const head = parseInt(h.result, 16) - 64; if (!(head > claimedTo)) break;
-          let sum = claimedTotal || 0n, from = claimedTo + 1, ok = true;
+          const head = parseInt(h.result, 16) - 64; if (!head) continue;
+          let from = claimedTo + 1, ok = true;
           while (from <= head && ok) {
             const batch = [];
             for (let b = from, i = 0; b <= head && i < 20; b += 200000, i++)
@@ -3281,11 +3285,11 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
             const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
             const j = r.ok ? await r.json() : null;
             if (!Array.isArray(j) || j.length !== batch.length || j.some(x => !Array.isArray(x.result))) { ok = false; break; }
-            j.forEach(x => x.result.forEach(l => { sum += BigInt(l.data.slice(0, 66)); }));
-            from = Math.min(head, from + batch.length * 200000 - 1) + 1;
+            j.forEach(x => x.result.forEach(l => { claimedSum += BigInt(l.data.slice(0, 66)); }));
+            from = Math.min(head, from + batch.length * 200000 - 1) + 1; claimedTo = from - 1;
           }
           if (!ok) continue;
-          claimedTotal = sum; claimedTo = head; showPaid(); break;
+          claimedTotal = claimedSum; showPaid(); break;
         } catch (e) { /* next endpoint */ }
       }
     } finally { paidBusy = false; }
