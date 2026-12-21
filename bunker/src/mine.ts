@@ -5,6 +5,7 @@ import { HH, HW, iso } from './iso';
 import { type Pt, canvas, poly, put, rng, standing } from './draw';
 import { Elevator, cutLift } from './elevator';
 import type { BunkerScene } from './BunkerScene';
+import { ShiftConsole } from './console';
 import type { RoomContent } from './rooms';
 
 // Mine Shaft No. 1, down the elevator: a cave cut into the rock, nothing like the Lobby.
@@ -20,7 +21,8 @@ import type { RoomContent } from './rooms';
 // The landmark, at the back: the old deep borer that dug the place, half buried in the
 // rock face, our badge on its side, its bit still slowly turning, bottle caps glinting
 // in the rock round it (a few big ones half dug out) and a heap of loose ones under the
-// bit, just dug up. The middle is left clear for a desk and a shift terminal.
+// bit, just dug up. In the middle stands the Shift Console (src/console.ts), where a shift
+// is reported for.
 
 const FT = 70, K = HH / HW, SX = HW / FT;
 const WALL_H = 280;
@@ -62,6 +64,7 @@ export class Mine implements RoomContent {
   private veins: Phaser.GameObjects.Image[] = [];
   private glints: { img: Phaser.GameObjects.Image; t: number; next: number }[] = [];
   private redraw = 0;
+  private desk!: ShiftConsole;
 
   static preload(scene: Phaser.Scene) { scene.load.image('mineLogo', logoUrl); }
 
@@ -169,6 +172,8 @@ export class Mine implements RoomContent {
 
     // The elevator, the same car as upstairs.
     new Elevator(scene, ELEV);
+    yield;
+    this.desk = new ShiftConsole(scene);
 
     yield;
     // Light: work lamps hanging on their cords from the rock overhead, pools of warm
@@ -204,7 +209,8 @@ export class Mine implements RoomContent {
   }
 
   update(dt: number, time: number) {
-    this.turn += dt * 0.55;
+    this.desk.update(dt);
+    this.turn += dt * (this.desk.busy ? 2.6 : 0.55); // (harder for a moment, for whoever has just taken the shift)
     if ((this.redraw -= dt) <= 0) { this.redraw = 1 / 30; this.drawBit(); }
     const pulse = 0.55 + 0.25 * Math.sin(time / 900) + 0.08 * Math.sin(time / 210);
     for (const v of this.veins) v.setAlpha(pulse);

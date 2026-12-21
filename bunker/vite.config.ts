@@ -4,6 +4,8 @@ import { defineConfig } from 'vite';
 // The purchased pack stays outside public/ and dist/. Only local development
 // may request it. A production build uses the game's built-in placeholders.
 export default defineConfig(({ command }) => ({
+  // Everything by relative address: the website serves the game from /bunker/.
+  base: './',
   publicDir: 'public',
   define: {
     __LOCAL_PACK__: command === 'serve' && existsSync('assets/pvgames'),

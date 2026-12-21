@@ -1,0 +1,78 @@
+/* The speaker plate sits just above the lower edge of the scene. */
+dialog.morale[open] {
+  --gap: max(18px, env(safe-area-inset-bottom));
+  --brass: linear-gradient(175deg, #ffe2a0, #dfaa51 52%, #f6c878 88%, #b67d38);
+  position: fixed; inset: auto 0 calc(100vh - var(--offset) - var(--available) + var(--gap));
+  margin: 0 auto; padding: 0 20px 14px; box-sizing: border-box;
+  width: min(860px, 94vw); height: clamp(224px, 28vh, 258px); max-height: none;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; overflow: visible;
+  color: #fff2d5; font: 18px/1.4 system-ui, sans-serif;
+  background: linear-gradient(165deg, #1f504bf7, #103532fa 55%, #102b29f7);
+  border: 2px solid #ecb65e; border-radius: 12px;
+  box-shadow: 0 0 0 3px #102421, inset 0 0 0 4px #092824, inset 0 0 0 5px #40736a, 0 10px 34px #030f0c80;
+  animation: morale-arrive .28s ease-out; touch-action: pan-y;
+}
+@keyframes morale-arrive { from { transform: translateY(32px); opacity: 0; } }
+.morale::backdrop { background: linear-gradient(transparent 55%, #03151178); }
+body:has(.morale[open]) #hud > :not(.room-hud) { opacity: 0; }
+.morale header, .morale nav, .morale form { display: flex; align-items: center; gap: 10px; }
+.morale header { margin-top: -15px; justify-content: space-between; }
+.morale .plate {
+  background: var(--brass); color: #202f27; border: 2px solid #604522;
+  box-shadow: 0 2px 0 #071b19, inset 0 0 0 1px #ffe1a2;
+  border-radius: 5px; display: flex; align-items: center; gap: 12px;
+  padding: 6px 10px; font: bold 12px/1.1 monospace; letter-spacing: 1px;
+}
+.morale .plate::before, .morale .plate::after {
+  content: ''; width: 7px; height: 7px; border-radius: 50%;
+  background: linear-gradient(135deg,#936831 42%,#4a351f 43% 56%,#ac8045 57%);
+  box-shadow: 0 1px #ffe09a;
+}
+.morale strong { font: bold 23px/1 'Pixelify Sans', monospace; letter-spacing: 0; }
+.morale section { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #be974f transparent; padding: 0 3px; }
+.morale p { margin: 5px 0; overflow-wrap: anywhere; }
+.morale p:not(:last-child) { color: #bdd2c5; font-size: 15px; }
+.morale p.visitor { color: #ffce80; }
+.morale .visitor::before { content: 'YOU · '; font: bold 13px monospace; }
+.morale .typing { cursor: pointer; }
+.morale .typing::after { content: '▍'; color: var(--gold); }
+.morale button, .morale input {
+  font: 600 15px system-ui; color: inherit; min-height: 40px; box-sizing: border-box;
+  border-radius: 5px; padding: 5px 13px; border: 1px solid #a9814b;
+}
+.morale button { background: #163934; cursor: pointer; }
+.morale header button { border-color: #dbad61; border-radius: 20px; }
+.morale nav { border-top: 1px solid #538075; padding: 5px 0; gap: 4px; }
+.morale nav button { background: transparent; border: 0; color: #ffd28a; padding: 3px 8px; min-height: 34px; }
+.morale nav button::before { content: '› '; color: var(--gold); }
+.morale input { min-width: 0; flex: 1; background: #082423; border-color: #517b6d; font: 16px system-ui; user-select: text; -webkit-user-select: text; }
+.morale input::placeholder { color: #afc7bc; }
+.morale form button, .morale button:hover { background: var(--brass); color: #152f2b; }
+.morale button:focus-visible, .morale input:focus-visible { outline: 2px solid #ffcf79; outline-offset: 1px; }
+@media (min-width: 761px) {
+  .framed dialog.morale[open] { --gap: 76px; }
+}
+@media (max-width: 760px), (max-height: 520px) {
+  dialog.morale[open] { padding: 0 11px 10px; width: 95vw; height: 220px; font-size: 16px; }
+  .morale .plate { gap: 6px; font-size: 10px; padding: 5px 7px; }
+  .morale .plate span { max-width: 94px; }
+  .morale strong { font-size: 18px; }
+  .morale nav button { flex: 1; min-height: 42px; padding: 2px; font-size: 14px; }
+  .morale nav button::before { content: none; }
+  .morale button { padding: 4px 9px; }
+  .morale header, .morale form { gap: 5px; }
+}
+@media (max-width: 365px) { .morale .plate span { display: none; } }
+dialog.morale.compact[open] { height: min(155px, var(--available) - 34px); padding-bottom: 9px; }
+.morale.compact nav { display: none; }
+.morale.compact form { grid-row: 4; }
+@media (max-height: 480px) and (max-width: 760px) {
+  .framed dialog.morale[open] { width: calc(100vw - 86px); margin-left: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { dialog.morale[open] { animation: none; } }
+@media (max-height: 480px) {
+  dialog.morale[open] { height: 178px; }
+  .morale nav { padding: 0; }
+  .morale nav button { font-size: 13px; min-height: 34px; }
+  .morale p { margin: 2px 0; }
+}

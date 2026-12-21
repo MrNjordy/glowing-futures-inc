@@ -1,4 +1,4 @@
-import { castPass } from './polish';
+import { castPass, relaxed } from './polish';
 import Phaser from 'phaser';
 import { KEEP } from './draw';
 import { type Shader, type Shape, type V, hex, lonlat, mix, renderBy, sq } from './toon';
@@ -38,7 +38,7 @@ const ARMS: Arms[] = ['rest', 'lift', 'tap'];
 /** The head's turns, from looking screen-left to screen-right. */
 export const TURNS = [-0.75, -0.5, -0.25, 0, 0.22, 0.44, 0.66, 0.88, 1.1];
 
-function compose(spec: CastSpec, part: Part, pose: Pose): Shape[] {
+export function compose(spec: CastSpec, part: Part, pose: Pose): Shape[] {
   const layers = [spec.body, spec.outfit, spec.head, spec.hair, ...spec.accessories].filter((l) => l.part === part);
   const paints: Record<string, Shader[]> = {};
   for (const l of layers) for (const [s, fn] of Object.entries(l.paint ?? {})) (paints[s] ??= []).unshift(fn(pose)); // last layer first
@@ -65,14 +65,27 @@ function outline(px: Uint8ClampedArray, w: number, h: number) {
   return out;
 }
 
-export type Built = { name: string; bw: number; bh: number; feetY: number; neck: { x: number; y: number }; hw: number; hh: number; neckY: number };
+export type Built = { bodyKey: string; name: string; bw: number; bh: number; feetY: number; neck: { x: number; y: number }; hw: number; hh: number; neckY: number };
+
+const deskKey = 'doris-desk';
+export function preloadDoris(scene: Phaser.Scene) {
+  if (relaxed && !scene.textures.exists(deskKey)) {
+    scene.load.spritesheet(deskKey, 'sprites/doris-desk.png', { frameWidth: 152, frameHeight: 184 });
+  }
+}
 
 /** Renders a character's body poses and head turns into two textures (once per name). */
 export function* buildCast(scene: Phaser.Scene, spec: CastSpec): Generator<void, Built> {
-  const bw = 64 * RES, bh = 120 * RES, feetY = bh - 4 * RES, hw = 80 * RES, hh = 82 * RES, neckY = hh - 14 * RES;
+  // The walk study and the three desk poses use the same garment mesh.
+  // Keep the procedural body for legacy mode and failed asset loads.
+  const dressed = spec === DORIS && relaxed && scene.textures.exists(deskKey);
+  const bw = dressed ? 152 : 64 * RES, bh = dressed ? 184 : 120 * RES;
+  const feetY = dressed ? 144 : bh - 4 * RES;
+  const hw = 80 * RES, hh = 82 * RES, neckY = hh - 14 * RES;
   const neck = { x: bw / 2, y: feetY - spec.neckY * RES * Math.cos(PITCH) };
-  const built = { name: spec.name, bw, bh, feetY, neck, hw, hh, neckY };
-  if (scene.textures.exists(`${spec.name}-body`)) return built;
+  const bodyKey = dressed ? deskKey : `${spec.name}-body`;
+  const built = { bodyKey, name: spec.name, bw, bh, feetY, neck, hw, hh, neckY };
+  if (scene.textures.exists(bodyKey) && scene.textures.exists(`${spec.name}-head`)) return built;
   const sheet = (key: string, fw: number, fh: number, frames: Uint8ClampedArray[]) => {
     const c = document.createElement('canvas'); c.width = fw * frames.length; c.height = fh;
     const ctx = c.getContext('2d')!;
@@ -83,9 +96,9 @@ export function* buildCast(scene: Phaser.Scene, spec: CastSpec): Generator<void,
   };
   const bodies: Uint8ClampedArray[] = [], heads: Uint8ClampedArray[] = [];
   for (const yaw of TURNS) for (const blink of [false, true]) heads.push(yield* renderBy(compose(spec, 'head', { arms: 'rest', blink }), yaw, hw, hh, neckY, PITCH));
-  for (const arms of ARMS) { bodies.push(outline(yield* renderBy(compose(spec, 'body', { arms, blink: false }), spec.bodyYaw, bw, bh, feetY, PITCH), bw, bh)); yield; }
+  if (!dressed) for (const arms of ARMS) { bodies.push(outline(yield* renderBy(compose(spec, 'body', { arms, blink: false }), spec.bodyYaw, bw, bh, feetY, PITCH), bw, bh)); yield; }
   sheet(`${spec.name}-head`, hw, hh, heads);
-  sheet(`${spec.name}-body`, bw, bh, bodies);
+  if (!dressed) sheet(bodyKey, bw, bh, bodies);
   return built;
 }
 
@@ -103,7 +116,7 @@ export class Castmember {
 
   constructor(scene: Phaser.Scene, private b: Built, private x: number, private y: number, depth: number, private rest: number) {
     this.yaw = this.target = rest;
-    this.body = scene.add.sprite(x, y, `${b.name}-body`, 0).setOrigin(0.5, b.feetY / b.bh).setScale(1 / RES).setDepth(depth).setPipeline('Light2D');
+    this.body = scene.add.sprite(x, y, b.bodyKey, 0).setOrigin(0.5, b.feetY / b.bh).setScale(1 / RES).setDepth(depth).setPipeline('Light2D');
     this.head = scene.add.sprite(x, y, `${b.name}-head`, 0).setOrigin(0.5, b.neckY / b.hh).setScale(1 / RES).setDepth(depth + 0.001).setPipeline('Light2D');
   }
 
@@ -227,7 +240,12 @@ export const DORIS: CastSpec = {
   // defined brows, red lips.
   head: {
     part: 'head',
-    shapes: () => [{ c: [0, CY, 0], r: [HEAD_R * HX, HEAD_R * HY, HEAD_R * HZ], base: SKIN, surface: 'head' }],
+    shapes: () => [
+      ...(relaxed ? [-1, 1].flatMap((s): LayerShape[] => [
+        { c: [s * 21, 20, 1], r: [3.6, 5.1, 3.5], base: SKIN },
+        { c: [s * 22, 16, 3], r: [2.6, 2.6, 2.6], base: COLLAR, spec: .55 },
+      ]) : []),
+      { c: [0, CY, 0], r: [HEAD_R * HX, HEAD_R * HY, HEAD_R * HZ], base: SKIN, surface: 'head' }],
     paint: {
       head: ({ blink }) => (q) => {
         const { lon, lat } = lonlat(q);
@@ -237,9 +255,10 @@ export const DORIS: CastSpec = {
             if (Math.abs(el) < 0.12 && Math.abs(ea + 0.02 - 0.6 * sq(el)) < 0.026) return INK;
             if (o > 0.07 && o < 0.17 && Math.abs(ea + 0.04 + (o - 0.07) * 0.7) < 0.018) return INK; // lashes, down
           } else {
-            if (sq(el / (castPass ? .118 : .105)) + sq(ea / (castPass ? .153 : .14)) < 1) {
+            if (sq(el / (relaxed ? .139 : castPass ? .118 : .105)) + sq(ea / (relaxed ? .184 : castPass ? .153 : .14)) < 1) {
               if (sq((el + 0.03) / (castPass ? .05 : .04)) + sq((ea - 0.045) / (castPass ? .056 : .045)) < 1) return WHITE;
-              return INK;
+              if (relaxed && sq((el - .045) / .025) + sq((ea + .087) / .028) < 1) return COLLAR;
+              return relaxed && ea < -.04 ? BROW : INK;
             }
             // The lid line, heavier on top, and three lashes flicking out at the corner.
             if (sq(el / 0.125) + sq(ea / 0.165) < 1 && ea > 0.035) return INK;

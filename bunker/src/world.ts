@@ -5,6 +5,7 @@ import { SWAP } from './doors';
 import { droppedWalls, dropStill, takeStill } from './neighbours';
 import { phone } from './sharp';
 import { noteCrossing, timed } from './timing';
+import { tellRoom } from './site';
 
 // Going from room to room inside the running game: no page reload, so whatever lives on
 // the page (later, a connected wallet) carries on. The address follows, so a room's link
@@ -71,6 +72,7 @@ function start(s: RoomStart) {
 export function roomReady(scene: BunkerScene, standby: boolean) {
   if (standby) { if (making) making.scene = scene; return; }
   live = scene; since = 0;
+  tellRoom(scene.room.id);
   fadeEl().classList.remove('on'); busy = false;
 }
 
@@ -101,6 +103,7 @@ function swap(l: Link) {
   live = to; since = 0;
   roomNow = to.room.id;
   history.pushState({ room: roomNow }, '', urlFor(roomNow));
+  tellRoom(roomNow);
 }
 
 /** On a phone, frames to leave free after a piece that took a while, so one slow frame never follows another. */
@@ -170,3 +173,14 @@ export function goTo(id: RoomId, arrival: Arrival) {
 }
 
 export const roomHere = () => roomNow;
+
+/** For the website round the game: take him to a room, wherever he is; false if it has to wait (a ride, a fade). */
+export function summon(id: string) {
+  if (!(id in ROOMS)) return true; // no such room: nothing to wait for
+  if (busy || !live || live.hold) return false;
+  document.querySelectorAll<HTMLElement>('.overlay').forEach((o) => { o.hidden = true; });
+  if (id !== roomNow) goTo(id, { kind: 'jump' });
+  return true;
+}
+/** Whether something has hold of him (an elevator ride, a fade between rooms). */
+export const inTransit = () => busy || !live || live.hold;

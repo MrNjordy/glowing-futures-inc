@@ -1,5 +1,6 @@
 import type { BunkerScene } from './BunkerScene';
 import { buildDweller, Dweller, facing, preloadEmployee } from './dweller';
+import { DorisView } from './dorisView';
 import { bodyKey } from './appearance';
 import { paceOf } from './employee';
 import { iso } from './iso';
@@ -65,7 +66,7 @@ class Colleague {
     return this.scene.interact.approaching(this.actor.body);
   }
 
-  update(dt: number, me: Point) {
+  update(dt: number, me: Point, reply = '', partner?: Point) {
     const { actor, person, scene, speech } = this;
     const { route: routine, approached, emote } = person;
     const p = routine.position, before = iso(person.before.x, person.before.y);
@@ -78,8 +79,8 @@ class Colleague {
     if (routine.speaking || approached || routine.watchingDoor) {
       const target = routine.speaking || approached ? iso(me.x, me.y) : iso(10, 0);
       actor.facing = facing(target.x - at.x, target.y - at.y);
-    } else if (person.facing || (person.activity === 'work' && person.arrived)) {
-      const focus = person.facing ?? person.role.focus;
+    } else if (partner || person.facing || (person.activity === 'work' && person.arrived)) {
+      const focus = partner ?? person.facing ?? person.role.focus;
       const target = iso(focus.x, focus.y);
       actor.facing = facing(target.x - at.x, target.y - at.y);
     } else {
@@ -87,10 +88,11 @@ class Colleague {
     }
     actor.place(at.x, at.y, p.x + p.y);
     actor.update(dt);
-    if (!routine.speaking && person.line && speech.textContent !== person.line) {
-      speech.textContent = person.line;
+    const line = person.line || reply;
+    if (!routine.speaking && line && speech.textContent !== line) {
+      speech.textContent = line;
     }
-    speech.hidden = !routine.speaking && !person.line;
+    speech.hidden = !routine.speaking && !line;
     if (!speech.hidden) {
       const { worldView, zoom } = scene.cameras.main;
       const x = (at.x - worldView.x) * zoom;
@@ -105,19 +107,21 @@ class Colleague {
 }
 
 export class RoomCrew {
+  readonly doris = new DorisView();
   surfaceOpen = false;
   private cat?: ReturnType<typeof makeCat>;
   private team = new Map<Routine, Colleague>();
   private present: Routine[] = [];
 
   hide() {
+    this.doris.hide();
     this.cat?.setVisible(false);
     for (const colleague of this.team.values()) colleague.hide();
     this.present = [];
   }
 
   near(door: Door) {
-    return this.present.some(r => door.isNear(r.position));
+    return this.doris.near(door) || this.present.some(r => door.isNear(r.position));
   }
 
   update(scene: BunkerScene, dt: number, me: Point, doors: Door[]) {
@@ -132,15 +136,17 @@ export class RoomCrew {
     const lobby = scene.room.id === 'lobby';
     cat.tick(dt, lobby ? me : undefined);
     if (lobby && scene.textures.exists(catKey)) placeCat(this.cat ??= makeCat(scene), cat);
-    community.step(dt, ({ route }) => {
+    community.step(dt, person => {
+      const { route } = person;
       if (route.room !== scene.room.id || route.riding) return;
       const approached = !!this.team.get(route)?.approaching();
-      const blocked = doors.some(d => !d.clear && d.isNear(route.position) &&
+      const blocked = this.doris.chatting(person) || doors.some(d => !d.clear && d.isNear(route.position) &&
         pastDoor(scene.room, d.link.door, route.position).out > -.85);
       return { open: this.surfaceOpen, approached, blocked, visitor: me };
     });
 
     this.present = [];
+    this.doris.update(scene, dt, me, doors, community);
     let built = false;
     for (const person of community.residents) {
       const routine = person.route;
@@ -158,7 +164,7 @@ export class RoomCrew {
           built = true;
         }
       }
-      colleague?.update(dt, me);
+      colleague?.update(dt, me, this.doris.reply(person), this.doris.focus(person));
     }
   }
 }

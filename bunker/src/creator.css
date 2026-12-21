@@ -57,3 +57,5 @@ main{display:block;width:96%}header{padding:12px 0}.brand{font-size:17px;gap:6px
  .finish{padding-top:12px}footer{padding:5px 0}
  .under{gap:6px;padding-bottom:15px}
 }
+#wallet{margin:-8px 0 10px;font-size:14px;line-height:1.35;color:#53695f;display:flex;align-items:center;justify-content:space-between;gap:10px}#wallet[hidden],#wallet button[hidden]{display:none}#wallet.good{color:#27683f}#wallet.bad{color:#9d321e}#wallet button{flex:none;background:#fffaf0;border:1px solid #cdc9ac;font-size:14px;padding:7px 11px}
+@media(max-width:740px){#wallet{margin:0 0 6px;font-size:13px}}

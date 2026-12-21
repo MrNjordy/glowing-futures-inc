@@ -24,3 +24,6 @@ wallet/node_modules/
 bunker/assets/pvgames/
 bunker/dist/
 bunker/node_modules/
+
+# The game built into the site (npm run build:site in bunker/); goes up with the site, not in git
+website/bunker/

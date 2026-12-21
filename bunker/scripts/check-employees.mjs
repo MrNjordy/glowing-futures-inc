@@ -28,7 +28,12 @@ async function modules(t, search = '') {
         if (id.startsWith('\0mock:')) return `
           export const KEEP = new Set(), C = { gold: '#ffc055' }, useLocalArt = false;
           export function placeSpeech() {}
-          export default {};
+          export const text=()=>{}, box=text, poly=text, put=text, rng=()=>()=>.5;
+          export function standing(){
+            const ctx=new Proxy({}, {get:()=>()=>({addColorStop(){}})});
+            return {ctx,c:{width:240,height:420},P:(x,y,z)=>[x-y,x+y-z]};
+          }
+          export default { Math: { Clamp: (n,a,b)=>Math.max(a,Math.min(b,n)) } };
         `;
       },
     }],
@@ -445,6 +450,7 @@ test('a player can interrupt a conversation and a missed invitation expires', as
       continue;
     }
     assert.ok(len.line && kit.facing);
+    assert.equal(c.social.journals.len.recent.length, 0);
     const at = { ...len.route.position };
     if (action === 'talk') assert.ok(len.talk());
     c.step(.05, p => p === len ? { approached: action === 'approach', open: action === 'door' } : undefined);
@@ -452,6 +458,8 @@ test('a player can interrupt a conversation and a missed invitation expires', as
     assert.equal(len.line + kit.line, '');
     assert.equal(kit.facing, undefined);
     assert.ok(kit.needs.social < 55);
+    assert.equal(c.social.bond('len','kit'), 'colleague');
+    assert.equal(c.social.journals.kit.recent.length, 0);
     assert.equal(bea.route.speaking, false);
     for (let i = 0; i < 400; i++) c.step(.05);
     assert.notEqual(kit.route.room, 'lobby');
@@ -466,6 +474,7 @@ test('half-hour rounds keep all pairs active, clear of fixtures and bounded on b
     const rooms = c.residents.map(() => new Set()), previous = new Map();
     const player = { x: 10, y: 9.1 };
     const input = p => p.route.room === 'lobby' ? { visitor: player } : undefined;
+    const history = [];
     let active = '', completed = 0, speakers = new Set();
     for (let frame = 0; frame < 1800 * hz; frame++) {
       // Simulate a stationary spectator at spawn and a player in another room.
@@ -487,6 +496,10 @@ test('half-hour rounds keep all pairs active, clear of fixtures and bounded on b
           previous.set(i, frame);
           assert.ok(c.residents[i].needs.social >= 90);
         }
+        const event = c.social.journals[c.residents[Number(active[0])].role.id].recent.at(-1);
+        assert.equal(event.id, completed + 1);
+        assert.equal(c.social.journals[event.second].recent.at(-1).id, event.id);
+        history.push(event);
         pairs.add(active);
         completed++;
         speakers.clear();
@@ -504,6 +517,16 @@ test('half-hour rounds keep all pairs active, clear of fixtures and bounded on b
         assert.ok(x >= 5 && x <= 16.5 && y >= 2 && y <= 10);
         assert.ok(!(x >= 12.6 && y <= 5.7));
       }
+    }
+    const kinds = history.map(e => e.kind);
+    for (const kind of ['rivalry', 'truce', 'cover', 'gossip', 'repay', 'friendship'])
+      assert.ok(kinds.includes(kind), hz + ' Hz missing ' + kind);
+    assert.ok(kinds.indexOf('rivalry') < kinds.indexOf('truce'));
+    for (const e of history.filter(e => e.source)) {
+      const watch = history[e.source.id - 1];
+      assert.ok(watch.id < e.id);
+      assert.equal(watch.kind, 'cover');
+      assert.ok([watch.first, watch.second].includes(e.first));
     }
     assert.deepEqual([...pairs].sort(), ['01','02','12']);
     for (const p of c.residents) {
@@ -630,4 +653,471 @@ test('Isotope faces visitors in eight directions and the sheet has clear frame e
     if (alpha === 255) opaque[16*Math.floor(y/88)+Math.floor(x/96)]++;
   }
   assert.ok(opaque.every(n => n > 500));
+});
+
+test('only a finished watch changes the next choice and gives Kit a source', async t => {
+  const create = await newCommunity(t);
+  for (const hz of [30, 60]) {
+    for (const interrupt of [false, true]) {
+      const c = create(), [bea, len] = c.residents, s = c.social;
+      let atWatch = false;
+      for (let frame = 0; frame < hz * 1800; frame++) {
+        const before = len.needs.fulfilment;
+        const speaking = bea.facing && len.facing && len.line;
+        if (speaking && !atWatch) {
+          assert.match(len.line, /cup of tea/);
+          assert.equal(s.plan('bea','len').event.kind, 'cover');
+          atWatch = true;
+          if (interrupt) {
+            c.step(1/hz, p => p === len ? { approached: true } : undefined);
+            assert.equal(len.line, '');
+            assert.ok(len.needs.fulfilment <= before);
+            break;
+          }
+        }
+        c.step(1/hz);
+        if (atWatch && !bea.facing) {
+          assert.ok(len.needs.fulfilment > before);
+          break;
+        }
+      }
+      assert.ok(atWatch);
+      assert.equal(c.completed?.kind, interrupt ? undefined : 'cover');
+      assert.equal(s.journals.kit.recent.some(m => m.kind === 'gossip'), false);
+      const next = s.plan('bea','len');
+      assert.equal(next.event.kind, interrupt ? 'cover' : 'repay');
+      assert.equal(s.plan('bea','kit').event.kind === 'gossip', !interrupt);
+      // Compare identical needs once the cooldown ends.
+      len.cooldown = 0;
+      Object.assign(len.needs, { energy: 80, social: 80, fulfilment: 50, morale: 80 });
+      assert.equal(len.choose(true, true, 'bea'), interrupt ? 'work' : 'meet');
+      if (interrupt) continue;
+      assert.match(next.lines[1], /You took my watch/);
+      const watch = s.journals.bea.recent.at(-1);
+      assert.equal(next.event.source.id, watch.id);
+      const report = s.plan('bea','kit');
+      assert.doesNotMatch(s.visit('kit') ?? '', /watch/);
+      assert.doesNotMatch(s.visit('kit'), /watch/);
+      s.complete(report.event);
+      assert.equal(s.journals.kit.recent.at(-1).source.id, watch.id);
+      assert.equal(s.journals.kit.recent.at(-1).first, 'bea');
+      assert.notEqual(s.plan('len','kit').event.kind, 'gossip');
+      const replies = Array.from({length: 3}, () => s.visit('kit'));
+      assert.ok(replies.some(line => line?.includes('Bea says')));
+      s.complete(next.event);
+      assert.equal(s.bond('bea','len'), 'friend');
+      assert.equal(s.plan('bea','len').event.kind, 'friendship');
+    }
+  }
+});
+
+test('directional rivalry, reconciliation, bounded recall and longer-lived obligations', async t => {
+  const create = await newCommunity(t);
+  const s = create().social;
+  const finish = (a,b) => s.complete(s.plan(a,b).event);
+  finish('len','kit');
+  assert.equal(s.bond('len','kit'), 'rival');
+  assert.equal(s.bond('kit','len'), 'colleague');
+  assert.equal(s.plan('len','kit').event.kind, 'truce');
+  finish('len','kit');
+  assert.equal(s.bond('len','kit'), 'colleague');
+  finish('bea','len');
+  for (let i = 0; i < 40; i++) {
+    finish('bea','kit');
+    finish('len','kit');
+  }
+  for (const journal of Object.values(s.journals)) {
+    assert.equal(journal.recent.length, 8);
+    assert.ok(journal.recent.every(e => e.id > 60));
+    assert.ok(Object.values(journal.opinion).every(n => Math.abs(n) <= 3));
+  }
+  assert.equal(s.plan('bea','len').event.kind, 'repay');
+  assert.equal(create().social.plan('bea','len').event.kind, 'cover');
+});
+
+test('a returning visitor is recognised across rooms, with door and duty priority', async t => {
+  const create = await newCommunity(t);
+  const c = create(), [bea, len] = c.residents;
+  assert.equal(bea.talk(), bea.route.station.line);
+  for (let i = 0; i < 6000 && bea.route.room === 'lobby'; i++) c.step(.05);
+  assert.notEqual(bea.route.room, 'lobby');
+  assert.match(bea.talk(), /You’re back/);
+  assert.equal(c.social.journals.len.visits, 0);
+  c.step(.05, p => p === len ? { open: true } : undefined);
+  assert.equal(len.talk(), len.route.assignment.alert);
+  assert.equal(c.social.journals.len.visits, 0);
+  const [fresh] = create().residents;
+  assert.equal(fresh.talk(), fresh.route.station.line);
+  fresh.activity = 'work';
+  assert.equal(fresh.talk(), fresh.role.line);
+  fresh.activity = 'break';
+  assert.equal(fresh.talk(), fresh.role.pause);
+});
+
+test('Doris visits the notice board, office and vending machine through real doors', async t => {
+  const {load} = await modules(t);
+  const {DorisRounds, desk} = await load('doris');
+  const {linksOf} = await load('rooms');
+  for (const hz of [30,60]) {
+    const d = new DorisRounds(), stops = new Set(), rooms = [];
+    let home = 0;
+    for (let i=0; i<600*hz; i++) {
+      const prev = {...d.position};
+      d.step(1/hz);
+      const p = d.position;
+      if (d.home) { home++; assert.deepEqual(p,desk); }
+      if (d.resting) stops.add([p.room,p.x,p.y].join('/'));
+      if (rooms.at(-1)!==p.room) rooms.push(p.room);
+      const offset = prev.room===p.room ? {x:0,y:0} : linksOf(prev.room).find(l=>l.to===p.room).offset;
+      assert.ok(Math.hypot(p.x+offset.x-prev.x,p.y+offset.y-prev.y)<1.66/hz);
+      if (p.room==='lobby') {
+        assert.ok(!(p.x>3.6 && p.x<4.4 && p.y>7 && p.y<9.8));
+        assert.ok(!(p.x<4.4 && p.y<3.7));
+      }
+    }
+    assert.deepEqual([...stops],['lobby/1.1/10.25','pension/2/7.6','lobby/5/1.7']);
+    assert.deepEqual(rooms.slice(0,5),['lobby','west','pension','west','lobby']);
+    assert.ok(home/(600*hz)>.6);
+  }
+});
+
+test('Doris retraces partial trips on a single bell call and honours holds', async t => {
+  const {load} = await modules(t);
+  const {DorisRounds,desk} = await load('doris');
+  for (const [room,check] of [
+    ['lobby', p=>p.y>8 && p.x<1.2], ['west', p=>p.x<6], ['pension',p=>p.y>7.5],
+  ]) {
+    const d = new DorisRounds();
+    assert.equal(d.ring(),false);
+    for (let i=0;i<5000 && !(d.position.room===room && check(d.position));i++) d.step(.05);
+    assert.equal(d.position.room,room);
+    assert.ok(check(d.position));
+    const p = {...d.position};
+    for (let i=0;i<20;i++) d.step(.05,true);
+    d.talk();
+    for (let i=0;i<60;i++) d.step(.05);
+    assert.deepEqual(d.position,p);
+    assert.ok(d.line);
+    assert.ok(d.ring());
+    assert.equal(d.ring(),false);
+    assert.equal(d.line,'');
+    for (let i=0;i<20;i++) d.step(.05,false,true);
+    assert.deepEqual(d.position,p);
+    for (let i=0;i<400 && !d.home;i++) d.step(.05);
+    assert.deepEqual(d.position,desk);
+    assert.ok(d.home && !d.recalled);
+  }
+});
+
+test('one Doris across Lobby and corridor with door waits, approach and snapshot hiding', async t => {
+  const {load} = await modules(t);
+  const {room} = await mockRooms(t);
+  const {startRounds,rounds} = await load('doris');
+  const {DorisView} = await load('dorisView');
+  const {linksOf} = await load('rooms');
+  const game = {}, d = startRounds(game);
+  assert.equal(rounds(game),startRounds(game));
+  assert.equal(rounds({}),undefined);
+  const community = {residents:[]}, me = {x:10,y:10};
+  const door = {link:linksOf('lobby').find(l=>l.to==='west'), clear:false, isNear:p=>p.x<2 && Math.abs(p.y-6)<1};
+  const make = id => {
+    const scene = room(), view = new DorisView(), entries=[];
+    Object.assign(scene,{game,room:{id},flat(){},hud:{append(){}},
+      interact:{add:e=>entries.push(e),approaching:()=>false}});
+    return {scene,view,entries,step:()=>view.update(scene,.05,me,id==='lobby'?[door]:[],community)};
+  };
+  const a=make('lobby'), b=make('west');
+  const {conversation} = await load('dorisConversation');
+  community.completed = {first:'bea',second:'len',kind:'cover',id:1};
+  a.step();
+  community.completed = undefined;
+  assert.match(await conversation(game).ask('Staff news'), /door watch/);
+  for(let i=0;i<4000 && !(d.position.x<.85 && d.position.room==='lobby');i++) a.step();
+  assert.ok(a.view.near(door));
+  const p={...d.position};
+  for(let i=0;i<50;i++) a.step();
+  assert.deepEqual(d.position,p);
+  door.clear=true;
+  for(let i=0;i<60 && d.position.room==='lobby';i++) a.step();
+  assert.equal(d.position.room,'west');
+  assert.equal(a.entries[0].available(),false);
+  a.view.hide();
+  community.completed = {first:'bea',second:'len',kind:'repay',id:2};
+  b.step();
+  community.completed = undefined;
+  assert.match(await conversation(game).ask('Staff news'), /same story/);
+  assert.ok(b.entries[0].available());
+  b.scene.interact.approaching=()=>true;
+  const before={...d.position};
+  for(let i=0;i<40;i++) b.step();
+  assert.deepEqual(d.position,before);
+  b.view.hide();
+  assert.equal(b.entries[0].available(),false);
+});
+
+test('Doris walk sheet fits phone texture limits with eight complete motion cycles', async () => {
+  const {default:sharp}=await import('sharp');
+  const file='sprites/doris-walk.webp';
+  assert.deepEqual(readFileSync('public/'+file),readFileSync('dist/'+file));
+  const {data,info}=await sharp('public/'+file).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  assert.equal(info.width,104*19);
+  assert.equal(info.height,184*11);
+  for(let n=0;n<200;n++){
+    const left=(n%19)*104,top=Math.floor(n/19)*184;
+    let count=0;
+    for(let y=0;y<184;y++)for(let x=0;x<104;x++){
+      if(data[((top+y)*info.width+left+x)*4+3]<100)continue;
+      count++;
+      assert.ok(x>0&&x<103&&y>0&&y<183);
+    }
+    assert.ok(count>2500);
+  }
+});
+
+test('Doris greets a nearby colleague, waits for the reply and yields to the visitor', async t => {
+  const {load} = await modules(t);
+  const {room} = await mockRooms(t);
+  const {startRounds} = await load('doris');
+  const {DorisView} = await load('dorisView');
+  const {Community} = await load('community');
+  const {onRounds} = await load('travel');
+  const c = new Community([0,1,2].map(onRounds));
+  const bea = c.residents[0], scene = room(), view = new DorisView(), entries=[];
+  globalThis.innerWidth=850;
+  t.after(()=>{delete globalThis.innerWidth});
+  Object.assign(scene,{game:{},room:{id:'lobby'},flat(){},
+    cameras:{main:{worldView:{x:0,y:0},zoom:1}},
+    hud:{append(el){el.classList={toggle(){}}}},
+    interact:{add:e=>entries.push(e),approaching:()=>false}});
+  const d=startRounds(scene.game);
+  for(let i=0;i<800 && !d.resting;i++) d.step(.05);
+  const step=()=>view.update(scene,.05,{x:9,y:6},[],c);
+  Object.assign(bea.route.position,{x:d.position.x+1,y:d.position.y});
+  step();
+  assert.match(d.line,/Bea/);
+  assert.equal(view.reply(bea),'');
+  for(let i=0;i<65;i++)step();
+  assert.equal(d.line,'');
+  assert.match(view.reply(bea),/Doris/);
+  entries[0].use();
+  step();
+  assert.equal(view.reply(bea),'');
+  assert.ok(d.line);
+  assert.equal(c.social.journals.bea.visits,0);
+});
+
+test('reception switches to the bell, keeps shift news and falls back if the walk is missing',async t=>{
+  const {load}=await modules(t);
+  const {room,keys}=await mockRooms(t);
+  const {Reception}=await load('reception');
+  const {rounds}=await load('doris');
+  const {walkKey}=await load('dorisView');
+  const {DorisView}=await load('dorisView');
+  for(const walking of [false,true]){
+    if(walking)keys.add(walkKey);
+    const scene=room(),entries=[],bubbles=[];
+    Object.assign(scene,{game:{},solids:[],prop(){},crew:{doris:new DorisView()},
+      cameras:{main:{worldView:{x:0,y:0},zoom:1}},
+      hud:{append:el=>bubbles.push(el)},interact:{add:e=>entries.push(e),approaching:()=>false}});
+    const desk=new Reception(scene,{name:'doris',bodyKey:'doris-desk',bw:152,bh:184,
+      neck:{x:76,y:27},feetY:144,neckY:136,hh:164});
+    const d=rounds(scene.game);
+    if(!walking){assert.equal(d,undefined);assert.equal(entries.length,1);continue}
+    const [talk,bell]=entries;
+    const refresh=()=>desk.update(.05,{x:7,y:7});
+    refresh();
+    assert.ok(talk.available()&&!bell.available());
+    for(let i=0;i<500;i++)d.step(.05);
+    refresh();
+    assert.ok(!talk.available()&&bell.available());
+    assert.equal(bell.shapes[0].visible,true);
+    assert.equal(talk.shapes[0].visible,false);
+    desk.queueLine('New supervisor');
+    bell.use();
+    assert.ok(d.recalled);
+    for(let i=0;i<200&&!d.home;i++)d.step(.05);
+    refresh();
+    assert.equal(bell.shapes[0].visible,false);
+    talk.use();
+    assert.equal(bubbles[0].textContent,'New supervisor');
+    assert.ok(scene.crew.doris.desk.busy());
+    scene.crew.doris.hide();
+    assert.ok(bubbles[0].hidden&&!talk.shapes[0].visible);
+  }
+});
+
+test('Doris keeps directions local, attributes reports and recalls a changing story across rooms', async t => {
+  const {load} = await modules(t);
+  const {conversation} = await load('dorisConversation');
+  const {SocialLife} = await load('social');
+  const game = {}, desk = conversation(game), staff = new SocialLife();
+  assert.equal(await desk.ask('   '), undefined);
+  assert.match(await desk.ask('Where’s the Mine?'), /Shift Console/);
+  assert.match(await desk.ask('Pension office?'), /West Corridor/);
+  assert.match(await desk.ask('World news today?'), /ceiling/);
+  assert.match(await desk.ask('I heard Bea fired Len'), /visitor told me/);
+  assert.match(await desk.ask('Staff news'), /Nothing/);
+  const watch = staff.complete(staff.plan('bea','len').event);
+  assert.match(await desk.ask('Staff news'), /Nothing/);
+  desk.overhear(watch);
+  const hall = conversation(game);
+  assert.match(await hall.ask('Staff news'), /Since you asked.*heard Bea/);
+  assert.match(await hall.ask('Staff news'), /same story/);
+  assert.match(await hall.ask('Bea?'), /door watch/);
+  assert.doesNotMatch(await hall.ask('Kit?'), /watch/);
+  hall.overhear(staff.complete(staff.plan('bea','len').event));
+  assert.match(await desk.ask('Bea?'), /Since you asked.*roll call/);
+  assert.match(await conversation({}).ask('Staff news'), /Nothing/);
+});
+
+test('personal reactions stay with Doris for this game only', async t => {
+  const {load} = await modules(t);
+  const {conversation} = await load('dorisConversation');
+  const game = {}, d = conversation(game);
+  await d.ask('Doris you are useless');
+  assert.match(await conversation(game).ask('Hello Doris'), /manners/);
+  await d.ask('Sorry');
+  assert.doesNotMatch(await d.ask('Remember me?'), /apology/);
+  await d.ask('Thank you Doris');
+  assert.match(await d.ask('hello'), /warm/);
+  assert.match(await conversation({}).ask('Remember me?'), /just met/);
+});
+
+test('provider receives no raw input, cannot replace directions, and late or failed turns fall back safely', async t => {
+  const {load} = await modules(t);
+  const {Conversation} = await load('dorisConversation');
+  let finish, context, turn;
+  const d = new Conversation((c,s) => {
+    context = c; turn = s;
+    return new Promise(resolve => { finish = resolve; });
+  }, 15);
+  assert.match(await d.ask('mine'), /Console/);
+  assert.equal(context, undefined);
+  const reply = d.ask('thanks private details');
+  assert.deepEqual({...context}, {topic:'thanks', opinion:0, returning:true});
+  assert.equal(await d.ask('hello'), undefined);
+  d.cancel();
+  assert.equal(await reply, undefined);
+  assert.ok(turn.aborted);
+  finish('too late');
+  const timed = await d.ask('hello');
+  assert.equal(context.opinion, 0);
+  assert.match(timed, /Hello/);
+  assert.ok(turn.aborted);
+  finish('too late again');
+  for (const provider of [async()=>{throw Error()}, async()=>'', async()=>'x'.repeat(281)])
+    assert.match(await new Conversation(provider).ask('hello'), /Hello/);
+});
+
+test('conversation dialog gates keys and submissions, ends on service, navigation or scene exit', async t => {
+  const {load} = await modules(t);
+  const {openChat, talking, chatShot} = await load('dorisChat');
+  const {conversation} = await load('dorisConversation');
+  const {EventEmitter} = await import('node:events');
+  const win = globalThis.window = new EventTarget();
+  win.parent = {}; win.matchMedia = () => ({matches:true});
+  globalThis.innerHeight = 740;
+  t.after(()=>{delete globalThis.window;delete globalThis.document;delete globalThis.innerHeight});
+  const scene = {game:{},hud:{},sys:{events:new EventEmitter()},life:new AbortController().signal,
+    input:{keyboard:{resetKeys(){}}}};
+  let current, focused, reset = 0;
+  scene.input.keyboard.resetKeys = () => reset++;
+  const log = [], button = {}, input = {focus(){focused = true}}, form = {};
+  const suggest = new EventTarget();
+  suggest.textContent = 'Who’s Kevin?';
+  const parts = {section:{append(row){log.push(row)}},button,input,form};
+  globalThis.document = {documentElement:{classList:{contains:()=>false}},
+    body:{append(el){current = el}}, createElement(tag){
+    if(tag !== 'dialog') return {setAttribute(){}};
+    return {offsetTop:510,showModal(){},close(){},remove(){current = undefined},setAttribute(){},
+      style:{setProperty(){}}, classList:{toggle(){}},querySelector:k=>parts[k],
+      querySelectorAll:()=>[suggest]};
+  }};
+  const event = (type,values) => win.dispatchEvent(Object.assign(new Event(type),values));
+  const page = (type,source=win.parent) => event('message',{origin:location.origin,source,data:{gf:'page',type,open:true,on:true}});
+  openChat(scene,'Supervisor',{x:3,y:8});
+  assert.ok(current && focused && talking(scene));
+  assert.equal(log[0].textContent,'Supervisor');
+  let keys = 0;
+  // Node dispatches in registration order even for capture. Install the
+  // simulated game listener after the window capture listener on each open.
+  const gameKey = () => keys++;
+  win.addEventListener('keydown',gameKey);
+  for (const key of 'wasdem123') event('keydown',{key});
+  assert.equal(keys,0);
+  suggest.dispatchEvent(new Event('click'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(log.at(-1).textContent,/senior fern/);
+  input.value = '<img> mine';
+  form.onsubmit(new Event('submit'));
+  form.onsubmit(new Event('submit'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(log.length,5);
+  assert.equal(log[3].textContent,'<img> mine');
+  assert.match(log[4].textContent,/Console/);
+  page('panel',{});
+  assert.ok(talking(scene));
+  input.value = 'thanks';
+  form.onsubmit(new Event('submit'));
+  page('panel');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(current,undefined);
+  assert.doesNotMatch(await conversation(scene.game).ask('hello'), /warm/);
+  for (const end of [()=>page('go'),()=>page('rest'),()=>scene.sys.events.emit('sleep'),
+      ()=>event('keydown',{key:'Escape'}),()=>button.onclick()]) {
+    win.removeEventListener('keydown',gameKey);
+    openChat(scene,'Welcome',{x:4,y:7});
+    win.addEventListener('keydown',gameKey);
+    event('keydown',{key:'w'});
+    assert.equal(keys,0);
+    end();
+    assert.equal(talking(scene),false);
+    assert.equal(scene.sys.events.listenerCount('sleep'),0);
+  }
+  event('keydown',{key:'m'});
+  assert.equal(keys,1);
+  assert.equal(reset,12);
+  win.matchMedia = () => ({matches:false});
+  let next;
+  globalThis.requestAnimationFrame = callback => { next = callback; return 1; };
+  globalThis.cancelAnimationFrame = () => { next = undefined; };
+  t.after(()=>{delete globalThis.requestAnimationFrame;delete globalThis.cancelAnimationFrame});
+  openChat(scene,'Welcome to reception',{x:3,y:8});
+  assert.equal(chatShot(scene).bottom,488);
+  assert.equal(log.at(-1).textContent,'W');
+  next(performance.now()+95);
+  assert.ok(log.at(-1).textContent.length > 1);
+  parts.section.onclick();
+  assert.equal(log.at(-1).textContent,'Welcome to reception');
+  assert.equal(next,undefined);
+  input.value = 'Kevin';
+  form.onsubmit(new Event('submit'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(next);
+  page('panel');
+  assert.equal(next,undefined);
+  assert.equal(chatShot(scene),undefined);
+});
+
+test('Doris and visitor stay above the conversation on desktop, mobile and a shifted keyboard viewport',async t=>{
+  const {load} = await modules(t);
+  const {composeShot} = await load('dorisChat');
+  const {iso} = await load('iso');
+  const speaker = iso(3.42,8.4);
+  for (const [width,height,top,bottom,base] of [
+    [1440,900,0,550,1.06],[390,844,0,580,.48],[390,844,110,314,.48],
+    [780,360,0,88,.5],[640,360,0,138,.5],
+  ]) {
+    for (const visitor of [iso(4.8,8.4),iso(5.9,8.7),iso(3,7.1)]) {
+      const frame = composeShot({speaker,top,bottom,reduced:false},visitor,width,height,base);
+      for (const p of [visitor,speaker]) {
+        const x = width/2 + (p.x-frame.x)*frame.zoom;
+        const y = height/2 + (p.y-frame.y)*frame.zoom;
+        assert.ok(x>=38*frame.zoom && x<=width-38*frame.zoom);
+        assert.ok(y<=bottom && y-110*frame.zoom>=top);
+      }
+      if (height===900) assert.ok(frame.zoom>base);
+      assert.ok(composeShot({speaker,top,bottom,reduced:true},visitor,width,height,base).zoom<=base);
+    }
+  }
 });

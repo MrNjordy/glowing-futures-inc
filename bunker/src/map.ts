@@ -1,7 +1,8 @@
 import { C, text } from './decor';
 import { FLOORS, PLACES, ROOMS, type Place, doorsOf, sizeOf } from './rooms';
 import { isSmall } from './screen';
-import { goTo } from './world';
+import { goTo, inTransit, roomHere } from './world';
+import { isNoticeOpen } from './posters';
 
 // The shelter map: a real floor plan, drawn from the layout (FLOORS and PLACES in
 // src/rooms.ts), so it's right by itself when rooms are moved, resized or opened. North is
@@ -132,3 +133,11 @@ export function openMap(here: string) {
   el.hidden = false; el.scrollTop = 0;
 }
 export function closeMap() { view().hidden = true; }
+
+/** Once, at boot: the MAP button, there in every room (and M). */
+export function setupMapButton() {
+  const open = () => { if (!isNoticeOpen() && !inTransit()) openMap(roomHere()); };
+  const button = document.getElementById('map-btn')!;
+  button.addEventListener('click', () => { button.blur(); open(); });
+  document.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'm' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) open(); });
+}

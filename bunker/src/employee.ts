@@ -44,7 +44,7 @@ export function validate(input:unknown):Employee{
  return result;
 }
 export const colours=(e:Employee,k:Trait)=>choices[k][e.traits[k]];
-export const atlasPath=(e:Employee)=>'sprites/crew-'+colours(e,'outfit').toLowerCase()+'.png';
+export const atlasPath=(e:Employee)=>'sprites/crew-'+colours(e,'outfit').toLowerCase()+'.webp';
 export const widthOf=(e?:Employee)=>e?[1,.87,1.16][e.traits.build]:1;
 export const heightOf=(e?:Employee)=>e?[1,.89,1.13][e.traits.height]:1;
 export const paceOf=(e?:Employee)=>e?[1,1.19,.82,1.08][e.traits.walk]:1;

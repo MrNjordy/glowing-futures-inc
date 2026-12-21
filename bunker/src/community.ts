@@ -1,38 +1,24 @@
+import { SocialLife, type Exchange, type Staff } from './social';
 import type { Routine } from './shift';
 import type { Emote } from './dweller';
 
 // Independent of appearance, player saves and the active room. Positions are
 // spokes off the Lobby rug, so a detour never cuts across a doorway or desk.
 const roles = [
-  { ambition: 'Become Doris’s deputy', sociability: 1.4, diligence: .8,
+  { id: 'bea' as const, ambition: 'Become Doris’s deputy', sociability: 1.4, diligence: .8,
     focus: { x: 4, y: 8 }, duty: 'I’m minding Reception. Kevin’s on his tea break.',
     task: { x: 5.8, y: 8.5 }, line: 'I’m collecting good news for Doris. Kevin has a new leaf.',
     rest: { x: 5.4, y: 2 }, pause: 'My own break! I nearly gave it away.' },
-  { ambition: 'A faultless inspection record', sociability: .6, diligence: 1.4,
+  { id: 'len' as const, ambition: 'A faultless inspection record', sociability: .6, diligence: 1.4,
     focus: { x: 10, y: 0 }, duty: 'Second inspection. The door has two sides.',
     task: { x: 10.6, y: 2.1 }, line: 'One more seal check for a spotless record.',
     rest: { x: 7, y: 3 }, pause: 'I’m giving the hinges five minutes to themselves.' },
-  { ambition: 'A front-page exclusive', sociability: 1.1, diligence: 1,
+  { id: 'kit' as const, ambition: 'A front-page exclusive', sociability: 1.1, diligence: 1,
     focus: { x: 18, y: 9 }, duty: 'I’m proofreading the corrections. We’ve had a busy morning.',
     task: { x: 16, y: 9 }, line: 'I’ve left room above the fold for a scoop.',
     rest: { x: 11.6, y: 9.6 }, pause: 'Off the record, I needed a break.' },
 ];
 
-// Speakers are in cast order, regardless of who arrived first.
-const exchanges: Record<string, [string, string][]> = {
-  '01': [
-    ['Len, when did you last take a break?', 'Tuesday. The door was in good hands.'],
-    ['I put you down for a window seat.', 'Bea, we’re underground. Perfect.'],
-  ],
-  '02': [
-    ['Kevin’s grown a third leaf.', 'Can I quote him?'],
-    ['Doris wants more local news.', 'I’ve narrowed it down to this floor.'],
-  ],
-  '12': [
-    ['No daylight round the seal.', 'Would you call that a developing story?'],
-    ['The blast door passed again.', 'Same headline. I’ll change the date.'],
-  ],
-};
 const spots = [{ x: 8, y: 8 }, { x: 9.4, y: 7.4 }];
 type Activity = 'rounds' | 'work' | 'break' | 'meet' | 'return';
 type Needs = { energy: number; social: number; morale: number; fulfilment: number };
@@ -51,7 +37,7 @@ export class Resident {
   readonly before;
   approached = false;
 
-  constructor(readonly route: Routine, readonly index: number) {
+  constructor(readonly route: Routine, readonly index: number, private readonly social: SocialLife) {
     this.role = roles[index];
     this.before = { ...route.position };
   }
@@ -61,11 +47,12 @@ export class Resident {
     return d && p.x === d.x && p.y === d.y;
   }
 
-  choose(canMeet: boolean, invited: boolean): Activity {
+  choose(canMeet: boolean, invited: boolean, host?: Staff): Activity {
     const n = this.needs;
     const rest = 100 - n.energy + (100 - n.morale) * .35;
     const work = (100 - n.fulfilment) * this.role.diligence;
-    const meet = (100 - n.social) * (.65 + .35 * this.role.sociability) + (invited ? 45 : 0);
+    const meet = (100 - n.social) * (.65 + .35 * this.role.sociability) + (invited ? 45 : 0)
+      + (host ? this.social.invitation(this.role.id, host) : 0);
     if (canMeet && this.cooldown <= 0 && meet > Math.max(rest, work)) return 'meet';
     return rest > work ? 'break' : 'work';
   }
@@ -101,30 +88,33 @@ export class Resident {
   }
 
   talk() {
+    const greeting = this.route.watchingDoor || this.route.speaking
+      ? undefined : this.social.visit(this.role.id);
     if (this.activity === 'work') return this.route.talk(this.covering ? this.role.duty : this.role.line);
     if (this.activity === 'break') return this.route.talk(this.role.pause);
-    return this.route.talk();
+    return this.route.talk(greeting);
   }
 }
 
-type Meeting = { host: Resident; guest?: Resident; wait: number; elapsed: number };
+type Meeting = { host: Resident; guest?: Resident; wait: number; elapsed: number; exchange?: Exchange };
 type Input = { open?: boolean; approached?: boolean; blocked?: boolean; visitor?: Routine['position'] };
 
 // One conversation on the rug at a time. Simulation minutes affect needs only.
 // Walking, player input and speech always keep their normal real-time pace.
 export class Community {
   readonly residents: Resident[];
+  completed?: ReturnType<SocialLife['complete']>;
   private meeting?: Meeting;
-  private counts: Record<string, number> = {};
+  readonly social = new SocialLife();
   constructor(routes: Routine[], readonly minutesPerSecond = .5) {
-    this.residents = routes.map((r, i) => new Resident(r, i));
+    this.residents = routes.map((r, i) => new Resident(r, i, this.social));
   }
 
   private decide(person: Resident) {
     const pending = this.meeting;
     const company = this.residents.some(other => other !== person && other.route.room === 'lobby'
       && !other.route.riding && other.cooldown <= 0 && other.activity === 'rounds');
-    person.activity = person.choose(pending ? !pending.guest : company, !!pending);
+    person.activity = person.choose(pending ? !pending.guest : company, !!pending, pending?.host.role.id);
     if (person.activity === 'meet') {
       if (pending) pending.guest = person;
       else this.meeting = { host: person, wait: 15, elapsed: 0 };
@@ -142,10 +132,7 @@ export class Community {
     if (!interrupted(host) && !(guest && interrupted(guest))) {
       if (guest && host.arrived && guest.arrived) {
         const [first, second] = host.index < guest.index ? [host, guest] : [guest, host];
-        const key = '' + first.index + second.index;
-        const options = exchanges[key];
-        const count = this.counts[key] ?? 0;
-        const lines = options[count % options.length];
+        const { event, lines } = m.exchange ??= this.social.plan(first.role.id, second.role.id);
         first.facing = second.route.position;
         second.facing = first.route.position;
         if (m.elapsed === 0) second.emote = second.route.assignment.greeting;
@@ -154,7 +141,10 @@ export class Community {
         first.line = m.elapsed < 3 ? lines[0] : '';
         second.line = m.elapsed >= 3 ? lines[1] : '';
         if (m.elapsed < 6) return;
-        this.counts[key] = count + 1;
+        this.completed = this.social.complete(event);
+        // Covering a duty takes work off the recipient's next round.
+        const helped = event.kind === 'cover' ? second : event.kind === 'repay' ? first : undefined;
+        if (helped) helped.needs.fulfilment = limit(helped.needs.fulfilment + 35);
       } else {
         m.wait -= dt;
         if (m.wait > 0) return;
@@ -173,6 +163,7 @@ export class Community {
   }
 
   step(dt: number, input?: (p: Resident) => Input | undefined) {
+    this.completed = undefined;
     for (const p of this.residents) {
       const r = p.route, control = input?.(p);
       p.before.x = r.position.x;

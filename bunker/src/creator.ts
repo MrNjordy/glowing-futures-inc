@@ -3,6 +3,8 @@ import logoUrl from '../../website/assets/logo.webp';
 import {activeKey,rosterKey,validate,fresh,keys,choices,atlasPath,paintSuit,paceOf,idleOf,widthOf,heightOf,type Employee,type Trait} from './employee';
 import {portrait,HEAD_VIEWS} from './toon';
 import {strideNecks} from './stride-data';
+import {framed} from './site';
+import {allowedName,setupWallet,type NameState,type Wallet} from './wallet';
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 $<HTMLImageElement>('badge').src=logoUrl;
 const name=$<HTMLInputElement>('name'), job=$<HTMLInputElement>('job'), canvas=document.querySelector('canvas')!,ctx=canvas.getContext('2d')!;
@@ -92,7 +94,7 @@ function renderFields(){
   });$('fields').append(field)
  }
 }
-function update(){name.value=e.name;job.value=e.job;$('count').textContent=String(roster.length);invalidate();renderFields();resetView()}
+function update(){name.value=e.name;job.value=e.job;$('count').textContent=String(roster.length);invalidate();renderFields();resetView();checkName()}
 function ok(){return !dirty||confirm('Discard your unsaved changes?')}
 function showCount(data: ReturnType<typeof readRoster>) {
  roster=data.employees;
@@ -120,8 +122,41 @@ function persist(id:string, replacement?:Employee) {
   return false;
  }
 }
+// ---------- the wallet (src/wallet.ts) ----------
+const RULE='Names take letters, digits, spaces, - _ and . (up to 20).';
+let wallet:Wallet|null=null,state:NameState|undefined,typing=0;
+// What was last sent to the wallet, and whether it is still being asked: Enter bunker never waits for it twice.
+let sent='',asking=0,entering=false;
+const enter=()=>location.assign('./');
+function showWallet(){
+ const n=name.value.trim(),w=$('wallet'),bad=!!n&&!allowedName(n);
+ w.hidden=!framed&&!bad;$('connect').hidden=!!wallet||!framed;
+ w.classList.toggle('bad',bad||state==='taken');w.classList.toggle('good',!bad&&!!wallet&&(state==='ok'||state==='mine'));
+ w.querySelector('span')!.textContent=bad?RULE
+  :!wallet?'Without a wallet, the name isn’t reserved and your employee is only saved on this browser.'
+  :!n?'Saving reserves the name for your wallet, '+wallet.short+'.'
+  :state==='mine'?'This name is reserved for you.'
+  :state==='ok'?'This name is free. Saving reserves it for your wallet.'
+  :state==='taken'?'Another worker has this name. Choose a different one.'
+  :state==='unknown'?'The chain doesn’t answer, so the name can’t be checked now.':'Checking the name…';
+}
+function checkName(){
+ clearTimeout(typing);state=undefined;showWallet();
+ const n=name.value.trim();
+ if(wallet&&n&&allowedName(n))typing=window.setTimeout(()=>line.check(n),250);
+}
+const line=setupWallet({
+ wallet(w){wallet=w;checkName()},
+ name(n,s){if(n===name.value.trim()){state=s;showWallet()}},
+ step(words){message(words+' You can also enter the bunker meanwhile.')},
+ saved(o){asking=0;message(o.words,!o.ok);checkName();if(o.ok&&entering)enter()}
+});
+$('connect').onclick=()=>line.connect();
+
 function checked(){
  for(const f of [name,job])if(!f.value.trim()){message(f===name?'Give your employee a name first.':'Add an occupation first.',true);f.focus();return}
+ // (An employee from before the rule keeps their longer name until it is changed.)
+ if(!allowedName(e.name.trim())&&!roster.some(p=>p.id===e.id&&p.name===e.name.trim())){message(RULE,true);name.focus();return}
  return validate(e)
 }
 window.addEventListener('storage',event=>{
@@ -130,14 +165,18 @@ window.addEventListener('storage',event=>{
 function save(play=false){
  const p=checked();
  if(!p || !persist(p.id,p))return;
- dirty=false;message('Saved '+p.name+' on this browser.');
- if(play)location.assign('./')
+ dirty=false;
+ const same=sent===JSON.stringify(p);entering=play;
+ if(play&&(!wallet||same)){enter();return}
+ if(!wallet){message('Saved '+p.name+' on this browser.'+(framed?' The name isn’t reserved yet.':''));return}
+ if(same&&Date.now()-asking<20000)return;
+ sent=JSON.stringify(p);asking=Date.now();line.save(p)
 }
 function showFiles(){
  $('roster').replaceChildren();
  for(const p of roster){
   const row=document.createElement('div'),title=document.createElement('strong'),job=document.createElement('small');row.className='file';title.textContent=p.name;job.textContent=duplicates.has(p.id)?p.job+' · Shared ID, use Copy':p.job;title.append(job);
-  row.append(title,button('Load',()=>{if(ok()){e=validate(p);dirty=false;update();saved.close();message('Editing '+p.name)}}),button('Copy',()=>{if(ok()){e=validate(p);e.id=fresh().id;e.name=(p.name.slice(0,22)+' copy');dirty=true;update();saved.close();message('Save to keep this new employee.')}}),button('Remove',()=>{
+  row.append(title,button('Load',()=>{if(ok()){e=validate(p);dirty=false;update();saved.close();message('Editing '+p.name)}}),button('Copy',()=>{if(ok()){e=validate(p);e.id=fresh().id;e.name=(p.name.slice(0,15).trim()+' copy');dirty=true;update();saved.close();message('Save to keep this new employee.')}}),button('Remove',()=>{
     if(!confirm('Remove '+p.name+' from this browser?'))return;
     if(!persist(p.id))return;
     if(e.id===p.id){e.id=fresh().id;dirty=true;message('Removed from saved employees.')}showFiles()
@@ -160,6 +199,7 @@ $('random').onclick=()=>{
 }
 $('reset').onclick=()=>{e.traits=fresh().traits;dirty=true;update();message('Restored the default appearance.')}
 name.oninput=job.oninput=()=>{e.name=name.value;e.job=job.value;dirty=true};
+name.addEventListener('input',checkName);
 $('export').onclick=()=>{
  const p=checked();if(!p)return;
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));

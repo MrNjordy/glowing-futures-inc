@@ -22,11 +22,23 @@ than the whole room and follows him. `?player=pixel` brings back our pixel playe
 - `node scripts/shot-works.mjs` does the same for the Works and the map.
 - Add `?noart` to the URL to preview the placeholder look.
 
+## Talking to Doris
+
+Approach Doris at reception or on her rounds. Press E or tap her, then choose a question or type up to 180 characters. Try “Staff news”, “Where’s the Mine?” or “Do you remember me?” Press Enter or Send to ask, then Done or Escape to leave. Close the conversation before opening the map.
+
+The camera moves in to frame you both above the dialogue panel. Tap a line to finish it instantly. The typing clicks follow the sound switch. Reduced motion shows each line immediately.
+
+Replies use local keywords and written lines. Doris can remember your manners and follow up on staff news across rooms until reload. Closing the conversation discards the transcript. No messages leave the game.
+
 ## Staff rounds
+
+Doris leaves reception to check the notice board, take the West Corridor to the Pension Office and pick up Glow-Cola on separate rounds. Talk to her along the way or ring the brass bell at the empty desk to call her back. She walks back through the same doors. The bell respects the sound switch. In quiet mode she stays at reception.
 
 Bea Bell runs morale errands between reception and the vending machine. Len Pike checks the surface door. Kit Vale gathers copy for The Daily Glow. Click or tap a colleague to walk over and talk, or stand nearby and press E. Try opening the surface door and asking again.
 
 Watch the Lobby rug between rounds. Two colleagues can stop for a chat, turn to face each other and take turns speaking. Approach one to interrupt. Ask someone about their work or break while they are taking a detour. Energy, morale, company and job satisfaction influence what they choose.
+
+Come back to the same colleague after a conversation. They can recognise you even in another room. Listen for Len and Kit making up over a seal report, or Bea taking Len’s door watch. If they finish both turns, Len will remember the favour. Kit can pass the story along once someone tells her.
 
 Follow Kit west through the Pension Office to the Vault, or follow Len to the elevator. Each colleague visits the Mine. On layouts with the full Works loop open, they also visit the Rail Tunnel, Hydroponics, Cooling Tunnel and Reactor Room. They return to the Lobby between errands. They keep moving while you are elsewhere. You see them in your current room. Reloading the page restarts the shift. These routines do not change your saved employees. Add `?quiet` to leave the three off duty. Legacy and comparison views keep their previous cast.
 
@@ -243,11 +255,9 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     rolls, with dark lines between the curls, above a teal headscarf worn as a band across
     the front of her hair and tied in a bow on her right side. She breathes, blinks, now
     and then taps her papers straight, and turns her head to him when he comes near. When
-    she's lit, her name shows on the floor below the desk front. At the desk, E (or a click on her)
-    and she says one line in a speech bubble to the left of her head, clear of the sign;
-    the prompt hides while it's open (E brings the next line). The lines come in random
-    order and none comes again until she has said them all, except the news from the
-    board, which she says first.
+    she's lit, her name shows on the floor below the desk front. At the desk, E or a click opens the conversation.
+    She uses all six greetings in random order before repeating one. A queued
+    supervisor announcement comes first.
   - *Lounge* (`src/waiting.ts`): on the back-left wall beside the Glow-Cola machine, set
     like a stage and kept open: a rounded dark red leather sofa against the wall facing
     into the room (plump cushions, short wooden legs, a neat patch on one cushion), the

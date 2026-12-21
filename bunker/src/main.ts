@@ -7,7 +7,9 @@ import { setupShaders, setupSharpness } from './sharp';
 import { setupSound } from './sound';
 import { setupSpeed } from './speed';
 import { setupTouch } from './touch';
-import { startWorld } from './world';
+import { setupMapButton } from './map';
+import { setupSite, tellEmployee } from './site';
+import { startWorld, summon } from './world';
 
 async function boot() {
   // Wait for the fonts: the pixel font for the HUD and speech, Bebas Neue (the website's
@@ -30,6 +32,9 @@ async function boot() {
     setupSharpness(game);
     setupSpeed(game);
     startWorld(game, (key) => new BunkerScene(key));
+    setupMapButton();
+    setupSite(game, summon);
+    tellEmployee(player?.name);
   });
 }
 boot();

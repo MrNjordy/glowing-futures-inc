@@ -323,3 +323,22 @@ body { position: fixed; inset: 0; }
   padding: 6px 8px; background: rgba(5, 12, 10, .82); border-left: 3px solid var(--glow); color: #f4f0e2; }
 #speed pre { margin: 0; font: 12px/1.5 ui-monospace, 'Roboto Mono', Menlo, monospace; white-space: pre-wrap; }
 #speed button { pointer-events: auto; margin-top: 4px; padding: 6px 10px; font: 12px ui-monospace, monospace; color: var(--glow); background: none; border: 1px solid currentColor; touch-action: manipulation; }
+
+/* ---------- the MAP button, in every room ---------- */
+/* (Beside the page's own Service Desk button, website/bunker-entrance.css: keep the two in line.) */
+#map-btn {
+  position: absolute; right: 16px; bottom: 16px; height: 46px; padding: 0 16px 0 12px; display: flex; align-items: center; gap: 8px; pointer-events: auto; cursor: pointer; touch-action: manipulation;
+  font: 400 22px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: 2px; color: var(--cream);
+  background: color-mix(in srgb, var(--teal) 88%, transparent); border: 2px solid var(--orange); box-shadow: 0 0 0 2px #050a09;
+}
+#map-btn svg { width: 24px; height: 24px; color: var(--gold); }
+#map-btn span { padding-top: 3px; }
+#map-btn:hover, #map-btn:focus-visible { border-color: var(--glow); outline: none; }
+.small #map-btn {
+  right: calc(10px + env(safe-area-inset-right)); bottom: auto; top: calc(68px + env(safe-area-inset-top)); width: 48px; height: 48px; padding: 0;
+  border-radius: 50%; flex-direction: column; justify-content: center; gap: 0; font-size: 11px; letter-spacing: 1px;
+}
+.small #map-btn svg { width: 20px; height: 20px; }
+.small #map-btn span { padding: 0; }
+/* The readings open beside the column of round buttons, not under it. */
+.small .status { top: calc(10px + env(safe-area-inset-top)); right: calc(70px + env(safe-area-inset-right)); }

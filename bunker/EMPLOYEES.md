@@ -16,6 +16,16 @@ The Lobby establishes the light and material reference. The inlaid floor ring ce
 
 ## Multiple employees
 
+The desk and walking actor both open `src/dorisChat.ts` with their own greeting. Its native dialog participates in the existing overlay check. The visitor and Doris pause movement during the conversation while staff routines continue. The dialog closes on room sleep, scene shutdown and parent service, navigation or rest messages. Keep the bubble fallback for browsers without modal dialog support.
+
+`composeShot` in dorisChat.ts frames both actors above the lower panel. BunkerScene eases both cameras together and gives service panels priority. Check narrow and landscape views, the parent visual viewport with a keyboard, skipping a line, reduced motion and close during typing.
+
+`src/dorisConversation.ts` holds one anonymous session per game. SocialLife returns the completed record and Community exposes it for one step. DorisView passes it along only when Doris is in the Lobby and free at completion. Keep staff meetings in the Lobby or update that check. Recheck cross-room recall, missed and interrupted exchanges, keyboard focus, panel interruption and delayed replies with `node scripts/check-employees.mjs` after building.
+
+Doris has one route per game in `src/doris.ts`. The Lobby starts it once the walking sheet is available. RoomCrew ticks the route even outside the Lobby. `src/dorisView.ts` manages the walking actor and short staff greetings. `src/reception.ts` owns her desk poses, shift news and bell. Keep only one representation visible. Add destinations in errands() using through() for each connected doorway and clear waypoints on both sides. Recheck furniture and visitor approaches after room changes.
+
+Run `node tools/doris.mjs` from bunker to bake both desk and walk sprites. The 19-column WebP holds 25 poses in each of eight directions in DIRS order. The sprite origin is 236/268 from the top. Keep the two generated assets together. Missing walk art leaves the desk functional.
+
 Incidental traffic and deliberate interactions are separate. A passer-by waits briefly for a colleague or visitor. At an occupied rug junction staff can turn off early and steer around a stationary visitor. In narrow passages they resume the authored line, so brief overlap is possible. Active approaches, speech and closed doors retain priority. Someone returning to the junction alone can cover one extra 20-second duty. Retest the occupied rug at 30 and 60 Hz when changing paths.
 
 Isotope follows a separate local circuit in `src/isotope.ts`. One cat clock runs per game, including while away. The Lobby loads the sheet once and owns the sprite. The file texture stays cached for subsequent visits. The cat wakes near visitors, hides for snapshots and is omitted in quiet mode. Check the rug, reception and vending area after furniture changes.
@@ -28,7 +38,11 @@ Call `preloadEmployee(scene, profile)` during preload for each additional reside
 
 Run `node tools/isotope.mjs` from bunker to bake the original cat model with the employee ray tracer in `src/toon.ts`. Keep `public/sprites/isotope.png` with the code. The sheet has 16 columns of 96 × 88 frames, feet at y=65. Each of the five views (front through back, mirrored for left) has 8 idle, 12 walk, 2 sleep, 5 stretch and 5 grooming poses. Travel distance drives the gait. The shadow and glow are baked in. Check facing, the sheet edges and the production copy with the employee tests.
 
-One pair can reserve the rug. An invitation expires after 15 seconds. Two three-second turns restore social connection and morale only on completion. Each participant then waits at least 45 seconds before another invitation. Player approaches, direct speech and door alerts cancel the exchange. The session keeps only dialogue rotation counts per pair, with no relationship history or saved progress.
+One pair can reserve the rug. An invitation expires after 15 seconds. Two three-second turns restore social connection and morale only on completion. Each participant then waits at least 45 seconds before another invitation. Player approaches, direct speech and door alerts cancel the exchange. Interrupted pairs wait 12 seconds and gain no credit.
+
+Each Community owns one SocialLife in `src/social.ts`. One visitor per game session. Repeat conversations can prompt a greeting, with door, job and break lines taking priority. No identity lookup or storage. Room changes retain the session and reloading clears it.
+
+The cast keys bea, len and kit identify the speakers in cast order. Plan once when both arrive. Only complete the event after six seconds. Each speaker retains eight recent events and independent opinions from −3 to +3. Friendship starts at +2 and rivalry at −2. Opinions and outstanding favours affect invitations. Bea covering the watch and Len returning the favour each restore up to 35 fulfilment for the colleague helped. One outstanding watch survives history eviction. Kit learns the story from a participant and retains the original event number and both parties alongside the teller. Keep structured events separate from the two display lines when adding stories.
 
 `src/appearance.ts` keys the body and head separately by the traits that affect each image. Each scene holds one reference per key, including while asleep. The last scene shutdown frees the custom animations and textures. A unique uniform still needs a full sheet. Measure mobile memory before populating rooms.
 
@@ -56,7 +70,7 @@ Keep licensed PVGames files and local build output out of version control. The g
 
 ## Regression checks and next steps
 
-From `bunker/`, run `npm run build` then `node --test scripts/check-employees.mjs`. This checks migration, failed writes, duplicate IDs, simulated multi-actor movement and texture lifetime, staff routes, scene handoff and interactions, the production bundle and byte-for-byte regeneration in a temporary directory. Half-hour simulations at 30 and 60 Hz check all pairs, cooldowns, needs, room visits and detours. Mock scenes check speech order and interruptions. Verify actual speech placement separately. Use the same Sharp version as the project lockfile.
+From `bunker/`, run `npm run build` then `node --test scripts/check-employees.mjs`. This checks migration, failed writes, duplicate IDs, simulated multi-actor movement and texture lifetime, staff routes, scene handoff and interactions, the production bundle and byte-for-byte regeneration in a temporary directory. Half-hour simulations at 30 and 60 Hz check all pairs, cooldowns, needs, room visits, detours and the sequence of completed social events. Other tests compare completed and interrupted favours, bounded recall, source attribution and repeat visits. Mock scenes check speech order and interruptions. Verify actual speech placement separately. Use the same Sharp version as the project lockfile.
 
 With Playwright Chromium installed, run `node scripts/check-game.mjs` for a headless check of the production build. It uses a fresh browser profile, intercepts requests locally and checks the Lobby, a saved employee, emotes, room crossings and touch movement. It does not test licensed room art or replace visual review.
 

@@ -6,6 +6,8 @@
 // never waits more than 8 seconds for an answer, and if the chain doesn't answer keeps
 // what it had. Nothing in here can throw into the game.
 
+import { framed, onFigures } from './site';
+
 const RPC = 'https://rpc.mainnet.chain.robinhood.com';
 const MINE = '0x01AFa96Afccde2039073039B00A9631b74aE7465';
 const CAPS = '0xA8614a2307c7Abb82Db0AB5193391deD5Beb6eF9';
@@ -147,7 +149,15 @@ let lastReading: Company | null = null, feeding = false;
 export function companyFeed(on: (c: Company) => void): () => void {
   listeners.add(on);
   if (lastReading) on(lastReading);
-  if (!feeding) { feeding = true; watchCompany((c) => { lastReading = c; listeners.forEach((l) => l(c)); }); }
+  if (!feeding) {
+    feeding = true;
+    const take = (c: Company) => { lastReading = c; listeners.forEach((l) => l(c)); };
+    if (framed) {
+      // In the website, the page has read these already: no second set of reads. (If it hasn't after a while, ask the chain.)
+      const alone = setTimeout(() => watchCompany(take), 45_000);
+      onFigures((c) => { clearTimeout(alone); take({ ...c, who: c.worker ? fitName(c.who) || short(c.worker) : 'VACANT' }); });
+    } else watchCompany(take);
+  }
   return () => { listeners.delete(on); };
 }
 

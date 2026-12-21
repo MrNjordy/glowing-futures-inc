@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:site": "tsc --noEmit && vite build --outDir ../website/bunker --emptyOutDir",
     "preview": "vite preview",
     "shot": "node scripts/screenshot.mjs",
     "posters": "node tools/posters.mjs",

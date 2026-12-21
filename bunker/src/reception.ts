@@ -1,9 +1,13 @@
+import { openChat, talking } from './dorisChat';
 import Phaser from 'phaser';
 import { C, text } from './decor';
 import { type Pt, box, poly, put, rng, standing } from './draw';
 import { HH, HW, iso } from './iso';
 import { type Built, Castmember, DORIS } from './cast';
 import type { BunkerScene } from './BunkerScene';
+import { desk as DORIS_AT, startRounds, type DorisRounds } from './doris';
+import { walkKey } from './dorisView';
+import { audio } from './sound';
 import { placeSpeech } from './screen';
 
 // The Lobby's reception: a curved 1950s desk on the left of the room, between the left
@@ -15,7 +19,6 @@ const K = HH / HW, FT = 70, SX = HW / FT;
 const DESK = { gx: 3.3, gy: 7.1, fw: 1.05, fh: 2.6, z: 36, pad: 24, tall: 200 };
 const front = (v: number) => 0.62 + 0.4 * Math.sin((Math.PI * v) / DESK.fh); // the curved front
 const back = (v: number) => front(v) - 0.52;
-const DORIS_AT = { x: 3.42, y: 8.4 };   // right behind the middle of the desk
 const KEVIN = { gx: 3.45, gy: 9.85, f: 0.7, pad: 28 };
 
 const LINES = [
@@ -222,6 +225,9 @@ function paintKevin(rand: () => number) {
 /** The desk, Doris and Kevin; what she says. */
 export class Reception {
   private doris: Castmember;
+  private rounds?: DorisRounds;
+  private bell?: Phaser.GameObjects.Image;
+  private ringing = 0;
   private bubble = document.createElement('div');
   private bag: string[] = [];
   private extra: string | null = null;   // a line kept ready for the next time he talks to her
@@ -260,14 +266,64 @@ export class Reception {
     // (never over her); lit when he comes to the desk or the cursor finds her.
     const mid = DESK.fh / 2, plate = iso(DESK.gx + front(mid) + 0.08, DESK.gy + mid);
     scene.interact.add({
+      available: () => !this.rounds || this.rounds.home,
       name: 'Doris', kind: 'character', shapes: [this.doris.body, this.doris.head],
       spot: () => ({ x: DESK.gx + 1.45, y: DESK.gy + mid }), reach: 1.25,
       tagAt: () => ({ x: plate.x, y: plate.y + 12 }),
-      // To the left of her head, the bubble's side; hidden while she talks (E brings her next line).
+      // To the left of her head, the bubble's side; hidden while she talks.
       promptAt: () => { const t = this.doris.top, z = this.scene.cameras.main.zoom; return { x: t.x - 26 - 105 / z, y: t.y + 18 }; },
       prompt: () => (this.shown > 0 ? '' : 'E · Talk to Doris'),
-      use: () => this.say(),
+      use: () => {
+        this.say();
+        openChat(scene, this.bubble.textContent!, DORIS_AT);
+        if (talking(scene)) this.bubble.hidden = true;
+      },
     });
+
+    if (!scene.textures.exists(walkKey)) return;
+    const rounds = this.rounds = startRounds(scene.game);
+    const hide = () => {
+      this.doris.body.setVisible(false);
+      this.doris.head.setVisible(false);
+      this.bubble.hidden = true;
+      this.shown = 0;
+      this.bell?.setVisible(false);
+    };
+    scene.crew.doris.desk = {
+      busy: () => talking(scene) || this.shown > 0 || scene.interact.approaching(this.doris.body) ||
+        scene.interact.approaching(this.doris.head),
+      hide,
+    };
+    // Use the painted bell itself as the touch target, matching its position on the curved desk.
+    const [bx, by] = desk.P(.72, 2.12, DESK.z + 4);
+    const bell = document.createElement('canvas');
+    bell.width = 20; bell.height = 20;
+    bell.getContext('2d')!.drawImage(desk.c, Math.round(bx)-10, Math.round(by)-15, 20,20, 0,0,20,20);
+    put(scene, 'receptionBell', bell);
+    const icon = this.bell = scene.add.image(at.x+Math.round(bx)-ox, at.y+Math.round(by)-oy-5, 'receptionBell')
+      .setDepth(DESK.gx+DESK.gy+2.65).setPipeline('Light2D');
+    scene.interact.add({
+      name: 'Reception bell', kind: 'object', shapes: [icon],
+      available: () => !rounds.home,
+      spot: () => ({ x: 4.9, y: 9.15 }), reach: 1.6,
+      prompt: () => rounds.recalled ? 'Doris is on her way' : 'E · Ring for Doris',
+      use: () => {
+        if (!rounds.ring()) return;
+        this.ringing = .65;
+        const ctx = audio();
+        if (!ctx) return;
+        for (const hz of [1150, 2305]) {
+          const tone = ctx.createOscillator(), gain = ctx.createGain(), now = ctx.currentTime;
+          tone.frequency.value = hz;
+          gain.gain.setValueAtTime(.045, now);
+          gain.gain.exponentialRampToValueAtTime(.0001, now+.75);
+          tone.connect(gain).connect(ctx.destination);
+          tone.start(now); tone.stop(now+.8);
+        }
+      },
+    });
+    hide();
+
   }
 
   /** A line to say next time, before the others (news from the board). */
@@ -291,6 +347,17 @@ export class Reception {
   }
 
   update(dt: number, me: { x: number; y: number }) {
+    if (this.rounds) {
+      const home = this.rounds.home;
+      this.doris.body.setVisible(home);
+      this.doris.head.setVisible(home);
+      this.ringing = Math.max(0, this.ringing-dt);
+      this.bell?.setVisible(!home).setScale(1 + .16*Math.sin(this.ringing*26)*this.ringing);
+      if (!home) {
+        this.bubble.hidden = true;
+        return;
+      }
+    }
     const close = Math.hypot(me.x - DORIS_AT.x, me.y - DORIS_AT.y) < 5;
     this.doris.lookAt(close ? iso(me.x, me.y) : null);
     this.doris.update(dt, this.shown > 0);

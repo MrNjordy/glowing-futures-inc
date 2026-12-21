@@ -2,6 +2,7 @@
 // full-size viewing overlay.
 
 import { isSmall } from './screen';
+import { panel } from './site';
 
 export type Poster = {
   id: string; group: string; category: string; title: string; date: string;
@@ -23,8 +24,8 @@ const cat = document.getElementById('n-cat')!;
 const title = document.getElementById('n-title')!;
 const foot = document.getElementById('n-foot')!;
 
-/** Whether a full-size view is open (a notice, the map, the company board): he stands still. */
-export const isNoticeOpen = () => !!document.querySelector('.overlay:not([hidden])');
+/** Whether a full-size view is open (a notice, the map, the company board, a service's screen): he stands still. */
+export const isNoticeOpen = () => panel.open || !!document.querySelector('.overlay:not([hidden])');
 
 export function openNotice(p: Poster) {
   openSheet({ cat: p.category, title: p.title, src: p.full, alt: `${p.category}: ${p.title}`,

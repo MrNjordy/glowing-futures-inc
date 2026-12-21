@@ -58,7 +58,7 @@ export function preloadEmployee(scene: Phaser.Scene, employee: Employee) {
 export function preloadDweller(scene: Phaser.Scene) {
   if (player) preloadEmployee(scene, player);
   else if (optionC && !scene.textures.exists('shiftC')) {
-    scene.load.spritesheet('shiftC', relaxed ? 'sprites/stride.png' : 'sprites/shift-c.png', {frameWidth:152,frameHeight:184});
+    scene.load.spritesheet('shiftC', relaxed ? 'sprites/stride.webp' : 'sprites/shift-c.png', {frameWidth:152,frameHeight:184});
   }
   if (!useLocalArt) return;
   for (const v of VARIANTS) {
@@ -143,24 +143,33 @@ function recolourLayer(layer: string, src: HTMLImageElement, meta: Meta, mask?: 
   return c;
 }
 
+/** Colour an employee's uniform sheet, a row of frames at a time: all at once is felt on a phone (src/ready.ts spreads it). */
+export function* paintUniform(scene: Phaser.Scene, employee: Employee): Generator<void, void> {
+  const name = bodyKey(employee), material = name + '-material';
+  if (scene.textures.exists(name) || !scene.textures.exists(material)) return;
+  const img = scene.textures.get(material).getSourceImage() as HTMLImageElement;
+  const sheet = document.createElement('canvas');
+  sheet.width = img.width;
+  sheet.height = img.height;
+  const ctx = sheet.getContext('2d', { willReadFrequently: true })!;
+  for (let y = 0; y < img.height; y += 184) {
+    ctx.drawImage(img, 0, y, img.width, 184, 0, y, img.width, 184);
+    ctx.putImageData(paintSuit(ctx.getImageData(0, y, img.width, 184), employee), 0, y);
+    yield;
+  }
+  // (Somebody who couldn't wait may have painted it meanwhile.)
+  if (scene.textures.exists(name) || !scene.textures.exists(material)) return;
+  const tex = scene.textures.addCanvas(name, sheet)!;
+  for (let i = 0; i < 200; i++) tex.add(i, 0, (i % 25) * 152, Math.floor(i / 25) * 184, 152, 184);
+  scene.textures.remove(material);
+}
+
 /** Recolour and stack the layers, register the sheets and animations. Null if the pack is missing. */
 export function buildDweller(scene: Phaser.Scene, v: Variant, employee = player): Meta | null {
   if (studio && v === 'hybrid') {
     makeBubbles(scene);
     const name = employee ? bodyKey(employee) : 'shiftC';
-    const material = name + '-material';
-    if (employee && !scene.textures.exists(name) && scene.textures.exists(material)) {
-      const img = scene.textures.get(material).getSourceImage() as HTMLImageElement;
-      const sheet = document.createElement('canvas');
-      sheet.width = img.width;
-      sheet.height = img.height;
-      const ctx = sheet.getContext('2d')!;
-      ctx.drawImage(img, 0, 0);
-      ctx.putImageData(paintSuit(ctx.getImageData(0, 0, img.width, img.height), employee), 0, 0);
-      const tex = scene.textures.addCanvas(name, sheet)!;
-      for (let i = 0; i < 200; i++) tex.add(i, 0, (i % 25) * 152, Math.floor(i / 25) * 184, 152, 184);
-      scene.textures.remove(material);
-    }
+    if (employee) for (const _ of paintUniform(scene, employee)) { /* all of it now */ }
     if (!optionC || !scene.textures.exists(name)) return tailor(scene, DIRS);
     if (employee) retainBody(scene, name);
     return { ...shiftC(scene, DIRS, name), employee };

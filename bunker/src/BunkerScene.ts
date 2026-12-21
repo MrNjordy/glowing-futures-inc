@@ -1,8 +1,11 @@
 import Phaser from 'phaser';
-import { RoomCrew, preloadCrew } from './lobbyCrew';
+import { chatShot, composeShot } from './dorisChat';
+import { RoomCrew } from './lobbyCrew';
+import { blankDoris, callCrew } from './later';
 import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, grid, iso } from './iso';
 import { type Link, ROOMS, type RoomContent, type RoomId, type RoomSpec, atDoor, linksOf } from './rooms';
+import { panel } from './site';
 import { type Arrival, type RoomStart, cross, isReady, roomReady } from './world';
 import { type Door, inDoorway, setupDoors } from './doors';
 import { Neighbours, type Still, behindWall, buildLowWalls, droppedWalls } from './neighbours';
@@ -12,7 +15,6 @@ import { fallbackPoster, makeDecals, makeNoticeBoard, makePlayer, makePosterDeca
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 import { Interact } from './interact';
 import { isSmall, isUpright, showRoomName } from './screen';
-import { readyCrew } from './ready';
 import { phone } from './sharp';
 import { dropStick, onTap, stick } from './touch';
 import { KEEP } from './draw';
@@ -94,6 +96,8 @@ export class BunkerScene extends Phaser.Scene {
   private H = 0;             // tiles along gy
   private content!: RoomContent;
   private pos = { x: 0, y: 0 };
+  private dialogueZoom = false;
+  private instantReturn = false;
   private camAt = { x: 0, y: 0 };
   private path: { x: number; y: number }[] = [];
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
@@ -216,10 +220,10 @@ export class BunkerScene extends Phaser.Scene {
 
   preload() {
     preloadArt(this);
+    if (this.room.id === 'lobby') blankDoris(this);
     this.room.preload?.(this);
     preloadPlayer(this);
     preloadDweller(this);
-    preloadCrew(this);
     // Our posters: the manifest, then each small wall copy. Missing manifest = code-drawn posters.
     this.load.json('posterManifest', 'posters/manifest.json');
     this.load.on('filecomplete-json-posterManifest', (_k: string, _t: string, data: Manifest) => {
@@ -258,7 +262,7 @@ export class BunkerScene extends Phaser.Scene {
     if (this.standby) {
       // Asleep beside the room he's in: built a piece at a time (buildMore), shown as a picture.
       this.events.once('create', () => this.sys.sleep());
-    } else { while (!this.buildMore()); readyCrew(this); this.goLive(); }
+    } else { while (!this.buildMore()); this.goLive(); }
     roomReady(this, this.standby);
   }
 
@@ -298,6 +302,9 @@ export class BunkerScene extends Phaser.Scene {
     return true;
   }
   private mine = new Set<unknown>();
+  /** The staff's sheets have been sent for, and are here (src/later.ts). */
+  private called = false;
+  private staffed = false;
 
   /** Draw something every room uses: kept for as long as the page is open. */
   private shared(draw: () => void) {
@@ -314,6 +321,7 @@ export class BunkerScene extends Phaser.Scene {
     onTap((x, y) => this.tap(x, y));
     this.hud.hidden = false;
     this.fitCamera();
+    if (!this.called) { this.called = true; callCrew(this, () => { this.staffed = true; }); }
     if (!this.room.elevator) document.getElementById('ride')!.hidden = true; // (came back here by the back button)
     (window as unknown as { __bunker: unknown }).__bunker = this; // handy in the devtools console
   }
@@ -352,6 +360,9 @@ export class BunkerScene extends Phaser.Scene {
     });
     void W; void H;
   }
+
+  /** How far he is from a spot (tiles). */
+  distanceTo(p: { x: number; y: number }) { return Math.hypot(this.pos.x - p.x, this.pos.y - p.y); }
 
   /** Put him somewhere (tiles), facing a way: for whoever holds him (the elevator). */
   place(p: { x: number; y: number }, face?: Facing) {
@@ -871,16 +882,33 @@ export class BunkerScene extends Phaser.Scene {
    * centred that way.
    */
   private followCamera(dt: number) {
-    const cam = this.cameras.main, z = cam.zoom, f = this.room.frame;
-    const vw = this.scale.width / z, vh = this.scale.height / z;
+    const cam = this.cameras.main, f = this.room.frame;
     const p = iso(this.pos.x, this.pos.y);
+    const shot = panel.open || WHOLE || COMPARE ? undefined : chatShot(this);
+    const instant = shot?.reduced ?? this.instantReturn;
+    this.instantReturn = !!shot?.reduced;
+    const base = shot || this.dialogueZoom ? this.zoomNow() : cam.zoom;
+    const focus = shot && composeShot(shot, p, this.scale.width, this.scale.height, base);
+    if (focus || this.dialogueZoom) {
+      const target = focus?.zoom ?? base;
+      const ease = !dt || panel.open || instant ? 1 : 1 - Math.exp(-dt * 6);
+      const next = cam.zoom + (target - cam.zoom) * ease;
+      const z = Math.abs(next - target) < .0005 ? target : next;
+      cam.setZoom(z);
+      this.topCam?.setZoom(z);
+      this.dialogueZoom = z !== base;
+    }
+    const z = cam.zoom, vw = this.scale.width / z, vh = this.scale.height / z;
     const more = linksOf(this.room.id).length ? 440 : 0; // room to see the rooms next door
     const keep = (v: number, c: number, frame: number, view: number) => view >= frame ? c : Phaser.Math.Clamp(v, c - (frame - view) / 2, c + (frame - view) / 2);
     // (On an upright phone he's always in the same place: a little below the middle.)
     const own = isSmall() && isUpright() && !WHOLE;
     const tx = own ? p.x : keep(p.x, f.cx, f.w + more, vw), ty = own ? p.y - 45 - vh * PHONE.low : keep(p.y - 60, f.cy, f.h + more * 0.5, vh);
-    const k = dt ? 1 - Math.exp(-dt * 4) : 1;
-    this.camAt.x += (tx - this.camAt.x) * k; this.camAt.y += (ty - this.camAt.y) * k;
+    // A service's screen is open over part of the view (src/site.ts): he's kept in what's left of it.
+    const ox = panel.open ? p.x - tx + panel.right / 2 / z : 0, oy = panel.open ? p.y - 60 - ty + panel.bottom / 2 / z : 0;
+    const k = dt && !instant ? 1 - Math.exp(-dt * 4) : 1;
+    this.camAt.x += ((focus?.x ?? tx + ox) - this.camAt.x) * k;
+    this.camAt.y += ((focus?.y ?? ty + oy) - this.camAt.y) * k;
     cam.centerOn(this.camAt.x, this.camAt.y);
     this.topCam?.setScroll(cam.scrollX, cam.scrollY);
   }
@@ -923,7 +951,7 @@ export class BunkerScene extends Phaser.Scene {
       this.face = faceToward(sx, sy);
       if (!this.pixel && Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
     } else this.walkT = 0;
-    this.crew.update(this, dt, this.pos, this.doors);
+    if (this.staffed) this.crew.update(this, dt, this.pos, this.doors);
     // The doors open as he comes close. Half way through one, he's in the next room.
     for (const d of this.doors) d.update(dt, isReady(d.link.to) && (d.isNear(this.pos) || this.crew.near(d) || this.doorway(this.pos.x, this.pos.y)?.door === d));
     const way = this.hold ? undefined : this.doorway(this.pos.x, this.pos.y);

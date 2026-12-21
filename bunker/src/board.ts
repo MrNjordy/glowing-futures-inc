@@ -5,6 +5,7 @@ import { box, canvas, rng, standing } from './draw';
 import type { BunkerScene } from './BunkerScene';
 import { isSmall } from './screen';
 import { type Company, LABELS, boardLines, companyFeed } from './company';
+import { framed, service } from './site';
 import { audio, soundOn } from './sound';
 
 // The Production Office board: a 1950s station split-flap board on two steel posts, in
@@ -168,6 +169,8 @@ export class CompanyBoard {
 
     // The flaps start blank; LINE DOWN only if the chain hasn't answered after a while.
     // (The feed is the game's one, src/company.ts: back in the room, the last reading shows at once.)
+    // In the website, reporting for a shift opens the Mine's console, not another page.
+    if (framed) this.view.querySelector('.report')?.addEventListener('click', (e) => { e.preventDefault(); this.close(); service('shift'); }, { signal: scene.life });
     this.stop = companyFeed((c) => this.take(c));
     const late = window.setTimeout(() => { if (!this.data) this.show(); }, 9000);
     scene.events.once('shutdown', () => { this.stop(); clearTimeout(late); this.view.hidden = true; });

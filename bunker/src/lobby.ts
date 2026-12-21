@@ -1,4 +1,4 @@
-import { lobbyPass, finishDeck } from './polish';
+import { lobbyPass, finishDeck, useEmployee } from './polish';
 import Phaser from 'phaser';
 import { CompanyBoard } from './board';
 import { Newsstand } from './newsstand';
@@ -9,8 +9,9 @@ import logoUrl from '../../website/assets/logo.webp';
 import { C, decal, recolourCopy, text } from './decor';
 import { HH, HW, iso } from './iso';
 import { type Pt, box, canvas, poly, put, rng, standing } from './draw';
-import { DORIS, buildCast } from './cast';
+import { DORIS, buildCast, preloadDoris } from './cast';
 import { Reception } from './reception';
+import { walkKey } from './dorisView';
 import { Elevator, cutLift } from './elevator';
 import { WaitingCorner } from './waiting';
 import type { BunkerScene } from './BunkerScene';
@@ -791,6 +792,10 @@ export class Lobby implements RoomContent {
   private tube!: { light: Lamp; tube: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image; base: number; off: number; next: number };
 
   static preload(scene: Phaser.Scene) {
+    preloadDoris(scene);
+    if (useEmployee && !new URLSearchParams(location.search).has('quiet') && !scene.textures.exists(walkKey)) {
+      scene.load.spritesheet(walkKey, 'sprites/doris-walk.webp', { frameWidth: 104, frameHeight: 184, endFrame: 199 });
+    }
     scene.load.image('lobbyLogo', logoUrl);
   }
 
