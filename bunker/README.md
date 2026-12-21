@@ -22,6 +22,10 @@ than the whole room and follows him. `?player=pixel` brings back our pixel playe
 - `node scripts/shot-works.mjs` does the same for the Works and the map.
 - Add `?noart` to the URL to preview the placeholder look.
 
+The shared bunker, where two browsers on this machine meet, is built from the same source with
+`npx vite build -c vite.world.config.ts`: see [world/README.md](../world/README.md). The ordinary build has
+none of it.
+
 ## Talking to Doris
 
 Approach Doris at reception or on her rounds. Press E or tap her, then choose a question or type up to 180 characters. Try “Staff news”, “Where’s the Mine?” or “Do you remember me?” Press Enter or Send to ask, then Done or Escape to leave. Close the conversation before opening the map.

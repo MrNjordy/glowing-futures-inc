@@ -7,7 +7,7 @@ import { tailor, shiftC } from './tailor'; import { studio, optionC, relaxed } f
 import { castPass } from './polish';
 import Phaser from 'phaser';
 import { C } from './decor';
-import { HEAD_VIEWS, MOODS, buildToonHead } from './toon';
+import { HEAD_VIEWS, MOODS, buildToonHead, paintHead } from './toon';
 import { KEEP } from './draw';
 
 // Experiment (A/B with our pixel player): a bobblehead "dweller" made from the PVGames
@@ -268,6 +268,33 @@ export function facing(dx: number, dy: number): Dir {
 type Fidget = { kind: 'hop' | 'look' | 'stretch'; t: number };
 
 const headCaches = new WeakMap<Phaser.Textures.TextureManager, Map<string, ReturnType<typeof buildToonHead>>>();
+function headCache(scene: Phaser.Scene) {
+  let cache = headCaches.get(scene.textures);
+  if (!cache) headCaches.set(scene.textures, cache = new Map());
+  return cache;
+}
+const headRadius = (meta: Meta, i0: number) => (meta.anchor.y - meta.necks![i0].y) * 0.47;
+function holdHead(scene: Phaser.Scene, key: string) {
+  KEEP.add(key);
+  retain(scene, key, () => {
+    headCache(scene).delete(key);
+    KEEP.delete(key);
+    scene.textures.remove(key);
+  });
+}
+
+/** Draw somebody's head a face at a time, before they're made: all at once it takes several frames. */
+export function* readyHead(scene: Phaser.Scene, meta: Meta): Generator<void, void> {
+  if (!meta.toonHead || !meta.necks || !meta.employee) return;
+  const R = headRadius(meta, meta.anims.idle.S[0]), key = headKey(meta.employee, R), cache = headCache(scene);
+  const work = paintHead(scene, key, R, meta.employee);
+  while (!cache.has(key) || !scene.textures.exists(key)) { // (somebody else may have drawn it meanwhile)
+    const step = work.next();
+    if (step.done) { cache.set(key, step.value); break; }
+    yield;
+  }
+  holdHead(scene, key);
+}
 
 /** One dweller: body sheet, badge overlay, shadow and an emote bubble (and a toon head on the hybrid). */
 export class Dweller {
@@ -308,21 +335,15 @@ export class Dweller {
     if (meta.toonHead && meta.necks) {
       // The toon head, sized to the body like the toon: about 0.42 of the body's height as radius.
       const i0 = meta.anims.idle.S[0];
-      const R = (meta.anchor.y - meta.necks[i0].y) * 0.47;
+      const R = headRadius(meta, i0);
       const key = meta.employee ? headKey(meta.employee, R) : meta.name + '-toonhead';
-      let cache = headCaches.get(scene.textures);
-      if (!cache) headCaches.set(scene.textures, cache = new Map());
+      const cache = headCache(scene);
       let info = cache.get(key);
       if (!info || !scene.textures.exists(key)) {
         info = buildToonHead(scene, key, R, meta.employee);
         cache.set(key, info);
       }
-      KEEP.add(key);
-      if (meta.employee) retain(scene, key, () => {
-        cache.delete(key);
-        KEEP.delete(key);
-        scene.textures.remove(key);
-      });
+      if (meta.employee) holdHead(scene, key); else KEEP.add(key);
       this.headInfo = info;
       this.head = scene.add.sprite(0, 0, key, 0).setOrigin(0.5, info.neckY / info.fh).setPipeline('Light2D');
     }

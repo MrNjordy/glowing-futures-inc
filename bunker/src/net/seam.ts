@@ -1,0 +1,46 @@
+import type { BunkerScene } from '../BunkerScene';
+import type { Door } from '../doors';
+import type { Dir } from '../dweller';
+import type { Employee } from '../employee';
+import type { RoomId } from '../rooms';
+
+// Where the shared bunker plugs into the game. The ordinary game imports this file and no
+// other in this folder: `shared` stays empty, and everything runs as it always has. Only the
+// shared build (vite.world.config.ts) starts from src/net/boot.ts, which fills it in.
+
+type Point = { x: number; y: number };
+export type Place = { room: RoomId; at: Point };
+
+/** Everyone in a room but the player: the staff who live in this page (src/lobbyCrew.ts), or whoever the world says. */
+export interface Crew {
+  readonly doris: { desk?: { busy(): boolean; hide(): void } };
+  surfaceOpen: boolean;
+  hide(): void;
+  near(door: Door): boolean;
+  update(scene: BunkerScene, dt: number, me: Point, doors: Door[]): void;
+}
+
+export interface Shared {
+  /** The player, as everyone else sees them. */
+  readonly me: Employee;
+  /** Where the world put them, coming in. */
+  readonly start: Place;
+  /** Nobody moves: the line is down, or the world hasn't answered. */
+  readonly frozen: boolean;
+  /** On the way through a door or on a journey: one at a time. */
+  readonly between: boolean;
+  crew(scene: BunkerScene): Crew;
+  /** A room is being made: leave out what the world doesn't offer yet. */
+  opened(scene: BunkerScene): void;
+  /** Once a frame, in the room on screen. Nowhere: the lift has hold of them. */
+  moved(here: RoomId, at: Point | undefined, facing: Dir, moving: boolean): void;
+  /** Through a doorway, already done on screen. */
+  walked(to: RoomId): void;
+  /** Fails if the world says no, or can't be reached. */
+  travel(to: RoomId, by?: 'lift'): Promise<Place>;
+  /** Where the world has them, if the screen is wrong. */
+  correction(here: RoomId): Place | undefined;
+}
+
+export let shared: Shared | undefined;
+export function share(s: Shared) { shared = s; }

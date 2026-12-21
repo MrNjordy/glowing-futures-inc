@@ -6,6 +6,7 @@ import { droppedWalls, dropStill, takeStill } from './neighbours';
 import { phone } from './sharp';
 import { noteCrossing, timed } from './timing';
 import { tellRoom } from './site';
+import { shared, type Place } from './net/seam';
 
 // Going from room to room inside the running game: no page reload, so whatever lives on
 // the page (later, a connected wallet) carries on. The address follows, so a room's link
@@ -26,7 +27,7 @@ export type Arrival =
   | { kind: 'lift'; from: number; to: number }   // by the elevator, from floor `from` to floor `to`
   | { kind: 'door'; from: RoomId }               // the back button: at the doorway that leads back to `from`
   | { kind: 'jump' };                            // from the map: at its usual spot
-export type RoomStart = { room: RoomId; arrival?: Arrival; standby?: boolean };
+export type RoomStart = { room: RoomId; arrival?: Arrival; standby?: boolean; /** Not at its usual spot: where the shared world says. */ at?: { x: number; y: number } };
 
 /** The fade's half, in ms: out, the room changes, in. About half a second in all. */
 export const FADE = 240;
@@ -102,6 +103,7 @@ function swap(l: Link) {
   }
   live = to; since = 0;
   roomNow = to.room.id;
+  shared?.walked(roomNow);
   history.pushState({ room: roomNow }, '', urlFor(roomNow));
   tellRoom(roomNow);
 }
@@ -113,6 +115,7 @@ let rest = 0;
 /** Once a frame, after the game's own step: the swap, then the rooms next door, a piece at a time. */
 function tend(dt: number) {
   if (!live) return;
+  if (shared) { if (busy) { crossing = undefined; return; } settle(live); }
   if (crossing) { const l = crossing; crossing = undefined; timed(`into ${l.to}`, () => swap(l)); noteCrossing(l.to); return; }
   since += dt;
   if (rest > 0) { rest--; return; }
@@ -142,7 +145,38 @@ function arrivalFor(id: RoomId): Arrival {
   return { kind: 'jump' };
 }
 
+/** Shared: a room asked for (by the back button) while he was already on his way somewhere. */
+let wish: RoomId | undefined;
+
+/**
+ * Shared: the world is asked first, and says where he is. The screen stays dark, or the
+ * elevator's doors shut, until it has; if it says no, or can't be reached, he's where he was.
+ */
+async function journey(place: Promise<Place>, arrival: Arrival, push: boolean) {
+  const lift = arrival.kind === 'lift';
+  busy = true;
+  if (!lift) fadeEl().classList.add('on');
+  const [to] = await Promise.all([place.catch(() => undefined), new Promise((ok) => setTimeout(ok, lift ? 0 : FADE))]);
+  const room = to?.room ?? roomNow;
+  if (to && push) history.pushState({ room }, '', urlFor(room)); else history.replaceState({ room }, '', urlFor(room));
+  if (to) start({ room, arrival, at: to.at });
+  else if (live?.hold) { const n = levelOf(room)!.n; start({ room, arrival: { kind: 'lift', from: n, to: n } }); } // out of the elevator, where he got in
+  else { fadeEl().classList.remove('on'); busy = false; }
+}
+
+/** Shared, once a frame: put right whatever the world sees differently. */
+function settle(here: BunkerScene) {
+  if (crossing) return;
+  const c = shared!.correction(roomNow);
+  if (c && c.room !== roomNow) { void journey(Promise.resolve(c), { kind: 'jump' }, false); return; }
+  if (c) here.pull(c.at);
+  if (!wish || shared!.frozen) return;
+  const id = wish; wish = undefined;
+  if (id !== roomNow) void journey(shared!.travel(id), { kind: 'jump' }, false);
+}
+
 function change(id: RoomId, arrival: Arrival, push: boolean) {
+  if (shared) { void journey(shared.travel(id, arrival.kind === 'lift' ? 'lift' : undefined), arrival, push); return; }
   const go = () => { if (push) history.pushState({ room: id }, '', urlFor(id)); start({ room: id, arrival }); };
   // Outside the game's own step, so the old scene is gone before the new one is built.
   if (arrival.kind === 'lift') { setTimeout(go); return; }
@@ -156,11 +190,17 @@ export function startWorld(g: Phaser.Game, factory: (key: string) => Phaser.Scen
   game = g; make = factory;
   for (const p of planProblems()) console.error(`[bunker] floor plan: ${p}`);
   g.events.on('poststep', (_t: number, dtMs: number) => tend(Math.min(dtMs, 50) / 1000));
-  const room = roomFromUrl().id;
+  const room = shared?.start.room ?? roomFromUrl().id;
   history.replaceState({ room }, '', urlFor(room));
-  start({ room });
+  start({ room, at: shared?.start.at });
   window.addEventListener('popstate', (e) => {
     const id = (e.state?.room as RoomId | undefined) ?? roomFromUrl().id;
+    if (shared) {
+      // Always as from the map: he may be nowhere near the door or the elevator that once led there.
+      wish = id in ROOMS && id !== roomNow && !(shared.frozen && !busy) ? id : undefined;
+      if (!busy) history.replaceState({ room: roomNow }, '', urlFor(roomNow));
+      return;
+    }
     if (!(id in ROOMS) || id === roomNow) return;
     change(id, arrivalFor(id), false);
   });
@@ -169,6 +209,7 @@ export function startWorld(g: Phaser.Game, factory: (key: string) => Phaser.Scen
 /** Take him straight to another room: the elevator at the end of its ride, or the map. */
 export function goTo(id: RoomId, arrival: Arrival) {
   if (busy || !(id in ROOMS)) return;
+  if (shared?.frozen && arrival.kind !== 'lift') return; // (the elevator opens its doors again)
   change(id, arrival, true);
 }
 

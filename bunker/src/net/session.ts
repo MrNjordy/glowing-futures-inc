@@ -1,0 +1,301 @@
+import { CLOSED, PROTOCOL, type Dir, type FromBrowser, type FromServer, type FrameActor, type Look } from '../../../world/protocol';
+
+// This page's line to the shared bunker: getting in, what it sends, what it believes, and
+// what it does when the line goes. Nothing here draws, and nothing is the browser's own:
+// the socket, the clock and the storage are handed in, so all of it can be tried without one.
+
+type Point = { x: number; y: number };
+type Pose = Point & { facing: Dir; moving: boolean };
+type Place = { room: string; at: Point };
+
+/** joining: on the way in. down: the line went, trying again. The last three wait for the player. */
+export type Phase = 'joining' | 'here' | 'down' | 'taken' | 'replaced' | 'version';
+
+/** What is used of a WebSocket. */
+export type Wire = {
+  send(text: string): void; close(): void;
+  onopen: (() => void) | null; onmessage: ((e: { data: string }) => void) | null; onclose: ((e: { code: number }) => void) | null;
+};
+export type Options = {
+  open(): Wire;
+  ticket(): Promise<string>;
+  look?: Look;
+  /** This tab's secret for coming back, kept across a reload. */
+  secret: { get(): string | undefined; set(secret: string | undefined): void };
+  now(): number;
+  later(f: () => void, ms: number): unknown;
+  random(): number;
+  /** In a room: the first time, through a door, or back. `fresh`: a new start after the line was lost. */
+  placed?(o: { back: boolean; fresh: boolean }): void;
+  frame?(tick: number, actors: Iterable<FrameActor>): void;
+  phase?(p: Phase): void;
+};
+
+export const WALK = 100;       // ms between positions while walking
+const TURN = 70;        // and at least this between any two: the server takes 20 messages a second
+const SILENT = 1500;    // ms without a frame: everyone stands still
+const DEAD = 3000;      // and then this line is given up
+const JOIN = 6000;      // ms to get in
+const HELD = 500;       // ms he may walk on in the next room before the world has let him in
+const REST = 2100;      // ms between journeys by map or lift
+const TRIP = 9000;      // ms a journey may take in all
+const AGAIN = [250, 500, 1000, 2000, 5000];
+
+type Trip = { to: string; by?: 'lift'; ok(p: Place): void; no(why: Error): void; seq?: number; tries: number; until: number };
+
+export class Session {
+  phase: Phase = 'joining';
+  room = '';
+  self = '';
+  /** Everyone in the room, by the last frame. */
+  readonly actors = new Map<string, FrameActor>();
+  /** Whether `actors` is a whole picture of this room. */
+  whole = false;
+  pose: Point = { x: 0, y: 0 };
+
+  #turn = 0;              // which line this is: anything heard from an earlier one is dropped
+  #wire?: Wire;
+  #tries = 0;
+  #since = 0;             // when this line got in
+  #frameAt = 0;
+  #been = false;
+  #byTicket = false;
+  #insist = false;
+  #challenge?: string;
+  #visit = 0;
+  #rev = 0;
+  #asked = false;         // a whole picture has been asked for
+  #seq = 0;
+  #now?: Pose;
+  #sent?: Pose & { at: number };
+  #door?: { seq: number; at: number };
+  #trip?: Trip;
+  #rested = 0;
+  #still = false;         // out of sight: he should be standing, as soon as the world can be told
+  #refused = 0;           // the last move refused, not yet settled
+  #settled = 0;           // refusals up to here came from before he was put right
+  #fix?: Point;
+
+  constructor(private o: Options) {}
+
+  get silent() { return this.phase !== 'here' || this.o.now() - this.#frameAt > SILENT; }
+  get frozen() { return this.silent || !!this.#trip || (!!this.#door && this.o.now() - this.#door.at > HELD); }
+  get between() { return !!this.#door || !!this.#trip; }
+
+  // ---------- getting in ----------
+
+  start() { void this.#dial(); }
+
+  async #dial() {
+    const turn = ++this.#turn, mine = () => turn === this.#turn, resume = this.o.secret.get();
+    let hello: FromBrowser;
+    this.o.later(() => { if (mine() && this.phase !== 'here' && this.phase !== 'taken') this.#lose(); }, JOIN);
+    if (resume) hello = { type: 'hello', v: PROTOCOL, resume };
+    else {
+      let ticket: string;
+      try { ticket = await this.o.ticket(); } catch { if (mine()) this.#lose(); return; }
+      if (!mine()) return;
+      hello = { type: 'hello', v: PROTOCOL, ticket, ...(this.o.look && { look: this.o.look }) };
+    }
+    this.#byTicket = !resume;
+    let wire: Wire;
+    try { wire = this.#wire = this.o.open(); } catch { this.#lose(); return; }
+    this.#seq = 0;
+    wire.onopen = () => { if (mine()) wire.send(JSON.stringify(hello)); };
+    wire.onmessage = (e) => { if (mine()) this.#hear(JSON.parse(e.data) as FromServer); };
+    wire.onclose = (e) => { if (mine()) this.#closed(e.code); };
+  }
+
+  /** Someone asked for it on this page: only ever by a click. */
+  continueHere() {
+    if (this.phase !== 'taken' && this.phase !== 'replaced') return;
+    if (this.#challenge && this.#wire) { this.#confirm(this.#challenge); return; }
+    // Too late for that one: in again, and this click still counts, once.
+    this.#insist = true;
+    this.#be('joining');
+    void this.#dial();
+  }
+  #confirm(challenge: string) {
+    this.#challenge = undefined; this.#insist = false;
+    this.#be('joining');
+    this.#byTicket = false; // the same place, not a new start
+    this.#post({ type: 'takeover', challenge });
+    const turn = this.#turn;
+    this.o.later(() => { if (turn === this.#turn && this.phase === 'joining') this.#lose(); }, JOIN);
+  }
+
+  #be(p: Phase) { if (p === this.phase) return; this.phase = p; this.o.phase?.(p); }
+
+  /** Let go of this line, whatever is still on it. */
+  #hangUp() {
+    this.#turn++;
+    const wire = this.#wire; this.#wire = undefined;
+    this.whole = false; this.#door = undefined; this.#sent = undefined; this.#refused = 0;
+    const trip = this.#trip; this.#trip = undefined;
+    try { wire?.close(); } catch { /* it never opened */ }
+    trip?.no(new Error('lost'));
+  }
+  #stop(p: Phase) { this.#hangUp(); this.#challenge = undefined; this.#insist = false; this.#be(p); }
+  #lose() {
+    if (this.phase === 'here' && this.o.now() - this.#since > 5000) this.#tries = 0;
+    this.#hangUp(); this.#challenge = undefined; this.#insist = false;
+    this.#be('down');
+    const turn = this.#turn, wait = AGAIN[Math.min(this.#tries++, AGAIN.length - 1)];
+    this.o.later(() => { if (turn === this.#turn) void this.#dial(); }, wait * (0.85 + 0.3 * this.o.random()));
+  }
+  #closed(code: number) {
+    if (code === CLOSED.replaced) { this.o.secret.set(undefined); this.#stop('replaced'); }
+    else if (code === CLOSED.version) this.#stop('version');
+    // Nobody chose in time: the question stays up, and nothing is tried without an answer.
+    else if (this.phase === 'taken') { this.#hangUp(); this.#challenge = undefined; }
+    else if (code === CLOSED.gone) this.#over();
+    else this.#lose();
+  }
+  /** That place is nobody's any more. The world did answer, so there's no need to wait long: in again, afresh. */
+  #over() { this.o.secret.set(undefined); this.#tries = 0; this.#lose(); }
+
+  // ---------- what the world says ----------
+
+  #hear(m: FromServer) {
+    switch (m.type) {
+      case 'session': this.o.secret.set(m.resume); this.#post({ type: 'ready' }); return;
+      case 'version': this.#stop('version'); return;
+      case 'taken': this.#challenge = m.challenge; if (this.#insist) this.#confirm(m.challenge); else this.#be('taken'); return;
+      case 'replaced': this.o.secret.set(undefined); this.#stop('replaced'); return;
+      case 'gone': this.#over(); return;
+      case 'stale': this.#lose(); return;
+      case 'placed': this.#placed(m); return;
+      case 'snapshot': case 'delta': if (m.visit === this.#visit) this.#frame(m); return;
+      case 'refused': if (m.visit === this.#visit) this.#no(m); return;
+      // At once, not a quarter of a second later like the rest of what they do.
+      case 'left': if (m.visit === this.#visit) this.actors.delete(m.id); return;
+    }
+  }
+
+  #placed(m: Extract<FromServer, { type: 'placed' }>) {
+    const now = this.o.now(), trip = this.#trip, door = this.#door, at = { x: m.x, y: m.y };
+    this.room = m.room; this.self = m.self; this.#visit = m.visit; this.pose = at;
+    this.actors.clear(); this.whole = false; this.#rev = 0; this.#asked = this.#insist = false;
+    this.#sent = undefined; this.#refused = this.#settled = 0; this.#fix = undefined;
+    const byTrip = trip?.seq !== undefined && m.seq === trip.seq, byDoor = !!door && m.seq === door.seq;
+    this.#door = undefined;
+    if (!byDoor) this.#now = undefined;
+    if (byTrip) { this.#trip = undefined; this.#rested = now + REST; } else if (!byDoor) this.#fix = { ...at };
+    const back = !byTrip && !byDoor;
+    this.o.placed?.({ back, fresh: back && this.#been && this.#byTicket });
+    if (byTrip) trip!.ok({ room: m.room, at });
+  }
+
+  #frame(m: Extract<FromServer, { type: 'snapshot' | 'delta' }>) {
+    if (m.type === 'snapshot') {
+      this.actors.clear();
+      for (const a of m.actors) this.actors.set(a.id, a);
+      this.whole = true; this.#asked = false;
+    } else {
+      if (!this.whole || m.base !== this.#rev) {
+        // One is missing: a whole picture, asked for once, and nothing believed until it's here.
+        this.whole = false;
+        if (!this.#asked) { this.#asked = true; this.#post({ type: 'resync', visit: this.#visit }); }
+        return;
+      }
+      for (const a of m.changed) {
+        const known = this.actors.get(a.id);
+        this.actors.set(a.id, a.kind === 'human' && !('look' in a) && known?.kind === 'human' ? { ...a, look: known.look } : a as FrameActor);
+      }
+      for (const id of m.gone) this.actors.delete(id);
+    }
+    this.#rev = m.rev; this.pose = m.pose; this.#frameAt = this.o.now();
+    // A move was refused, and no later one has been taken since: he goes back to where the world has him.
+    if (this.#refused && m.ack >= this.#refused) {
+      if (m.moved < this.#refused) { this.#fix = { ...m.pose }; this.#settled = this.#seq; }
+      this.#refused = 0;
+    }
+    if (this.phase !== 'here') { this.#since = this.o.now(); this.#been = true; this.#be('here'); }
+    this.#stand(m);
+    this.o.frame?.(m.tick, this.actors.values());
+    this.tick();
+  }
+
+  #no(m: Extract<FromServer, { type: 'refused' }>) {
+    const trip = this.#trip;
+    if (trip && m.seq === trip.seq) {
+      if (m.why === 'too-fast' && ++trip.tries < 3) { trip.seq = undefined; this.#rested = this.o.now() + REST; return; }
+      this.#trip = undefined; trip.no(new Error(m.why));
+    } else if (m.seq === this.#door?.seq) this.#door = undefined; // the screen is a room ahead: see `correction`
+    else if (m.at && m.seq > this.#settled) this.#refused = Math.max(this.#refused, m.seq);
+  }
+
+  // ---------- what this page says ----------
+
+  #post(m: FromBrowser) { try { this.#wire?.send(JSON.stringify(m)); } catch { /* closing: `onclose` says so */ } }
+  #move(w: Pose) {
+    this.#sent = { ...w, at: this.o.now() };
+    this.#post({ type: 'move', seq: ++this.#seq, visit: this.#visit, x: w.x, y: w.y, facing: w.facing, moving: w.moving });
+  }
+
+  /** Now and then even if nothing is drawn: a silent line, a journey waiting its turn. */
+  tick() {
+    const now = this.o.now(), trip = this.#trip;
+    if (this.phase === 'here' && now - this.#frameAt > DEAD) { this.#lose(); return; }
+    if (!trip) return;
+    if (now > trip.until) { this.#trip = undefined; trip.no(new Error('late')); return; }
+    if (trip.seq !== undefined || this.#door || !this.whole || this.silent || now < this.#rested) return;
+    if (this.#now) this.#move(this.#now = { ...this.#now, moving: false });
+    trip.seq = ++this.#seq;
+    this.#post({ type: 'travel', seq: trip.seq, visit: this.#visit, to: trip.to, ...(trip.by && { by: trip.by }) });
+  }
+
+  /** Once a frame, where he stands. It decides what's worth sending: starts, stops and turns
+   * at once, the way between ten times a second, and always the last. */
+  moved(here: string, at: Point | undefined, facing: Dir, moving: boolean) {
+    // The room on screen may be a moment behind: its places mean nothing in the next one.
+    this.#still = false; // something is drawn again: from here on, this says what he does
+    if (here !== this.room && !this.#door) { this.tick(); return; }
+    this.#now = at ? { x: at.x, y: at.y, facing, moving } : this.#now && { ...this.#now, moving: false };
+    const w = this.#now, s = this.#sent;
+    this.tick();
+    if (!w || this.silent || this.#door || this.#trip?.seq !== undefined) return;
+    const turned = !s || s.facing !== w.facing || s.moving !== w.moving;
+    if (!turned && Math.hypot(w.x - s.x, w.y - s.y) < 0.001) return;
+    if (s && this.o.now() - s.at < (turned ? TURN : WALK)) return;
+    this.#move(w);
+  }
+  /** The page is out of sight, so nothing more will be drawn or sent: he stops where he is. */
+  still() {
+    this.#still = true;
+    if (!this.#now || this.silent || this.between) return;
+    this.#move(this.#now = { ...this.#now, moving: false });
+  }
+  /** Still out of sight, and the world, having dealt with all this page said, has him walking: in a
+   * doorway or a silence it couldn't be told, or it refused the step. He stops where it has him. */
+  #stand(m: { ack: number; pose: Point }) {
+    const me = this.actors.get(this.self);
+    if (!this.#still || this.between || m.ack < this.#seq || me?.kind !== 'human' || !me.moving) return;
+    this.#move(this.#now = { ...m.pose, facing: me.facing, moving: false });
+  }
+
+  /** Through a doorway: the step that led there, then the door. */
+  walked(to: string) {
+    if (!this.#now || this.phase !== 'here' || this.between) return;
+    this.#move(this.#now);
+    const after = this.#seq;
+    this.#door = { seq: ++this.#seq, at: this.o.now() };
+    this.#post({ type: 'door', seq: this.#seq, visit: this.#visit, to, after });
+    this.#now = undefined; // that was the last room's
+  }
+
+  travel(to: string, by?: 'lift') {
+    return new Promise<Place>((ok, no) => {
+      if (this.#trip || this.silent) { no(new Error('down')); return; }
+      this.#trip = { to, by, ok, no, tries: 0, until: this.o.now() + TRIP };
+      this.tick();
+    });
+  }
+
+  correction(here: string): Place | undefined {
+    if (this.phase !== 'here' || this.between || !this.whole) return undefined;
+    const fix = this.room === here ? this.#fix : this.pose;
+    this.#fix = undefined;
+    return fix && { room: this.room, at: { ...fix } };
+  }
+}

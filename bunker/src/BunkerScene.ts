@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { chatShot, composeShot } from './dorisChat';
 import { RoomCrew } from './lobbyCrew';
+import { shared, type Crew } from './net/seam';
 import { blankDoris, callCrew } from './later';
 import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, grid, iso } from './iso';
@@ -19,7 +20,7 @@ import { phone } from './sharp';
 import { dropStick, onTap, stick } from './touch';
 import { KEEP } from './draw';
 import { PixelFX } from './pixelfx';
-import { type Dir, Dweller, EMOTES, type Meta, type Variant, buildDweller, facing as dwFacing, preloadDweller } from './dweller';
+import { type Dir, Dweller, EMOTES, type Meta, type Variant, buildDweller, facing as dwFacing, preloadDweller, preloadEmployee } from './dweller';
 import { buildToon } from './toon';
 import { ART_HEIGHT, FACINGS, type Facing, buildPlayer, faceToward, hairdos, lookFromUrl, preloadPlayer, show } from './player';
 
@@ -65,7 +66,7 @@ const ROOM_VARIANT: Variant | 'toon' = AS === 'toon' ? 'toon' : AS === 'dweller'
 
 export class BunkerScene extends Phaser.Scene {
   readonly solids: Rect[] = [];
-  readonly crew = new RoomCrew();
+  readonly crew: Crew = shared?.crew(this) ?? new RoomCrew();
   private lamps: Lamp[] = [];
   private player!: Phaser.GameObjects.Sprite;
   private pixel = false;                 // our pixel-art player (else the code-drawn placeholder)
@@ -143,7 +144,7 @@ export class BunkerScene extends Phaser.Scene {
     this.arrival = data.arrival;
     this.W = this.room.w; this.H = this.room.h;
     this.standby = !!data.standby;
-    this.pos = { ...this.room.spawn };
+    this.pos = { ...(data.at ?? this.room.spawn) };
     // By the back button, through a doorway: in at the one that leads back, a step inside.
     const from = data.arrival?.kind === 'door' ? data.arrival.from : undefined, l = from && linksOf(this.room.id).find((k) => k.to === from);
     if (l) { this.pos = atDoor(this.room, l.door, -0.35); this.path = [atDoor(this.room, l.door, -1.8)]; }
@@ -223,7 +224,7 @@ export class BunkerScene extends Phaser.Scene {
     if (this.room.id === 'lobby') blankDoris(this);
     this.room.preload?.(this);
     preloadPlayer(this);
-    preloadDweller(this);
+    if (shared) preloadEmployee(this, shared.me); else preloadDweller(this);
     // Our posters: the manifest, then each small wall copy. Missing manifest = code-drawn posters.
     this.load.json('posterManifest', 'posters/manifest.json');
     this.load.on('filecomplete-json-posterManifest', (_k: string, _t: string, data: Manifest) => {
@@ -255,7 +256,8 @@ export class BunkerScene extends Phaser.Scene {
     // Bright, readable room: the lamps add warmth on top rather than carving it out of the dark.
     const base = Phaser.Display.Color.IntegerToRGB(this.room.look.ambient);
     this.lights.enable().ambientColor.set((base.r / 255) * LIFT, (base.g / 255) * LIFT, (base.b / 255) * LIFT);
-    this.interact = new Interact(this, (p) => { this.onward = undefined; return this.walkTo(p); }, () => isNoticeOpen() || this.hold || this.entering > 0, this.hud);
+    this.interact = new Interact(this, (p) => { this.onward = undefined; return this.walkTo(p); }, () => isNoticeOpen() || this.hold || this.entering > 0 || !!shared?.frozen, this.hud);
+    shared?.opened(this);
     this.interact.sparing = phone;
     this.cover = new Cover(this, () => this.mine);
     this.making = this.pieces();
@@ -321,7 +323,7 @@ export class BunkerScene extends Phaser.Scene {
     onTap((x, y) => this.tap(x, y));
     this.hud.hidden = false;
     this.fitCamera();
-    if (!this.called) { this.called = true; callCrew(this, () => { this.staffed = true; }); }
+    if (!this.called) { this.called = true; if (shared) this.staffed = true; else callCrew(this, () => { this.staffed = true; }); }
     if (!this.room.elevator) document.getElementById('ride')!.hidden = true; // (came back here by the back button)
     (window as unknown as { __bunker: unknown }).__bunker = this; // handy in the devtools console
   }
@@ -369,6 +371,13 @@ export class BunkerScene extends Phaser.Scene {
     this.pos.x = p.x; this.pos.y = p.y; this.path = [];
     if (face) this.face = face;
   }
+  /** The shared world has him somewhere else: eased there if it's close, else simply there. */
+  pull(p: { x: number; y: number }) {
+    const x = p.x - this.pos.x, y = p.y - this.pos.y;
+    if (this.hold || Math.hypot(x, y) < 0.02) return;
+    if (Math.hypot(x, y) < 0.5) { this.path = []; this.owed = { x, y, t: 0.15 }; } else { this.owed = undefined; this.place(p); }
+  }
+  private owed?: { x: number; y: number; t: number };
 
   prop(key: string, gx: number, gy: number, fw: number, fh: number,
                o: { solid?: boolean; dy?: number; dx?: number; flat?: boolean; depth?: number } = {}) {
@@ -545,7 +554,7 @@ export class BunkerScene extends Phaser.Scene {
     // Only rooms with a dweller spot have anyone else in them (the Lobby has nobody yet).
     const spot = this.room.dwellerSpot;
     if (!spot && !AS_DWELLER) return;
-    const metas = { 'dweller-13': buildDweller(this, 'dweller-13'), 'dweller-18': buildDweller(this, 'dweller-18'), hybrid: buildDweller(this, 'hybrid') };
+    const metas = { 'dweller-13': buildDweller(this, 'dweller-13'), 'dweller-18': buildDweller(this, 'dweller-18'), hybrid: buildDweller(this, 'hybrid', shared?.me) };
     // The toon is rendered at load, so only when it's asked for.
     const toon = COMPARE || AS === 'toon' ? buildToon(this) as Meta : null;
     const all: Record<string, Meta | null> = { ...metas, toon };
@@ -720,7 +729,7 @@ export class BunkerScene extends Phaser.Scene {
 
   /** A short tap (page px): on something usable, he goes there and uses it. */
   private tap(x: number, y: number) {
-    if (this.hold || this.entering) return;
+    if (this.hold || this.entering || shared?.frozen) return;
     const cam = this.cameras.main, r = this.game.canvas.getBoundingClientRect(), wv = cam.worldView;
     this.interact.tap(wv.x + (x - r.left) / cam.zoom, wv.y + (y - r.top) / cam.zoom);
   }
@@ -761,7 +770,7 @@ export class BunkerScene extends Phaser.Scene {
     act.addEventListener('touchend', (e) => { e.preventDefault(); use(); }, { signal: this.life, passive: false });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (p.wasTouch) return; // by thumb: src/touch.ts
-      if (over.length || isNoticeOpen() || this.hold) return; // clicked something usable, closing an overlay, or riding
+      if (over.length || isNoticeOpen() || this.hold || shared?.frozen) return; // clicked something usable, closing an overlay, or riding
       this.interact.cancel(); this.onward = undefined;
       const g = grid(p.worldX, p.worldY);
       const way = this.doorway(this.pos.x, this.pos.y);
@@ -917,7 +926,7 @@ export class BunkerScene extends Phaser.Scene {
     const dt = Math.min(dtMs, 50) / 1000;
     const k = this.keys;
     let mx = 0, my = 0;
-    const still = isNoticeOpen() || this.hold;
+    const still = isNoticeOpen() || this.hold || !!shared?.frozen;
     if (still && stick.pace) dropStick();
     const thumb = !still && stick.pace > 0;
     if (still) this.path = [];
@@ -925,7 +934,7 @@ export class BunkerScene extends Phaser.Scene {
     if (k.S.isDown || k.DOWN.isDown) { mx += 1; my += 1; }
     if (k.A.isDown || k.LEFT.isDown) { mx -= 1; my += 1; }
     if (k.D.isDown || k.RIGHT.isDown) { mx += 1; my -= 1; }
-    if (isNoticeOpen() || this.hold) { mx = my = 0; /* reading, or riding: the keys do nothing */ }
+    if (still) { mx = my = 0; /* reading, or riding: the keys do nothing */ }
     else if (thumb || mx || my) { this.path = []; this.onward = undefined; this.interact.cancel(); }
     else if (this.path.length) {
       const t = this.path[0], dx = t.x - this.pos.x, dy = t.y - this.pos.y, d = Math.hypot(dx, dy);
@@ -937,7 +946,7 @@ export class BunkerScene extends Phaser.Scene {
       const step = (SPEED * dt) / len;
       const px = this.pos.x, py = this.pos.y;
       const nx = this.pos.x + mx * step, ny = this.pos.y + my * step;
-      if (thumb) this.slide(mx * step * stick.pace, my * step * stick.pace);
+      if (thumb) { const pace = shared ? Math.min(1, stick.pace) : stick.pace; this.slide(mx * step * pace, my * step * pace); } // (the shared world allows no more than a walk)
       else {
         if (!this.collides(nx, this.pos.y)) this.pos.x = nx;
         if (!this.collides(this.pos.x, ny)) this.pos.y = ny;
@@ -951,11 +960,17 @@ export class BunkerScene extends Phaser.Scene {
       this.face = faceToward(sx, sy);
       if (!this.pixel && Math.abs(sx) > 0.01) this.player.setFlipX(sx < 0);
     } else this.walkT = 0;
+    if (this.owed) {
+      const o = this.owed, k = Math.min(1, dt / o.t), x = o.x * k, y = o.y * k;
+      this.pos.x += x; this.pos.y += y;
+      this.owed = k < 1 ? { x: o.x - x, y: o.y - y, t: o.t - dt } : undefined;
+    }
+    shared?.moved(this.room.id, this.hold ? undefined : this.pos, this.face as Dir, !!len);
     if (this.staffed) this.crew.update(this, dt, this.pos, this.doors);
     // The doors open as he comes close. Half way through one, he's in the next room.
     for (const d of this.doors) d.update(dt, isReady(d.link.to) && (d.isNear(this.pos) || this.crew.near(d) || this.doorway(this.pos.x, this.pos.y)?.door === d));
     const way = this.hold ? undefined : this.doorway(this.pos.x, this.pos.y);
-    if (way && way.out > way.door.link.gap / 2 + 0.12 && isReady(way.door.link.to)) cross(way.door.link);
+    if (way && way.out > way.door.link.gap / 2 + 0.12 && isReady(way.door.link.to) && !shared?.between) cross(way.door.link);
     this.neighbours.update(dt);
     if (this.entering) { this.entering += dt; if (this.entering > 0.9) this.entering = 0; }
     if (this.pixel) show(this.player, 'hero', this.face, !!len);

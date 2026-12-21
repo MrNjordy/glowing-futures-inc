@@ -352,12 +352,17 @@ export function portrait(e:Employee,v:typeof HEAD_VIEWS[number],mood:Mood){
  return new ImageData(px,fw,fh)
 }
 export function buildToonHead(scene: Phaser.Scene, key: string, R: number, employee?: Employee) {
+  const work = paintHead(scene, key, R, employee);
+  for (;;) { const step = work.next(); if (step.done) return step.value; }
+}
+/** The same, a face at a time. */
+export function* paintHead(scene: Phaser.Scene, key: string, R: number, employee?: Employee): Generator<void, { fw: number; fh: number; neckY: number; above: number[] }> {
   const fw = Math.ceil(R * 2.9), fh = Math.ceil(R * 2.9), neckY = Math.round(fh - R * 0.42);
   const canvas = document.createElement('canvas');
   canvas.width = fw * MOODS.length; canvas.height = fh * HEAD_VIEWS.length;
   const ctx = canvas.getContext('2d')!;
   const above: number[] = [];
-  HEAD_VIEWS.forEach((v, row) => MOODS.forEach((mood, col) => {
+  for (const [row, v] of HEAD_VIEWS.entries()) for (const [col, mood] of MOODS.entries()) {
     // The kit is seen from higher up than the toon: tilt a little more, not so much the
     // face hides.
     // With a gold collar round the neck, on the head so the big head can't hide it.
@@ -369,7 +374,8 @@ export function buildToonHead(scene: Phaser.Scene, key: string, R: number, emplo
       for (let y = 0; y < fh && !top; y++) for (let x = 0; x < fw; x++) if (px[(y * fw + x) * 4 + 3] > 60) { top = y; break; }
       above[row] = neckY - top;
     }
-  }));
+    yield;
+  }
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const tex = scene.textures.addCanvas(key, canvas)!;
   for (let i = 0; i < HEAD_VIEWS.length * MOODS.length; i++) tex.add(i, 0, (i % MOODS.length) * fw, Math.floor(i / MOODS.length) * fh, fw, fh);
