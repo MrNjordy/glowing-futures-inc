@@ -35,7 +35,7 @@ export class Street extends Hall {
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 /** A page: the session, the timeline, and a walker like the game's, without walls. */
 export class Page {
-  delay = 0; jitter = 0; down = false; silent = false; opened = 0; phases = []; placed = []; sent = []; heard = []; fixes = []; walking; facing = 'S'; kept; wires = [];
+  delay = 0; jitter = 0; down = false; silent = false; opened = 0; phases = []; placed = []; sent = []; heard = []; fixes = []; walking; facing = 'S'; kept; wires = []; said = []; emoted = [];
   constructor(street, as, lib = net) {
     Object.assign(this, { street, as, lib }); street.pages.push(this); this.timeline = new lib.Timeline(); this.load();
   }
@@ -45,8 +45,9 @@ export class Page {
       open: () => this.open(), now: () => street.t, later: (f, ms) => street.later(f, ms), random: rnd,
       ticket: async () => { if (this.down) throw new Error('down'); return street.tickets.issue(this.as).ticket; },
       secret: { get: () => this.kept, set: (s) => { this.kept = s; } },
+      act: () => street.names(), said: (id, line) => this.said.push([id, line]), emoted: (id, emote) => this.emoted.push([id, emote]),
       placed: (p) => { this.placed.push(p); this.timeline.clear(); if (p.back) this.timeline.snap(); },
-      frame: (tick, actors) => { this.timeline.frame(tick, street.t, [...actors].filter((a) => a.kind === 'human' && a.id !== this.session.self)); },
+      frame: (tick, actors) => { this.timeline.frame(tick, street.t, [...actors].filter((a) => a.id !== this.session.self)); },
       phase: (p) => this.phases.push([p, street.t]),
     });
     this.session.start();

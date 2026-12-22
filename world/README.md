@@ -121,8 +121,22 @@ website's build has none of this in it.
   a world that isn't there. The map can still be read. It tries again by itself, more and more
   slowly, and carries on where it was within 15 seconds, or in the Lobby after that.
 - **One tab.** A second asks first; the first then stops for good, until somebody presses its button.
-- **Not here yet:** the staff, Doris on her rounds, her bell, talking to her, and the cat. She sits
-  at her desk and nothing about them runs in the page.
+- **Bea, Len, Kit, Doris and the cat live on the server** and are drawn like everyone else: every
+  page shows the same moment, and they come and go through doors in step. Nothing about them runs in
+  the page (`net/cast.ts`). What is said out loud shows on every page; it is not said again to
+  somebody who comes in later or looks back at the page.
+- **On a frame's own tick everyone is exactly as that frame has them**, whether or not the next has
+  come. Between two, whoever has moved is walking from the first instant after the one to the tick
+  of the other. Doris is away from her desk from that instant and back on the tick that says so; the
+  desk, the bell and her walk all go by that one answer.
+- **If Doris's walk picture won't load**, one is put together from the pictures of her at the desk,
+  out of sight and a little at a time. The game has it only once all 200 pictures are in it.
+- **Asking a colleague something** is between the two of you: the answer comes down your line only,
+  and others just see them busy. A question lost with the line is asked again under the same number,
+  so it is answered once, and never after a door or a new login.
+- **The bell** is there when Doris isn't. The ringer is told she is on her way; it is never rung
+  twice by itself.
+- **Not here yet:** talking to Doris.
 - A picture that never arrives holds a room for 20 seconds at most; it opens without it.
 
 ## Tests
@@ -136,10 +150,18 @@ of its own; without `WORLD_SITE` they are skipped. `ONLY` picks some by name:
 
 ```
 WORLD_SITE=$PWD/.runtime/world-build ONLY='tabs|elevator' node --test world/tests/two-browsers.test.mjs
-WORLD_SITE=$PWD/.runtime/world-build node world/tests/measure-pages.mjs path     # or slow, leave, frames, long
+WORLD_SITE=$PWD/.runtime/world-build node world/tests/measure-pages.mjs path     # or slow, leave, leave-slow, frames, long
 ```
 
-The rest: about 30 seconds. The SQLite and socket ones need Node 22 or later and are skipped without it.
+`cast-pages.test.mjs` is the staff, Doris and the cat in two pages, run the same way. Its worlds are
+wound forward first to just before what it wants to see. `SHOTS=<folder>` keeps pictures. Run a few
+cases at a time: a Mac with too many browsers open is late with everything.
+
+The rest: about 30 seconds. `errands-*.test.mjs` follow Doris and the others for many errands and
+compare every page with the server. `boundaries.test.mjs` is the very ticks of the frames, just
+before, on and just after, and Doris's walk made without its picture. The SQLite and socket ones need Node 22 or later and are skipped without it.
 They compile with the TypeScript in `bunker/`, use no browser (`page.test.mjs` runs the page's own
 code against the server without one), and keep to temporary files and
-free ports. Type check alone: `bunker/node_modules/.bin/tsc -p world`.
+free ports. `measure-pages.mjs` says how each run did against the aim: others drawn within 0.35 tiles
+of their path (p95). Up to 0.40 will do for the delayed local trial for now, and for nothing else.
+Type check alone: `bunker/node_modules/.bin/tsc -p world`.

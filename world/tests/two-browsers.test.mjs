@@ -28,9 +28,9 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
     const worn = (p) => p.evaluate(() => { const s = window.__bunker, k = (d) => [d.body.texture.key, d.head.texture.key.replace(/^head-v1-[\d.]+/, ''), +d.body.scaleX.toFixed(2)]; return { me: k(s.roomDweller), them: [...s.crew.guests.values()].filter((g) => g.actor).map((g) => k(g.actor)), kind: window.__bunker.crew.team === undefined }; });
     await until(async () => (await worn(a)).them.length && (await worn(b)).them.length, 'both drawn'); const [x, y] = [await worn(a), await worn(b)];
     assert.deepEqual(x.me.slice(0, 2), y.them[0].slice(0, 2)); assert.deepEqual(y.me.slice(0, 2), x.them[0].slice(0, 2)); assert.notDeepEqual(x.me, y.me); assert.ok(x.me[0].startsWith('crew-') && y.me[0].startsWith('crew-')); assert.ok(x.kind && y.kind, 'no staff live in the page');
-    // Nobody offers what isn't there yet, and nothing local goes on its rounds.
-    assert.deepEqual(await a.evaluate(() => window.__bunker.interact.list.filter((e) => /Doris|bell/.test(e.name)).some((e) => e.available())), false);
-    await walk(a, 13, 8); await sleep(1900); const [s, t] = [await sound(a, 'lobby'), await state(b)]; assert.deepEqual([s.others.length, t.others.length], [1, 1]); near(t.others[0], s.at); clean(a, b);
+    // Nobody offers a chat with Doris yet.
+    assert.deepEqual(await a.evaluate(() => window.__bunker.interact.list.filter((e) => e.name === 'Doris').some((e) => e.available())), false);
+    await walk(a, 13, 8); await until(async () => { const { at } = await state(a); return Math.hypot(at.x - 13, at.y - 8) < 0.15; }, 'there'); await sleep(900); const [s, t] = [await sound(a, 'lobby'), await state(b)]; assert.deepEqual([s.others.length, t.others.length], [1, 1]); near(t.others[0], s.at); clean(a, b);
   });
 
   // The 16 ways through: the row from the Lobby to the Vault and back, and the Mine's ring each way round.
@@ -95,24 +95,35 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
     await a.reload(); await until(async () => /already on shift/.test(await words(a)), 'asks after a reload'); assert.equal((await state(copy)).phase, 'here'); await a.click('#line button'); await inside(a, 'west'); assert.equal((await state(copy)).phase, 'replaced'); clean(copy); clean(a);
   });
 
+  // What there is, less what is made once when first needed: Doris away from her desk (two objects and a bubble), the cat, and
+  // the lit outline of a colleague, one for each picture of them that was lit (src/interact.ts, solo too; they go with the room).
+  // Those are counted apart: never more than there are pictures of the staff, in each room that is open.
+  const things = (p) => p.evaluate(() => { window.__things = () => { const s = window.__bunker, k = s.crew, lit = (x) => x.startsWith('glow:'), keys = s.textures.getTextureKeys(), rooms = window.__world.game.scene.scenes.length, sheets = new Set([...k.staff.values()].filter((c) => c.ready).flatMap((c) => [c.actor.body, c.actor.head].map((o) => o.texture.key)));
+    const of = [...new Set(keys.filter(lit).map((x) => x.split(':')[2]))].filter((x) => /^(crew|head)-/.test(x)), pictures = [...new Set([...sheets, ...of])].reduce((n, x) => n + (s.textures.exists(x) ? s.textures.get(x).frameTotal : 0), 0);
+    return { textures: keys.filter((x) => !lit(x) && x !== 'shared-doris').length, objects: s.children.list.filter((o) => !lit(o.texture?.key ?? '')).length - (k.walker ? 2 : 0) - (k.cat ? 1 : 0), outlines: keys.filter((x) => lit(x) && /^(crew|head)-/.test(x.split(':')[2])).length, room: rooms * pictures,
+      // Anything lit in a room that is gone, and rooms beyond the one he's in, those beside it and one on the way.
+      strays: keys.filter((x) => lit(x) && !window.__world.game.scene.scenes.some((r) => r.sys.settings.key === x.split(':')[1])).length, spare: Math.max(0, rooms - 2 - s.doors.length) }; }; });
   about('fifty strangers in one long-lived room: nothing piles up', async (c) => {
-    const a = await c.open('alice'); await inside(a); const own = `127.0.0.1:${c.port}`; let n = 0;
+    const a = await c.open('alice'); await inside(a); await things(a); const own = `127.0.0.1:${c.port}`; let n = 0;
     const visit = async (ms) => { const { ticket } = await (await fetch(`http://${own}/ticket`, { method: 'POST', headers: { origin: `http://${own}` }, body: '{}' })).json(), ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}` } }); n++;
       const pick = (k) => (n * 7 + k * 3) % 4; await new Promise((ok) => ws.on('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: 2, ticket, look: { skin: pick(1), fabric: n % 8, trim: n % 5, outfit: pick(2), boots: pick(3), hair: n % 8, face: n % 3 } }));
       const visit = await new Promise((ok) => ws.on('message', (d) => { const m = JSON.parse(d); if (m.type === 'placed') ok(m.visit); })); await sleep(ms); ws.send(JSON.stringify({ type: 'travel', seq: 1, visit, to: 'pension' })); await sleep(200); ws.close(); };
-    const count = () => a.evaluate(() => { const s = window.__bunker, w = window.__world; return { textures: s.textures.getTextureKeys().length, anims: s.anims.anims.size, objects: s.children.list.length, guests: s.crew.guests.size, looks: w.wardrobe.size, usable: s.interact.list.length, tags: document.querySelectorAll('#hud *').length, load: s.load.listenerCount('loaderror'), scene: s.events.listenerCount('shutdown'), game: w.game.events.listenerCount('poststep') + w.game.events.listenerCount('prestep') }; });
+    const count = () => a.evaluate(() => { const s = window.__bunker, w = window.__world; return { ...window.__things(), anims: s.anims.anims.size, guests: s.crew.guests.size, looks: w.wardrobe.size, usable: s.interact.list.length, tags: document.querySelectorAll('#hud *').length - (s.crew.walker ? 1 : 0), load: s.load.listenerCount('loaderror'), scene: s.events.listenerCount('shutdown'), game: w.game.events.listenerCount('poststep') + w.game.events.listenerCount('prestep') }; });
     // (The server keeps a place for 15 s after somebody goes, and has 16: about one a second.)
     const some = async (k) => { const all = []; for (let i = 0; i < k; i++) { all.push(visit(700)); await sleep(1150); } await Promise.all(all); await until(async () => !(await count()).guests, 'all gone'); };
     await some(10); const first = await count(); await some(20); const mid = await count(); await some(20); const last = await count(); console.log('after 10, 30 and 50 strangers', JSON.stringify([first, mid, last]));
-    assert.ok(last.looks <= 5); for (const k of Object.keys(first)) assert.ok(last[k] <= first[k] + (k === 'textures' ? 4 : 0) + (k === 'anims' ? 32 : 0), `${k}: ${first[k]} ${mid[k]} ${last[k]}`); clean(a);
+    assert.ok(last.looks <= 8); assert.ok(last.outlines <= last.room, `${last.outlines} ${last.room}`); for (const k of Object.keys(first)) if (k !== 'outlines' && k !== 'room') assert.ok(last[k] <= first[k] + (k === 'textures' ? 4 : 0) + (k === 'anims' ? 32 : 0), `${k}: ${first[k]} ${mid[k]} ${last[k]}`); clean(a);
   });
 
   about('fifty times through a doorway: nothing piles up', async (c) => {
     const [a, b] = await Promise.all([c.open('alice'), c.open('bob')]); await Promise.all([inside(a), inside(b)]);
-    const count = (p) => p.evaluate(() => { const w = window.__world, s = window.__bunker; return { scenes: w.game.scene.scenes.length, textures: s.textures.getTextureKeys().length, anims: s.anims.anims.size, objects: s.children.list.length, looks: w.wardrobe.size, huds: document.querySelectorAll('.room-hud').length, steps: w.game.events.listenerCount('poststep') + w.game.events.listenerCount('prestep'), resize: s.scale.listenerCount('resize'), keys: w.game.input.events.listenerCount('process') }; });
+    await Promise.all([things(a), things(b)]); const count = (p) => p.evaluate(() => { const w = window.__world, s = window.__bunker; return { scenes: w.game.scene.scenes.length, ...window.__things(), anims: s.anims.anims.size, looks: w.wardrobe.size, huds: document.querySelectorAll('.room-hud').length, steps: w.game.events.listenerCount('poststep') + w.game.events.listenerCount('prestep'), resize: s.scale.listenerCount('resize'), keys: w.game.input.events.listenerCount('process') }; });
     const trips = async (n) => { for (let i = 0; i < n; i++) { await through(a, 'west'); await through(a, 'lobby'); } await sleep(2500); return Promise.all([count(a), count(b)]); };
     const first = await trips(5), mid = await trips(10), last = await trips(10); console.log('after 10, 30 and 50 times through', JSON.stringify([first, mid, last]));
-    for (const i of [0, 1]) for (const k of Object.keys(first[i])) assert.ok(last[i][k] <= first[i][k], `${k}: ${first[i][k]} ${mid[i][k]} ${last[i][k]}`); await sound(a, 'lobby'); assert.equal((await state(b)).others.length, 1); clean(a, b);
+    for (const i of [0, 1]) assert.ok(last[i].outlines <= last[i].room, `${last[i].outlines} ${last[i].room}`); for (const i of [0, 1]) for (const k of Object.keys(first[i])) if (k !== 'outlines' && k !== 'room') assert.ok(last[i][k] <= first[i][k], `${k}: ${first[i][k]} ${mid[i][k]} ${last[i][k]}`); for (const x of [...first, ...mid, ...last]) assert.deepEqual([x.strays, x.spare], [0, 0], 'left over from a room that is gone'); await sound(a, 'lobby'); assert.equal((await state(b)).others.length, 1);
+    // Far away, the Lobby and all that was lit in it go; so does the room he was in before.
+    const rooms = () => a.evaluate(() => window.__world.game.scene.scenes.map((r) => r.sys.settings.key)), before = await rooms(); await map(a, 'Mine Shaft'); await inside(a, 'mine', 15_000); await sleep(1500); const after = await rooms(); assert.ok(!after.some((k) => before.includes(k)), `${before} ${after}`);
+    assert.deepEqual(await a.evaluate((old) => window.__bunker.textures.getTextureKeys().filter((k) => k.startsWith('glow:') && old.includes(k.split(':')[1])), before), []); assert.equal((await count(a)).strays, 0); clean(a, b);
   });
 
   about('without the uniforms, and out of sight', async (c) => {

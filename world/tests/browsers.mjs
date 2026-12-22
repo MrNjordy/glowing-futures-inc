@@ -53,13 +53,14 @@ export class Case {
     return this;
   }
   async kill(signal) { const ended = new Promise((ok) => this.child.once('exit', ok)); this.child.kill(signal); await ended; }
-  /** A browser of its own, with its own line to the server. */
-  async open(as, { size = DESK, line = {}, path = '', init, browser, context } = {}) {
+  /** A browser of its own, with its own line to the server. `block`: pictures that never load. */
+  async open(as, { size = DESK, line = {}, path = '', init, browser, context, block } = {}) {
     const own = !browser && !context; browser ??= context ? undefined : await launch(); if (own) this.things.push(() => browser.close());
     const r = await relay(this.port, line); this.things.push(() => r.close());
     const ctx = context ?? await browser.newContext(size), page = await ctx.newPage(); page.setDefaultTimeout(12_000); Object.assign(page, { line: r, errors: [], browser, ctx });
     page.on('pageerror', (e) => page.errors.push(e.stack.split('\n').slice(0, 3).join(' < '))); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::|WebSocket connection/.test(m.text())) page.errors.push(m.text()); });
     if (!context) await ctx.route((u) => u.hostname !== '127.0.0.1', (q) => q.abort()); // nothing goes out from here
+    if (block) await ctx.route(block, (q) => q.abort()); // from the first request on: nothing is cached yet
     page.url_ = `http://127.0.0.1:${r.port}/${as || path ? '?' : ''}${[as && 'who=' + as, path].filter(Boolean).join('&')}`;
     if (init) await page.addInitScript(init);
     await page.goto(page.url_, { waitUntil: 'commit' }); return page;
