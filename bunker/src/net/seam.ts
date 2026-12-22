@@ -41,6 +41,8 @@ export interface Shared {
   readonly frozen: boolean;
   /** On the way through a door or on a journey: one at a time. */
   readonly between: boolean;
+  /** Which line they are on, never the same again once it has gone; 0 while there is none. */
+  readonly line: number;
   readonly desk: Desk;
   crew(scene: BunkerScene): Crew;
   /** A room is being made: leave out what the world doesn't offer yet. */

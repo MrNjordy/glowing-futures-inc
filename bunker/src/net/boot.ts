@@ -29,7 +29,7 @@ const asked = new URLSearchParams(location.search).get('who'), as = asked && ['a
 // tab gets a copy of it too, so each tab also holds a lock of its own for as long as it's
 // open: if somebody has it already, this is the copy, and it comes in like anyone else.
 const KEY = `gfi.world.${location.host}.${as ?? 'visitor'}`;
-type Kept = { tab: string; secret?: string };
+type Kept = { tab: string; claim?: string; secret?: string };
 const read = (): Kept | undefined => { try { const k = JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); return k && typeof k.tab === 'string' ? k : undefined; } catch { return undefined; } };
 const hold = (tab: string) => new Promise<boolean>((ok) => {
   if (!navigator.locks) { ok(false); return; }
@@ -71,7 +71,7 @@ async function boot() {
   const hud = document.getElementById('hud')!;
   hud.style.visibility = 'hidden';
 
-  const tab = await thisTab();
+  const tab = await thisTab(), claim = tab.claim ??= crypto.randomUUID();
   const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(tab)); } catch { /* full, or not allowed: a reload comes in afresh */ } };
   save();
   const timeline = new Timeline(), wardrobe = new Wardrobe();
@@ -82,6 +82,7 @@ async function boot() {
     ticket,
     look: player?.traits as Look | undefined,
     secret: { get: () => tab.secret, set: (s) => { tab.secret = s; save(); } },
+    claim,
     now: () => performance.now(),
     later: (f, ms) => setTimeout(f, ms),
     random: Math.random,
@@ -89,12 +90,12 @@ async function boot() {
     // (Out of sight, he misses it.)
     said: (id, line) => { if (!document.hidden) air.say(id, line); },
     emoted: (id, emote) => { if (!document.hidden) air.show(id, emote); },
-    placed: ({ back, fresh }) => { timeline.clear(); air.clear(); desk.clear(); if (back) timeline.snap(); if (fresh) news = true; },
+    placed: (p) => { timeline.clear(); air.clear(); desk.clear(); if (p.back) timeline.snap(); sign.placed({ ...p, room: session.room }); },
     frame: (tick, actors) => { timeline.frame(tick, performance.now(), [...actors].filter((a) => a.id !== session.self)); },
-    phase: (p) => { quiet = false; sign.phase(p); if (p === 'here') { came(); if (news) { news = false; sign.restored(); } } },
+    phase: (p) => { quiet = false; sign.phase(p); if (p === 'here') came(); },
   });
   const now = () => performance.now(), air = new Air(now, (id) => session.actors.get(id)), desk = new SharedDesk(session, now), sheet = new DorisSheet();
-  let news = false, quiet = false;
+  let quiet = false;
   const sign = setupSign((p) => { if (p === 'version') location.reload(); else session.continueHere(); });
   const tick = () => {
     session.tick();
@@ -119,6 +120,7 @@ async function boot() {
     me, start,
     get frozen() { return session.frozen; },
     get between() { return session.between; },
+    get line() { return session.line; },
     desk,
     crew: () => new SharedCrew(session, timeline, wardrobe, air, desk, sheet),
     opened: (scene) => {

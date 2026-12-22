@@ -145,8 +145,9 @@ function arrivalFor(id: RoomId): Arrival {
   return { kind: 'jump' };
 }
 
-/** Shared: a room asked for (by the back button) while he was already on his way somewhere. */
-let wish: RoomId | undefined;
+/** Shared: a room asked for (by the back button) while he was already on his way somewhere, and on
+ * which line: once that has gone he may be a new arrival, whether or not anything was drawn meanwhile. */
+let wish: { id: RoomId; line: number } | undefined;
 
 /**
  * Shared: the world is asked first, and says where he is. The screen stays dark, or the
@@ -164,14 +165,17 @@ async function journey(place: Promise<Place>, arrival: Arrival, push: boolean) {
   else { fadeEl().classList.remove('on'); busy = false; }
 }
 
+/** Whatever is open over the game (the map, a poster) is about the room he was in. */
+const shut = () => document.querySelectorAll<HTMLElement>('.overlay').forEach((o) => { o.hidden = true; });
+
 /** Shared, once a frame: put right whatever the world sees differently. */
 function settle(here: BunkerScene) {
   if (crossing) return;
   const c = shared!.correction(roomNow);
-  if (c && c.room !== roomNow) { void journey(Promise.resolve(c), { kind: 'jump' }, false); return; }
+  if (c && c.room !== roomNow) { shut(); void journey(Promise.resolve(c), { kind: 'jump' }, false); return; }
   if (c) here.pull(c.at);
-  if (!wish || shared!.frozen) return;
-  const id = wish; wish = undefined;
+  if (!wish || shared!.frozen || wish.line !== shared!.line) { wish = undefined; return; }
+  const { id } = wish; wish = undefined;
   if (id !== roomNow) void journey(shared!.travel(id), { kind: 'jump' }, false);
 }
 
@@ -197,7 +201,8 @@ export function startWorld(g: Phaser.Game, factory: (key: string) => Phaser.Scen
     const id = (e.state?.room as RoomId | undefined) ?? roomFromUrl().id;
     if (shared) {
       // Always as from the map: he may be nowhere near the door or the elevator that once led there.
-      wish = id in ROOMS && id !== roomNow && !(shared.frozen && !busy) ? id : undefined;
+      const { line } = shared;
+      wish = id in ROOMS && id !== roomNow && line && !(shared.frozen && !busy) ? { id, line } : undefined;
       if (!busy) history.replaceState({ room: roomNow }, '', urlFor(roomNow));
       return;
     }
@@ -219,7 +224,7 @@ export const roomHere = () => roomNow;
 export function summon(id: string) {
   if (!(id in ROOMS)) return true; // no such room: nothing to wait for
   if (busy || !live || live.hold) return false;
-  document.querySelectorAll<HTMLElement>('.overlay').forEach((o) => { o.hidden = true; });
+  shut();
   if (id !== roomNow) goTo(id, { kind: 'jump' });
   return true;
 }
