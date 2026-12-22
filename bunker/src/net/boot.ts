@@ -11,6 +11,7 @@ import { setupSound } from '../sound';
 import { setupSpeed } from '../speed';
 import { setupTouch } from '../touch';
 import { startWorld } from '../world';
+import { Air, DorisSheet, SharedDesk } from './cast';
 import { SharedCrew, Wardrobe, employee } from './crew';
 import { share, type Place } from './seam';
 import { Session, type Wire } from './session';
@@ -84,10 +85,15 @@ async function boot() {
     now: () => performance.now(),
     later: (f, ms) => setTimeout(f, ms),
     random: Math.random,
-    placed: ({ back, fresh }) => { timeline.clear(); if (back) timeline.snap(); if (fresh) news = true; },
-    frame: (tick, actors) => { timeline.frame(tick, performance.now(), [...actors].filter((a) => a.kind === 'human' && a.id !== session.self) as never); },
+    act: () => crypto.randomUUID(),
+    // (Out of sight, he misses it.)
+    said: (id, line) => { if (!document.hidden) air.say(id, line); },
+    emoted: (id, emote) => { if (!document.hidden) air.show(id, emote); },
+    placed: ({ back, fresh }) => { timeline.clear(); air.clear(); desk.clear(); if (back) timeline.snap(); if (fresh) news = true; },
+    frame: (tick, actors) => { timeline.frame(tick, performance.now(), [...actors].filter((a) => a.id !== session.self)); },
     phase: (p) => { quiet = false; sign.phase(p); if (p === 'here') { came(); if (news) { news = false; sign.restored(); } } },
   });
+  const now = () => performance.now(), air = new Air(now, (id) => session.actors.get(id)), desk = new SharedDesk(session, now), sheet = new DorisSheet();
   let news = false, quiet = false;
   const sign = setupSign((p) => { if (p === 'version') location.reload(); else session.continueHere(); });
   const tick = () => {
@@ -113,13 +119,14 @@ async function boot() {
     me, start,
     get frozen() { return session.frozen; },
     get between() { return session.between; },
-    crew: () => new SharedCrew(session, timeline, wardrobe),
+    desk,
+    crew: () => new SharedCrew(session, timeline, wardrobe, air, desk, sheet),
     opened: (scene) => {
       // His own uniform stays for good: no room has to wait for it over a line that has just dropped.
       retain({ textures: scene.textures, events: { once() {} } } as unknown as Phaser.Scene, bodyKey(me), () => {});
-      // Talking to Doris and her bell come later: until then nobody is offered either.
+      // Talking to Doris comes later: until then nobody is offered it.
       const { interact } = scene, add = interact.add.bind(interact);
-      interact.add = (u) => add(u.name === 'Doris' || u.name === 'Reception bell' ? { ...u, available: () => false, prompt: () => '' } : u);
+      interact.add = (u) => add(u.name === 'Doris' ? { ...u, available: () => false, prompt: () => '' } : u);
     },
     moved: (here, at, facing, moving) => session.moved(here, at, facing, moving),
     walked: (to) => session.walked(to),
@@ -142,6 +149,6 @@ async function boot() {
     startWorld(game, (key) => new Room(key));
     setupMapButton();
   });
-  (window as unknown as { __world: unknown }).__world = { session, timeline, wardrobe, game }; // handy in the devtools console
+  (window as unknown as { __world: unknown }).__world = { session, timeline, wardrobe, air, desk, game }; // handy in the devtools console
 }
 void boot();

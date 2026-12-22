@@ -20,6 +20,18 @@ export interface Crew {
   update(scene: BunkerScene, dt: number, me: Point, doors: Door[]): void;
 }
 
+/** Doris's desk in the Lobby, as the world has it (src/reception.ts). */
+export interface Desk {
+  /** Whether she's at it. Undefined: the world hasn't said, so neither she nor the bell is offered. */
+  readonly home: boolean | undefined;
+  /** What the bell's prompt says, to this player only. */
+  readonly prompt: string;
+  /** `heard`: once the world has called her, never before. */
+  ring(heard: () => void): void;
+  /** Whom she looks at: whoever is nearest, the same on every page. */
+  visitor(me: Point): Point;
+}
+
 export interface Shared {
   /** The player, as everyone else sees them. */
   readonly me: Employee;
@@ -29,6 +41,7 @@ export interface Shared {
   readonly frozen: boolean;
   /** On the way through a door or on a journey: one at a time. */
   readonly between: boolean;
+  readonly desk: Desk;
   crew(scene: BunkerScene): Crew;
   /** A room is being made: leave out what the world doesn't offer yet. */
   opened(scene: BunkerScene): void;

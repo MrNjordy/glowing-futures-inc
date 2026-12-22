@@ -19,7 +19,7 @@ export function makeCat(scene: BunkerScene) {
   return sprite;
 }
 
-export function placeCat(sprite: ReturnType<typeof makeCat>, cat: CatRoutine) {
+export function placeCat(sprite: ReturnType<typeof makeCat>, cat: Pick<CatRoutine, 'x' | 'y' | 'left' | 'frame'>) {
   const p = iso(cat.x,cat.y);
   sprite.setPosition(p.x,p.y).setDepth(cat.x+cat.y).setFlipX(cat.left).setFrame(cat.frame).setVisible(true);
 }

@@ -107,6 +107,9 @@ export class Interact {
   /** A walking character waits while the player approaches to talk. */
   approaching(shape: Shape) { return this.pending?.shapes.includes(shape) ?? false; }
 
+  /** Whoever he's walking over to has moved on: after them. */
+  follow(shape: Shape) { if (this.pending && this.approaching(shape)) this.activate(this.pending); }
+
   /** A tap at a world point: what's under it, or a thumb's width round it, is gone to and used. */
   tap(x: number, y: number) {
     const z = this.scene.cameras.main.zoom;

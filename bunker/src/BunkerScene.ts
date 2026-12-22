@@ -221,7 +221,7 @@ export class BunkerScene extends Phaser.Scene {
 
   preload() {
     preloadArt(this);
-    if (this.room.id === 'lobby') blankDoris(this);
+    if (this.room.id === 'lobby' && !shared) blankDoris(this);
     this.room.preload?.(this);
     preloadPlayer(this);
     if (shared) preloadEmployee(this, shared.me); else preloadDweller(this);

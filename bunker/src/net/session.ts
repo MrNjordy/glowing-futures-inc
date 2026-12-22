@@ -1,10 +1,11 @@
-import { CLOSED, PROTOCOL, type Dir, type FromBrowser, type FromServer, type FrameActor, type Look } from '../../../world/protocol';
+import { CLOSED, PROTOCOL, type Dir, type FromBrowser, type FromServer, type FrameActor, type Look, type Npc, type RoomMessage, type StaffId } from '../../../world/protocol';
 
 // This page's line to the shared bunker: getting in, what it sends, what it believes, and
 // what it does when the line goes. Nothing here draws, and nothing is the browser's own:
 // the socket, the clock and the storage are handed in, so all of it can be tried without one.
 
 type Point = { x: number; y: number };
+type Emote = Extract<RoomMessage, { type: 'emote' }>['emote'];
 type Pose = Point & { facing: Dir; moving: boolean };
 type Place = { room: string; at: Point };
 
@@ -29,6 +30,11 @@ export type Options = {
   placed?(o: { back: boolean; fresh: boolean }): void;
   frame?(tick: number, actors: Iterable<FrameActor>): void;
   phase?(p: Phase): void;
+  /** A new name for one act, never used before by anybody. */
+  act?(): string;
+  /** Aloud in this room, once, as it starts. */
+  said?(id: Npc, line: string): void;
+  emoted?(id: string, emote: Emote): void;
 };
 
 export const WALK = 100;       // ms between positions while walking
@@ -39,9 +45,14 @@ const JOIN = 6000;      // ms to get in
 const HELD = 500;       // ms he may walk on in the next room before the world has let him in
 const REST = 2100;      // ms between journeys by map or lift
 const TRIP = 9000;      // ms a journey may take in all
+const ANSWER = 5000;    // ms to wait for a colleague's answer, or the bell's
+const GRACE = 15_000;   // ms the world keeps his place, and so what he had asked
 const AGAIN = [250, 500, 1000, 2000, 5000];
 
 type Trip = { to: string; by?: 'lift'; ok(p: Place): void; no(why: Error): void; seq?: number; tries: number; until: number };
+/** Something asked of a colleague, not answered yet: done once, however often it has to be sent. */
+type Ask = { npc: StaffId; act: string; visit: number; seq?: number; until: number; ok(line: string): void; no(why: Error): void };
+type Ring = { seq: number; until: number; ok(called: boolean): void; no(why: Error): void };
 
 export class Session {
   phase: Phase = 'joining';
@@ -71,6 +82,8 @@ export class Session {
   #door?: { seq: number; at: number };
   #trip?: Trip;
   #rested = 0;
+  #ask?: Ask;
+  #ring?: Ring;
   #still = false;         // out of sight: he should be standing, as soon as the world can be told
   #refused = 0;           // the last move refused, not yet settled
   #settled = 0;           // refusals up to here came from before he was put right
@@ -134,8 +147,12 @@ export class Session {
     const trip = this.#trip; this.#trip = undefined;
     try { wire?.close(); } catch { /* it never opened */ }
     trip?.no(new Error('lost'));
+    // The bell isn't rung twice. What he asked a colleague is, if he comes back to the same place.
+    const ring = this.#ring; this.#ring = undefined; ring?.no(new Error('lost'));
+    if (this.#ask?.seq !== undefined) { this.#ask.seq = undefined; this.#ask.until = this.o.now() + GRACE; }
   }
-  #stop(p: Phase) { this.#hangUp(); this.#challenge = undefined; this.#insist = false; this.#be(p); }
+  #drop(why: string) { const ask = this.#ask; this.#ask = undefined; ask?.no(new Error(why)); }
+  #stop(p: Phase) { this.#hangUp(); this.#drop('lost'); this.#challenge = undefined; this.#insist = false; this.#be(p); }
   #lose() {
     if (this.phase === 'here' && this.o.now() - this.#since > 5000) this.#tries = 0;
     this.#hangUp(); this.#challenge = undefined; this.#insist = false;
@@ -152,7 +169,7 @@ export class Session {
     else this.#lose();
   }
   /** That place is nobody's any more. The world did answer, so there's no need to wait long: in again, afresh. */
-  #over() { this.o.secret.set(undefined); this.#tries = 0; this.#lose(); }
+  #over() { this.o.secret.set(undefined); this.#drop('lost'); this.#tries = 0; this.#lose(); }
 
   // ---------- what the world says ----------
 
@@ -169,6 +186,10 @@ export class Session {
       case 'refused': if (m.visit === this.#visit) this.#no(m); return;
       // At once, not a quarter of a second later like the rest of what they do.
       case 'left': if (m.visit === this.#visit) this.actors.delete(m.id); return;
+      case 'line': if (m.visit === this.#visit) this.o.said?.(m.id, m.line); return;
+      case 'emote': if (m.visit === this.#visit) this.o.emoted?.(m.id, m.emote); return;
+      case 'answer': { const ask = this.#ask; if (m.visit !== this.#visit || ask?.act !== m.act) return; this.#ask = undefined; ask.ok(m.line); return; }
+      case 'bell': { const ring = this.#ring; if (m.visit !== this.#visit || ring?.seq !== m.seq) return; this.#ring = undefined; ring.ok(m.called); return; }
     }
   }
 
@@ -184,6 +205,8 @@ export class Session {
     const back = !byTrip && !byDoor;
     this.o.placed?.({ back, fresh: back && this.#been && this.#byTicket });
     if (byTrip) trip!.ok({ room: m.room, at });
+    // Only the same person, in the same stay, asks again.
+    if (this.#ask) { if (back && !this.#byTicket && this.#ask.visit === m.visit) this.#request(); else this.#drop('elsewhere'); }
   }
 
   #frame(m: Extract<FromServer, { type: 'snapshot' | 'delta' }>) {
@@ -217,6 +240,9 @@ export class Session {
   }
 
   #no(m: Extract<FromServer, { type: 'refused' }>) {
+    if (this.#ask?.seq === m.seq) { this.#drop(m.why); return; }
+    const ring = this.#ring;
+    if (ring?.seq === m.seq) { this.#ring = undefined; ring.no(new Error(m.why)); return; }
     const trip = this.#trip;
     if (trip && m.seq === trip.seq) {
       if (m.why === 'too-fast' && ++trip.tries < 3) { trip.seq = undefined; this.#rested = this.o.now() + REST; return; }
@@ -237,6 +263,8 @@ export class Session {
   tick() {
     const now = this.o.now(), trip = this.#trip;
     if (this.phase === 'here' && now - this.#frameAt > DEAD) { this.#lose(); return; }
+    if (this.#ask && now > this.#ask.until) this.#drop('late');
+    if (this.#ring && now > this.#ring.until) { const { no } = this.#ring; this.#ring = undefined; no(new Error('late')); }
     if (!trip) return;
     if (now > trip.until) { this.#trip = undefined; trip.no(new Error('late')); return; }
     if (trip.seq !== undefined || this.#door || !this.whole || this.silent || now < this.#rested) return;
@@ -289,6 +317,41 @@ export class Session {
       if (this.#trip || this.silent) { no(new Error('down')); return; }
       this.#trip = { to, by, ok, no, tries: 0, until: this.o.now() + TRIP };
       this.tick();
+    });
+  }
+
+  /** Whether anything can be asked of the world now. */
+  get #open() { return !this.silent && !this.between && this.whole; }
+  /** The world has him where he is on screen, before he asks for something within reach. */
+  #upToDate() { const w = this.#now, s = this.#sent; if (w && (!s || s.x !== w.x || s.y !== w.y)) this.#move(w); }
+  #request() {
+    const ask = this.#ask!;
+    ask.seq = ++this.#seq; ask.until = this.o.now() + ANSWER;
+    this.#post({ type: 'talk.request', seq: ask.seq, visit: this.#visit, npc: ask.npc, act: ask.act });
+  }
+  /** Walking up to a colleague, who waits a moment. Null: gone somewhere else after all. */
+  approach(npc: StaffId | null) {
+    if (!this.#open) return;
+    if (npc) this.#upToDate();
+    this.#post({ type: 'approach', seq: ++this.#seq, visit: this.#visit, npc });
+  }
+  /** What a colleague says, to him alone. Fails with the world's reason, or `down`, `lost`, `late`. */
+  talk(npc: StaffId) {
+    return new Promise<string>((ok, no) => {
+      const act = this.o.act?.();
+      if (!act || this.#ask || !this.#open) { no(new Error('down')); return; }
+      this.#upToDate();
+      this.#ask = { npc, act, visit: this.#visit, until: 0, ok, no };
+      this.#request();
+    });
+  }
+  /** Doris's bell. True: she's been called. False: she had been already, or she's back. */
+  ring() {
+    return new Promise<boolean>((ok, no) => {
+      if (this.#ring || !this.#open) { no(new Error('down')); return; }
+      this.#upToDate();
+      this.#ring = { seq: ++this.#seq, until: this.o.now() + ANSWER, ok, no };
+      this.#post({ type: 'bell', seq: this.#seq, visit: this.#visit });
     });
   }
 

@@ -9,6 +9,7 @@ import { desk as DORIS_AT, startRounds, type DorisRounds } from './doris';
 import { walkKey } from './dorisView';
 import { audio } from './sound';
 import { placeSpeech } from './screen';
+import { shared, type Desk } from './net/seam';
 
 // The Lobby's reception: a curved 1950s desk on the left of the room, between the left
 // doorway and the rug, facing the rug; Doris Atwell, Director of Morale, behind it; Kevin
@@ -225,7 +226,7 @@ function paintKevin(rand: () => number) {
 /** The desk, Doris and Kevin; what she says. */
 export class Reception {
   private doris: Castmember;
-  private rounds?: DorisRounds;
+  private rounds?: DorisRounds | Desk;   // the shared bunker's, or this page's own
   private bell?: Phaser.GameObjects.Image;
   private ringing = 0;
   private bubble = document.createElement('div');
@@ -266,7 +267,7 @@ export class Reception {
     // (never over her); lit when he comes to the desk or the cursor finds her.
     const mid = DESK.fh / 2, plate = iso(DESK.gx + front(mid) + 0.08, DESK.gy + mid);
     scene.interact.add({
-      available: () => !this.rounds || this.rounds.home,
+      available: () => !this.rounds || !!this.rounds.home,
       name: 'Doris', kind: 'character', shapes: [this.doris.body, this.doris.head],
       spot: () => ({ x: DESK.gx + 1.45, y: DESK.gy + mid }), reach: 1.25,
       tagAt: () => ({ x: plate.x, y: plate.y + 12 }),
@@ -280,8 +281,11 @@ export class Reception {
       },
     });
 
-    if (!scene.textures.exists(walkKey)) return;
-    const rounds = this.rounds = startRounds(scene.game);
+    // In the shared bunker the world runs her rounds, and none ever start in this page.
+    const theirs = shared?.desk;
+    if (!theirs && !scene.textures.exists(walkKey)) return;
+    const own = theirs ? undefined : startRounds(scene.game);
+    const rounds = this.rounds = theirs ?? own!;
     const hide = () => {
       this.doris.body.setVisible(false);
       this.doris.head.setVisible(false);
@@ -302,25 +306,25 @@ export class Reception {
     put(scene, 'receptionBell', bell);
     const icon = this.bell = scene.add.image(at.x+Math.round(bx)-ox, at.y+Math.round(by)-oy-5, 'receptionBell')
       .setDepth(DESK.gx+DESK.gy+2.65).setPipeline('Light2D');
+    const chime = () => {
+      this.ringing = .65;
+      const ctx = audio();
+      if (!ctx) return;
+      for (const hz of [1150, 2305]) {
+        const tone = ctx.createOscillator(), gain = ctx.createGain(), now = ctx.currentTime;
+        tone.frequency.value = hz;
+        gain.gain.setValueAtTime(.045, now);
+        gain.gain.exponentialRampToValueAtTime(.0001, now+.75);
+        tone.connect(gain).connect(ctx.destination);
+        tone.start(now); tone.stop(now+.8);
+      }
+    };
     scene.interact.add({
       name: 'Reception bell', kind: 'object', shapes: [icon],
-      available: () => !rounds.home,
+      available: () => rounds.home === false,
       spot: () => ({ x: 4.9, y: 9.15 }), reach: 1.6,
-      prompt: () => rounds.recalled ? 'Doris is on her way' : 'E · Ring for Doris',
-      use: () => {
-        if (!rounds.ring()) return;
-        this.ringing = .65;
-        const ctx = audio();
-        if (!ctx) return;
-        for (const hz of [1150, 2305]) {
-          const tone = ctx.createOscillator(), gain = ctx.createGain(), now = ctx.currentTime;
-          tone.frequency.value = hz;
-          gain.gain.setValueAtTime(.045, now);
-          gain.gain.exponentialRampToValueAtTime(.0001, now+.75);
-          tone.connect(gain).connect(ctx.destination);
-          tone.start(now); tone.stop(now+.8);
-        }
-      },
+      prompt: () => theirs ? theirs.prompt : own!.recalled ? 'Doris is on her way' : 'E · Ring for Doris',
+      use: () => { if (theirs) theirs.ring(chime); else if (own!.ring()) chime(); },
     });
     hide();
 
@@ -348,18 +352,19 @@ export class Reception {
 
   update(dt: number, me: { x: number; y: number }) {
     if (this.rounds) {
-      const home = this.rounds.home;
+      const home = !!this.rounds.home;
       this.doris.body.setVisible(home);
       this.doris.head.setVisible(home);
       this.ringing = Math.max(0, this.ringing-dt);
-      this.bell?.setVisible(!home).setScale(1 + .16*Math.sin(this.ringing*26)*this.ringing);
+      this.bell?.setVisible(this.rounds.home === false).setScale(1 + .16*Math.sin(this.ringing*26)*this.ringing);
       if (!home) {
         this.bubble.hidden = true;
         return;
       }
     }
-    const close = Math.hypot(me.x - DORIS_AT.x, me.y - DORIS_AT.y) < 5;
-    this.doris.lookAt(close ? iso(me.x, me.y) : null);
+    const who = shared ? shared.desk.visitor(me) : me;
+    const close = Math.hypot(who.x - DORIS_AT.x, who.y - DORIS_AT.y) < 5;
+    this.doris.lookAt(close ? iso(who.x, who.y) : null);
     this.doris.update(dt, this.shown > 0);
     if (this.shown > 0) {
       this.shown -= dt;

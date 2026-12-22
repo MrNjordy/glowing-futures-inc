@@ -6,12 +6,14 @@ import type { Door } from '../doors';
 import { buildDweller, Dweller, paintUniform, preloadEmployee, readyHead } from '../dweller';
 import type { Employee } from '../employee';
 import { iso } from '../iso';
+import { catKey, makeCat, placeCat, preloadCat } from '../isotope';
+import { type Air, Colleague, DorisSheet, type SharedDesk, STAFF, Walker } from './cast';
 import type { Crew } from './seam';
 import type { Session } from './session';
 import type { Timeline } from './timeline';
 
-// The others in the room, drawn where the world says they are. Nothing here decides
-// anything: no staff, no Doris and no cat live in this page (they come in the next part).
+// Everyone else in the room, drawn where the world says they are. Nothing here decides
+// anything: no staff, no Doris and no cat live in this page (src/net/cast.ts draws them).
 
 type Point = { x: number; y: number };
 const FADE = 0.12;        // s to go, and to come
@@ -21,7 +23,7 @@ const SPARE = 4;          // looks kept for when somebody comes back
 export const employee = (look: Look): Employee => ({ version: 1, id: 'visitor', name: '', job: '', traits: look as Employee['traits'] });
 
 type Owner = { textures: Phaser.Textures.TextureManager; anims: Phaser.Animations.AnimationManager; events: Phaser.Events.EventEmitter; load: Phaser.Loader.LoaderPlugin; add: Phaser.GameObjects.GameObjectFactory };
-type Outfit = { who: Employee; owner: Owner; worn: number; asked?: BunkerScene; painting?: Generator<void, void>; painted: boolean };
+export type Outfit = { who: Employee; owner: Owner; worn: number; asked?: BunkerScene; painting?: Generator<void, void>; painted: boolean; kept?: boolean };
 
 /** What people wear, drawn once however many wear it, and let go soon after nobody does:
  * a room can be open for hours with strangers coming and going. */
@@ -31,13 +33,15 @@ export class Wardrobe {
   private heard = new WeakSet<BunkerScene>();
   get size() { return this.outfits.size; }
 
-  take(scene: BunkerScene, look: Look) {
+  /** `keep`: for good, as the staff's are, who come and go all day. */
+  take(scene: BunkerScene, look: Look, keep = false) {
     const key = Object.keys(look).sort().map((k) => look[k]).join('-');
     let o = this.outfits.get(key);
     // It owns its pictures itself, as a room would, so they can go without the room going.
     if (!o) o = { who: employee(look), worn: 0, painted: false, owner: { textures: scene.textures, anims: scene.anims, events: new Phaser.Events.EventEmitter(), load: scene.load, add: scene.add } };
     this.outfits.delete(key); this.outfits.set(key, o); // the last ones used are at the end
     o.worn++;
+    if (keep && !o.kept) { o.kept = true; o.worn++; }
     return o;
   }
   leave(o: Outfit) {
@@ -137,17 +141,38 @@ export class SharedCrew implements Crew {
   readonly doris: Crew['doris'] = {};
   surfaceOpen = false;
   readonly guests = new Map<string, Guest>();
+  readonly staff = new Map<string, Colleague>();
+  walker?: Walker;                  // Doris, when she's not at her desk
+  cat?: ReturnType<typeof makeCat>;
   private wired = false;
 
-  constructor(private session: Session, private timeline: Timeline, private wardrobe: Wardrobe) {}
+  constructor(private session: Session, private timeline: Timeline, private wardrobe: Wardrobe, private air: Air, private desk: SharedDesk, private sheet: DorisSheet) {}
 
-  hide() { for (const g of this.guests.values()) g.destroy(); this.guests.clear(); }
+  hide() {
+    for (const g of this.guests.values()) g.destroy();
+    this.guests.clear();
+    for (const c of this.staff.values()) c.hide();
+    this.walker?.hide();
+    this.cat?.setVisible(false);
+    this.desk.see(undefined);
+    this.doris.desk?.hide();
+  }
+  private close() {
+    this.hide();
+    for (const c of this.staff.values()) c.destroy();
+    this.staff.clear();
+    this.walker = this.cat = undefined;
+  }
 
-  near(door: Door) { for (const g of this.guests.values()) if (g.here && door.isNear(g.at)) return true; return false; }
+  near(door: Door) {
+    for (const g of this.guests.values()) if (g.here && door.isNear(g.at)) return true;
+    for (const c of this.staff.values()) if (c.at && door.isNear(c.at)) return true;
+    return !!this.walker?.at && door.isNear(this.walker.at);
+  }
 
-  update(scene: BunkerScene, dt: number) {
+  update(scene: BunkerScene, dt: number, me: Point) {
     const { session, timeline } = this;
-    if (!this.wired) { this.wired = true; scene.events.once('shutdown', () => this.hide()); }
+    if (!this.wired) { this.wired = true; scene.events.once('shutdown', () => this.close()); if (scene.room.id === 'lobby') { preloadCat(scene); scene.load.start(); } }
     // The world has them in another room, or hasn't answered yet: nobody from the last one here.
     if (session.room !== scene.room.id || session.between) { this.hide(); return; }
     // The line is down, or has only just come back: everyone stands as they were.
@@ -164,5 +189,19 @@ export class SharedCrew implements Crew {
       g.update(dt, timeline, id);
       if (g.gone) { g.destroy(); this.guests.delete(id); }
     }
+    for (const id of STAFF) {
+      const w = timeline.where(id);
+      let c = this.staff.get(id);
+      if (!c && w) this.staff.set(id, c = new Colleague(scene, this.wardrobe, session, id));
+      if (c && w && !c.ready && !dressing) { dressing = true; c.dress(); }
+      c?.update(dt, w, me, this.air);
+    }
+    // At her desk she's src/reception.ts's to draw; anywhere else, here. Never both.
+    const d = timeline.where('doris'), lobby = scene.room.id === 'lobby', ready = this.sheet.ready(scene);
+    if (lobby) { this.desk.people = () => [...this.guests.values()].filter((g) => g.here).map((g) => g.at); this.desk.see(!!d?.home); }
+    if (d && !d.home && ready) (this.walker ??= new Walker(scene)).show(d, this.air.line('doris'), me); else this.walker?.hide();
+    const cat = timeline.where('isotope');
+    if (cat && scene.textures.exists(catKey)) placeCat(this.cat ??= makeCat(scene), { x: cat.x, y: cat.y, left: !!cat.left, frame: cat.frame ?? 0 });
+    else this.cat?.setVisible(false);
   }
 }
