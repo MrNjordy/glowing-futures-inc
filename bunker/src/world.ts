@@ -24,7 +24,7 @@ import { shared, type Place } from './net/seam';
 
 /** How he comes into a room, other than on foot. */
 export type Arrival =
-  | { kind: 'lift'; from: number; to: number }   // by the elevator, from floor `from` to floor `to`
+  | { kind: 'lift'; from: number; to: number; at?: { x: number; y: number } } // by the elevator, from floor `from` to floor `to`, and out to `at` if the shared world says where
   | { kind: 'door'; from: RoomId }               // the back button: at the doorway that leads back to `from`
   | { kind: 'jump' };                            // from the map: at its usual spot
 export type RoomStart = { room: RoomId; arrival?: Arrival; standby?: boolean; /** Not at its usual spot: where the shared world says. */ at?: { x: number; y: number } };
@@ -160,7 +160,7 @@ async function journey(place: Promise<Place>, arrival: Arrival, push: boolean) {
   const [to] = await Promise.all([place.catch(() => undefined), new Promise((ok) => setTimeout(ok, lift ? 0 : FADE))]);
   const room = to?.room ?? roomNow;
   if (to && push) history.pushState({ room }, '', urlFor(room)); else history.replaceState({ room }, '', urlFor(room));
-  if (to) start({ room, arrival, at: to.at });
+  if (to) start({ room, arrival: lift ? { ...arrival, at: to.at } : arrival, at: to.at });
   else if (live?.hold) { const n = levelOf(room)!.n; start({ room, arrival: { kind: 'lift', from: n, to: n } }); } // out of the elevator, where he got in
   else { fadeEl().classList.remove('on'); busy = false; }
 }

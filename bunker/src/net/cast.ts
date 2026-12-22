@@ -9,6 +9,7 @@ import { iso } from '../iso';
 import { placeSpeech } from '../screen';
 import { shift } from '../shift';
 import type { Outfit, Wardrobe } from './crew';
+import type { Layers } from './layers';
 import type { Desk } from './seam';
 import type { Session } from './session';
 import { DELAY, type Shown } from './timeline';
@@ -161,7 +162,7 @@ export class Colleague {
     this.scene.interact.follow(body);
   }
 
-  update(dt: number, w: Shown | undefined, me: Point, air: Air) {
+  update(dt: number, w: Shown | undefined, me: Point, air: Air, layers: Layers) {
     if (w) this.at = { x: w.x, y: w.y };
     const d = this.actor, emote = air.emote(this.id);
     if (!d) { if (!w) this.at = undefined; return; }
@@ -171,7 +172,7 @@ export class Colleague {
     this.visible(true);
     if (w) { d.facing = w.facing; d.walking = w.moving; if (emote) d.emote(emote); }
     const s = iso(this.at.x, this.at.y);
-    d.place(s.x, s.y, this.at.x + this.at.y);
+    d.place(s.x, s.y, layers.take(this.at.x + this.at.y));
     d.update(dt);
     for (const o of d.sprites) o.setAlpha(this.shown);
     d.shadow.setAlpha(0.81 * this.shown);

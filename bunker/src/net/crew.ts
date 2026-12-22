@@ -8,6 +8,7 @@ import type { Employee } from '../employee';
 import { iso } from '../iso';
 import { catKey, makeCat, placeCat, preloadCat } from '../isotope';
 import { type Air, Colleague, DorisSheet, type SharedDesk, STAFF, Walker } from './cast';
+import { Layers } from './layers';
 import type { Crew } from './seam';
 import type { Session } from './session';
 import type { Timeline } from './timeline';
@@ -109,7 +110,7 @@ class Guest {
   /** They've left the room: a last step the way they were heading, and out of sight. */
   leave(to: Point) { this.going = { t: 0, to }; }
 
-  update(dt: number, timeline: Timeline, id: string) {
+  update(dt: number, timeline: Timeline, id: string, layers: Layers) {
     const { actor: d, going } = this, w = timeline.where(id);
     if (going) {
       going.t += dt;
@@ -122,7 +123,7 @@ class Guest {
     if (!d) return;
     this.shown = Phaser.Math.Clamp(this.shown + (going ? -dt : dt) / FADE, 0, 1);
     const s = iso(this.at.x, this.at.y);
-    d.place(s.x, s.y, this.at.x + this.at.y);
+    d.place(s.x, s.y, layers.take(this.at.x + this.at.y));
     d.update(dt);
     for (const o of d.sprites) o.setAlpha(this.shown);
     d.shadow.setAlpha(0.81 * this.shown);
@@ -145,6 +146,7 @@ export class SharedCrew implements Crew {
   walker?: Walker;                  // Doris, when she's not at her desk
   cat?: ReturnType<typeof makeCat>;
   private wired = false;
+  private layers = new Layers();
 
   constructor(private session: Session, private timeline: Timeline, private wardrobe: Wardrobe, private air: Air, private desk: SharedDesk, private sheet: DorisSheet) {}
 
@@ -178,6 +180,7 @@ export class SharedCrew implements Crew {
     // The line is down, or has only just come back: everyone stands as they were.
     if (session.silent || !session.whole) return;
     let dressing = false;
+    this.layers.start(me.x + me.y);
     for (const [id, g] of this.guests) if (g.here && !session.actors.has(id)) g.leave(timeline.end(id) ?? g.at);
     for (const a of session.actors.values()) {
       if (!isHuman(a) || a.id === session.self) continue;
@@ -186,7 +189,7 @@ export class SharedCrew implements Crew {
       if (!g.ready && !dressing) { dressing = true; g.dress(); }
     }
     for (const [id, g] of this.guests) {
-      g.update(dt, timeline, id);
+      g.update(dt, timeline, id, this.layers);
       if (g.gone) { g.destroy(); this.guests.delete(id); }
     }
     for (const id of STAFF) {
@@ -194,7 +197,7 @@ export class SharedCrew implements Crew {
       let c = this.staff.get(id);
       if (!c && w) this.staff.set(id, c = new Colleague(scene, this.wardrobe, session, id));
       if (c && w && !c.ready && !dressing) { dressing = true; c.dress(); }
-      c?.update(dt, w, me, this.air);
+      c?.update(dt, w, me, this.air, this.layers);
     }
     // At her desk she's src/reception.ts's to draw; anywhere else, here. Never both.
     const d = timeline.where('doris'), lobby = scene.room.id === 'lobby', ready = this.sheet.ready(scene);

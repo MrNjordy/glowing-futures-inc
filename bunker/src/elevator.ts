@@ -228,21 +228,21 @@ export class Elevator {
   }
 
   private arrive(ride: Extract<Arrival, { kind: 'lift' }>) {
-    const scene = this.scene, inside = { x: this.at, y: -LIFT.deep * 0.5 }, out = { x: this.at, y: 1.15 };
+    const scene = this.scene, inside = { x: this.at, y: -LIFT.deep * 0.5 }, out = { x: this.at, y: 1.15 }, to = ride.at ?? out;
     scene.hold = true; this.open = 0; this.drawGate();
     scene.place(inside, 'S');
     this.showRide(true);
     this.drawRide(ride.to, ride.from, ride.to, 1);
     const finish = () => {
       this.showRide(false); this.open = 1; this.drawGate();
-      scene.place(out, 'S'); scene.hold = false; this.skip = null; this.steps = [];
+      scene.place(to, 'S'); scene.hold = false; this.skip = null; this.steps = [];
     };
     this.skip = finish;
     this.run([
       { dur: 0.25, run: (k) => this.drawRide(ride.to - (ride.to - ride.from) * 0.03 * (1 - k), ride.from, ride.to, 1) },
       { dur: 0.45, run: (k, first) => { this.rideEl.style.opacity = String(1 - k); if (first) this.sounds.ding(); } },
       { dur: RIDE.open, run: (k, first) => { if (first) { this.showRide(false); this.sounds.gate(); } this.open = k; this.drawGate(); } },
-      { dur: 0.6, run: (k) => scene.place({ x: inside.x, y: inside.y + (out.y - inside.y) * Phaser.Math.Easing.Sine.InOut(k) }, 'S') },
+      { dur: 0.6, run: (k) => { const e = Phaser.Math.Easing.Sine.InOut(k); scene.place({ x: inside.x + (to.x - inside.x) * e, y: inside.y + (to.y - inside.y) * e }, 'S'); } },
     ], finish);
   }
 
