@@ -33,36 +33,40 @@ export class Street extends Hall {
 }
 
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+/** The same jitter and waits again, for a test that is to be played twice. */
+export const reseed = (n) => { seed = n; };
 /** A page: the session, the timeline, and a walker like the game's, without walls. */
 export class Page {
-  delay = 0; jitter = 0; down = false; silent = false; opened = 0; phases = []; placed = []; sent = []; heard = []; fixes = []; walking; facing = 'S'; kept; wires = []; said = []; emoted = [];
+  delay = 0; jitter = 0; down = false; silent = false; opened = 0; phases = []; placed = []; sent = []; heard = []; fixes = []; walking; facing = 'S'; kept; wires = []; said = []; emoted = []; told = [];
   constructor(street, as, lib = net) {
     Object.assign(this, { street, as, lib }); street.pages.push(this); this.timeline = new lib.Timeline(); this.load();
   }
   load() {
     const { street, lib } = this;
     this.session = new lib.Session({
-      open: () => this.open(), now: () => street.t, later: (f, ms) => street.later(f, ms), random: rnd,
+      open: () => this.open(), now: () => street.t, later: (f, ms) => this.timer(f, ms), random: rnd,
       ticket: async () => { if (this.down) throw new Error('down'); return street.tickets.issue(this.as).ticket; },
       secret: { get: () => this.kept, set: (s) => { this.kept = s; } },
-      act: () => street.names(), said: (id, line) => this.said.push([id, line]), emoted: (id, emote) => this.emoted.push([id, emote]),
-      placed: (p) => { this.placed.push(p); this.timeline.clear(); if (p.back) this.timeline.snap(); },
+      claim: this.claim ??= `tab-${street.pages.indexOf(this)}-of-its-own-name`, act: () => street.names(), said: (id, line) => this.said.push([id, line]), emoted: (id, emote) => this.emoted.push([id, emote]),
+      placed: (p) => { this.placed.push(p); if (p.back) this.news = p.fresh; this.timeline.clear(); if (p.back) this.timeline.snap(); },
       frame: (tick, actors) => { this.timeline.frame(tick, street.t, [...actors].filter((a) => a.id !== this.session.self)); },
-      phase: (p) => this.phases.push([p, street.t]),
+      phase: (p) => { this.phases.push([p, street.t]); if (p === 'here') { if (this.news) this.told.push(street.t); this.news = false; } }, // how often he is owed the notice: sign.mjs is whether he sees it
     });
     this.session.start();
   }
-  /** One way: in order, however late. */
+  /** The page's own timers: a browser may run them late, all of them at once, in the order they were due. */
+  timer(f, ms) { this.street.later(f, ms); }
+  /** One way: in order, however late. (A wire that is `quiet` carries nothing more, either way. A `deaf` one still takes what the page says, and loses every answer.) */
   way(f) { let last = 0; return (...a) => { const at = Math.max(last, this.street.t + this.delay + rnd() * this.jitter); last = at; this.street.later(() => f(...a), at - this.street.t); }; }
   open() {
     this.opened++;
     const { street } = this, page = this; let line, ended = false;
     const wire = { onopen: null, onmessage: null, onclose: null, send: null, close: null }, quiet = () => wire.quiet;
-    const toPage = this.way((kind, x) => { if (!quiet()) wire[kind]?.(x); }), toWorld = this.way((f) => { if (!quiet()) f(); });
+    const toPage = this.way((kind, x) => { if (quiet() || (wire.deaf && kind === 'onmessage')) return; if (kind === 'onmessage' && page.wire === wire && !wire.left) page.got = JSON.parse(x.data); wire[kind]?.(x); }), toWorld = this.way((f) => { if (!quiet()) f(); });
     wire.end = (code) => { if (ended) return; ended = true; toPage('onclose', { code }); };
     wire.cut = () => { toWorld(() => line?.lost()); wire.end(1006); };
     wire.send = (text) => { page.sent.push({ ...JSON.parse(text), t: street.t }); toWorld(() => { if (!ended) line?.text(text); }); };
-    wire.close = () => { ended = true; toWorld(() => line?.lost()); };
+    wire.close = () => { ended = wire.left = true; toWorld(() => line?.lost()); };
     this.wires.push(wire); this.wire = wire;
     if (this.down || street.gate.full) { wire.end(1006); return wire; }
     toWorld(() => { line = street.gate.open({ send: (text) => { page.heard.push(text); toPage('onmessage', { data: text }); }, ping: () => { if (!quiet()) line.pong(); }, close: (code) => wire.end(code), cut: () => wire.end(1006), buffered: 0 }); toPage('onopen'); });

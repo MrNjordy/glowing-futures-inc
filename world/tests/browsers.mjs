@@ -30,11 +30,13 @@ async function relay(to, { delay = 0, jitter = 0 } = {}) {
       const add = (data) => { const at = last = Math.max(last, performance.now() + r.delay + Math.random() * r.jitter); queue.push({ at, data }); if (!timer) pump(); };
       x.on('data', (d) => add(change(d))); x.on('error', () => {}); x.on('close', () => { if (!p.quiet) add(undefined); });
     };
+    a.on('data', (d) => { if (d.includes('GET /world')) p.live = true; });
     way(a, b, (d) => (d.includes(own) ? Buffer.from(d.toString('latin1').replaceAll(own, `127.0.0.1:${to}`), 'latin1') : d)); way(b, a, (d) => d);
   });
   await new Promise((ok) => s.listen(0, '127.0.0.1', ok)); r.port = s.address().port; own = `127.0.0.1:${r.port}`;
   r.cut = () => { for (const p of pairs) { p.a.destroy(); p.b.destroy(); } pairs.clear(); };
-  r.silence = () => { for (const p of pairs) p.quiet = true; };
+  /** `live`: only the page's line to the world, not what its pictures came down. */
+  r.silence = (live) => { for (const p of pairs) if (!live || p.live) p.quiet = true; };
   r.close = () => { r.cut(); s.close(); };
   return r;
 }

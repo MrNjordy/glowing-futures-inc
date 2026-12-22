@@ -88,6 +88,23 @@ outside it.
   if the server itself stood still. Only silence makes allowance for that.
 - **One tab at a time.** A second is told `taken` and gets the place only by asking for it with the
   challenge it was given. The first is told `replaced`, and its secret is worthless.
+- **Nobody is asked about a tab that never was.** If the line goes as someone first comes in, before
+  anything was heard from them, that place was never known to be anyone's: the same employee's next
+  ticket takes it back at once. Not so once a tab has spoken, or was chosen by a click.
+- **A tab knows itself, and is told who has the place.** Each tab makes up a secret `claim` and sends it
+  with every `hello`. If the place was last given to that very tab and nothing was heard from it since,
+  its answer was lost: it is let in again at once, even while the server still believes in its old line.
+  Once it has been heard, or another tab has the place, the claim opens nothing. If that same tab comes
+  twice before the world has answered, by its secret or a ticket, the second is closed with `waited`
+  (4005): it keeps its secret and tries again. `taken` and `replaced`
+  carry `holder`, a name for the tab that has the place: the same through its cuts, another for any other.
+- **The server says what is a new start.** `session` carries `fresh`: true for a place begun by a ticket,
+  and again if that answer was lost, until some tab is known to have heard it (by anything it says, or by
+  coming back with that very secret). Never for a place gone back to or taken over. The page goes by that
+  alone to say "Please report to the Lobby". The sign keeps that until it has been in sight for six
+  seconds, however often the line goes meanwhile. Another tab in his place ends it, and so does any
+  place the world gives him outside the Lobby: it goes from the screen there and then, looked at or
+  not, also when he only hears of it on coming back. A journey refused, or never asked, changes nothing.
 - **Frames** go out five times a second: the whole room first, then what changed. A look comes
   with the whole room and when someone first appears. `resync` asks for the whole room again.
 - **Too much closes that line, never drops a message quietly:** 2 KB each, 20 a second (40 at
@@ -119,8 +136,14 @@ website's build has none of this in it.
   ahead. Someone who leaves the room goes at once.
 - **No news for a second and a half** and everything stands still under a sign: nobody walks on in
   a world that isn't there. The map can still be read. It tries again by itself, more and more
-  slowly, and carries on where it was within 15 seconds, or in the Lobby after that.
+  slowly, and carries on where it was within 15 seconds, or in the Lobby after that, and says so once
+  the page is looked at. Whatever was open over the room he was in (the map, a poster) is closed if he
+  is moved to another, and a room asked for before the line went is forgotten, drawn or not meanwhile.
 - **One tab.** A second asks first; the first then stops for good, until somebody presses its button.
+  The press is for the tab he was told about. If that one still has the place it is enough, however long
+  the question has stood there and even if the answer is lost (for 20 seconds, looked at as it is sent,
+  so a page whose timers run late asks again instead). If another has it by
+  then, or the server has been restarted, he is asked again.
 - **Bea, Len, Kit, Doris and the cat live on the server** and are drawn like everyone else: every
   page shows the same moment, and they come and go through doors in step. Nothing about them runs in
   the page (`net/cast.ts`). What is said out loud shows on every page; it is not said again to
@@ -160,6 +183,13 @@ cases at a time: a Mac with too many browsers open is late with everything.
 The rest: about 30 seconds. `errands-*.test.mjs` follow Doris and the others for many errands and
 compare every page with the server. `boundaries.test.mjs` is the very ticks of the frames, just
 before, on and just after, and Doris's walk made without its picture. The SQLite and socket ones need Node 22 or later and are skipped without it.
+`recovery.test.mjs` is lines cut on the way in and back, late clicks, failing storage and restarts with
+several tabs. `choice.test.mjs` is whom a click is for,
+answers that are lost, and Back pressed before a cut, on the game's own `world.ts` with nothing drawn
+(`screen.mjs`). `sign.test.mjs` is what he gets to read, on the game's own sign (`sign.mjs`). `storms.test.mjs` is all of it at random moments: 60 storms with one tab each, 60 with
+two and 60 with two whose timers run late (`STORMS=1000` for more, `SEED=12` for one again); afterwards both must be in, once, where the
+world has them, and able to go on, and no click was ever used for another tab than the one it was about, or after its 20 seconds,
+and each was told of a new start exactly when it was one. `recovery-pages.test.mjs` is the same in real pages.
 They compile with the TypeScript in `bunker/`, use no browser (`page.test.mjs` runs the page's own
 code against the server without one), and keep to temporary files and
 free ports. `measure-pages.mjs` says how each run did against the aim: others drawn within 0.35 tiles

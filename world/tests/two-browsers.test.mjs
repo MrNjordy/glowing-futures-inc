@@ -4,8 +4,10 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { describe, test } from 'node:test';
+import { load } from './harness-more.mjs';
 import { Case, DESK, inside, PHONE, SITE, sleep, state, watch } from './browsers.mjs';
 
+const { PROTOCOL } = load('world/protocol.js');
 const { WebSocket } = createRequire(new URL('../package.json', import.meta.url))('ws');
 const near = (a, b, far = 0.05, what = '') => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) <= far, `${what} ${JSON.stringify(a)} ${JSON.stringify(b)}`);
 const until = async (f, what, ms = 10_000) => { for (const end = Date.now() + ms; ;) { const v = await f(); if (v) return v; assert.ok(Date.now() < end, 'never: ' + what); await sleep(40); } };
@@ -106,7 +108,7 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
   about('fifty strangers in one long-lived room: nothing piles up', async (c) => {
     const a = await c.open('alice'); await inside(a); await things(a); const own = `127.0.0.1:${c.port}`; let n = 0;
     const visit = async (ms) => { const { ticket } = await (await fetch(`http://${own}/ticket`, { method: 'POST', headers: { origin: `http://${own}` }, body: '{}' })).json(), ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}` } }); n++;
-      const pick = (k) => (n * 7 + k * 3) % 4; await new Promise((ok) => ws.on('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: 2, ticket, look: { skin: pick(1), fabric: n % 8, trim: n % 5, outfit: pick(2), boots: pick(3), hair: n % 8, face: n % 3 } }));
+      const pick = (k) => (n * 7 + k * 3) % 4; await new Promise((ok) => ws.on('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ticket, look: { skin: pick(1), fabric: n % 8, trim: n % 5, outfit: pick(2), boots: pick(3), hair: n % 8, face: n % 3 } }));
       const visit = await new Promise((ok) => ws.on('message', (d) => { const m = JSON.parse(d); if (m.type === 'placed') ok(m.visit); })); await sleep(ms); ws.send(JSON.stringify({ type: 'travel', seq: 1, visit, to: 'pension' })); await sleep(200); ws.close(); };
     const count = () => a.evaluate(() => { const s = window.__bunker, w = window.__world; return { ...window.__things(), anims: s.anims.anims.size, guests: s.crew.guests.size, looks: w.wardrobe.size, usable: s.interact.list.length, tags: document.querySelectorAll('#hud *').length - (s.crew.walker ? 1 : 0), load: s.load.listenerCount('loaderror'), scene: s.events.listenerCount('shutdown'), game: w.game.events.listenerCount('poststep') + w.game.events.listenerCount('prestep') }; });
     // (The server keeps a place for 15 s after somebody goes, and has 16: about one a second.)
@@ -128,7 +130,7 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
 
   about('without the uniforms, and out of sight', async (c) => {
     const [a, b] = await Promise.all([c.open('alice'), c.open('bob', { size: PHONE })]); await Promise.all([inside(a), inside(b)]); clean(a, b);
-    const d = await c.open('dave'); await d.route(/crew-.*\.webp/, (q) => q.abort()); await d.reload(); await inside(d); await until(async () => { const s = await state(d); return s.others.length === 2 && s.others.every((o) => o.ready); }, 'drawn all the same', 8000); if (process.env.SHOTS) await d.screenshot({ path: process.env.SHOTS + '/no-uniforms.png' });
+    const d = await c.open('dave'); await d.waitForLoadState(); await d.route(/crew-.*\.webp/, (q) => q.abort()); await d.reload(); await inside(d); await until(async () => { const s = await state(d); return s.others.length === 2 && s.others.every((o) => o.ready); }, 'drawn all the same', 8000); if (process.env.SHOTS) await d.screenshot({ path: process.env.SHOTS + '/no-uniforms.png' });
     assert.equal(new Set(await d.evaluate(() => [...window.__bunker.crew.guests.values()].map((g) => g.actor.head.texture.key))).size, 2, 'still two faces'); clean(d);
     // Not refused but never answered: the room opens without them, late.
     await d.unroute(/crew-.*\.webp/); await d.route(/crew-.*\.webp/, () => {}); await d.reload(); await inside(d, 'lobby', 32_000); clean(d);
@@ -137,10 +139,10 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
   });
 
   about('a full building, and a page older than the server', async (c) => {
-    const own = `127.0.0.1:${c.port}`, full = await Promise.all(Array.from({ length: 8 }, async () => { const { ticket } = await (await fetch(`http://${own}/ticket`, { method: 'POST', headers: { origin: `http://${own}` }, body: '{}' })).json(), ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}` } }); await new Promise((ok) => ws.on('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: 2, ticket, look: { skin: 1, fabric: 1, trim: 1, outfit: 1, boots: 1, hair: 1, face: 1 } })); await new Promise((ok) => ws.once('message', ok)); return ws; }));
+    const own = `127.0.0.1:${c.port}`, full = await Promise.all(Array.from({ length: 8 }, async () => { const { ticket } = await (await fetch(`http://${own}/ticket`, { method: 'POST', headers: { origin: `http://${own}` }, body: '{}' })).json(), ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}` } }); await new Promise((ok) => ws.on('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ticket, look: { skin: 1, fabric: 1, trim: 1, outfit: 1, boots: 1, hair: 1, face: 1 } })); await new Promise((ok) => ws.once('message', ok)); return ws; }));
     const a = await c.open('alice'); let tries = 0; a.on('websocket', () => tries++); await until(() => tries >= 3, 'tries again', 12_000); assert.ok(tries < 8, 'not in a rush'); assert.equal(await a.evaluate(() => !!window.__bunker), false); assert.match(await a.evaluate(() => document.getElementById('line').innerText), /Please hold/);
     for (const ws of full) ws.close(); await inside(a, 'lobby', 15_000); clean(a);
-    const old = await c.open('bob', { init: `const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { send.call(this, String(d).replace('"v":2', '"v":1')); };` }); let more = 0;
+    const old = await c.open('bob', { init: `const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { send.call(this, String(d).replace(/"v":\\d+/, '"v":1')); };` }); let more = 0;
     await until(async () => /has updated this page\. Please reload\./.test(await old.evaluate(() => document.getElementById('line')?.innerText ?? '')), 'told to reload'); old.on('websocket', () => more++); await sleep(6000); assert.equal(more, 0, 'and leaves it there'); assert.equal(c.log.filter((e) => e.type === 'in').length, 9, 'never let in'); clean(old);
   });
 

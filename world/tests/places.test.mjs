@@ -1,6 +1,6 @@
 // Whose place it is, when time runs out between passes, and how much can wait at once: on both storages.
 import assert from 'node:assert/strict';
-import { CLOSED, Hall, LIMITS } from './lines.mjs';
+import { CLOSED, Hall, LIMITS, PROTOCOL } from './lines.mjs';
 import { each } from './story.mjs';
 
 const people = (h, room = 'lobby') => h.world.view(room).actors.filter((a) => a.kind === 'human');
@@ -51,9 +51,9 @@ each('five seconds to say hello and a minute to choose, counted when the words a
   for (const stall of [false, true]) for (const [after, ok] of [[-1, true], [0, false], [1, false], [101, false]]) {
     // Without a stall the last pass was just before; with one, seconds ago: the limits are the same.
     let h = new Hall(kind.make()), t = h.tickets.issue('bob').ticket; const x = h.tab().connect(), at = h.t; h.run(stall ? 1000 : 4900);
-    h.t = at + LIMITS.hello + after; x.raw({ type: 'hello', v: 2, ticket: t }); h.t = at + LIMITS.hello + 110; h.gate.pass();
+    h.t = at + LIMITS.hello + after; x.raw({ type: 'hello', v: PROTOCOL, ticket: t }); h.t = at + LIMITS.hello + 110; h.gate.pass();
     assert.equal(x.closed, ok ? undefined : CLOSED.waited, `hello ${after} ${stall}`); assert.equal(!!x.secret, ok); assert.equal(people(h).length, ok ? 1 : 0);
-    if (!ok) { const y = h.tab().connect().raw({ type: 'hello', v: 2, ticket: t }); h.pass(); assert.ok(y.secret, 'and the ticket is still good'); }
+    if (!ok) { const y = h.tab().connect().raw({ type: 'hello', v: PROTOCOL, ticket: t }); h.pass(); assert.ok(y.secret, 'and the ticket is still good'); }
     h.gate.stop(); h.store.drop();
     h = new Hall(kind.make()); const a = h.tab('alice').in(), b = h.tab('alice').hello(); h.pass(); const asked = h.t; h.run(stall ? 57_000 : 59_900); const { secret } = a;
     h.t = asked + LIMITS.challenge + after; b.takeover(); h.t = asked + LIMITS.challenge + 110; h.gate.pass();

@@ -54,6 +54,13 @@ type Seat = {
   /** The secret that gives this place back, hashed; and the one before it, until the holder
    * is known to have the new one. The old one only counts once that holder has gone. */
   secret?: string; before?: string;
+  /** What the tab that has this place calls itself, hashed, until anything is heard from it. */
+  claim?: string;
+  /** Which tab has it, as others may know it: another name each time the place goes to another. */
+  name: string;
+  /** Came with a ticket, and nothing was heard since: perhaps no tab ever got its secret, or knows
+   * that this is a new start. */
+  unproven?: boolean;
 };
 type Shown = { visit: number; rev: number; whole: boolean; actors: Map<string, string> };
 type Line = {
@@ -66,6 +73,8 @@ type Line = {
   joining?: boolean;
   /** The secret they came with, hashed. None: they came with a ticket. */
   proof?: string;
+  /** What the tab calls itself, hashed. */
+  claim?: string;
   challenge?: { hash: string; turn: number };
   shown?: Shown;
 };
@@ -119,7 +128,7 @@ export class Gateway {
       if (message.type === 'placed') line.shown = { visit: message.visit, rev: 0, whole: true, actors: new Map() };
       // Made for another stay than the one this browser has been told of: not for it.
       else if (d.visit !== undefined && d.visit !== line.shown?.visit && message.type !== 'welcome') continue;
-      const text = write(d);
+      const text = message.type === 'replaced' ? { type: message.type, holder: this.#seats.get(seatOf(line.who!))?.name ?? '' } : write(d);
       if (text) this.#say(line, text);
       if (message.type === 'placed') this.#show(line, frame);
       if (message.type === 'replaced') this.#close(line, 'replaced');
@@ -154,14 +163,18 @@ export class Gateway {
       const seat = this.#seats.get(seatOf(who));
       // Nothing left to continue. Only a ticket opens a new place.
       if (!seat) return this.#refuse(line, now);
-      // Someone else came in, or is about to, since this was offered: ask again.
-      if (seat.coming || seat.turn !== challenge.turn) return this.#ask(line, seat, now);
+      // Someone else came in, or is about to, since this was offered: ask again. (Or this very
+      // tab, by an earlier line that was slow to say so.)
+      if (!this.#own(line, seat) && (seat.coming || seat.turn !== challenge.turn)) return this.#ask(line, seat, now);
       seat.turn = ++this.#turns;
       seat.secret = seat.before = undefined; // from this moment, not from when it is done
+      seat.unproven = false; // somebody chose this tab: no other gets the place without asking
+      seat.name = this.o.secrets.make();
       return this.#back(line, seat, now);
     }
     if (line.state !== 'new') return this.#close(line, 'invalid', now);
     if (m.v !== PROTOCOL) return this.#version(line, now);
+    line.claim = m.claim && this.o.secrets.hash(m.claim);
     if ('ticket' in m) {
       const who = this.o.tickets.redeem(m.ticket);
       if (!who) return this.#refuse(line, now);
@@ -171,13 +184,23 @@ export class Gateway {
       return this.#send(line, { type: 'join', conn: line.conn, ...line.who }, now);
     }
     const hash = this.o.secrets.hash(m.resume);
-    const seat = [...this.#seats.values()].find((s) => s.secret === hash || (s.before === hash && !s.holder));
-    if (!seat || seat.coming) return this.#refuse(line, now);
+    const seat = [...this.#seats.values()].find((s) => s.secret === hash || s.before === hash);
+    if (seat && this.#twin(line, seat)) return this.#close(line, 'waited', now);
+    // The one before counts once its holder has gone, or at once for the very tab that has the place.
+    if (!seat || seat.coming || (seat.secret !== hash && seat.holder && !this.#own(line, seat))) return this.#refuse(line, now);
+    if (seat.secret === hash) seat.unproven = false; // it got there: here it is
     seat.turn = ++this.#turns;
     line.who = seat.who;
     line.proof = hash;
     return this.#back(line, seat, now);
   }
+
+  /** The place was last given to this very tab, and it hasn't been heard since. */
+  #own(line: Line, seat: Seat) { return !!line.claim && seat.claim === line.claim && !seat.coming; }
+
+  /** This very tab is on its way in already, by an earlier line: not over, and not another tab's, only
+   * too soon. It opens nothing: he keeps what he has and tries again. */
+  #twin(line: Line, seat: Seat) { return !!line.claim && seat.coming?.claim === line.claim; }
 
   /** Whether one more can log in. Someone who has a place, or is getting one, needs no other. */
   #room(id: string) {
@@ -209,19 +232,26 @@ export class Gateway {
     let seat = this.#seats.get(id);
     if (seat?.coming === mover) seat.coming = undefined;
     if (how === 'welcome') {
-      if (!seat || seat.occupation !== occupation) this.#seats.set(id, seat = { who: mover.who!, occupation: occupation!, turn: ++this.#turns });
+      if (!seat || seat.occupation !== occupation) this.#seats.set(id, seat = { who: mover.who!, occupation: occupation!, turn: ++this.#turns, name: this.o.secrets.make(), unproven: true });
       const next = this.o.secrets.make();
       seat.secret = this.o.secrets.hash(next);
       seat.before = mover.proof; // good again if this connection goes before the new one is known to have arrived
+      seat.claim = mover.claim;
       seat.holder = up ? mover : undefined;
       if (!up) return true;
       mover.state = 'in';
       this.o.log?.({ type: 'in', n: mover.n });
-      this.#say(mover, { type: 'session', v: PROTOCOL, resume: next });
+      this.#say(mover, { type: 'session', v: PROTOCOL, resume: next, fresh: !!seat.unproven });
       return false; // and then the welcome itself
     }
     if (!up) return true;
-    if (how === 'taken') this.#ask(mover, seat, now);
+    // It is this tab's already, by a click or a login whose answer was lost. Or the line went as
+    // they came in, before anybody was known to have this place: it is the same employee, by a
+    // ticket of their own, and there is no other tab to ask about.
+    const own = seat && this.#own(mover, seat);
+    if (how === 'taken' && seat && (own || (seat.unproven && !seat.holder && !seat.coming))) { if (!own) seat.name = this.o.secrets.make(); seat.turn = ++this.#turns; mover.joining = false; this.#back(mover, seat, now); }
+    else if (how === 'taken' && seat && this.#twin(mover, seat)) this.#close(mover, 'waited', now);
+    else if (how === 'taken') this.#ask(mover, seat, now);
     else if (how === 'stale') { this.#say(mover, { type: 'stale' }); this.#close(mover, 'stale', now); }
     else this.#refuse(mover, now);
     return true;
@@ -233,7 +263,7 @@ export class Gateway {
     line.state = 'asked';
     line.until = now + LIMITS.challenge;
     line.challenge = { hash: this.o.secrets.hash(challenge), turn: seat?.turn ?? 0 };
-    this.#say(line, { type: 'taken', challenge });
+    this.#say(line, { type: 'taken', challenge, holder: seat?.name ?? '' });
   }
   #refuse(line: Line, now: number) { this.#say(line, { type: 'gone' }); this.#close(line, 'gone', now); }
   #version(line: Line, now: number) { this.#say(line, { type: 'version', need: PROTOCOL }); this.#close(line, 'version', now); }
@@ -258,7 +288,7 @@ export class Gateway {
     if (line.state !== 'in') return this.#close(line, 'invalid', now);
     // Anything said after `session` shows it arrived.
     const seat = this.#seats.get(seatOf(line.who!));
-    if (seat?.holder === line) seat.before = undefined;
+    if (seat?.holder === line) { seat.before = seat.claim = undefined; seat.unproven = false; }
     if ('unavailable' in got) return this.#say(line, { type: 'refused', seq: got.unavailable, why: 'unavailable', visit: line.shown!.visit });
     const { message } = got;
     if (message.type === 'ready') return;

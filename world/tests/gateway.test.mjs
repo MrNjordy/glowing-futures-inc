@@ -45,7 +45,7 @@ test('a second tab is offered the place, and only gets it by asking; the first s
   const h = hall(), one = h.tab('alice').in(), two = h.tab('alice').hello(); one.walk(8, 9); const { self } = one;
   assert.deepEqual(two.types(), ['taken']); h.run(3000); assert.equal(one.closed, undefined); assert.deepEqual(two.types(), ['taken']);
   const was = one.secret; two.takeover(); h.pass();
-  assert.deepEqual(one.last, { type: 'replaced' }); assert.equal(one.closed, CLOSED.replaced); assert.deepEqual(two.types(), ['taken', 'session', 'welcome', 'placed']); assert.deepEqual([two.self, two.x], [self, 8]);
+  assert.deepEqual(one.last, { type: 'replaced', holder: one.last.holder }); assert.notEqual(one.last.holder, two.heard[0].holder, 'another tab, another name'); assert.equal(one.closed, CLOSED.replaced); assert.deepEqual(two.types(), ['taken', 'session', 'welcome', 'placed']); assert.deepEqual([two.self, two.x], [self, 8]);
   // The first one's secret, its late close and its last words count for nothing.
   one.line.lost(); one.line.text('{}'); assert.equal(h.tab().resume(was).closed, CLOSED.gone);
   h.run(16_000); assert.equal(two.closed, undefined); two.matches(); assert.equal(humans(two).length, 1);
@@ -92,7 +92,8 @@ test('the new secret never arrives: the old one works again once that connection
 
 test('hanging up on the way in leaves a place that can be taken up again, then is gone', () => {
   const h = hall(); h.tab('alice').hello().drop(); h.pass(); assert.ok(h.world.occupation('mock-alice', true));
-  const b = h.tab('alice').hello(); h.pass(); assert.deepEqual(b.types(), ['taken']); b.takeover(); h.pass(); assert.ok(b.secret); b.drop();
+  // Nobody was ever known to have that place, and its line is dead: there is no other tab to ask about.
+  const b = h.tab('alice').hello(); h.pass().pass(); assert.deepEqual(b.types(), ['session', 'welcome', 'placed']); b.raw({ type: 'ready' }).drop();
   const c = h.tab('alice').hello(); h.pass(); assert.deepEqual(c.types(), ['taken']); h.run(15_000); // over while they thought about it
   c.takeover(); h.pass(); assert.deepEqual(c.types(), ['taken', 'gone']); h.tab('alice').in(); assert.equal(h.tab().resume(b.secret).closed, CLOSED.gone);
 });
@@ -199,7 +200,7 @@ test('what B hears in a busy hour: their own stay, nobody\'s secrets, answers or
   assert.ok(all.filter((m) => m.type === 'session').every((m) => mine.has(m.resume) || m.resume === b.secret)); assert.ok(!all.some((m) => m.type === 'answer'));
   // Nothing a colleague said to someone else alone was said to the room either.
   const said = new Set(all.filter((m) => m.type === 'line').map((m) => m.line)); for (const line of told) assert.ok(!said.has(line), line);
-  const allowed = { session: ['v', 'resume'], welcome: ['permanent', 'clock'], placed: ['room', 'visit', 'self', 'x', 'y', 'seq'], refused: ['seq', 'why', 'at', 'visit'], joined: ['room', 'id', 'visit'], left: ['room', 'id', 'visit'], line: ['room', 'id', 'line', 'visit'], emote: ['room', 'id', 'emote', 'visit'], clock: ['utc', 'day', 'cycle', 'phase'], replaced: [],
+  const allowed = { session: ['v', 'resume', 'fresh'], welcome: ['permanent', 'clock'], placed: ['room', 'visit', 'self', 'x', 'y', 'seq'], refused: ['seq', 'why', 'at', 'visit'], joined: ['room', 'id', 'visit'], left: ['room', 'id', 'visit'], line: ['room', 'id', 'line', 'visit'], emote: ['room', 'id', 'emote', 'visit'], clock: ['utc', 'day', 'cycle', 'phase'], replaced: ['holder'],
     snapshot: ['visit', 'rev', 'tick', 'ack', 'moved', 'pose', 'actors'], delta: ['visit', 'rev', 'base', 'tick', 'ack', 'moved', 'pose', 'changed', 'gone'] };
   const actor = { human: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'look'], staff: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'busy'], doris: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'busy', 'home'], pet: ['id', 'kind', 'x', 'y', 'left', 'frame'] };
   for (const m of all) { assert.ok(allowed[m.type], m.type); for (const k of Object.keys(m)) assert.ok(k === 'type' || allowed[m.type].includes(k), `${m.type}.${k}`); for (const a of m.actors ?? m.changed ?? []) for (const k of Object.keys(a)) assert.ok(actor[a.kind].includes(k), k); }
@@ -214,4 +215,74 @@ test('something for another stay, another connection or an unknown kind is never
 test('forty may wait for a pass, however slowly they came; that line closes, and its place is kept', () => {
   const h = hall(), a = h.tab('alice').in(); for (let i = 0; i < 40; i++) { h.t += 60; a.move(a.x, a.y); } assert.equal(a.closed, undefined); a.move(a.x, a.y); assert.equal(a.closed, CLOSED.flooded);
   const b = h.tab('alice').resume(a.secret); h.pass(); assert.equal(b.self, a.self);
+});
+
+test('a tab knows itself: the place it was given and never heard of is its own, on any line', () => {
+  const claim = 'the-first-tab-of-alice', other = 'the-other-tab-of-alice', main = (t) => t.types().filter((x) => x !== 'joined' && x !== 'left');
+  // A login, a way back and a click, each done, each answer lost, with the old line still up.
+  for (const how of ['login', 'back', 'click']) {
+    const h = hall(), b = h.tab('bob').in(); let id, a = h.tab('alice').hello({ claim }), old; h.pass();
+    if (how === 'back') { a.raw({ type: 'ready' }); old = a.secret; id = a.self; a.drop(); a = h.tab(); a.connect().raw({ type: 'hello', v: PROTOCOL, resume: old, claim }); h.pass(); assert.notEqual(a.secret, old); }
+    if (how === 'click') { a.raw({ type: 'ready' }); a = h.tab('alice').hello({ claim: other }); h.pass(); a.takeover(); h.pass(); }
+    id ??= a.self; const mine = how === 'click' ? other : claim, not = how === 'click' ? claim : other;
+    // Another tab is asked, or refused, for as long as that line is up. So is one that says nothing about itself.
+    for (const more of [{ claim: not }, {}]) { const c = h.tab('alice').hello(more); h.pass(); assert.deepEqual(main(c), ['taken'], how); c.drop(); if (old) assert.equal(h.tab().connect().raw({ type: 'hello', v: PROTOCOL, resume: old, ...more }).closed, CLOSED.gone); }
+    const again = old ? h.tab().connect().raw({ type: 'hello', v: PROTOCOL, resume: old, claim }) : h.tab('alice').hello({ claim: mine }); h.pass().pass();
+    assert.deepEqual(main(again), ['session', 'welcome', 'placed'], how); assert.equal(again.self, id); assert.equal(a.closed, CLOSED.replaced); h.run(400); assert.equal(humans(b).length, 2); again.matches();
+    // Once it has been heard, what it calls itself opens nothing.
+    again.raw({ type: 'ready' }); const late = h.tab('alice').hello({ claim: mine }); h.pass().pass(); assert.deepEqual(main(late), ['taken'], how); assert.equal(again.closed, undefined);
+  }
+});
+
+test('what a tab calls itself takes nothing from whoever came after it, or is on the way, or is somebody else', () => {
+  const claim = 'the-first-tab-of-alice', h = hall(), a = h.tab('alice').hello({ claim }); h.pass(); const c = h.tab('alice').hello({ claim: 'the-other-tab-of-alice' }); h.pass(); c.takeover();
+  const early = h.tab('alice').hello({ claim }); h.pass(); assert.deepEqual(early.types(), ['taken'], 'on the way'); assert.ok(c.secret); assert.equal(a.closed, CLOSED.replaced);
+  const late = h.tab('alice').hello({ claim }); h.pass(); assert.deepEqual(late.types(), ['taken'], 'after it'); assert.equal(h.tab().connect().raw({ type: 'hello', v: PROTOCOL, resume: a.secret, claim }).closed, CLOSED.gone);
+  const bob = h.tab('bob').hello({ claim: 'the-other-tab-of-alice' }); h.pass(); assert.notEqual(bob.self, c.self); assert.equal(c.closed, undefined); assert.equal(c.types().filter((t) => t === 'placed').length, 1);
+  // Its name for others is no key of any kind.
+  const { holder } = late.heard[0]; assert.equal(h.tab().resume(holder).closed, CLOSED.gone); late.takeover(holder); assert.equal(late.closed, CLOSED.invalid); const x = h.tab('alice').hello({ claim: holder }); h.pass(); assert.deepEqual(x.types(), ['taken']);
+  for (const bad of ['', 'short', 7, null, 'x'.repeat(129), 'with a space in it']) assert.equal(h.tab('alice').hello({ claim: bad }).closed, CLOSED.version);
+});
+
+test('the same way back sent twice before the world has answered: the second is told to wait, not that it is over', () => {
+  const claim = 'the-first-tab-of-alice', h = hall(), a = h.tab('alice').hello({ claim }); h.pass(); a.raw({ type: 'ready' }).drop(); h.pass(); const back = () => h.tab().connect().raw({ type: 'hello', v: PROTOCOL, resume: a.secret, claim }), one = back(), two = back(); assert.equal(two.closed, CLOSED.waited); one.drop(); h.pass();
+  const three = back(); h.pass(); assert.equal(three.self, a.self);
+});
+
+test('the same by the secret before the last, whose answer was lost on a line still up: wait, and nobody else hears so', () => {
+  const claim = 'the-first-tab-of-alice', other = 'the-other-tab-of-alice', hello = (h, resume, c) => h.tab().connect().raw({ type: 'hello', v: PROTOCOL, resume, ...(c && { claim: c }) });
+  for (const quit of [false, true]) {
+    const h = hall(), a = h.tab('alice').hello({ claim }); h.pass(); a.raw({ type: 'ready' }); const kept = a.secret; a.drop(); h.pass();
+    const b = hello(h, kept, claim); h.pass(); assert.ok(b.secret); // done, and never heard; that line is still up
+    const c = hello(h, kept, claim), d = hello(h, kept, claim); assert.equal(d.closed, CLOSED.waited); assert.deepEqual(d.heard, []); if (quit) c.drop();
+    // Another tab, one that says nothing about itself, and a secret that was never this place's: refused as before.
+    for (const [secret, who] of [[kept, other], [kept, undefined], ['x'.repeat(43), claim]]) assert.equal(hello(h, secret, who).closed, CLOSED.gone);
+    h.pass(); assert.equal(b.closed, CLOSED.replaced); let e = c; if (quit) { e = hello(h, kept, claim); h.pass(); } assert.equal(e.self, a.self); assert.equal(e.closed, undefined);
+    // Heard: from here on that secret is nothing at all, and the new one is the only way back.
+    e.raw({ type: 'ready' }); assert.equal(hello(h, kept, claim).closed, CLOSED.gone); e.drop(); assert.equal(hello(h, kept, claim).closed, CLOSED.gone); const f = hello(h, e.secret, claim); h.pass(); assert.equal(f.self, a.self);
+  }
+  // Somebody else clicked in meanwhile: it is over, whoever asks.
+  const h = hall(), a = h.tab('alice').hello({ claim }); h.pass(); a.raw({ type: 'ready' }); const kept = a.secret; const two = h.tab('alice').hello({ claim: other }); h.pass(); two.takeover(); assert.equal(hello(h, kept, claim).closed, CLOSED.gone); h.pass(); assert.equal(hello(h, kept, claim).closed, CLOSED.gone); assert.equal(two.closed, undefined);
+});
+
+test('the same tab logging in twice before the world has answered is not asked about itself', () => {
+  const claim = 'the-first-tab-of-alice', other = 'the-other-tab-of-alice', h = hall(), a = h.tab('alice').hello({ claim }); h.pass(); // done, never heard
+  const b = h.tab('alice').hello({ claim }), c = h.tab('alice').hello({ claim }), d = h.tab('alice').hello({ claim: other }); h.pass();
+  assert.equal(c.closed, CLOSED.waited); assert.deepEqual(c.heard, []); assert.deepEqual(d.types(), ['taken'], 'another tab is'); h.pass(); assert.equal(b.self, a.self); assert.equal(b.closed, undefined); assert.equal(a.closed, CLOSED.replaced);
+});
+
+test('a new start is called one until some tab is known to have heard it; what is gone back to, or taken over, never is', () => {
+  const claim = 'the-first-tab-of-alice', other = 'the-other-tab-of-alice', fresh = (t) => t.heard.findLast((m) => m.type === 'session')?.fresh, by = (h, resume, c = claim) => { const t = h.tab().connect().raw({ type: 'hello', v: PROTOCOL, resume, claim: c }); h.pass().pass(); return t; }, login = (h, c = claim) => { const t = h.tab('alice').hello({ claim: c }); h.pass().pass(); return t; };
+  // The answer is lost, twice: the line cut, or still up as far as the server knows.
+  for (const cut of [true, false]) { const h = hall(); let a; for (let i = 0; i < 3; i++) { a = login(h); assert.equal(fresh(a), true, `${i}`); if (cut) a.drop(); } if (cut) a = login(h); a.raw({ type: 'ready' }).drop(); const b = by(h, a.secret); assert.equal(fresh(b), false); b.drop(); const c = by(h, a.secret); assert.equal(fresh(c), false, 'by the one before'); c.raw({ type: 'ready' }).drop();
+    // By a ticket, and by a click whose answer is lost too: still that same place.
+    const d = login(h, other); assert.deepEqual(d.types(), ['taken']); d.takeover(); h.pass(); assert.equal(fresh(d), false); const e = login(h, other); assert.equal(fresh(e), false, 'the click was done, he never heard'); assert.equal(e.self, a.self); e.raw({ type: 'ready' }).drop();
+    // Over: the next is new, however he comes.
+    h.run(15_000); assert.equal(by(h, e.secret, other).closed, CLOSED.gone); const f = login(h, other); assert.equal(fresh(f), true); assert.notEqual(f.self, a.self); }
+  // He comes back with that very secret, so he did hear, whatever became of his `ready`. And nobody else gets the place without asking after that.
+  { const h = hall(), a = login(h); a.drop(); const b = by(h, a.secret); assert.equal(fresh(b), false); b.drop(); assert.deepEqual(login(h, other).types(), ['taken']); }
+  // Chosen by a click before anybody heard of it: he asked for that tab's place, new or not.
+  { const h = hall(), a = login(h), b = login(h, other); assert.equal(fresh(a), true); b.takeover(); h.pass(); assert.equal(fresh(b), false); }
+  // The server started again: whatever anybody had is over.
+  { const h = hall(), a = login(h); a.raw({ type: 'ready' }); h.gate.stop(); h.start(); assert.equal(by(h, a.secret).closed, CLOSED.gone); assert.equal(fresh(login(h)), true); }
 });

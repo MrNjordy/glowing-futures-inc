@@ -12,7 +12,7 @@
 //
 // Marked "later": agreed, but the server doesn't answer it yet.
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 4;
 
 export type Dir = 'S' | 'W' | 'E' | 'N' | 'SW' | 'NW' | 'SE' | 'NE';
 export type StaffId = 'bea' | 'len' | 'kit';
@@ -96,10 +96,13 @@ export type ClockMessage = { type: 'clock' } & Clock;
 // ---------- on the wire ----------
 
 /** The way in. Nothing else is heard before it.
- * A ticket works once. `resume` is the secret from the last `session`, for the same place. */
+ * A ticket works once. `resume` is the secret from the last `session`, for the same place.
+ * `claim` is a secret the tab made for itself, the same on every line it opens. If the place
+ * was last given to that tab, and nothing was heard from it since, the tab never got its
+ * answer: it is let in again, without asking anyone. */
 export type Opening =
-  | { type: 'hello'; v: number; ticket: string; look?: Look }
-  | { type: 'hello'; v: number; resume: string }
+  | { type: 'hello'; v: number; ticket: string; look?: Look; claim?: string }
+  | { type: 'hello'; v: number; resume: string; claim?: string }
   /** "Continue here": only when someone asked for it, never by itself. */
   | { type: 'takeover'; challenge: string };
 
@@ -127,13 +130,19 @@ export type FrameMessage =
 type OfVisit<T> = T extends unknown ? T & { visit: number } : never;
 type NoVisit = 'welcome' | 'placed' | 'taken' | 'replaced' | 'gone' | 'stale' | 'talk.grant' | 'talk.reply' | 'talk.closed';
 export type FromServer =
-  /** You're in. Keep this secret for this tab only: the one before stops working. */
-  | { type: 'session'; v: number; resume: string }
+  /** You're in. Keep this secret for this tab only: the one before stops working.
+   * `fresh`: a new start, and no tab is known to have heard of it yet. Said again if the answer was
+   * lost; never of a place that is only gone back to, or taken over from another tab. */
+  | { type: 'session'; v: number; resume: string; fresh: boolean }
   | { type: 'version'; need: number }
-  /** Already here, somewhere else. `challenge` is for a `takeover` on this connection, once. */
-  | { type: 'taken'; challenge: string }
+  /** Already here, somewhere else. `challenge` is for a `takeover` on this connection, once.
+   * `holder` names whoever has the place: the same for as long as that tab has it, its line lost
+   * and found included, and never the same for another. A click is for that one, and no other. */
+  | { type: 'taken'; challenge: string; holder: string }
+  /** The same employee is now on another connection, `holder`. This one is finished. */
+  | { type: 'replaced'; holder: string }
   | { type: 'welcome'; permanent: boolean; clock: Clock }
-  | Extract<PrivateMessage, { type: 'placed' | 'replaced' | 'gone' | 'stale' }>
+  | Extract<PrivateMessage, { type: 'placed' | 'gone' | 'stale' }>
   | OfVisit<Exclude<PrivateMessage, { type: NoVisit }>>
   | OfVisit<RoomMessage> | ClockMessage | FrameMessage;
 
