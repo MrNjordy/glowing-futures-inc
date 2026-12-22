@@ -7,7 +7,7 @@ import { describe, test } from 'node:test';
 import { load } from './harness-more.mjs';
 import { Case, DESK, inside, PHONE, SITE, sleep, state, watch } from './browsers.mjs';
 
-const { PROTOCOL } = load('world/protocol.js');
+const { PROTOCOL } = load('world/protocol.js'), { SPOTS } = load('world/core/spots.js');
 const { WebSocket } = createRequire(new URL('../package.json', import.meta.url))('ws');
 const near = (a, b, far = 0.05, what = '') => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) <= far, `${what} ${JSON.stringify(a)} ${JSON.stringify(b)}`);
 const until = async (f, what, ms = 10_000) => { for (const end = Date.now() + ms; ;) { const v = await f(); if (v) return v; assert.ok(Date.now() < end, 'never: ' + what); await sleep(40); } };
@@ -49,7 +49,7 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
     const [a, b] = await Promise.all([c.open('alice', { line: { delay: 60 } }), c.open('bob')]); await Promise.all([inside(a), inside(b)]); await watch(a);
     await map(a, 'PENSION OFFICE'); await inside(a, 'pension'); await sleep(300); await sound(a, 'pension'); await until(async () => !(await state(b)).others.length, 'B sees nobody');
     // On to the Mine, and back before the screen has cleared: he's asked for the Lobby last, so that's where he ends.
-    await map(a, 'MINE SHAFT'); await sleep(120); await a.evaluate(() => history.back()); await inside(a, 'lobby', 15_000); await sleep(300); const s = await sound(a, 'lobby'); near(s.at, { x: 10, y: 9.1 }, 0.1, 'as from the map');
+    await map(a, 'MINE SHAFT'); await sleep(120); await a.evaluate(() => history.back()); await inside(a, 'lobby', 15_000); await sleep(300); const s = await sound(a, 'lobby'); const him = (await state(b)).at, [x, y] = SPOTS.lobby.find(([x, y]) => Math.hypot(x - him.x, y - him.y) >= 0.7); near(s.at, { x, y }, 0.1, 'as from the map, and not on top of Bob');
     await sleep(400); assert.ok(await walk(a, 18, 1.2)); await until(async () => { const r = await state(a); return Math.hypot(r.at.x - 18, r.at.y - 1.2) < 0.3; }, 'at the elevator'); await sleep(300); const from = await fixes(a);
     await ride(a, '1'); await inside(a, 'mine', 20_000); await sleep(300); near((await sound(a, 'mine')).at, { x: 14.5, y: 1.15 }); assert.equal(await level(a), '1');
     await ride(a, '0'); await inside(a, 'lobby', 20_000); await sleep(300); near((await sound(a, 'lobby')).at, { x: 18, y: 1.15 }); assert.equal(await fixes(a), from); await until(async () => (await state(b)).others.length === 1, 'back once'); clean(a, b);

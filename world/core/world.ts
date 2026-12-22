@@ -9,12 +9,12 @@
 //   write landed or not. Everyone is told `stale` and comes in again.
 import { Simulation, type Visitor } from '../../bunker/src/simulation';
 import { EMOTES, DIRS } from '../../bunker/src/actorTypes';
-import { ROOMS } from '../../bunker/src/roomData';
 import { choices } from '../../bunker/src/employeeData';
 import type { PreparedReply } from '../../bunker/src/dorisMemory';
 import type { ClientMessage, ClockMessage, FrameActor, Look, Npc, PrivateMessage, Refusal, RoomMessage, RoomView, StaffId } from '../protocol';
 import { calendar, seconds, Ticker, type Cycle } from './clock';
 import { byLift, GRACE, onTheMap, Presence, REST_BETWEEN_JOURNEYS, through, type Person } from './presence';
+import { inRoom } from './spots';
 import { Damaged, join, SCHEMA, split, type EventRow, type Receipt, type Store } from './store';
 import { framed, roomView, spoken } from './view';
 
@@ -29,7 +29,6 @@ const LONGEST = 180;                           // characters in one turn with Do
 const ACT = /^[A-Za-z0-9_-]{1,64}$/;            // an act's name: opaque, never what was said
 
 const STAFF: readonly StaffId[] = ['bea', 'len', 'kit'];
-const spawn = (room: Person['room']) => ({ ...ROOMS[room].spawn });
 const isStaff = (npc: unknown): npc is StaffId => STAFF.includes(npc as StaffId);
 
 /** What a server can hand in. Plain data, so a run can be recorded and played again.
@@ -570,7 +569,7 @@ export class World {
         if (m.to === p.room) return 'repeated';
         if (p.travelledAt !== undefined && sim.tick - p.travelledAt < REST_BETWEEN_JOURNEYS) return 'too-fast';
         if (p.placedIn === this.#passes) return 'too-fast';
-        const way = m.by ? byLift(p.room, m.to, p) : { room: m.to, at: spawn(m.to) };
+        const way = m.by ? byLift(p.room, m.to, p, (room) => here.in(room)) : { room: m.to, at: inRoom(m.to, here.in(m.to)) };
         if (typeof way === 'string') return way;
         p.travelledAt = sim.tick;
         this.#go(live, out, p, way.room, way.at, m.seq);

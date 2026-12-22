@@ -3,6 +3,7 @@
 import { FLOORS, ROOMS, PLACES, atDoor, linksOf, pastDoor, type BuiltId } from '../../bunker/src/roomData';
 import type { Dir, Look, Npc, Refusal } from '../protocol';
 import { seconds } from './clock';
+import { OUT, free, inRoom } from './spots';
 
 type Point = { x: number; y: number };
 
@@ -43,14 +44,14 @@ export const built = (id: string): id is BuiltId => Object.prototype.hasOwnPrope
 export const onTheMap = (id: string): id is BuiltId =>
   PLACES.some((p) => p.id === id && !!p.room && FLOORS[p.floor]?.arrive !== undefined);
 
-/** By the lift, from beside it: where it leaves you, or why it can't take you. */
-export function byLift(from: BuiltId, to: string, p: Point): { room: BuiltId; at: Point } | Refusal {
+/** By the lift, from beside it: where it leaves you, beside whoever is there already, or why it can't take you. */
+export function byLift(from: BuiltId, to: string, p: Point, others: (room: BuiltId) => Iterable<Point>): { room: BuiltId; at: Point } | Refusal {
   const stops = (id: string) => Object.values(FLOORS).some((f) => f.arrive === id);
   if (!built(to) || !stops(from) || !stops(to)) return 'closed';
   const { elevator: here } = ROOMS[from], { elevator: there } = ROOMS[to];
   if (!here || !there) return 'closed';
   if (Math.hypot(p.x - here.at, p.y - LIFT.in) > LIFT.reach) return 'too-far';
-  return { room: to, at: { x: there.at, y: LIFT.out } };
+  return { room: to, at: free(OUT[to] ?? [[there.at, LIFT.out]], others(to)) };
 }
 
 function inside(outline: readonly (readonly [number, number])[], { x, y }: Point) {
@@ -96,7 +97,7 @@ export class Presence {
   in(room: string) { return [...this.#people.values()].filter((p) => p.room === room); }
 
   add(who: Pick<Person, 'key' | 'permanent' | 'look' | 'occupation'>, conn: string, id: string, room: BuiltId): Person {
-    const { x, y } = ROOMS[room].spawn;
+    const { x, y } = inRoom(room, this.in(room));
     const p: Person = { ...who, conn, id, visit: 1, seq: 0, moved: 0, placedIn: 0, room, x, y, facing: 'S', moving: false, allowance: SLACK };
     this.#people.set(p.key, p);
     this.#conns.set(conn, p);

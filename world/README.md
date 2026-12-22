@@ -159,6 +159,9 @@ website's build has none of this in it.
   so it is answered once, and never after a door or a new login.
 - **The bell** is there when Doris isn't. The ringer is told she is on her way; it is never rung
   twice by itself.
+- **Nobody is put on top of anybody.** Coming in, from the map and out of the elevator, he gets the usual
+  spot, or the free one next to it (`core/spots.ts`, one for each of the 16). Two who walk onto one
+  spot are drawn one in front of the other, each whole (`bunker/src/net/layers.ts`).
 - **Not here yet:** talking to Doris.
 - A picture that never arrives holds a room for 20 seconds at most; it opens without it.
 
@@ -175,6 +178,16 @@ of its own; without `WORLD_SITE` they are skipped. `ONLY` picks some by name:
 WORLD_SITE=$PWD/.runtime/world-build ONLY='tabs|elevator' node --test world/tests/two-browsers.test.mjs
 WORLD_SITE=$PWD/.runtime/world-build node world/tests/measure-pages.mjs path     # or slow, leave, leave-slow, frames, long
 ```
+
+`acceptance-pages.test.mjs` is the whole of it in one sitting, on a desktop line and on a phone with a slow one: coming in, walking,
+the bell, a private answer, doors, map and elevator, the line lost for 5 and for 20 seconds, another tab, and the server restarted.
+Everything the pages drew is held against the server's own record of where everyone was, which `witness.cjs` writes down after every
+pass (`history.mjs` compares them; the server's code isn't changed for it). With `WORLD_SOLO=<ordinary build>` it also checks that the
+ordinary game asks the server for nothing. About two and a half minutes. `measure-history.mjs [slow]` gives the same comparison for one
+pair of pages with nothing beside it, and what the server's passes cost.
+
+`spots.test.mjs` and, in real pages, `spots-pages.test.mjs` are where people are put. The second also tries every spot in
+`core/spots.ts` in the real rooms: run it after moving furniture.
 
 `cast-pages.test.mjs` is the staff, Doris and the cat in two pages, run the same way. Its worlds are
 wound forward first to just before what it wants to see. `SHOTS=<folder>` keeps pictures. Run a few
