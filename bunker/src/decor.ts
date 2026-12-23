@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { HH, HW } from './iso';
+import { fineCanvas } from './fine';
 import { forReading } from './sharp';
 
 // Everything here is generated at load time on canvases: recoloured copies of the
@@ -113,10 +114,10 @@ type Wall = 'ne' | 'nw';
 export function decal(scene: Phaser.Scene, key: string, wall: Wall, tiles: number, h: number,
                draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
   const fw = Math.round(tiles * 70);
-  const flat = canvas(fw, h);
+  const flat = fineCanvas(fw, h);
   draw(flat.ctx, fw, h);
   const sx = (tiles * HW) / fw, shear = sx * K * (wall === 'ne' ? 1 : -1);
-  const out = canvas(tiles * HW, h + tiles * HH);
+  const out = fineCanvas(tiles * HW, h + tiles * HH);
   out.ctx.setTransform(sx, shear, 0, 1, 0, wall === 'ne' ? 0 : tiles * HH);
   out.ctx.drawImage(flat.c, 0, 0);
   replaceTexture(scene, key, out.c);

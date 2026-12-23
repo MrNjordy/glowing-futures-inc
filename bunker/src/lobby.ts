@@ -1,3 +1,4 @@
+import { fineCanvas, fineTexture } from './fine';
 import { lobbySound } from './sound';
 import { CHRISTMAS } from './season';
 import { garland } from './christmas';
@@ -671,7 +672,7 @@ function paintCrimps(ctx: CanvasRenderingContext2D, angle: number) {
 
 /** A stamped crown with the print reaching almost out to the folded skirt. */
 function paintDoorFace(logo: CanvasImageSource | null) {
-  const r = DOOR.r, s = r*2 + 4, {c,ctx} = canvas(s,s), m = s/2;
+  const r = DOOR.r, s = r*2 + 4, {c,ctx} = fineCanvas(s,s), m = s/2;
   const rand = rng(21);
   const lip = ctx.createLinearGradient(m-53,m-62,m+50,m+63);
   lip.addColorStop(0,'#fffbe6'); lip.addColorStop(.32,'#9ca8a4');
@@ -726,7 +727,7 @@ export class LobbyDoor {
     const r = DOOR.r, m = 6, dx = HW * DOOR.thick, dy = HH * DOOR.thick;
     const w = 2 * r * SX + dx + 2 * m, h = 2 * r * Math.hypot(1, SX * K) + dy + 2 * m;
     this.ox = m + dx + r * SX; this.oy = m + r * Math.hypot(1, SX * K);
-    this.tex = scene.textures.createCanvas('lobbyDoor', Math.ceil(w), Math.ceil(h))!;
+    this.tex = fineTexture(scene, 'lobbyDoor', Math.ceil(w), Math.ceil(h));
     this.img = scene.add.image(0, 0, 'lobbyDoor').setOrigin(this.ox / this.tex.width, this.oy / this.tex.height).setDepth(-4900).setPipeline('Light2D');
     scene.solids.push(this.solid);
     this.place();
@@ -830,7 +831,7 @@ export class Lobby implements RoomContent {
     // The tunnel behind the door: a short dark tube, the surface hatch at its end letting
     // in a faint green glow. Drawn in screen space: in this view a tube going straight
     // back shifts up and right as it goes, without getting smaller.
-    const t = canvas(260, 300), tx = 84, ty = 184;
+    const t = fineCanvas(260, 300), tx = 84, ty = 184;
     const ring = (d: number) => { t.ctx.setTransform(1, 0, 0, 1, tx + HW * d, ty - HH * d); t.ctx.transform(SX, SX * K, 0, 1, 0, 0); };
     // Everything stays inside the opening (the wall only covers its own height).
     t.ctx.save(); t.ctx.setTransform(1, 0, 0, 1, tx, ty); t.ctx.transform(SX, SX * K, 0, 1, 0, 0);

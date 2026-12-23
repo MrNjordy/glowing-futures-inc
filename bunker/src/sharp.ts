@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { quietFor } from './timing';
 
-// How the game is drawn on a phone. On anything else none of this is used, and everything
-// is drawn just as it always was.
+// How the game is drawn on a phone, and on a computer whose screen has several dots to a px.
+// On anything else none of this is used, and everything is drawn just as it always was.
 //
-// - Sharpness: a phone's screen has several dots to each page px. The picture is drawn with
+// - Sharpness: such a screen has several dots to each page px. The picture is drawn with
 //   up to two dots to a px (what the rooms' own art holds at a phone's zoom). Everything in
 //   the game still counts in page px: only the last step, where the graphics card is told
 //   which part of the screen to draw on, is scaled up.
@@ -13,7 +13,7 @@ import { quietFor } from './timing';
 //   of everything drawn. It follows Phaser's own sums, so it looks the same.
 // - Brightness (src/screen.ts) is a last wash over the picture, instead of the page
 //   filtering all of it every frame.
-// - If the phone can't keep up, the picture is drawn a step less sharp, and if that doesn't
+// - If it can't keep up, the picture is drawn a step less sharp, and if that doesn't
 //   help (so it wasn't the drawing), it goes back and stays.
 //
 // ?sharp=1..3 sets the sharpness and leaves it there (?sharp=1 is how it used to be drawn).
@@ -30,7 +30,7 @@ export const phone = navigator.maxTouchPoints > 0
 export const forReading: CanvasRenderingContext2DSettings | undefined = phone ? { willReadFrequently: true } : undefined;
 
 const MOST = 2, STEP = 0.8, LEAST = 1;
-let sharp = !phone || pixels ? 1 : asked ? Phaser.Math.Clamp(asked, 0.5, 3) : Math.max(1, Math.min(MOST, devicePixelRatio));
+let sharp = pixels ? 1 : asked ? Phaser.Math.Clamp(asked, 0.5, 3) : Math.max(1, Math.min(MOST, devicePixelRatio));
 /** Dots drawn to each page px. */
 export const sharpness = () => sharp;
 
@@ -50,7 +50,7 @@ export function setupShaders() {
 
 /** Once the game is ready, before its first room. */
 export function setupSharpness(game: Phaser.Game) {
-  if (!phone) return;
+  if (!phone && sharp === 1) return;
   const r = game.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
   if (!r.gl) return;
   scaleUp(game, r);

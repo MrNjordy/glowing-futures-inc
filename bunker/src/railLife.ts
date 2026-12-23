@@ -1,3 +1,4 @@
+import { fineTexture } from './fine';
 import { tunnelSound } from './sound';
 import Phaser from 'phaser';
 import { Aside } from './aside';
@@ -54,7 +55,7 @@ export class RailLife {
 
     // The departures board.
     const size = canvas(BOARD.tiles * HW, BOARD.h + BOARD.tiles * HH).c; if (scene.textures.exists('railBoard')) scene.textures.remove('railBoard');
-    this.board = scene.textures.createCanvas('railBoard', size.width, size.height)!; this.tell(1);
+    this.board = fineTexture(scene, 'railBoard', size.width, size.height); this.tell(1);
     const board = scene.onWall('railBoard', 'ne', TIMES.gx, TIMES.up), late = say('board', BOARD_SAYS, TIMES.gx, 0, 196);
     scene.interact.add({ name: 'Departures', kind: object, shapes: [board], reach: 0.9, spot: () => ({ x: 1.4, y: 1.0 }), available: () => !this.on.has('flip'), quiet: quiet('board'), prompt: () => 'E · Ask again', verb: () => 'Ask', use: () => { this.start('flip'); late(); } });
     yield;

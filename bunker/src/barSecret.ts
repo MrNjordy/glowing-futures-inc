@@ -62,12 +62,12 @@ export const dodge = (question: string) => (ABOUT.test(question) ? DODGES[dodged
 // ---------- downstairs ----------
 
 export const GUS = [
-  'One Glow-Cola, flat. On the house. The house doesn’t know.',
+  'Borer fluid. The borer had to give it up.',
   'That’s a Slow Leak. Don’t stand near a counter for a while.',
   'Gravel, neat. Mabel signs for it.',
 ];
 const MABEL = ['Eleven crates of gravel. Don’t shake them.', 'On the manifest, this room is a wall.', 'I counted the kegs in. Nobody’s counted them out.'];
-const HUSH: ['gus' | 'mabel', string][] = [['gus', 'They’re hats.'], ['mabel', 'Lovely wall, that. Very solid.'], ['gus', 'Drink up. It’s getting flat. It was always flat.'], ['mabel', 'I hear Kevin has a new leaf.']];
+const HUSH: ['gus' | 'mabel', string][] = [['gus', 'They’re hats.'], ['mabel', 'Lovely wall, that. Very solid.'], ['gus', 'Drink up. It’s eating the glass.'], ['mabel', 'I hear Kevin has a new leaf.']];
 /** Visits and drinks that make a regular of him. Then Mabel has to say so. */
 const REGULAR = { visits: 3, drinks: 3 };
 let said = 0, hushed = 0;

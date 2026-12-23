@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { sheen } from './vaultThings';
 import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
@@ -92,7 +93,7 @@ function paintDesk() {
 const B = { w: 150, h: 130, x: 75, y: 44 }; // the balance's own drawing, and where its middle is on it
 /** The beam and its two pans, `a` radians off level. */
 function paintBalance(a: number) {
-  const { c, ctx } = canvas(B.w, B.h);
+  const { c, ctx } = fineCanvas(B.w, B.h);
   const end = (k: number): Pt => [B.x + k * Math.cos(a) * ARM * HW, B.y + k * Math.cos(a) * ARM * HH + k * Math.sin(a) * ARM * FT];
   const pan = (k: number) => {
     const [x, y] = end(k), py = y + DROP;

@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { mineSound } from './sound';
 import Phaser from 'phaser';
 import logoUrl from '../../website/assets/logo.webp';
@@ -905,7 +906,7 @@ export function bottleCap(ctx: CanvasRenderingContext2D, x: number, y: number, r
 
 /** Brighten what's painted so far (rock, timber, steel): drawn onto itself, added. */
 export function lift(ctx: CanvasRenderingContext2D) {
-  const c = ctx.canvas, copy = canvas(c.width, c.height);
+  const c = ctx.canvas, copy = fineCanvas(c.width, c.height);
   copy.ctx.drawImage(c, 0, 0);
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = WALL_LIFT; ctx.drawImage(copy.c, 0, 0); ctx.restore();
 }
@@ -1101,7 +1102,7 @@ const BORER_BOX = (() => {
   return { w, h, ox: (rb + len) * HW + pad, oy: BORER.zc + BORER.r + 70 + rb * HH + pad };
 })();
 function borerCanvas() {
-  const { c, ctx } = canvas(BORER_BOX.w, BORER_BOX.h);
+  const { c, ctx } = fineCanvas(BORER_BOX.w, BORER_BOX.h);
   const P = (u: number, v: number, z = 0): Pt => [BORER_BOX.ox + (u - v) * HW, BORER_BOX.oy + (u + v) * HH - z];
   return { c, ctx, P };
 }
@@ -1234,7 +1235,7 @@ export function paintRocks(fw: number, fh: number, tall: number, rand: () => num
 // The borer's sign, on a stake.
 const SIGN = { w: 92, h: 120, ox: 46, oy: 112 };
 function paintSign() {
-  const { c, ctx } = canvas(SIGN.w, SIGN.h);
+  const { c, ctx } = fineCanvas(SIGN.w, SIGN.h);
   ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(SIGN.ox + 6, SIGN.oy, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#4a3420'; ctx.fillRect(SIGN.ox - 3, 40, 6, SIGN.oy - 40);
   ctx.save(); ctx.translate(SIGN.ox, 38); ctx.rotate(-0.04);

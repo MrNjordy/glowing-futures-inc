@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { C, text } from './decor';
 import { type Pt, box, canvas, onFront, poly, rng, standing } from './draw';
 import { HH, HW } from './iso';
@@ -167,7 +168,7 @@ export function paintProjector() {
 }
 /** One film reel on the slant of the machine's side, turned `k` thirds of the way round to looking the same. */
 export function paintReel(k: number) {
-  const { c, ctx } = canvas(34, 42); ctx.translate(17, 21); ctx.transform(HW / 70, HH / 70, 0, 1, 0, 0);
+  const { c, ctx } = fineCanvas(34, 42); ctx.translate(17, 21); ctx.transform(HW / 70, HH / 70, 0, 1, 0, 0);
   dot(ctx, 1.5, 1, 14.5, 14.5, '#141c1a'); dot(ctx, 0, 0, 14, 14, '#c8d4cc'); const steel = ctx.createLinearGradient(-8, -12, 8, 12);
   steel.addColorStop(0, '#fff9d8'); steel.addColorStop(0.48, '#91aba3'); steel.addColorStop(1, '#46635e');
   dot(ctx, 0, 0, 12.6, 12.6, steel);
@@ -272,7 +273,7 @@ export function paintBriefcase(open: boolean) {
 }
 /** What comes out of it: lawn, fence, tree, flowers, a birdbath. It stands on its bottom edge. */
 export function paintGarden() {
-  const { c, ctx } = canvas(190, 160), x = 95, y = 138, rand = rng(12);
+  const { c, ctx } = fineCanvas(190, 160), x = 95, y = 138, rand = rng(12);
   // A roll of turf on the sloping bench. Only the ground tilts, not the plants.
   const ground = (dx: number) => y - 22 + dx * 0.39;
   ctx.save(); ctx.translate(x, ground(0)); ctx.transform(1, 0.39, 0, 1, 0, 0);
@@ -345,7 +346,7 @@ export function paintBed(w: number, h: number, rand: () => number) {
 /** One mushroom, looking `turn` (-3 left … 3 right). It stands on its bottom edge. */
 export const TURNS = [-3, -2, -1, 0, 1, 2, 3];
 export function paintMushroom(turn: number) {
-  const { c, ctx } = canvas(60, 66), x = 30, y = 62, q = turn / 3;
+  const { c, ctx } = fineCanvas(60, 66), x = 30, y = 62, q = turn / 3;
   dot(ctx, x, y, 11, 3.6, 'rgba(0,0,0,.4)');
   const g = ctx.createLinearGradient(x - 10, 0, x + 10, 0); g.addColorStop(0, '#fff6de'); g.addColorStop(0.6, '#ecdcb8'); g.addColorStop(1, '#a8906a');
   ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - 7, y - 34); ctx.quadraticCurveTo(x - 7, y - 14, x - 10, y - 1); ctx.quadraticCurveTo(x, y + 4, x + 10, y - 1); ctx.quadraticCurveTo(x + 7, y - 14, x + 7, y - 34); ctx.fill();
@@ -399,7 +400,7 @@ export function paintTruck(w: number, h: number) {
 
 /** Planted up to his neck among the lettuces, with a sprout of his own. It stands on its bottom edge. */
 export function paintPlantedBear(blink = false) {
-  const { c, ctx } = canvas(50, 56), x = 25, y = 46;
+  const { c, ctx } = fineCanvas(50, 56), x = 25, y = 46;
   dot(ctx, x, y + 1, 21, 7, '#2c2018'); dot(ctx, x, y - 2, 16, 6, '#a86f3a');
   for (const s of [-1, 1]) { dot(ctx, x + s * 12, y - 28, 6, 6, '#5a3014'); dot(ctx, x + s * 12, y - 28, 5.2, 5.2, '#bf8445'); dot(ctx, x + s * 12, y - 27.5, 2.8, 2.8, '#632f1a'); }
   const g = ctx.createRadialGradient(x - 6, y - 24, 2, x, y - 16, 20); g.addColorStop(0, '#e2ab6c'); g.addColorStop(1, '#a86f3a');

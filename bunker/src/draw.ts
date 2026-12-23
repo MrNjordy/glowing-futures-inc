@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { HH, HW } from './iso';
+import { fineCanvas } from './fine';
 import { forReading } from './sharp';
 
 // Small drawing helpers shared by the rooms' code-drawn furniture.
@@ -21,7 +22,7 @@ export function put(scene: Phaser.Scene, key: string, c: HTMLCanvasElement) {
 }
 export type Pt = readonly [number, number];
 export function standing(fw: number, fh: number, tall: number, pad: number) {
-  const { c, ctx } = canvas((fw + fh) * HW + pad * 2, (fw + fh) * HH + tall + pad * 2);
+  const { c, ctx } = fineCanvas((fw + fh) * HW + pad * 2, (fw + fh) * HH + tall + pad * 2);
   const ox = fh * HW + pad, oy = tall + pad;
   const P = (u: number, v: number, z = 0): Pt => [ox + (u - v) * HW, oy + (u + v) * HH - z];
   return { c, ctx, P };

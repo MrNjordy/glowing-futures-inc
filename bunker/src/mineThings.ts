@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { C, text } from './decor';
 import { type Pt, box, canvas, onFront, poly, rng, standing } from './draw';
 import { HH, HW } from './iso';
@@ -111,7 +112,7 @@ export function paintBelt(k: number) {
 }
 /** The crank on its front, turned `k` eighths. */
 export function paintCrank(k: number) {
-  const { c, ctx } = canvas(44, 56); ctx.translate(22, 28); ctx.transform(HW / 70, HH / 70, 0, 1, 0, 0);
+  const { c, ctx } = fineCanvas(44, 56); ctx.translate(22, 28); ctx.transform(HW / 70, HH / 70, 0, 1, 0, 0);
   const a = (k / 8) * Math.PI * 2 - 0.7;
   dot(ctx, 1, 2, 13, 13, 'rgba(0,0,0,.45)'); ctx.strokeStyle = '#8e2c1c'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.stroke(); ctx.strokeStyle = '#e4583a'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(0, -0.6, 11, 0, 7); ctx.stroke();
   for (let q = 0; q < 4; q++) line(ctx, [[0, 0], [Math.cos(a + q * Math.PI / 2) * 10, Math.sin(a + q * Math.PI / 2) * 10]], '#c8452c', 2.6);
@@ -122,7 +123,7 @@ export function paintCap(gold: boolean) { const { c, ctx } = canvas(20, 18); bot
 
 /** The bear: sitting up, patient, with his paperwork. He stands on his bottom edge. */
 export function paintAppealBear() {
-  const { c, ctx } = canvas(56, 68), x = 28, fur = (cx: number, cy: number, r: number) => { const g = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.5, 1, cx, cy, r * 1.1); g.addColorStop(0, '#e6b074'); g.addColorStop(1, '#a86c38'); return g; };
+  const { c, ctx } = fineCanvas(56, 68), x = 28, fur = (cx: number, cy: number, r: number) => { const g = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.5, 1, cx, cy, r * 1.1); g.addColorStop(0, '#e6b074'); g.addColorStop(1, '#a86c38'); return g; };
   for (const s of [-1, 1]) { dot(ctx, x + s * 12, 11, 6.6, 6.6, '#5a3014'); dot(ctx, x + s * 12, 11, 5.6, 5.6, '#bf8445'); dot(ctx, x + s * 12, 11.6, 3, 3, '#6e3820'); }
   dot(ctx, x, 49, 16, 16, '#5a3014'); dot(ctx, x, 48.6, 15, 15, fur(x, 48, 15)); dot(ctx, x, 51, 9, 10, '#efca94');
   for (const s of [-1, 1]) { dot(ctx, x + s * 11, 61, 7, 6.2, '#5a3014'); dot(ctx, x + s * 11, 60.6, 6, 5.3, '#c88c50'); dot(ctx, x + s * 11, 61, 3.2, 2.8, '#efca94'); }
@@ -160,7 +161,7 @@ export function paintBoard(ctx: Ctx, w: number, h: number, who: string, woe: str
 /** The canary's cage and its sign, hanging from a chain. (Its middle: `CAGE`.) The bird is separate. */
 export const CAGE = { w: 84, h: 142, x: 42, y: 76 };
 export function paintCage() {
-  const { c, ctx } = canvas(CAGE.w, CAGE.h), { x, y } = CAGE;
+  const { c, ctx } = fineCanvas(CAGE.w, CAGE.h), { x, y } = CAGE;
   for (let k = 0; k < 7; k++) { ctx.strokeStyle = k % 2 ? '#8a8474' : '#57523f'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.ellipse(x, 3 + k * 5.6, k % 2 ? 1.2 : 2.4, 3.6, 0, 0, 7); ctx.stroke(); }
   // Dark inside, so all of it can be clicked, not only its bars.
   ctx.fillStyle = 'rgba(12,16,10,.62)'; ctx.beginPath(); ctx.moveTo(x - 24, y + 25); ctx.lineTo(x - 24, y - 8); ctx.quadraticCurveTo(x - 23, y - 32, x, y - 36); ctx.quadraticCurveTo(x + 23, y - 32, x + 24, y - 8); ctx.lineTo(x + 24, y + 25); ctx.fill();
@@ -178,7 +179,7 @@ export function paintCage() {
 }
 /** The bars that go in front of him. */
 export function paintBars() {
-  const { c, ctx } = canvas(CAGE.w, CAGE.h), { x, y } = CAGE;
+  const { c, ctx } = fineCanvas(CAGE.w, CAGE.h), { x, y } = CAGE;
   for (const k of [-1, -0.66, -0.3, 0.3, 0.66, 1]) { ctx.strokeStyle = '#7a5a20'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(x + k * 24, y + 25 + (1 - k * k) * 6); ctx.lineTo(x + k * 24, y - 8); ctx.quadraticCurveTo(x + k * 23, y - 32, x, y - 36); ctx.stroke(); ctx.strokeStyle = '#f0cc78'; ctx.lineWidth = 0.9; ctx.stroke(); }
   ctx.strokeStyle = '#d8a848'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.ellipse(x, y - 6, 24, 6, 0, 0, Math.PI); ctx.stroke(); dot(ctx, x, y - 37, 4, 3, '#d8a848');
   for (const dy of [24,28]) {
@@ -234,14 +235,14 @@ export function paintCrate() {
   line(ctx, [P(0.05, h, 4), P(w - 0.05, h, tall - 4)], '#5c3d24', 4); line(ctx, [P(0.05, h, 5), P(w - 0.05, h, tall - 3)], '#b88a5a', 2); line(ctx, [P(0, h, tall), P(w, h, tall), P(w, 0, tall)], '#cc9c68', 1.4); return s;
 }
 export function paintMug() {
-  const { c, ctx } = canvas(24, 22); ctx.strokeStyle = '#d8ceb0'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(17, 11, 4.4, -1.5, 1.6); ctx.stroke();
+  const { c, ctx } = fineCanvas(24, 22); ctx.strokeStyle = '#d8ceb0'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(17, 11, 4.4, -1.5, 1.6); ctx.stroke();
   const g = ctx.createLinearGradient(4, 0, 17, 0); g.addColorStop(0, '#927e5f'); g.addColorStop(0.28,'#fff8e4'); g.addColorStop(0.7,'#d0c197'); g.addColorStop(1, '#64533a'); ctx.fillStyle = g; ctx.fillRect(4, 5, 13, 13); dot(ctx, 10.5, 18, 6.5, 2.6, g); dot(ctx, 10.5, 5, 6.5, 2.6, '#fff8e4'); dot(ctx, 10.5, 5.2, 5, 1.8, '#86c83c'); ctx.strokeStyle = C.red; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.ellipse(10.5,10,6,2,0,0,Math.PI); ctx.stroke();
   line(ctx,[[7,8],[7,16]],'#fff9e67d',1.5);
   dot(ctx,9,5,2,0.7,'#e6ffa8'); return c;
 }
 export function paintSpanner() {
-  const { c, ctx } = canvas(36, 34); ctx.translate(6, -1); ctx.rotate(0.6); line(ctx, [[8, 9], [26, 9]], '#2a302e', 5.4); line(ctx, [[8, 8.4], [26, 8.4]], '#8e988f', 3); for (const x of [6, 28]) { ctx.strokeStyle = '#2a302e'; ctx.lineWidth = 5.4; ctx.beginPath(); ctx.arc(x, 8.6, 3.6, x < 10 ? 0.8 : -2.4, x < 10 ? 5.4 : 2.4); ctx.stroke(); ctx.strokeStyle = '#8e988f'; ctx.lineWidth = 3; ctx.stroke(); } return c;
+  const { c, ctx } = fineCanvas(36, 34); ctx.translate(6, -1); ctx.rotate(0.6); line(ctx, [[8, 9], [26, 9]], '#2a302e', 5.4); line(ctx, [[8, 8.4], [26, 8.4]], '#8e988f', 3); for (const x of [6, 28]) { ctx.strokeStyle = '#2a302e'; ctx.lineWidth = 5.4; ctx.beginPath(); ctx.arc(x, 8.6, 3.6, x < 10 ? 0.8 : -2.4, x < 10 ? 5.4 : 2.4); ctx.stroke(); ctx.strokeStyle = '#8e988f'; ctx.lineWidth = 3; ctx.stroke(); } return c;
 }
 
 // ---------- half a cart ----------
@@ -307,7 +308,7 @@ export function paintHill(lip = false) {
 /** The mole, helmet and all. How much of it shows is up to src/mine.ts: `helmet` px of it is only the hat. */
 export const MOLE = { w: 48, h: 62, helmet: 19 };
 export function paintMole() {
-  const { c, ctx } = canvas(MOLE.w, MOLE.h), x = 24;
+  const { c, ctx } = fineCanvas(MOLE.w, MOLE.h), x = 24;
   // A broad digging coat, with a pale bib and bristly cheeks.
   const round = (a: number, b: number, r: number, light: string, mid: string, dark: string) => {
     const g = ctx.createRadialGradient(a-r*0.36,b-r*0.46,0,a,b,r);

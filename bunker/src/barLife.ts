@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
 import { Aside } from './aside';
 import { FLOOR } from './bar';
-import { ARCH, BAR, BOOTH, CRATES, DRUM, HATS, HOUSE, KEGS, JUKE, NEON, PASSED, PHOTO, PLANS, SHELF, STEPS, STOOL, TABLE, paintArch, paintBall, paintBar, paintBarBear, paintBoothBack, paintBoothShell, paintBoothTable, paintCrates, paintDrum, paintGlass, paintHats, paintHouse, paintUnicorn, sepia, paintJuke, paintKegs, paintNeon, paintPassed, paintPhoto, paintPlan, paintShelf, paintSquare, paintSteps, paintStool, paintTable } from './barThings';
+import { ARCH, BAR, BOOTH, CRATES, DRUM, HATS, HOUSE, KEGS, JUKE, NEON, PASSED, PHOTO, PLANS, SHELF, STEPS, STOOL, TABLE, paintArch, paintBall, paintBar, paintBarBear, paintBoothBack, paintBoothShell, paintBoothTable, paintCrates, paintDrum, paintGlass, paintShot, paintHats, paintHouse, paintUnicorn, sepia, paintJuke, paintKegs, paintNeon, paintPassed, paintPhoto, paintPlan, paintShelf, paintSquare, paintSteps, paintStool, paintTable } from './barThings';
 import { Jukebox } from './barMusic';
 import { GUS, aboutBoss, besideBoss, hush, mabelSays, noteDrink, secret } from './barSecret';
 import { decal } from './decor';
@@ -43,7 +43,7 @@ export function preloadRegulars(scene: BunkerScene) { if (crewed) for (const p o
 const JUKE_SAYS = ['It plays what it likes. You’ve changed what it likes.', 'Engineering calls this percussive maintenance.', 'One thump per customer. Nobody’s counting.'];
 const MOLE_SAYS = ['It’s paying off its tab. It’s up to 1974.', 'It has never said what it’s drinking.', 'It counts them twice. So does Mabel.'];
 const BEAR_SAYS = ['He had last orders. All of them.', 'He’s resting his eyes. Since Tuesday.', 'He’s holding the bar down.'];
-const DRINKS = [['#7a3a24', '#f0d8b0'], ['#8af05a', '#e6ffc8'], ['#8a8278', '#c8bfae']] as const, FEELS = ['heart', 'rad', 'bang'] as const;
+const DRINKS = [['#22c8f4', '#d0fbff', '#0a5a94'], ['#8af05a', '#e6ffc8', '#2c7a24'], ['#c06cf4', '#f6e2ff', '#5a2490']] as const, FEELS = ['bang', 'rad', 'heart'] as const, FUMES = 11;
 
 const IDLE = ['cap', 'polish', 'rumble', 'sip'] as const;
 /** How long each lasts, in seconds. */
@@ -61,7 +61,7 @@ export class BarLife {
   private on = new Map<Clock, number>();
   private gus?: Dweller; private mabel?: Dweller;
   private ball!: Pic; private beam!: Pic; private cord!: Pic; private squares: Pic[] = []; private lights!: Pic; private juke!: Pic; private jukeAt!: P2; private neon!: Pic;
-  private mole!: Pic; private bear!: Pic; private cap!: Pic; private hat!: Pic; private glasses: Pic[] = []; private rag!: Pic;
+  private mole!: Pic; private bear!: Pic; private cap!: Pic; private hat!: Pic; private glasses: Pic[] = []; private rag!: Pic; private fumes: Pic[] = [];
   private toast!: Pic; private shell!: Pic; private booth?: { x: number }; private hosted = false; private drink = 0; private poured = 0; private drunk = false; private at: P2 = ORDER; private wait = 6; private last = ''; private bag: string[] = []; private greeted = false; private dusk = 0;
 
   constructor(private scene: BunkerScene) {
@@ -120,7 +120,8 @@ export class BarLife {
     scene.addSeats('The boss’s table', [shell], by, place, () => secret.vouched); this.booth = place[0];
 
     // Drinks, and the one Gus polishes.
-    DRINKS.forEach(([a, b], k) => { put(scene, 'barGlass' + k, paintGlass(a, b)); this.glasses.push(scene.add.image(0, 0, 'barGlass' + k).setOrigin(0.5, 1).setVisible(false)); });
+    DRINKS.forEach(([a, b, d], k) => { put(scene, 'barGlass' + k, paintShot(a, b, d)); this.glasses.push(scene.add.image(0, 0, 'barGlass' + k).setOrigin(0.5, 1).setScale(1.3).setVisible(false)); });
+    for (let i = 0; i < FUMES; i++) this.fumes.push(scene.add.image(0, 0, 'glow').setAlpha(0).setVisible(false));
     put(scene, 'barRag', paintGlass('rgba(200,220,210,.3)', 'rgba(255,255,255,.2)')); this.rag = scene.add.image(0, 0, 'barRag').setOrigin(0.5, 1).setDepth(GUS_AT.x + GUS_AT.y + 0.1).setVisible(false);
     yield;
 
@@ -280,6 +281,12 @@ export class BarLife {
       const show = k === this.drink && p >= 1.1 && p < 5.1; g.setVisible(show); if (!show) return;
       const slide = ease((p - 1.2) / 0.8), gx = GUS_AT.x + (this.at.x - GUS_AT.x) * slide, b = iso(Math.min(gx, 7.8), 1.62), up = this.holding ? hold(p, 2.7, 3.3, 4, 4.5) : 0, d = scene.me, h = d ? { x: d.body.x + (d.facing === 'NW' ? -21 : 21), y: d.sprites[d.sprites.length - 1].y + 4 } : b;
       g.setPosition(b.x + (h.x - b.x) * up + shake * 0.5, b.y - BAR.tall + 2 + (h.y - b.y + BAR.tall) * up).setRotation(-0.5 * hold(p, 3.2, 3.5, 3.9, 4.2) * up).setDepth(up > 0.02 ? this.at.x + this.at.y - 0.12 : gx + 1.9).setAlpha(1 - ease((p - 4.7) / 0.4));
+    });
+    // It fumes, more so once it's on the counter, and leaves a little behind.
+    const from = this.glasses[this.drink], fuming = p >= 1.2 && p < 5.1, tint = Phaser.Display.Color.HexStringToColor(DRINKS[this.drink][0]).color;
+    this.fumes.forEach((f, i) => {
+      const k = (time * 0.55 + i / FUMES) % 1; f.setVisible(fuming); if (!fuming) return;
+      f.setPosition(from.x + Math.sin(k * 5 + i * 2.1) * (1.5 + k * 9), from.y - 23 - k * 58).setScale(0.07 + k * 0.13).setTint(i % 3 ? tint : 0xffffff).setAlpha(0.95 * Math.sin(Math.min(1, k * 1.6 + 0.12) * Math.PI * 0.5) * (1 - k) * from.alpha).setDepth(from.depth + 0.01);
     });
     // With him in it, the box goes thin, so that he can be seen. Nobody else in there can.
     const thin = this.hosted ? 0.1 : 1; this.shell.setAlpha(Math.abs(this.shell.alpha - thin) < 0.01 ? thin : this.shell.alpha + (thin - this.shell.alpha) * 0.12);

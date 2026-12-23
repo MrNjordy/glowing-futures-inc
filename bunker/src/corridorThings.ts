@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { C, text } from './decor';
 import { type Pt, box, canvas, onFront, poly, standing } from './draw';
 import { HH, HW } from './iso';
@@ -119,7 +120,7 @@ export function paintCooler(rand: () => number) {
  * chains, a long enamel shade and its tube. The point it is placed by is the tube's middle. */
 export const FIXTURE = { w: 170, h: 170, x: 85, y: 112 };
 export function paintFixture(drop: number, out: number) {
-  const { w, h, x: x0, y: y0 } = FIXTURE, { c, ctx } = canvas(w, h), k = HH / HW;
+  const { w, h, x: x0, y: y0 } = FIXTURE, { c, ctx } = fineCanvas(w, h), k = HH / HW;
   const at = (x: number, dy: number): Pt => [x, y0 + (x - x0) * k + dy];
   // The arms: from the wall's top (behind it, up to the right) out to the rail.
   for (const x of [38, 122]) { const [ax, ay] = at(x, -drop), bx = ax + out * HW, by = ay - out * HH + 60; line(ctx, [[bx, by], [bx, by - 44], [ax, ay]], '#1d2c28', 5); line(ctx, [[bx, by], [bx, by - 44], [ax, ay]], '#6d827a', 2); round(ctx, bx - 5, by - 3, 10, 7, 1.5, '#33453f'); }

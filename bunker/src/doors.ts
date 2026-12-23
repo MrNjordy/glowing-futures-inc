@@ -1,3 +1,4 @@
+import { fineCanvas, fineTexture } from './fine';
 import Phaser from 'phaser';
 import { C, decal, text } from './decor';
 import { HH, HW, iso } from './iso';
@@ -74,7 +75,7 @@ type Leaf = { face: HTMLCanvasElement; edge: string; thick: number; swings: bool
 
 /** A door's art, flat: `w` × `h` px. */
 function paintLeaf(look: DoorLook, w: number, h: number): Leaf {
-  const { c, ctx } = canvas(w, h);
+  const { c, ctx } = fineCanvas(w, h);
   if (look === 'steel') {
     // Half of the pair: grey-teal plate, a gold band, hazard stripes at the foot, a porthole.
     ctx.fillStyle = '#4f7a72'; ctx.fillRect(0, 0, w, h);
@@ -212,7 +213,7 @@ export class Door {
     const r = (owner.half * 2 + 0.5), w = Math.ceil(r * 2 * HW), tall = Math.ceil(this.h + r * 2 * HH + 4);
     this.ox = w / 2; this.oy = this.h + Math.ceil(r * HH) + 2;
     const name = `door:${scene.room.id}:${this.key}`, p = iso(this.hinge.x, this.hinge.y);
-    this.tex = scene.textures.createCanvas(name, w, tall)!;
+    this.tex = fineTexture(scene, name, w, tall);
     this.img = scene.add.image(p.x, p.y, name).setOrigin(this.ox / w, this.oy / tall).setPipeline('Light2D');
     this.place();
   }
@@ -287,7 +288,7 @@ function paintPassage(scene: BunkerScene, l: Link, whole: boolean) {
   const { door: d, back, gap } = l, room = scene.room, half = Math.min(d.half, back.half), h = d.side === 'south' ? LOW : (whole ? d.h : back.h) ?? DOOR_H; // (going south, its far wall would stand alone: that one's cut low too)
   const corners = [atDoor(room, d, 0, -half), atDoor(room, d, gap, -half), atDoor(room, d, gap, half), atDoor(room, d, 0, half)];
   const at = corners.map((q) => iso(q.x, q.y)), x0 = Math.min(...at.map((q) => q.x)) - 4, y0 = Math.min(...at.map((q) => q.y)) - h - 4;
-  const { c, ctx } = canvas(Math.max(...at.map((q) => q.x)) + 4 - x0, Math.max(...at.map((q) => q.y)) + 26 - y0);
+  const { c, ctx } = fineCanvas(Math.max(...at.map((q) => q.x)) + 4 - x0, Math.max(...at.map((q) => q.y)) + 26 - y0);
   const P = (i: number, z = 0): Pt => [at[i].x - x0, at[i].y - z - y0];
   poly(ctx, [P(0), P(1), P(2), P(3)], '#2c3634');
   ctx.save(); ctx.beginPath(); for (const i of [0, 1, 2, 3]) ctx.lineTo(...P(i)); ctx.clip();

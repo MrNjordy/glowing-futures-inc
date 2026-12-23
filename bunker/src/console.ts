@@ -1,3 +1,4 @@
+import { fineTexture } from './fine';
 import { mineSound } from './sound';
 import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
@@ -149,7 +150,7 @@ export class ShiftConsole {
     const s = paintConsole(); put(scene, 'mineConsole', s.c);
     const body = scene.prop('mineConsole', gx, gy, w, h, { dy: PAD });
     // What glows is drawn on top, not lit by the lamps.
-    this.face = scene.textures.createCanvas('mineConsoleFace', s.c.width, s.c.height)!;
+    this.face = fineTexture(scene, 'mineConsoleFace', s.c.width, s.c.height);
     scene.add.image(body.x, body.y, 'mineConsoleFace').setOrigin(0.5, 1).setDepth(body.depth + 0.0002);
     const at = iso(gx, gy), floor = iso(gx + w / 2, gy + h + 0.5);
     scene.addLamp({ x: at.x + 40, y: at.y - 80 }, floor, 0x9dff7a, { radius: 260, intensity: 0.7, pool: 0.8, poolAlpha: 0.12, halo: false, steady: true });

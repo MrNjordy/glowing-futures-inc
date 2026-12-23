@@ -1,3 +1,4 @@
+import { fineCanvas, fineTexture } from './fine';
 import Phaser from 'phaser';
 import { C, text } from './decor';
 import { HH, HW, iso } from './iso';
@@ -79,8 +80,8 @@ export class Elevator {
   private level: Level;
   private gateTex: Phaser.Textures.CanvasTexture;
   private dialTex: Phaser.Textures.CanvasTexture;
-  private gateFlat = canvas(LIFT.half * 2 * FT, LIFT.h);
-  private dialFlat = canvas(FRAME.dial * 2 + 16, FRAME.dial + 8);
+  private gateFlat = fineCanvas(LIFT.half * 2 * FT, LIFT.h);
+  private dialFlat = fineCanvas(FRAME.dial * 2 + 16, FRAME.dial + 8);
   private open = 1;        // the gate: 0 shut .. 1 folded aside
   private needle: number;  // where the dial's arrow points, in levels
   private shake = 0;
@@ -110,10 +111,10 @@ export class Elevator {
     const fw = (LIFT.half + FRAME.side) * 2, fh = LIFT.h + FRAME.head + FRAME.dial + 6;
     shear(scene, 'liftFrame', fw, fh, (ctx, w, h) => paintFrame(ctx, w, h, rand));
     const frame = scene.onWall('liftFrame', 'ne', at, fh / 2).setDepth(-4950);
-    this.gateTex = scene.textures.createCanvas('liftGate', LIFT.half * 2 * HW, LIFT.h + LIFT.half * 2 * HH)!;
+    this.gateTex = fineTexture(scene, 'liftGate', LIFT.half * 2 * HW, LIFT.h + LIFT.half * 2 * HH);
     const gate = scene.add.image(o.x, o.y - LIFT.h / 2, 'liftGate').setDepth(at + 0.05).setPipeline('Light2D').setName('ne');
     const dw = this.dialFlat.c.width / FT;
-    this.dialTex = scene.textures.createCanvas('liftDial', dw * HW, this.dialFlat.c.height + dw * HH)!;
+    this.dialTex = fineTexture(scene, 'liftDial', dw * HW, this.dialFlat.c.height + dw * HH);
     scene.onWall('liftDial', 'ne', at, LIFT.h + FRAME.head + this.dialFlat.c.height / 2 + 2).setDepth(-4940).setPipeline('Light2D');
     this.parts = [frame, gate];
     // What glows when it's lit: one outline round the whole of it (frame, dial and gate as one).
@@ -425,9 +426,9 @@ function shearInto(tex: Phaser.Textures.CanvasTexture, flat: HTMLCanvasElement) 
   tex.refresh();
 }
 function shear(scene: Phaser.Scene, key: string, tiles: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
-  const flat = canvas(Math.round(tiles * FT), h);
+  const flat = fineCanvas(Math.round(tiles * FT), h);
   draw(flat.ctx, flat.c.width, h);
-  const out = canvas(tiles * HW, h + tiles * HH);
+  const out = fineCanvas(tiles * HW, h + tiles * HH);
   out.ctx.setTransform(SX, SX * K, 0, 1, 0, 0); out.ctx.drawImage(flat.c, 0, 0);
   put(scene, key, out.c);
 }
@@ -472,7 +473,7 @@ const CAR = {
   ox: LIFT.half * HW + 10, oy: LIFT.h + 14 + (LIFT.half + LIFT.deep) * HH,
 };
 function paintCar(rand: () => number) {
-  const { c, ctx } = canvas(CAR.w, CAR.h), a = -LIFT.half, b = LIFT.half, D = -LIFT.deep;
+  const { c, ctx } = fineCanvas(CAR.w, CAR.h), a = -LIFT.half, b = LIFT.half, D = -LIFT.deep;
   const Q = (u: number, v: number, z = 0): Pt => [CAR.ox + (u - v) * HW, CAR.oy + (u + v) * HH - z];
   // Floor: worn diamond plate.
   poly(ctx, [Q(a, 0), Q(b, 0), Q(b, D), Q(a, D)], '#3a3c38');

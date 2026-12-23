@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { bear, bevel, bolt, metal } from './tunnelFinish';
 import { C, text } from './decor';
 import { box, canvas, onFront, poly, rng, standing } from './draw';
@@ -49,7 +50,7 @@ export function paintRecycler() {
 }
 /** The days left, sheared like the front they're on; `k`: how far the last digit has turned over to 149 (0 to 1). */
 export function paintDays(k: number) {
-  const { c, ctx } = canvas(32, 38); ctx.transform(HW / FT, HH / FT, 0, 1, 16, 19); ctx.fillStyle = '#10201c'; ctx.fillRect(-15, -6.6, 30, 13.2);
+  const { c, ctx } = fineCanvas(32, 38); ctx.transform(HW / FT, HH / FT, 0, 1, 16, 19); ctx.fillStyle = '#10201c'; ctx.fillRect(-15, -6.6, 30, 13.2);
   const old = '150', now = '149'; for (let i = 0; i < 3; i++) { const x = -10 + i * 10, turn = old[i] === now[i] ? 0 : k; ctx.save(); ctx.beginPath(); ctx.rect(x - 4.6, -5.6, 9.2, 11.2); ctx.clip(); ctx.fillStyle = '#f6ecd0'; ctx.fillRect(x - 4.6, -5.6, 9.2, 11.2); text(ctx, old[i], x, 0.6 - turn * 12, 9.6, C.teal); if (turn) text(ctx, now[i], x, 12.6 - turn * 12, 9.6, C.teal); ctx.restore(); }
   ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(-15, -0.4, 30, 0.8); return c;
 }
@@ -107,7 +108,7 @@ export function paintEye(look: number) { const { c, ctx } = canvas(26, 20); dot(
 export const COSY = { w: 58, h: 84 };
 /** Sitting on the cold pipe, leaning on the hot one: scarlet and dripping above, blue and iced below. He sits 22 px above his bottom edge. */
 export function paintCosy() {
-  const { w, h } = COSY, { c, ctx } = canvas(w, h), x = w / 2;
+  const { w, h } = COSY, { c, ctx } = fineCanvas(w, h), x = w / 2;
   bear(ctx, x, true);
   for (const [dx, dy] of [[-15, 15], [14, 24], [-12, 28]]) { ctx.fillStyle = '#c8f0ff'; ctx.beginPath(); ctx.moveTo(x + dx, dy - 5); ctx.quadraticCurveTo(x + dx + 4, dy + 1, x + dx, dy + 2.6); ctx.quadraticCurveTo(x + dx - 4, dy + 1, x + dx, dy - 5); ctx.fill(); }
   for (const [dx, l] of [[-16, 6], [-11, 9], [-6, 5], [5, 7], [10, 10], [15, 5]]) { ctx.fillStyle = '#eefaff'; ctx.beginPath(); ctx.moveTo(x + dx - 2, 73); ctx.lineTo(x + dx + 2, 73); ctx.lineTo(x + dx, 73 + l); ctx.fill(); }
@@ -116,7 +117,7 @@ export function paintCosy() {
 }
 /** An enamel tag on a pipe, its lines of words. Flat; `lane` shears it. */
 export function paintTag(lines: [string, number, string?][], w: number, h: number) {
-  const { c, ctx } = canvas(w * HW / FT + 2, h + 4 + w * HH / FT); ctx.transform(HW / FT, HH / FT, 0, 1, 0, 0);
+  const { c, ctx } = fineCanvas(w * HW / FT + 2, h + 4 + w * HH / FT); ctx.transform(HW / FT, HH / FT, 0, 1, 0, 0);
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(2, 3, w - 2, h - 1); ctx.fillStyle = '#2a1e12'; ctx.fillRect(0, 0, w - 2, h - 2); ctx.fillStyle = '#f2e7c8'; ctx.fillRect(1.6, 1.6, w - 5.2, h - 5.2);
   bevel(ctx, 1, 1, w - 4, h - 4);
   const all = lines.reduce((a, l) => a + l[1] * 1.25, 0); let at = (h - 2) / 2 - all / 2; for (const [s, z, col] of lines) { plate(ctx, s, w / 2 - 1, at + z * 0.7, z, col ?? C.teal, w - 9); at += z * 1.25; } return c;
@@ -127,7 +128,7 @@ export function paintTag(lines: [string, number, string?][], w: number, h: numbe
 export const COLA = { w: 62, h: 62 };
 /** Three bottles, set in a drift of ice. Upright: the drift hides the pipe's curve. */
 export function paintColas() {
-  const { w, h } = COLA, { c, ctx } = canvas(w, h), rand = rng(19), K = HH / HW;
+  const { w, h } = COLA, { c, ctx } = fineCanvas(w, h), rand = rng(19), K = HH / HW;
   [12, 30, 48].forEach((x, k) => {
     const y = 34 + (x - 30) * K, tilt = [-0.12, 0.05, 0.16][k]; ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
     ctx.fillStyle = '#143a24'; ctx.beginPath(); ctx.moveTo(-3, -30); ctx.lineTo(3, -30); ctx.lineTo(3.4, -20); ctx.quadraticCurveTo(7.4, -15, 7.4, -9); ctx.lineTo(7.4, 10); ctx.lineTo(-7.4, 10); ctx.lineTo(-7.4, -9); ctx.quadraticCurveTo(-7.4, -15, -3.4, -20); ctx.fill();
@@ -144,7 +145,7 @@ export function paintColas() {
 }
 /** Somebody's lunch, warming: two tins, a mug, an egg in a pan. */
 export function paintLunch() {
-  const { c, ctx } = canvas(84, 84), K = HH / HW, at = (x: number, draw: () => void) => { ctx.save(); ctx.translate(x, 18 + x * K); draw(); ctx.restore(); };
+  const { c, ctx } = fineCanvas(84, 84), K = HH / HW, at = (x: number, draw: () => void) => { ctx.save(); ctx.translate(x, 18 + x * K); draw(); ctx.restore(); };
   const tin = (a: string, b: string, name: string) => () => { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(-9, 2, 21, 4); ctx.transform(1, K, 0, 1, 0, 0); poly(ctx, [[-10,-12], [-6,-18], [13,-18], [10,-12]], '#ded3ae');
     poly(ctx, [[10,-12], [13,-18], [13,-3], [10,4]], '#43261b');
     line(ctx, [[-4,-16], [-3,-19], [3,-19], [4,-16]], '#302820', 1.6);

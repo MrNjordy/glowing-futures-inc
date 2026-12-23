@@ -1,3 +1,4 @@
+import { fineTexture } from './fine';
 import { reactorSound } from './sound';
 import Phaser from 'phaser';
 import { Aside } from './aside';
@@ -119,7 +120,7 @@ export class ReactorLife {
     const { bird, button, clock } = DESK, desk = sliced(scene, 'reactorDesk', paintDesk(), NIGHT.gx, NIGHT.gy, DESK.w, DESK.h, DESK.pad);
     const onDesk = (u: number, v: number, z: number) => { const p = iso(NIGHT.gx + u, NIGHT.gy + v); return { x: p.x, y: p.y - z, d: NIGHT.gx + NIGHT.gy + u - v + 1.05 }; };
     put(scene, 'reactorBirdStand', paintBirdStand()); put(scene, 'reactorBird', paintBird()); put(scene, 'reactorButton0', paintButton()); put(scene, 'reactorButton1', paintButton(true));
-    const face = canvas(clock.w * 0.79, clock.h + clock.w * 0.561); this.clock = scene.textures.exists('reactorClock') ? scene.textures.get('reactorClock') as Phaser.Textures.CanvasTexture : scene.textures.createCanvas('reactorClock', face.c.width, face.c.height)!;
+    const face = canvas(clock.w * 0.79, clock.h + clock.w * 0.561); this.clock = scene.textures.exists('reactorClock') ? scene.textures.get('reactorClock') as Phaser.Textures.CanvasTexture : fineTexture(scene, 'reactorClock', face.c.width, face.c.height);
     let o = onDesk(clock.u, clock.v, clock.z); scene.add.image(o.x, o.y, 'reactorClock').setOrigin(0, clock.h / face.c.height).setDepth(NIGHT.gx + NIGHT.gy + DESK.w + 0.25); this.tell();
     o = onDesk(button.u, button.v, DESK.top + 9); this.button = lit(scene.add.image(o.x, o.y, 'reactorButton0').setOrigin(0.5, 10 / 16).setDepth(o.d + 0.02));
     o = onDesk(bird.u, bird.v, DESK.top); const perch = lit(scene.add.image(o.x, o.y, 'reactorBirdStand').setOrigin(0.5, 24 / 30).setDepth(o.d + 0.28)); this.bird = lit(scene.add.image(o.x, o.y - 21, 'reactorBird').setOrigin(BIRD.x / BIRD.w, BIRD.y / BIRD.h).setDepth(o.d + 0.29));

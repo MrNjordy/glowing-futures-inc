@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { stone } from './barAudio';
 import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
@@ -28,7 +29,7 @@ export class BarDoor {
   constructor(private scene: BunkerScene, private pile: Phaser.GameObjects.Image) {
     this.aside = new Aside(scene); this.at = { x: pile.x, y: pile.y };
     const w = pile.width, h = pile.height, mid = w / 2, zig: [number, number][] = [[mid + 3, h * 0.36], [mid - 5, h * 0.46], [mid + 4, h * 0.55], [mid - 3, h * 0.66], [mid + 2, h * 0.76]];
-    const layer = (key: string, draw: (ctx: CanvasRenderingContext2D) => void, d: number) => { const { c, ctx } = canvas(w, h); draw(ctx); put(scene, key, c); return scene.add.image(pile.x, pile.y, key).setOrigin(0.5, 1).setDepth(pile.depth + d).setAlpha(0); };
+    const layer = (key: string, draw: (ctx: CanvasRenderingContext2D) => void, d: number) => { const { c, ctx } = fineCanvas(w, h); draw(ctx); put(scene, key, c); return scene.add.image(pile.x, pile.y, key).setOrigin(0.5, 1).setDepth(pile.depth + d).setAlpha(0); };
     // Behind the stones as they part: the dark, and a warm light on the first steps down.
     this.hole = layer('barHole', (ctx) => { dot(ctx, mid, h * 0.66, 27, 44, '#080504'); for (let k = 0; k < 4; k++) { ctx.fillStyle = `rgba(255,${150 + k * 12},${110 + k * 20},${0.75 - k * 0.16})`; ctx.fillRect(mid - 17 + k * 2, h * 0.86 - k * 9, 34 - k * 4, 4); } }, -0.002);
     this.crack = layer('barCrack', (ctx) => { line(ctx, zig, 'rgba(255,96,176,.45)', 7); line(ctx, zig, '#ff86c4', 3.4); line(ctx, zig, '#ffe6f4', 1.3); }, 0.002);

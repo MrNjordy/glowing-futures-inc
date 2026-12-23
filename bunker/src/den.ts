@@ -23,7 +23,7 @@ const TANK_AT = { gx: 2.05, gy: 0.12 }, SEATS = [{ x: 0.75, y: 1.55, col: ['#8a4
 const PUFF = { in: 1.1, sky: 2.2, out: 14, end: 16.5 }, SAYS = ['“That was a Tuesday. 1956.”', '“Hints of grass. Somebody’s barbecue.”', '“One puff each. You’ve had yours. Again.”', '“It’s mostly nostalgia. The rest is nitrogen.”'];
 /** Where the painted sky shows between the cloths, in px along the wall. */
 const VIEW: [number, number] = [128, 236];
-const TEA = { x: 2.65, y: 2.65 }, LAMPS = [[1.0, 1.0, 138, '#ff9a4a', 0xff9a4a], [3.9, 0.6, 142, '#e86aa0', 0xe86aa0], [0.15, 1.95, 128, '#ffc85a', 0xffc85a]] as const;
+const TEA = { x: 2.65, y: 2.65 }, LAMPS = [[1.0, 1.0, 138, '#ff9a4a', 0xff9a4a], [3.66, 0.84, 142, '#e86aa0', 0xe86aa0], [0.15, 1.95, 128, '#ffc85a', 0xffc85a]] as const;
 type Pic = Phaser.GameObjects.Image;
 const ease = (k: number) => { const q = Phaser.Math.Clamp(k, 0, 1); return q * q * (3 - 2 * q); };
 
@@ -87,7 +87,7 @@ export class Den implements RoomContent {
     // The rug. Everybody down here is very attached to it.
     put(scene, 'denLabel', paintLabel()); const lb = iso(1.18, 2.86), label = lit(scene.add.image(lb.x, lb.y, 'denLabel').setOrigin((LABEL.h * HW / 100 + 2) / ((LABEL.w + LABEL.h) * HW / 100 + 4), 0).setDepth(-8300)); let asked = 0;
     scene.interact.add({ name: 'The rug', kind: 'object', shapes: [label], reach: 0.6, spot: () => ({ x: 1.5, y: 3.5 }), quiet: () => this.aside.speaks('rug'), prompt: () => 'E · Read', verb: () => 'Read', use: () => this.aside.say('rug', ['It’s holding the whole room together.', 'Somebody borrowed it once. They were asked, very calmly, to bring it back.', 'Please don’t spill anything on it. It’s been through enough.'][asked++ % 3], 1.8, 3, 40) });
-    decal(scene, 'denJars', 'ne', JARS.tiles, JARS.h, paintJars); const jars = scene.onWall('denJars', 'ne', 1.05, 92); let years = 0;
+    const jp = paintJars(); put(scene, 'denJars', jp.c); const ja = iso(0.32, 0), jars = lit(scene.add.image(ja.x, ja.y - 70, 'denJars').setOrigin((JARS.d * HW + JARS.pad) / jp.c.width, (JARS.tall + JARS.pad) / jp.c.height).setDepth(-4890)); let years = 0;
     scene.interact.add({ name: 'The cellar', kind: 'object', shapes: [jars], reach: 0.7, spot: () => ({ x: 1.5, y: 0.75 }), quiet: () => this.aside.speaks('jars'), prompt: () => 'E · Read', verb: () => 'Read', use: () => this.aside.say('jars', ['1956. A good year. The last one.', '1953: spring, with a dog in it.', 'Do not open. Do not even think of opening.'][years++ % 3], 1.05, 0, 130) });
     LAMPS.forEach(([x, y, up, col, tint], i) => { const f = iso(x, y); put(scene, 'denLantern' + i, paintLantern(col)); this.lanterns.push(scene.add.image(f.x, f.y - up - 104, 'denLantern' + i).setOrigin(0.5, 0).setDepth(4899)); this.halos.push(scene.add.image(f.x, f.y - up, 'glow').setTint(tint).setBlendMode(Phaser.BlendModes.ADD).setScale(0.42).setDepth(4900)); });
     for (let i = 0; i < 4; i++) this.wisps.push(scene.add.image(tr.x - 2, tr.y - 34, 'glow').setScale(0.05).setDepth(4600).setAlpha(0));

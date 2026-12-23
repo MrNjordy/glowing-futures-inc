@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { C, text } from './decor';
 import { type Pt, canvas, poly, standing } from './draw';
 import { HH, HW } from './iso';
@@ -81,7 +82,7 @@ export function paintBench(w: number, h: number) {
 
 /** The bear on the end of it: a long white beard, a ticket, a cobweb. 56×74, his seat at y 66. */
 export function paintBear() {
-  const { c, ctx } = canvas(56, 74), x = 27, fur = '#a86f3a', light = '#cf9150';
+  const { c, ctx } = fineCanvas(56, 74), x = 27, fur = '#a86f3a', light = '#cf9150';
   for (const s of [-1, 1]) { dot(ctx, x + s * 12, 13, 6, 6, fur); dot(ctx, x + s * 12, 13.5, 3.2, 3.2, '#632f1a'); }
   dot(ctx, x, 50, 16, 16, '#5a3014'); dot(ctx, x, 49.5, 15, 15, fur);
   for (const s of [-1, 1]) { dot(ctx, x + s * 10, 64, 7, 6.5, '#5a3014'); dot(ctx, x + s * 10, 63.5, 6.2, 5.8, light); dot(ctx, x + s * 10, 64, 3.4, 3.2, '#e6b57a'); }
@@ -232,7 +233,7 @@ export function paintShelf(w: number, h: number) {
 /** The five things on it, each 40×48, standing at (20, 44). */
 export type Ornament = 'radio' | 'jug' | 'gnome' | 'brick' | 'bottle';
 export function paintOrnament(what: Ornament) {
-  const { c, ctx } = canvas(40, 48);
+  const { c, ctx } = fineCanvas(40, 48);
   dot(ctx, 21, 43.5, 14, 4, 'rgba(12,6,2,.45)');
   if (what === 'radio') {
     dot(ctx,35,2,1.8,1.8,'#ffe082');
@@ -313,7 +314,7 @@ export function paintRegister() {
 
 /** The dusting rota: a card on a little easel, looking right. 40×52, standing at (20, 46). */
 export function paintRota() {
-  const { c, ctx } = canvas(40, 52);
+  const { c, ctx } = fineCanvas(40, 52);
   // The foot follows the desktop, with a triangular support behind the card.
   poly(ctx,[[0,42],[24,27],[39,31],[10,51],[0,48]],'rgba(32,13,5,.62)');
   poly(ctx,[[1,41],[21,27],[30,32],[7,48]],'#bb8545');
@@ -498,7 +499,7 @@ export function paintSuit(ctx: Ctx, w: number, _h: number) {
 
 /** The plant: a brass-banded pot, and leaves doing better than they should. 96×128, standing at (48, 118). */
 export function paintPlant(rand: () => number) {
-  const { c, ctx } = canvas(96, 128), x = 48, y = 118;
+  const { c, ctx } = fineCanvas(96, 128), x = 48, y = 118;
   dot(ctx, x + 2, y - 2, 24, 10, 'rgba(12,6,2,.45)');
   const leaf = (a: number, len: number, col: string, vein: string) => {
     // Keep even the outer leaves inside the pot's texture.

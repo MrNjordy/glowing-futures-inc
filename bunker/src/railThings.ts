@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { bear, bevel, bolt, metal } from './tunnelFinish';
 import { C, text } from './decor';
 import { type Pt, box, canvas, onFront, poly, rng, standing } from './draw';
@@ -100,7 +101,7 @@ export function paintEight() {
 }
 /** The two eyes in the slot. */
 export function paintEyes() {
-  const { c, ctx } = canvas(26, 28);
+  const { c, ctx } = fineCanvas(26, 28);
   ctx.transform(HW / FT, HH / FT, 0, 1, 13, 14);
   for (const x of [-7, 7]) {
     dot(ctx, x, 0, 6.2, 5, '#21170f');
@@ -115,7 +116,7 @@ export function paintEyes() {
 /** One of whoever's boots, with a stretch of teal trouser. It stands on its sole. */
 export const BOOT = { w: 22, h: 30 };
 export function paintBoot() {
-  const { c, ctx } = canvas(BOOT.w, BOOT.h); ctx.fillStyle = '#143a34'; ctx.fillRect(4, 0, 10, 18); ctx.fillStyle = '#27685d'; ctx.fillRect(5, 0, 7, 18);
+  const { c, ctx } = fineCanvas(BOOT.w, BOOT.h); ctx.fillStyle = '#143a34'; ctx.fillRect(4, 0, 10, 18); ctx.fillStyle = '#27685d'; ctx.fillRect(5, 0, 7, 18);
   const leather = metal(ctx, 2, 0, 18, 0, ['#391e12', '#aa5b2b', '#683217', '#331d12']);
   ctx.fillStyle = leather; ctx.beginPath(); ctx.roundRect(2, 11, 12, 16, 2); ctx.fill();
   line(ctx, [[3, 12], [13, 12]], '#422218', 3);
@@ -141,7 +142,7 @@ export function paintGap(ctx: Ctx, w: number, h: number) {
 }
 /** Arms up, hard hat on, a whole tunnel on his paws. He stands on his bottom edge. */
 export function paintProp() {
-  const { w, h } = PROP, { c, ctx } = canvas(w, h), x = w / 2;
+  const { w, h } = PROP, { c, ctx } = fineCanvas(w, h), x = w / 2;
   bear(ctx, x, false);
   return c;
 }

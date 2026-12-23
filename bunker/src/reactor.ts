@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { reactorSound } from './sound';
 import Phaser from 'phaser';
 import { C, text } from './decor';
@@ -261,7 +262,7 @@ function dial(ctx: Ctx, x: number, y: number, r: number) {
 // ---------- the pool ----------
 
 function paintPool(rand: () => number) {
-  const rx = POOL.r * RX, ry = POOL.r * RY, pad = 14, { c, ctx } = canvas(rx * 2 + pad * 2, ry * 2 + POOL.curb + pad * 2), x = c.width / 2, oy = pad + POOL.curb + ry, top = oy - POOL.curb;
+  const rx = POOL.r * RX, ry = POOL.r * RY, pad = 14, { c, ctx } = fineCanvas(rx * 2 + pad * 2, ry * 2 + POOL.curb + pad * 2), x = c.width / 2, oy = pad + POOL.curb + ry, top = oy - POOL.curb;
   const ell = (cx: number, cy: number, a: number, b: number) => { ctx.beginPath(); ctx.ellipse(cx, cy, a, b, 0, 0, Math.PI * 2); };
   // The curb: its outside, then its rim.
   ctx.fillStyle = '#8f9a88'; ctx.beginPath(); ctx.ellipse(x, oy, rx, ry, 0, 0, Math.PI); ctx.lineTo(x - rx, top); ctx.ellipse(x, top, rx, ry, 0, Math.PI, 0, true); ctx.fill();
@@ -286,7 +287,7 @@ function paintPool(rand: () => number) {
 
 /** Half of the round railing: posts and two rails, yellow. */
 function paintRail(r: number, front: boolean) {
-  const rx = r * RX, ry = r * RY, pad = 10, { c, ctx } = canvas(rx * 2 + pad * 2, ry * 2 + POOL.rail + pad * 2), x = c.width / 2, oy = pad + POOL.rail + ry, [a0, a1] = front ? [0, Math.PI] : [Math.PI, Math.PI * 2];
+  const rx = r * RX, ry = r * RY, pad = 10, { c, ctx } = fineCanvas(rx * 2 + pad * 2, ry * 2 + POOL.rail + pad * 2), x = c.width / 2, oy = pad + POOL.rail + ry, [a0, a1] = front ? [0, Math.PI] : [Math.PI, Math.PI * 2];
   const n = 9; for (let k = 0; k <= n; k++) { const a = a0 + ((a1 - a0) * k) / n, px = x + Math.cos(a) * rx, py = oy + Math.sin(a) * ry; ctx.fillStyle = '#7a5418'; ctx.fillRect(px - 3.5, py - POOL.rail, 7, POOL.rail); ctx.fillStyle = '#f4c050'; ctx.fillRect(px - 3.5, py - POOL.rail, 3, POOL.rail); ctx.fillStyle = '#3a4a42'; ctx.fillRect(px - 6, py - 4, 12, 5); }
   for (const z of [POOL.rail * 0.52, POOL.rail]) for (const [col, w, d] of [['#7a5418', 7, 1], ['#f0b040', 5, 0], ['#ffe09a', 1.8, -1.4]] as const) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.ellipse(x, oy - z + d, rx, ry, 0, a0, a1); ctx.stroke(); }
   return { c, oy };
@@ -294,7 +295,7 @@ function paintRail(r: number, front: boolean) {
 
 /** A name plate, seen along gx. */
 function paintPlate(s: string, w: number, h: number) {
-  const k = HW / FT, sl = (HH / HW) * k, { c, ctx } = canvas(w * k, h + w * sl); ctx.setTransform(k, sl, 0, 1, 0, 0);
+  const k = HW / FT, sl = (HH / HW) * k, { c, ctx } = fineCanvas(w * k, h + w * sl); ctx.setTransform(k, sl, 0, 1, 0, 0);
   ctx.fillStyle = '#181d16'; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = finish(ctx, [0, 0], [w, h], '#614323', '#ffdf8b', '#86612d', '#f3c769', '#6a4118');
   ctx.fillRect(1, 1, w - 4, h - 5);
@@ -309,7 +310,7 @@ function paintPlate(s: string, w: number, h: number) {
 
 /** No. 2: a lower, smaller base with a bolted lid, waiting. */
 function paintCapped() {
-  const rx = TWO.r * RX, ry = TWO.r * RY, pad = 16, { c, ctx } = canvas(rx * 2 + pad * 2, ry * 2 + TWO.h + pad * 2 + 46), x = c.width / 2, oy = pad + 20 + TWO.h + ry, top = oy - TWO.h;
+  const rx = TWO.r * RX, ry = TWO.r * RY, pad = 16, { c, ctx } = fineCanvas(rx * 2 + pad * 2, ry * 2 + TWO.h + pad * 2 + 46), x = c.width / 2, oy = pad + 20 + TWO.h + ry, top = oy - TWO.h;
   const ell = (cy: number, k: number) => { ctx.beginPath(); ctx.ellipse(x, cy, rx * k, ry * k, 0, 0, Math.PI * 2); };
   const metal = finish(ctx, [x - rx, top], [x + rx, top], '#222f2e', '#66847a', '#a4b6a4', '#566e63', '#2c463f', '#172d29');
   ctx.fillStyle = 'rgba(0,12,8,.62)'; ell(oy + 5, 1.09); ctx.fill();

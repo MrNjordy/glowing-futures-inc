@@ -1,3 +1,4 @@
+import { fineCanvas, fineTexture } from './fine';
 import Phaser from 'phaser';
 import { HH, HW, iso } from './iso';
 import { C, text } from './decor';
@@ -73,7 +74,7 @@ function paintBoard(rand: () => number) {
 
 /** The face's fixed parts, flat (they're sheared onto the board when drawn). */
 function paintFace(rand: () => number) {
-  const { w, h } = FACE, { c, ctx } = canvas(w, h);
+  const { w, h } = FACE, { c, ctx } = fineCanvas(w, h);
   ctx.fillStyle = '#122a26'; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = '#1d463f'; ctx.fillRect(3, 3, w - 6, h - 6);
   // The gold stripe under the header, and a fine gold rule round the edge.
@@ -153,7 +154,7 @@ export class CompanyBoard {
     const s = paintBoard(rand);
     this.base = s.c; this.face = paintFace(rand);
     this.lamp = s.lamp;
-    this.tex = scene.textures.createCanvas('lobbyBoard', s.c.width, s.c.height)!;
+    this.tex = fineTexture(scene, 'lobbyBoard', s.c.width, s.c.height);
     // Cut along its length, each slice sorted on its own.
     const w = s.c.width, h = s.c.height;
     this.ox = b.D * HW + b.pad; this.oy = h - b.pad - (b.L + b.D) * HH;
@@ -231,7 +232,7 @@ export class CompanyBoard {
   /** Redraw the face (flaps in their current state) onto the board. */
   private draw() {
     const f = this.face;
-    const flat = canvas(f.width, f.height), ctx = flat.ctx;
+    const flat = fineCanvas(f.width, f.height), ctx = flat.ctx;
     ctx.drawImage(f, 0, 0);
     this.rows.forEach((row, r) => row.forEach((cell, i) => {
       const x = FX0 + i * FW, y = ROW0 + r * ROW_H, s = 3, half = FH / 2;

@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
 import { C, text } from './decor';
@@ -91,7 +92,7 @@ function paintBench() {
 
 /** The fuel rod: white-hot, a brass cap on it. */
 function paintRod() {
-  const { c, ctx } = canvas(20, 66), g = ctx.createLinearGradient(0, 8, 0, 62); g.addColorStop(0, '#fdfff0'); g.addColorStop(0.5, '#d0ff9a'); g.addColorStop(1, '#58e07a');
+  const { c, ctx } = fineCanvas(20, 66), g = ctx.createLinearGradient(0, 8, 0, 62); g.addColorStop(0, '#fdfff0'); g.addColorStop(0.5, '#d0ff9a'); g.addColorStop(1, '#58e07a');
   ctx.fillStyle = 'rgba(190,255,170,.35)'; ctx.fillRect(3, 6, 14, 58); ctx.fillStyle = g; ctx.fillRect(6, 6, 8, 58);
   ctx.fillStyle = '#6e4a16'; ctx.fillRect(4, 3, 12, 6); ctx.fillStyle = '#e8c878'; ctx.fillRect(4, 1, 12, 5);
   return c;
@@ -105,7 +106,7 @@ function paintLid() {
 }
 /** The red wheel, on the bench's front, turned `k` of the way to its next spoke. */
 function paintWheel(k: number) {
-  const { c, ctx } = canvas(56, 72), r = WHEEL.r;
+  const { c, ctx } = fineCanvas(56, 72), r = WHEEL.r;
   ctx.translate(28, 36); ctx.transform(HW / FT, HH / FT, 0, 1, 0, 0);
   const ring = (col: string, w: number, d: number) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(d, d, r, 0, 7); for (let i = 0; i < 3; i++) { const a = ((i + k / TURNS) * Math.PI) / 3; ctx.moveTo(d - Math.cos(a) * r, d - Math.sin(a) * r); ctx.lineTo(d + Math.cos(a) * r, d + Math.sin(a) * r); } ctx.stroke(); };
   ring('rgba(0,0,0,.4)', 5, 3); ring('#7a2014', 6.5, 0); ring('#dc4a30', 4, 0); ring('rgba(255,190,160,.5)', 1, -1);

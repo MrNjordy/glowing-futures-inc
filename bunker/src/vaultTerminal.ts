@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { vaultSound } from './sound';
 import { canvas } from './draw';
 
@@ -132,7 +133,7 @@ export function play(dt: number) {
 
 /** The small screen in the room, flat. */
 export function picture(w: number, h: number) {
-  const { c, ctx } = canvas(w, h);
+  const { c, ctx } = fineCanvas(w, h);
   ctx.beginPath(); ctx.roundRect(0, 0, w, h, 5); ctx.clip();
   const g = ctx.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w * 0.6); g.addColorStop(0, '#24502c'); g.addColorStop(1, '#0a1a0e'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = ctx.fillStyle = '#c8ff7a'; ctx.lineCap = 'round';

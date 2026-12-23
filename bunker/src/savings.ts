@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
 import { C, text } from './decor';
@@ -99,7 +100,7 @@ function paintCounter() {
 
 /** The rubber stamp: a turned wooden handle on a block. */
 function paintStamp() {
-  const { c, ctx } = canvas(30, 44);
+  const { c, ctx } = fineCanvas(30, 44);
   ctx.fillStyle = '#8a2c1a'; ctx.beginPath(); ctx.ellipse(15, 38, 12, 5, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#4e2c14'; ctx.beginPath(); ctx.ellipse(15, 35, 12, 5, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#8a5a30'; ctx.beginPath(); ctx.ellipse(15, 32, 12, 5, 0, 0, 7); ctx.fill();
   const g = ctx.createLinearGradient(8, 0, 22, 0); g.addColorStop(0, '#b87a42'); g.addColorStop(1, '#4e2c14');

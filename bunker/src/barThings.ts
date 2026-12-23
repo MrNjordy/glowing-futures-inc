@@ -1,5 +1,6 @@
 import { C } from './decor';
 import { type Pt, box, canvas, onFront, poly, rng, standing } from './draw';
+import { fineCanvas } from './fine';
 import { HH, HW } from './iso';
 import { DARK, STEEL, WOOD, dot, line, plate, rivets, shade, wear } from './mineThings';
 import { bottleCap } from './mine';
@@ -73,7 +74,7 @@ export function paintShelf() {
 
 export const STOOL = { r: 0.17, seat: 26, w: 40, h: 46 };
 export function paintStool() {
-  const { c, ctx } = canvas(STOOL.w, STOOL.h), x = 20, y = 38;
+  const { c, ctx } = fineCanvas(STOOL.w, STOOL.h), x = 20, y = 38;
   dot(ctx, x + 2, y + 2, 15, 6, 'rgba(0,0,0,.45)'); dot(ctx, x, y, 11, 5, '#2a2622'); dot(ctx, x, y - 1.5, 10, 4.2, '#6a645c');
   ctx.fillStyle = '#3a3630'; ctx.fillRect(x - 2.6, y - 24, 5.2, 23); ctx.fillStyle = '#a09a90'; ctx.fillRect(x - 1.6, y - 24, 1.5, 23);
   dot(ctx, x, y - 24, 13.5, 7, '#5a1c22'); ctx.fillStyle = '#5a1c22'; ctx.fillRect(x - 13.5, y - 27, 27, 3.5); dot(ctx, x, y - 27, 13.5, 7, '#b43a44'); dot(ctx, x - 2, y - 28.5, 9, 4, '#d2606a'); ctx.strokeStyle = '#e0b050'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(x, y - 24.6, 13.5, 7, 0, 0.1, Math.PI - 0.1); ctx.stroke();
@@ -85,8 +86,19 @@ export function paintStool() {
 }
 
 /** A pint, near enough. */
+/** What's poured: a short, heavy tumbler of something that gives off its own light. */
+export function paintShot(col: string, hi: string, dark: string) {
+  const { c, ctx } = fineCanvas(26, 26), x = 13;
+  dot(ctx, x + 2, 23, 9, 2.6, 'rgba(0,0,0,.4)');
+  const wall = (y0: number, y1: number, A: number) => { ctx.beginPath(); ctx.ellipse(x, y0, A, 2.8, 0, Math.PI, 0); ctx.lineTo(x + A - 1.2, y1); ctx.ellipse(x, y1, A - 1.2, 2.4, 0, 0, Math.PI); ctx.closePath(); };
+  wall(6, 21, 8.4); ctx.fillStyle = 'rgba(214,240,240,.5)'; ctx.fill();
+  glow(ctx, col, 8, () => { wall(11, 18.4, 7.2); ctx.fillStyle = band(ctx, x - 7, 0, 14, 0, dark, col, hi, col, dark); ctx.fill(); });
+  dot(ctx, x, 11, 7.2, 2.4, hi); dot(ctx, x + 1.4, 11.3, 4.4, 1.2, col); for (const [u, v, r] of [[-3, 15, 1], [2, 17, 0.8], [4, 14, 0.9], [-1, 13.6, 0.7]]) dot(ctx, x + u, v, r, r, '#fffbe0');
+  ctx.strokeStyle = 'rgba(240,255,250,.9)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(x, 6, 8.4, 2.8, 0, 0, Math.PI * 2); ctx.stroke();
+  line(ctx, [[x - 6.4, 8], [x - 5.6, 20]], 'rgba(255,255,255,.85)', 1.4); rim(ctx, x, 21, 7, 2.2, '#f6fff6', 1.6); return c;
+}
 export function paintGlass(col: string, froth: string) {
-  const { c, ctx } = canvas(18, 24); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(5, 20, 11, 3);
+  const { c, ctx } = fineCanvas(18, 24); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(5, 20, 11, 3);
   ctx.fillStyle = 'rgba(225,245,240,.55)'; ctx.fillRect(3, 3, 11, 19); ctx.fillStyle = col; ctx.fillRect(4.2, 7, 8.6, 14); ctx.fillStyle = froth; ctx.fillRect(4.2, 5, 8.6, 3.4); ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(5, 6, 1.6, 14);
   dot(ctx,8.5,6,5.4,2.1,froth); rim(ctx,8.5,20,5,1.6,'#fafff0');
   line(ctx,[[5,8],[5,18]],'#fff5d6',1); line(ctx,[[11,9],[11,19]],'#36122166',1.6);
@@ -95,7 +107,7 @@ export function paintGlass(col: string, froth: string) {
 
 /** The bear, face down on the bar with a beer mat over his eyes. `breath` 0 to 1. */
 export function paintBarBear() {
-  const { c, ctx } = canvas(64, 40), fur = (x: number, y: number, r: number) => { const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.6, 1, x, y, r * 1.2); g.addColorStop(0, '#e6b074'); g.addColorStop(1, '#9a6032'); return g; };
+  const { c, ctx } = fineCanvas(64, 40), fur = (x: number, y: number, r: number) => { const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.6, 1, x, y, r * 1.2); g.addColorStop(0, '#e6b074'); g.addColorStop(1, '#9a6032'); return g; };
   dot(ctx, 33, 34, 27, 5, 'rgba(0,0,0,.4)');
   dot(ctx, 42, 24, 17, 12.5, '#5a3014'); dot(ctx, 42, 23.6, 16, 11.6, fur(41, 22, 15)); dot(ctx, 56, 30, 6, 4.6, '#5a3014'); dot(ctx, 56, 29.7, 5, 3.8, '#d8a468');
   for (const [x, y] of [[9, 14], [25, 11]]) { dot(ctx, x, y, 5.6, 5.4, '#5a3014'); dot(ctx, x, y, 4.6, 4.4, '#bf8445'); dot(ctx, x, y + 0.6, 2.4, 2.3, '#6e3820'); }
@@ -153,7 +165,7 @@ export function paintJuke(lit = false) {
 
 export const BALL = { d: 58 };
 export function paintBall() {
-  const { c, ctx } = canvas(BALL.d + 8, BALL.d + 8), m = c.width / 2, r = BALL.d / 2, rand = rng(61);
+  const { c, ctx } = fineCanvas(BALL.d + 8, BALL.d + 8), m = c.width / 2, r = BALL.d / 2, rand = rng(61);
   dot(ctx, m, m, r, r, '#3a2a18');
   for (let b = -3; b <= 3; b++) { const y = Math.sin(b * 0.42) * r * 0.93, rr = Math.cos(b * 0.42) * r * 0.93, n = Math.max(3, Math.round(rr / 4.6)); for (let k = 0; k < n; k++) { const a = -1.35 + (2.7 * (k + (b % 2 ? 0.5 : 0.25))) / n, x = Math.sin(a) * rr; bottleCap(ctx, m + x, m + y, 5.4 * (0.5 + 0.5 * Math.cos(a)) + 0.8, rand() < 0.65, rand() * 3, 1); } }
   const g = ctx.createRadialGradient(m - 10, m - 12, 2, m, m, r); g.addColorStop(0, 'rgba(255,250,220,.45)'); g.addColorStop(0.5, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(20,8,20,.55)'); dot(ctx, m, m, r, r, g);
@@ -266,7 +278,7 @@ export const HOUSE = { tiles: 1.5, h: 50 };
 export function paintHouse(ctx: Ctx, w: number, h: number) { plaque(ctx,w,h,[['HOUSE RULES', 7, C.teal], ['1. THERE IS NO BAR.', 9.4, C.red], ['2. SEE RULE 1.', 9.4, C.red]], '#ffbea1'); }
 /** Something small with one horn, folded from the foil out of a bottle cap. */
 export function paintUnicorn() {
-  const { c, ctx } = canvas(26, 28), F = ['#f4f8f8', '#b4c0c4', '#7c8a92', '#d8e2e4'], f = (col: number, ...p: Pt[]) => poly(ctx, p, F[col]);
+  const { c, ctx } = fineCanvas(26, 28), F = ['#f4f8f8', '#b4c0c4', '#7c8a92', '#d8e2e4'], f = (col: number, ...p: Pt[]) => poly(ctx, p, F[col]);
   dot(ctx, 13, 25, 10, 2.6, 'rgba(0,0,0,.45)');
   f(2, [7, 16], [9, 16], [8, 25], [6.6, 25]); f(2, [15, 16], [17, 15], [16.4, 25], [15, 25]); f(1, [5, 15], [7.4, 15], [5.6, 25], [4.2, 25]); f(3, [16.6, 14], [19, 13], [19.4, 25], [18, 25]);
   f(3, [4, 12], [12, 11], [10, 18], [5, 17]); f(1, [12, 11], [19, 12], [17.6, 17.4], [10, 18]); f(0, [4, 12], [12, 11], [19, 12], [11, 14]);
@@ -322,7 +334,7 @@ export function paintPassed(ctx: Ctx, w: number, h: number) { plaque(ctx,w,h,[['
 export const DRUM = { r: 0.36, tall: 32, w: 60, h: 92 };
 /** An old cable drum on its side, a candle in a bottle, and what somebody left. */
 export function paintDrum(seed: number) {
-  const { c, ctx } = canvas(DRUM.w, DRUM.h), x = 30, y = 72, rand = rng(seed);
+  const { c, ctx } = fineCanvas(DRUM.w, DRUM.h), x = 30, y = 72, rand = rng(seed);
   dot(ctx, x + 2, y + 2, 28, 15, 'rgba(0,0,0,.45)'); dot(ctx, x, y - 1, 24, 13, '#4e3620'); dot(ctx, x, y - 4, 24, 13, '#7a5232');
   ctx.fillStyle = '#5c3d24'; ctx.fillRect(x - 13, y - 28, 26, 24); for (let k = 0; k < 6; k++) { ctx.fillStyle = k % 2 ? '#6e4a2c' : '#4e3420'; ctx.fillRect(x - 13 + k * 4.4, y - 28, 3.6, 25); }
   dot(ctx, x, y - 27, 28, 15, '#4e3620'); ctx.fillStyle = '#4e3620'; ctx.fillRect(x - 28, y - 32, 56, 5); dot(ctx, x, y - 32, 28, 15, '#a87a4c'); dot(ctx, x, y - 32, 25, 13, '#b88a58');
@@ -336,7 +348,7 @@ export function paintDrum(seed: number) {
   dot(ctx,x,y-37,22,12,pool);
   ctx.fillStyle = '#2f6c4a'; ctx.beginPath(); ctx.roundRect(x - 4, y - 48, 8, 15, 2.4); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(x - 2.8, y - 46, 1.4, 11); ctx.fillStyle = '#f4e8cc'; ctx.fillRect(x - 1.8, y - 56, 3.6, 9); dot(ctx, x + 3.5, y - 46, 1.6, 3, '#f4e8cc');
   glow(ctx, '#ffb040', 9, () => dot(ctx, x, y - 60, 2.2, 4.2, '#ffe9a0'));
-  if (seed % 2) { ctx.drawImage(paintGlass('#7a3a24', '#f0d8b0'), x + 7, y - 52, 13, 18); } else for (let k = 0; k < 3; k++) bottleCap(ctx, x - 14 + k * 5, y - 29 + (k % 2) * 3, 3.6, k !== 1, rand() * 3, 0.6);
+  if (seed % 2) { ctx.drawImage(paintShot('#8af05a', '#e6ffc8', '#2c7a24'), x + 4, y - 51, 19, 19); } else for (let k = 0; k < 3; k++) bottleCap(ctx, x - 14 + k * 5, y - 29 + (k % 2) * 3, 3.6, k !== 1, rand() * 3, 0.6);
   return c;
 }
 
@@ -467,7 +479,7 @@ export function paintTank() {
 }
 export const CUSHION = { w: 78, h: 44, seat: 12 };
 export function paintCushion(col: string, dark: string, hi: string) {
-  const { c, ctx } = canvas(CUSHION.w, CUSHION.h), x = CUSHION.w / 2;
+  const { c, ctx } = fineCanvas(CUSHION.w, CUSHION.h), x = CUSHION.w / 2;
   dot(ctx, x + 2, 30, 35, 13, 'rgba(0,0,0,.45)'); dot(ctx, x, 25, 34, 14, dark); dot(ctx,x,19,33,14,band(ctx,x-17,5,23,27,hi,col,dark));
   rim(ctx,x,19,32,14,hi);
   for(let k=0;k<12;k++) {
@@ -516,7 +528,7 @@ export function paintSwag(ctx: Ctx, w: number) {
 }
 export const LANTERN = { w: 36, h: 130 };
 export function paintLantern(col: string) {
-  const { c, ctx } = canvas(LANTERN.w, LANTERN.h), x = 18, y = 104; line(ctx, [[x, 0], [x, y - 20]], '#2a1c14', 1.6); ctx.fillStyle = '#c8952e'; ctx.beginPath(); ctx.moveTo(x - 9, y - 12); ctx.lineTo(x, y - 23); ctx.lineTo(x + 9, y - 12); ctx.fill();
+  const { c, ctx } = fineCanvas(LANTERN.w, LANTERN.h), x = 18, y = 104; line(ctx, [[x, 0], [x, y - 20]], '#2a1c14', 1.6); ctx.fillStyle = '#c8952e'; ctx.beginPath(); ctx.moveTo(x - 9, y - 12); ctx.lineTo(x, y - 23); ctx.lineTo(x + 9, y - 12); ctx.fill();
   const g = ctx.createRadialGradient(x, y, 1, x, y, 14); g.addColorStop(0, '#fff6d8'); g.addColorStop(0.5, col); g.addColorStop(1, '#4a2a18'); dot(ctx, x, y, 12, 13, g); for (const u of [-6, 0, 6]) line(ctx, [[x + u * 0.5, y - 12], [x + u * 1.5, y], [x + u * 0.5, y + 12]], '#8a6420', 1.3); ctx.fillStyle = '#c8952e'; ctx.fillRect(x - 5, y + 11, 10, 3); dot(ctx, x, y + 17, 1.6, 3.4, '#c8952e');
   poly(ctx,[[x-9,y-12],[x,y-23],[x-2,y-12]],'#ffdf8a');
   for(const z of [-12,12]) { rim(ctx,x,y+z,8,2,'#633717',3); rim(ctx,x,y+z-1,8,2,'#ffdc7d'); }
@@ -525,7 +537,7 @@ export function paintLantern(col: string) {
   return c;
 }
 export function paintPillow(a: string, b: string, turn: number) {
-  const { c, ctx } = canvas(46, 42); ctx.translate(23, 21); ctx.rotate(turn); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.roundRect(-14, -10, 32, 26, 8); ctx.fill(); ctx.fillStyle=band(ctx,-9,-13,15,26,b,a,a,'#361d30');
+  const { c, ctx } = fineCanvas(46, 42); ctx.translate(23, 21); ctx.rotate(turn); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.roundRect(-14, -10, 32, 26, 8); ctx.fill(); ctx.fillStyle=band(ctx,-9,-13,15,26,b,a,a,'#361d30');
   ctx.beginPath(); ctx.moveTo(-17,-14);
   ctx.quadraticCurveTo(0,-11,17,-14); ctx.quadraticCurveTo(14,0,17,14);
   ctx.quadraticCurveTo(0,11,-17,14); ctx.quadraticCurveTo(-14,0,-17,-14); ctx.fill(); ctx.strokeStyle = b; ctx.lineWidth = 2; ctx.stroke(); for (const k of [-6, 0, 6]) { ctx.beginPath(); ctx.moveTo(k, -11); ctx.lineTo(k, 11); ctx.stroke(); } for(const x of [-1,1]) for(const y of [-1,1])
@@ -535,7 +547,7 @@ export function paintPillow(a: string, b: string, turn: number) {
 export const TRAY = { w: 64, h: 62 };
 /** A brass tray on a crate: a teapot, two glasses, a plate that had biscuits. */
 export function paintTray() {
-  const { c, ctx } = canvas(TRAY.w, TRAY.h), x = 32, y = 44; dot(ctx, x + 2, y + 2, 27, 13, 'rgba(0,0,0,.45)'); ctx.fillStyle = '#5c3d24'; ctx.fillRect(x - 17, y - 14, 34, 16); dot(ctx, x, y + 2, 17, 7, '#5c3d24');
+  const { c, ctx } = fineCanvas(TRAY.w, TRAY.h), x = 32, y = 44; dot(ctx, x + 2, y + 2, 27, 13, 'rgba(0,0,0,.45)'); ctx.fillStyle = '#5c3d24'; ctx.fillRect(x - 17, y - 14, 34, 16); dot(ctx, x, y + 2, 17, 7, '#5c3d24');
   dot(ctx, x, y - 14, 27, 13, '#7c5518'); dot(ctx, x, y - 16, 27, 13, '#d8a53c'); dot(ctx, x, y - 16, 23, 10.6, '#b98528'); dot(ctx, x - 4, y - 18, 12, 4, 'rgba(255,240,180,.35)');
   rim(ctx,x,y-16,27,13,'#ffdc80',1.8);
   for(const u of [-12,-6,0,6,12]) line(ctx,[[x+u,y-1],[x+u,y+5]],'#8a5734',1.6);
@@ -547,15 +559,33 @@ export function paintTray() {
   rim(ctx,x-7,y-30,5,1,'#fbd48a');
   dot(ctx,x+1,y-9,6,3,'#875523'); dot(ctx, x + 1, y - 10, 6, 2.8, '#efe2c0'); dot(ctx, x + 2, y - 10.4, 1.4, 0.8, '#a8703a'); return c;
 }
-export const JARS = { tiles: 1.3, h: 50 };
-/** The cellar: air, by year. */
-export function paintJars(ctx: Ctx, w: number) {
-  ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(3, 37, w - 3, 8); ctx.fillStyle = '#7a5232'; ctx.fillRect(0, 34, w - 3, 7);
-  line(ctx,[[1,34],[w-4,34]],'#ffd490',2);
-  for(const x of [7,w-12]) { line(ctx,[[x,40],[x,47],[x+8,40]],'#503021',3); stud(ctx,x,38); }
-  ['1953', '1954', '1955', '1956'].forEach((s, k) => { const x = 13 + k * 21; ctx.fillStyle = 'rgba(200,236,246,.55)'; ctx.beginPath(); ctx.roundRect(x - 8, 9, 16, 25, 4); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(x - 5.6, 12, 2, 18); ctx.fillStyle = '#c8952e'; ctx.fillRect(x - 7, 5, 14, 5); ctx.fillStyle = '#efe2c0'; ctx.fillRect(x - 7.4, 18, 14.8, 9); plate(ctx, s, x, 22.8, 8, k === 3 ? '#942f24' : C.teal, 14);
-    rim(ctx,x,31,7,2,'#c7f5ee'); dot(ctx,x,6,7,2,'#ffda85');
-    line(ctx,[[x+6,11],[x+6,17]],'#fff4c8',1.5); });
+export const JARS = { w: 1.46, d: 0.32, tall: 44, pad: 8 };
+/** Air by the year, in round jars on a deep shelf: it stands out from the wall, so it's drawn as a thing, not a picture. */
+export function paintJars() {
+  const { w, d, tall, pad } = JARS, { c, ctx, P } = standing(w, d, tall, pad), R = 0.112 * Math.SQRT2, a = R * HW, b = R * HH;
+  // Its shadow on the wall, two brackets, the board.
+  poly(ctx, [P(0.06, 0, 0), P(w, 0, 0), P(w, 0, -9), P(0.06, 0, -9)], 'rgba(10,4,8,.4)');
+  for (const u of [0.2, w - 0.24]) { poly(ctx, [P(u, 0, 2), P(u, d - 0.04, 2), P(u, 0, -10)], '#4a2c1a'); line(ctx, [P(u, 0, -10), P(u, d - 0.04, 2)], '#c08a4c', 1.4); }
+  box(ctx, P, 0, 0, w, d, 1, 7, ['#a8713f', '#7a4b28', '#54301a']);
+  line(ctx, [P(0, d, 7), P(w, d, 7), P(w, 0, 7)], '#ffcf8c', 1.3); for (const u of [0.1, w - 0.1]) stud(ctx, ...P(u, d, 4), 1.2);
+  const side = (x: number, y0: number, y1: number, A: number, B: number) => { ctx.beginPath(); ctx.ellipse(x, y0, A, B, 0, Math.PI, 0); ctx.lineTo(x + A, y1); ctx.ellipse(x, y1, A, B, 0, 0, Math.PI); ctx.closePath(); };
+  ([['1953', '#bff0c0'], ['1954', '#bfe6ff'], ['1955', '#ffe6a8'], ['1956', '#ffb9a0']] as const).forEach(([year, air], k) => {
+    const [x, y] = P(0.2 + k * 0.352, d / 2, 7), top = y - 25;
+    dot(ctx, x + 3, y + 1, a + 2, b + 1, 'rgba(20,8,6,.45)');
+    // The glass: dark at both edges, the air in it lit from inside, a thick foot.
+    side(x, top, y, a, b); ctx.fillStyle = band(ctx, x - a, 0, a * 2, 0, '#3f6f78', air, '#f4fff4', air, '#2f5a66'); ctx.globalAlpha = 0.82; ctx.fill(); ctx.globalAlpha = 1;
+    const lit = ctx.createRadialGradient(x, y - 14, 0, x, y - 14, 11); lit.addColorStop(0, '#ffffffc0'); lit.addColorStop(1, '#ffffff00'); dot(ctx, x, y - 14, a - 1, 11, lit);
+    rim(ctx, x, y - 1, a - 0.6, b, '#1f4650', 2.2); rim(ctx, x, y - 2.4, a - 1.4, b, '#d8fff6', 1);
+    // The label, bent round it.
+    ctx.beginPath(); ctx.ellipse(x, y - 15, a + 0.2, b, 0, Math.PI, 0, true); ctx.lineTo(x + a + 0.2, y - 5); ctx.ellipse(x, y - 5, a + 0.2, b, 0, 0, Math.PI); ctx.closePath();
+    ctx.fillStyle = band(ctx, x - a, 0, a * 2, 0, '#b89c6c', '#fff6dc', '#f2e2ba', '#a08452'); ctx.fill(); plate(ctx, year, x, y - 5 + b * 0.35, 8.4, k === 3 ? '#942f24' : C.teal, a * 1.8);
+    line(ctx, [[x - a + 2.4, top + 3], [x - a + 2.4, y - 14]], 'rgba(255,255,255,.95)', 1.6); line(ctx, [[x + a - 1.8, top + 4], [x + a - 1.8, y - 14]], 'rgba(255,255,255,.4)', 1);
+    // The lid: brass, screwed right down, a knob on it.
+    side(x, top - 4, top, a + 0.8, b + 0.4); ctx.fillStyle = band(ctx, x - a, 0, a * 2, 0, '#6a4214', '#e8b455', '#fff0b0', '#b07a28', '#5a3810'); ctx.fill();
+    for (let t = -3; t <= 3; t++) line(ctx, [[x + t * 2.3, top - 3 + b * 0.8], [x + t * 2.3, top + b * 0.8]], 'rgba(70,38,10,.55)', 0.7);
+    dot(ctx, x, top - 4, a + 0.8, b + 0.4, band(ctx, x - a, top - 9, a * 2, 9, '#fff0b8', '#d9a246', '#8e5c1e')); dot(ctx, x, top - 6, 2.6, 2, '#8e5c1e'); dot(ctx, x - 0.4, top - 7, 2.2, 1.6, '#ffe9a8');
+  });
+  return { c, ctx, P };
 }
 export const RULE = { tiles: 1.7, h: 46 };
 export function paintRule(ctx: Ctx, w: number, h: number) { plaque(ctx,w,h,[['WHAT IS BREATHED HERE', 9.5, C.teal], ['STAYS HERE', 11, C.red]], '#ffbfaa'); }
@@ -579,7 +609,7 @@ export function paintSky(ctx: Ctx, w: number, h: number) {
 /** A label sewn along the front edge of the den's rug, lying flat (px along +gx, 100 a tile). */
 export const LABEL = { w: 128, h: 30 };
 export function paintLabel() {
-  const { w, h } = LABEL, a = HW / 100, b = HH / 100, { c, ctx } = canvas((w + h) * a + 4, (w + h) * b + 4); ctx.setTransform(a, b, -a, b, h * a + 2, 2);
+  const { w, h } = LABEL, a = HW / 100, b = HH / 100, { c, ctx } = fineCanvas((w + h) * a + 4, (w + h) * b + 4); ctx.setTransform(a, b, -a, b, h * a + 2, 2);
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(2, 3, w - 2, h - 3); ctx.fillStyle=band(ctx,0,0,w,0,'#ceac80','#fff6ce','#f4d4a1','#fff2c8'); ctx.fillRect(0,0,w-2,h-3);
   line(ctx,[[0,h-2],[w-2,h-2],[w-2,1]],'#a67a4a',2); ctx.strokeStyle = '#a8433a'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.4; ctx.strokeRect(3, 3, w - 8, h - 9); ctx.setLineDash([]); plate(ctx, 'THE RUG STAYS', w / 2 - 1, h / 2 - 0.5, 17, '#6a2430', w - 18);
   return c;

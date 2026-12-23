@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import { C, text } from './decor';
 import { type Pt, box, canvas, poly, standing } from './draw';
 import { HH, HW } from './iso';
@@ -126,7 +127,7 @@ export function paintTerminal(w: number, h: number) {
 
 /** A flat drawing leant onto a face that looks right. Its left top corner is at (0, `down`). */
 export function leanRight(flat: HTMLCanvasElement) {
-  const down = flat.width * HH / 70, { c, ctx } = canvas(flat.width * HW / 70, flat.height + down);
+  const down = flat.width * HH / 70, { c, ctx } = fineCanvas(flat.width * HW / 70, flat.height + down);
   ctx.setTransform(HW / 70, -HH / 70, 0, 1, 0, down); ctx.drawImage(flat, 0, 0);
   ctx.setTransform(1, 0, 0, 1, 0, 0); // (it's drawn on again as it is)
   return { c, down };

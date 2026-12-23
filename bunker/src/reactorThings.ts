@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import type Phaser from 'phaser';
 import { C, text } from './decor';
 import { type Pt, box, canvas, onFront, poly, put, rng, standing } from './draw';
@@ -139,7 +140,7 @@ function tube(ctx: Ctx, P: P3, u0: number, u1: number, vc: number, zc: number, r
 function face(ctx: Ctx, P: P3, u: number, vc: number, zc: number, r: number, col: string) { const pts: Pt[] = []; for (let a = 0; a < 6.28; a += 0.2) pts.push(P(u, vc + r * Math.cos(a), zc + r * FT * Math.sin(a))); poly(ctx, pts, col); }
 
 /** Something drawn flat on a front (v = const), `w` units by `h` px, on a canvas of its own: (0, 0) is its lower left corner, y down. */
-export function flat(w: number, h: number, draw: (ctx: Ctx) => void) { const { c, ctx } = canvas(w * HW / FT, h + w * HH / FT); ctx.setTransform(HW / FT, HH / FT, 0, 1, 0, h); draw(ctx); return { c, oy: h / c.height }; }
+export function flat(w: number, h: number, draw: (ctx: Ctx) => void) { const { c, ctx } = fineCanvas(w * HW / FT, h + w * HH / FT); ctx.setTransform(HW / FT, HH / FT, 0, 1, 0, h); draw(ctx); return { c, oy: h / c.height }; }
 
 /** Something longer than it's deep, standing free: cut in slices so each sorts on its own against him. */
 export function sliced(scene: BunkerScene, key: string, s: { c: HTMLCanvasElement }, gx: number, gy: number, fw: number, fh: number, pad: number) {
@@ -198,7 +199,7 @@ export function paintWheel(k: number) {
   dot(ctx, ...at(0, 0), 10, 13, '#5e3e12'); dot(ctx, ...at(0, 0, 0.03), 7, 9.5, '#e8c878');
   stud(ctx, at(0, 0, .06), 4);
   for (let i = 0; i < 6; i++) stud(ctx, at(r, (i - k / 8) * Math.PI / 3), 2);
-  const [x, y] = at(0, 0), out = canvas(96, 118); out.ctx.drawImage(s.c, Math.round(48 - x), Math.round(59 - y)); return out.c; // (only the wheel, its hub in the middle)
+  const [x, y] = at(0, 0), out = fineCanvas(96, 118); out.ctx.drawImage(s.c, Math.round(48 - x), Math.round(59 - y)); return out.c; // (only the wheel, its hub in the middle)
 }
 
 // ---------- the hot cell ----------
@@ -258,7 +259,7 @@ export const paintCellFront = () => flat(CELL.w * FT, CELL.tall, (ctx) => {
 });
 /** The bear: brown once, a little green now. His bow is on top, on its own. */
 export function paintCellBear() {
-  const { c, ctx } = canvas(48, 50), L = '#ccbf6c', D = '#4f371d', x = 24;
+  const { c, ctx } = fineCanvas(48, 50), L = '#ccbf6c', D = '#4f371d', x = 24;
   const F = finish(ctx, [11, 8], [33, 32], '#725027', '#bd9346', '#82602d', '#504022', '#8d9e42');
   for (const s of [-1, 1]) { dot(ctx, x + s * 12, 43, 8, 5.5, D); dot(ctx, x + s * 13, 42, 6, 4.4, L); dot(ctx, x + s * 13, 34, 4.4, 7.5, F, s * -0.5); dot(ctx, x + s * 10, 6.5, 5.2, 5.2, D); dot(ctx, x + s * 10, 7, 3, 3, L); }
   dot(ctx, x, 35, 12, 11, D); dot(ctx, x, 34.5, 11, 10.4, F); dot(ctx, x, 37, 7, 7.4, L); dot(ctx, x, 15, 14.5, 12, D); dot(ctx, x, 14.5, 13.5, 11.2, F); dot(ctx, x, 19, 6.4, 5, '#e4e49a'); dot(ctx, x, 16.6, 2.4, 1.7, '#2a1c10');
@@ -398,7 +399,7 @@ export function paintStand() {
 }
 /** A hanging lead apron over waxed canvas. The empty sleeves pull the yoke down. */
 export function paintSuit() {
-  const { c, ctx } = canvas(SUIT.cw, SUIT.ch);
+  const { c, ctx } = fineCanvas(SUIT.cw, SUIT.ch);
   const ink = '#101715', edge = '#94ca8a';
   const roll = (a: number, b: number, ...tones: string[]) => {
     const g = ctx.createLinearGradient(a, 0, b, 0);
@@ -512,12 +513,12 @@ export function paintDesk() {
   drum(ctx, P, D.button.u, D.button.v, 0.13, z, z + 9, IRON);
   wear(ctx, 53, 60); return s;
 }
-export function paintButton(down = false) { const { c, ctx } = canvas(20, 16), y = down ? 9 : 6; dot(ctx, 10, 10, 8, 5.4, '#4a120a'); ctx.fillStyle = '#a02c1a'; ctx.fillRect(2.4, y, 15.2, 10 - y); dot(ctx, 10, 10, 7.6, 5, '#a02c1a'); dot(ctx, 10, y, 7.6, 5, '#ee5a3c'); dot(ctx, 8, y - 1.4, 3, 1.4, 'rgba(255,230,215,.8)'); return c; }
+export function paintButton(down = false) { const { c, ctx } = fineCanvas(20, 16), y = down ? 9 : 6; dot(ctx, 10, 10, 8, 5.4, '#4a120a'); ctx.fillStyle = '#a02c1a'; ctx.fillRect(2.4, y, 15.2, 10 - y); dot(ctx, 10, 10, 7.6, 5, '#a02c1a'); dot(ctx, 10, y, 7.6, 5, '#ee5a3c'); dot(ctx, 8, y - 1.4, 3, 1.4, 'rgba(255,230,215,.8)'); return c; }
 /** The bird's stand, and the bird: glass and brass, its hinge at (14, 34). */
-export function paintBirdStand() { const { c, ctx } = canvas(26, 30); dot(ctx, 13, 25, 11, 4.4, '#4a300c'); dot(ctx, 13, 23.6, 10.4, 4, '#d8a848'); for (const s of [-1, 1]) line(ctx, [[13 + s * 6, 23], [13 + s * 3, 3]], '#8a5e1c', 2.6); return c; }
+export function paintBirdStand() { const { c, ctx } = fineCanvas(26, 30); dot(ctx, 13, 25, 11, 4.4, '#4a300c'); dot(ctx, 13, 23.6, 10.4, 4, '#d8a848'); for (const s of [-1, 1]) line(ctx, [[13 + s * 6, 23], [13 + s * 3, 3]], '#8a5e1c', 2.6); return c; }
 export const BIRD = { w: 34, h: 60, x: 14, y: 36 };
 export function paintBird() {
-  const { c, ctx } = canvas(BIRD.w, BIRD.h), x = 14; line(ctx, [[x, 14], [x, 48]], '#5e8c80', 4.6); line(ctx, [[x - 0.8, 14], [x - 0.8, 48]], '#d8fff0', 1.8);
+  const { c, ctx } = fineCanvas(BIRD.w, BIRD.h), x = 14; line(ctx, [[x, 14], [x, 48]], '#5e8c80', 4.6); line(ctx, [[x - 0.8, 14], [x - 0.8, 48]], '#d8fff0', 1.8);
   dot(ctx, x, 50, 8, 8.4, '#7a1c10'); dot(ctx, x, 50, 7, 7.4, finish(ctx, [8, 46], [20, 55], '#ffb57a', '#dd4226', '#732215')); dot(ctx, x - 2.4, 47, 2, 2.6, 'rgba(255,240,230,.85)');
   dot(ctx, x, 12, 7, 6.6, '#5e3e12'); dot(ctx, x, 12, 6.1, 5.8, '#e8c878'); ctx.fillStyle = '#c8842c'; ctx.beginPath(); ctx.moveTo(x + 5, 9.4); ctx.lineTo(x + 17, 13); ctx.lineTo(x + 5, 15); ctx.fill(); dot(ctx, x + 2.4, 10.6, 1.5, 1.6, '#14100a');
   ctx.fillStyle = '#16201c'; ctx.fillRect(x - 8, 4.6, 16, 2.4); ctx.fillRect(x - 5, -1, 10, 6); ctx.fillStyle = C.red; ctx.fillRect(x - 5, 3, 10, 1.8); dot(ctx, x, 36, 2.6, 2.6, '#5e3e12'); return c;
@@ -531,7 +532,7 @@ export function drawClock(ctx: Ctx, s: string) {
 // ---------- the pool's other plate ----------
 
 export function paintDepth() {
-  const w = 128, h = 40, { c, ctx } = canvas(w * HW / FT, h + w * HH / FT); ctx.setTransform(HW / FT, -HH / FT, 0, 1, 0, w * HH / FT);
+  const w = 128, h = 40, { c, ctx } = fineCanvas(w * HW / FT, h + w * HH / FT); ctx.setTransform(HW / FT, -HH / FT, 0, 1, 0, w * HH / FT);
   ctx.fillStyle = '#2a1e12'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#efe2c0'; ctx.fillRect(3, 3, w - 6, h - 6); ctx.strokeStyle = C.red; ctx.lineWidth = 1.6; ctx.strokeRect(6, 6, w - 12, h - 12); fit(ctx, 'DEPTH: 12 M', w / 2, 14.5, 12, C.teal, w - 20); fit(ctx, 'OCCUPANT: 9 M', w / 2, 27.5, 12, C.red, w - 20); return c;
 }
 

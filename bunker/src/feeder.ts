@@ -1,3 +1,4 @@
+import { fineCanvas } from './fine';
 import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
 import { C, text } from './decor';
@@ -97,7 +98,7 @@ function paintTank() {
 
 /** The red wheel, on the slant of the cabinet's front, turned `k` of the way to its next spoke. */
 function paintWheel(k: number) {
-  const { c, ctx } = canvas(40, 48);
+  const { c, ctx } = fineCanvas(40, 48);
   ctx.translate(20, 24); ctx.transform(HW / FT, HH / FT, 0, 1, 0, 0);
   const ring = (col: string, w: number, d: number) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(d, d, 14, 0, 7); for (let i = 0; i < 3; i++) { const a = ((i + k / TURNS) * Math.PI) / 3; ctx.moveTo(d - Math.cos(a) * 14, d - Math.sin(a) * 14); ctx.lineTo(d + Math.cos(a) * 14, d + Math.sin(a) * 14); } ctx.stroke(); };
   ring('rgba(0,0,0,.4)', 4, 2); ring('#7a2014', 5, 0); ring('#dc4a30', 3, 0);
