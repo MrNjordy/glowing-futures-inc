@@ -160,7 +160,7 @@
     frame.src = "bunker/index.html" + (s ? "?" + s : "");
     root.prepend(frame); fetchAhead(false);
     frame.addEventListener("load", () => {   // the employee creator is a page of its own, without rooms or services
-      const creating = /creator\.html$/.test(frame.contentWindow.location.pathname);
+      const creating = /\/creator(\.html)?$/.test(frame.contentWindow.location.pathname);   // (Cloudflare drops the .html)
       root.classList.toggle("creating", creating); root.classList.remove("reading"); if (creating) ready = false; atCreator = creating;
     });
     slow = setTimeout(() => { if (!ready) trouble("Still going down", "The lift is slow today. You can wait, or use the classic site."); }, 20000);
