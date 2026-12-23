@@ -11,7 +11,7 @@ async function page(size, path) {
 }
 if (!only || only === 'room') for (const [size, name] of [[DESK, 'desk'], [PHONE, 'phone']]) {
   const p = await page(size, '#bunker/vault');
-  await p.evaluate(() => { document.getElementById('bk-frame').contentWindow.__bunker.place({ x: 12.25, y: 4.95 }, 'NW'); }); await p.waitForTimeout(1500);
+  await p.evaluate(() => { document.getElementById('bk-frame').contentWindow.__bunker.place({ x: 11.4, y: 2.3 }, 'NE'); }); await p.waitForTimeout(1500);
   await p.screenshot({ path: `shots/${name}-vault-room.png` }); await p.context().close();
 }
 if (!only || only === 'desk') for (const [size, name] of [[DESK, 'desk'], [PHONE, 'phone'], [SHORT, 'short']]) {

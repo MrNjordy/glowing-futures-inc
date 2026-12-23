@@ -1,3 +1,4 @@
+import { SANTA_HAT } from './season';
 import { DIRS, EMOTES, type Dir, type Emote } from './actorTypes';
 import { useLocalArt } from './localArt';
 import { player } from './roster';
@@ -9,6 +10,8 @@ import Phaser from 'phaser';
 import { C } from './decor';
 import { HEAD_VIEWS, MOODS, buildToonHead, paintHead } from './toon';
 import { KEEP } from './draw';
+import { HH, HW, iso } from './iso';
+import type { Seat } from './seats';
 
 // Experiment (A/B with our pixel player): a bobblehead "dweller" made from the PVGames
 // Doomsday Character Creator Kit. tools/dweller.mjs packs it into
@@ -265,6 +268,89 @@ export function facing(dx: number, dy: number): Dir {
   return (['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'] as const)[(a + 8) % 8];
 }
 
+/** The body sheet's rows (of 184) at the hips and the knees, and how many slices a thigh is drawn in. */
+const HIP = 99, KNEE = 113, THIGH = 16;
+
+/** Paint the lap once on sitting down. Coordinates are in the 152 × 184 uniform frame.
+ * Keep the real cuffs and boots, but bend each leg separately. The hand hangs on
+ * the outside of the near thigh and mustn't get dragged along with the cloth. */
+function paintLap(ctx: CanvasRenderingContext2D, frame: Phaser.Textures.Frame, dx: number, dy: number, profile = false) {
+  const copy = (x: number, y: number, w: number, h: number, tx = x, ty = y) =>
+    ctx.drawImage(frame.source.image as CanvasImageSource, frame.cutX + x, frame.cutY + y, w, h, tx, ty, w, h);
+  ctx.clearRect(0, 0, 152, 184);
+  copy(70, 103, 1, 1);
+  const [r, g, b] = ctx.getImageData(70, 103, 1, 1).data;
+  ctx.clearRect(0, 0, 152, 184);
+  const cloth = (light: number) => `rgb(${r * light},${g * light},${b * light})`;
+  if (dy < 0) {
+    // Seen over the shoulder. Round the seat of the trousers and stop the hand
+    // at the hip. The boots are a separate sprite, behind the wooden slats.
+    const left = dx < 0, x = left ? 71 : 81;
+    const g = ctx.createLinearGradient(x, 91, x, 113);
+    g.addColorStop(0, cloth(1.12)); g.addColorStop(1, cloth(.55));
+    ctx.beginPath(); ctx.moveTo(x, 101); ctx.lineTo(x + dx, 101 + dy);
+    ctx.lineCap = 'round'; ctx.lineWidth = 22; ctx.strokeStyle = g; ctx.stroke();
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(76, 101, 21, 10, 0, 0, Math.PI * 2); ctx.fill();
+    copy(50, 87, 52, 14);
+    copy(left ? 34 : 94, 88, 24, 26);
+    return;
+  }
+  if (profile) {
+    // The SE atlas has the near hand at the left and the far boot higher.
+    // Move the cuffs with the boots, then join each ankle to its own hip.
+    const reach = Math.min(36, dx);
+    copy(47, 115, 65, 42, 47 + reach, 106 + dy);
+    ctx.save(); ctx.beginPath(); ctx.moveTo(43, 99); ctx.lineTo(78, 100);
+    ctx.lineTo(97, 93); ctx.lineTo(150, 107); ctx.lineTo(150, 166); ctx.lineTo(43, 166); ctx.closePath(); ctx.clip();
+    for (const [hip, ankle, y, radius] of [[87, 91, 95, 9.5], [65, 66, 102, 10.5]]) {
+      const kx = ankle + reach, ky = y + dy;
+      const cuff = ctx.createLinearGradient(kx - 9, ky, kx + 9, ky);
+      cuff.addColorStop(0, cloth(.52)); cuff.addColorStop(.36, cloth(1.05)); cuff.addColorStop(1, cloth(.55));
+      ctx.beginPath(); ctx.moveTo(kx, ky + 2); ctx.lineTo(kx - 1, ky + 13);
+      ctx.lineWidth = radius * 1.68; ctx.lineCap = 'butt'; ctx.strokeStyle = cuff; ctx.stroke();
+      const folds = ctx.createLinearGradient(kx, ky - radius, kx - 5, ky + radius);
+      folds.addColorStop(0, cloth(1.36)); folds.addColorStop(.38, cloth(1.04));
+      folds.addColorStop(.78, cloth(.73)); folds.addColorStop(1, cloth(.45));
+      ctx.beginPath();
+      ctx.moveTo(hip, y - 3);
+      ctx.quadraticCurveTo(hip + 5, ky - 5, kx, ky);
+      ctx.lineTo(kx, ky + 2);
+      ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.lineWidth = radius * 2 + 1.2; ctx.strokeStyle = 'rgba(10,18,14,.65)'; ctx.stroke();
+      ctx.lineWidth = radius * 2; ctx.strokeStyle = folds; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(kx - 8, ky + 3); ctx.quadraticCurveTo(kx - 1, ky - 1, kx + 7, ky + 2);
+      ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(240,234,175,.28)'; ctx.stroke();
+    }
+    ctx.restore();
+    // Only the glove and sleeve. A rectangular patch also carries the standing leg.
+    ctx.save(); ctx.beginPath(); ctx.moveTo(40, 86); ctx.lineTo(67, 86);
+    ctx.lineTo(71, 107); ctx.lineTo(59, 116); ctx.lineTo(41, 114); ctx.closePath(); ctx.clip();
+    copy(40, 86, 32, 31); ctx.restore();
+    return;
+  }
+  // Keep both soles together in source space: the far boot crosses the centreline.
+  copy(36, 116, 75, 44, 36 + dx, 102 + dy);
+  for (const near of [false, true]) {
+    const x = near ? 80 : 60, y = near ? 105 : 99;
+    const kneeX = x + dx + (near ? 3 : -1), kneeY = y + dy;
+
+    // A roll of cloth over each knee, with the light on its upper left.
+    const shade = ctx.createLinearGradient(kneeX - 6, kneeY - 9, kneeX + 6, kneeY + 10);
+    shade.addColorStop(0, cloth(0.8)); shade.addColorStop(0.27, cloth(1.23));
+    shade.addColorStop(0.65, cloth(0.94)); shade.addColorStop(1, cloth(0.54));
+    ctx.beginPath(); ctx.moveTo(x - 7, y - 5);
+    ctx.quadraticCurveTo(x - 18, y - 2, kneeX - 7, kneeY - 7);
+    ctx.bezierCurveTo(kneeX - 17, kneeY + 2, kneeX - 5, kneeY + 14, kneeX + 9, kneeY + 8);
+    ctx.quadraticCurveTo(x + 16, y + 5, x + 10, y - 6);
+    ctx.closePath(); ctx.fillStyle = shade; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(18,12,10,.38)'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(kneeX - 8, kneeY + 1);
+    ctx.quadraticCurveTo(kneeX - 5, kneeY - 3, kneeX + 2, kneeY - 3);
+    ctx.strokeStyle = 'rgba(255,230,185,.22)'; ctx.stroke();
+  }
+  copy(82, 97, 30, 19);
+}
+
 type Fidget = { kind: 'hop' | 'look' | 'stretch'; t: number };
 
 const headCaches = new WeakMap<Phaser.Textures.TextureManager, Map<string, ReturnType<typeof buildToonHead>>>();
@@ -322,6 +408,14 @@ export class Dweller {
   /** Bubbles are drawn sharp, on the player's pixel grid: the scene passes its snapping. */
   snap: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
 
+  /** Where they sit, if they do. Set before `update`. */
+  seat?: Seat;
+  /** Their thighs and shins while they sit: pieces of the same body, made the first time. */
+  readonly parts: Phaser.GameObjects.Sprite[] = [];
+  private lap?: Phaser.Textures.CanvasTexture;
+  private satOn?: Seat;
+  onPart?: (s: Phaser.GameObjects.Sprite) => void;
+
   get actorId() { return this.meta.employee?.id; }
 
   constructor(private scene: Phaser.Scene, private meta: Meta) {
@@ -354,6 +448,9 @@ export class Dweller {
   /** Height in world units of the figure from feet to the top of the hair (idle, front). */
   heightAt(scale: number) {
     const m = this.meta, i0 = m.anims.idle.S[0];
+    // Keep the body full size under the tall hat. Bubbles still use the rendered top.
+    if (this.headInfo && m.necks && m.employee?.traits.hat === SANTA_HAT)
+      return (m.anchor.y - m.necks[i0].y + headRadius(m, i0) * 1.75) * scale;
     if (this.headInfo && m.necks) return (m.anchor.y - m.necks[i0].y + this.headInfo.above[0]) * scale;
     return (m.anchor.y - m.headTop[i0]) * scale;
   }
@@ -365,6 +462,68 @@ export class Dweller {
     this.at = { x, y };
     this.body.setDepth(depth); this.badge.setDepth(depth + 0.0005); this.head?.setDepth(depth + 0.0006);
     this.shadow.setPosition(x, y).setDepth(-8400);
+  }
+
+  /** Where their feet would be, standing, for their hips to be on the seat. */
+  private seated(s: Seat) {
+    const p = iso(s.x, s.y);
+    this.body.setDepth(s.depth); this.badge.setDepth(s.depth + 0.0005); this.head?.setDepth(s.depth + 0.0006);
+    return { x: p.x, y: p.y - s.z + (this.meta.anchor.y + 1 - HIP) * this.base * heightOf(this.meta.employee) };
+  }
+
+  /** Behind the bench the shins sort separately. On the sofa we see the entire lap. */
+  private sitDown(s?: Seat) {
+    const changed = this.satOn !== s;
+    if (changed) {
+      this.satOn?.over?.setVisible(false);
+      this.satOn = s;
+      s?.over?.setVisible(true);
+    }
+
+    const b = this.body, w = this.meta.frameWidth, h = this.meta.frameHeight;
+    if (!s) {
+      if (b.isCropped) { b.setCrop(); for (const p of this.parts) p.setVisible(false); }
+      return;
+    }
+    const dx = (s.knees.x - s.knees.y) * HW, dy = (s.knees.x + s.knees.y) * HH, up = (KNEE - HIP - 5) * b.scaleY;
+    const uniform = w === 152 && h === 184 && !b.flipX;
+    const rear = dy < 0;
+    const hip = iso(s.x, s.y);
+    this.shadow.setPosition(hip.x + dx * .24, hip.y - s.z + 3).setDepth(s.depth - .003);
+    b.setCrop(0, 0, w, uniform && rear ? 99 : 103);
+    const count = uniform ? (rear ? 2 : 1) : THIGH + 1;
+    while (this.parts.length < count) {
+      const p = this.scene.add.sprite(0, 0, b.texture.key, 0).setPipeline('Light2D');
+      this.parts.push(p); this.onPart?.(p);
+    }
+    if (uniform) {
+      if (!this.lap) {
+        const tex = this.lap = this.scene.textures.createCanvas(Phaser.Utils.String.UUID(), w, h)!;
+        this.parts[0].once('destroy', () => tex.manager.remove(tex.key));
+      }
+      if (changed) {
+        paintLap(this.lap.getContext(), b.frame, dx * .86 / b.scaleX, dy * .8 / b.scaleY, s.openBench);
+        this.lap.refresh();
+        for (const p of this.parts) p.setVisible(false);
+        this.parts[0].setTexture(this.lap.key).setCrop().setFlipX(false).setOrigin(b.originX, b.originY);
+      }
+      if (rear) {
+        this.parts[1].setTexture(b.texture.key, b.frame.name).setOrigin(b.originX, b.originY)
+          .setScale(b.scaleX, b.scaleY).setPosition(b.x + dx * .86, b.y + dy * .8 - up)
+          .setCrop(0, 114, w, h - 114).setDepth(s.shins).setVisible(b.visible).setAlpha(b.alpha);
+      }
+      this.parts[0].setPosition(b.x, b.y).setScale(b.scaleX, b.scaleY).setDepth(s.depth + .0002)
+        .setVisible(b.visible).setAlpha(b.alpha);
+      return;
+    }
+    // Legacy sheets have different proportions. Retain their original sliced pose.
+    this.parts.forEach((p, i) => {
+      const shin = i === THIGH, k = shin ? 1 : i / (THIGH - 1);
+      p.setTexture(b.texture.key, b.frame.name).setOrigin(b.originX, b.originY).setFlipX(b.flipX).setScale(b.scaleX, b.scaleY).setVisible(b.visible).setAlpha(b.alpha)
+        .setPosition(b.x + dx * k, b.y + dy * k - (shin ? up : 0)).setDepth(shin ? s.shins : dy > 0 ? s.depth + 0.0001 * (i + 1) : s.depth - 0.0001 * (i + 1));
+      if (shin) p.setCrop(0, KNEE - 2, w, h - KNEE + 2);
+      else p.setCrop(0, HIP, w, 6);
+    });
   }
 
   /** Carry on as another one was: mid-step, the same way round (he's walked into the next room). */
@@ -382,13 +541,14 @@ export class Dweller {
   }
 
   update(dt: number) {
-    const m = this.meta;
+    const m = this.meta, seat = this.seat, at = seat ? this.seated(seat) : this.at;
+    if (seat) { this.walking = false; this.hopT = -1; if (this.fidget?.kind === 'hop') this.fidget = null; }
     this.idleT = this.walking ? 0 : this.idleT + dt;
     this.walkT = this.walking ? this.walkT + dt * this.pace * paceOf(m.employee) : 0;
 
     // Idle fidgets now and then: a little hop, a look around, a stretch.
     let dir = this.facing;
-    if (!this.walking && this.emoteT <= 0) {
+    if (!seat && !this.walking && this.emoteT <= 0) {
       if (!this.fidget && !this.calm && this.idleT > this.nextFidget) {
         this.fidget = { kind: (['hop', 'look', 'stretch'] as const)[Math.floor(Math.random() * 3)], t: 0 };
         this.nextFidget = this.idleT + 3 + Math.random() * 3;
@@ -428,6 +588,7 @@ export class Dweller {
       if (m.toonHead && !this.calm) { const w = Math.sin(this.idleT * 1.15 * idleOf(m.employee)); tilt = w * 0.028 * idleOf(m.employee); shift = w * 1.2 * idleOf(m.employee); }
     }
 
+    if (seat) { tilt = shift = lift = 0; sy = 1; }
     const key = `${m.name}-${this.walking ? 'walk' : 'idle'}-${dir}`;
     if (this.body.anims.currentAnim?.key !== key) this.body.play({ key, startFrame: 0 });
     // Synchronise the shoe contact with the bob even when the thumb slows him down.
@@ -440,11 +601,13 @@ export class Dweller {
     }
     const frame = this.body.frame.name;
     const flip = !!m.mirror && (dir === 'W' || dir === 'SW' || dir === 'NW');
-    this.body.setPosition(this.at.x + shift * this.base, this.at.y - lift).setScale(this.base * sx * widthOf(m.employee), this.base * sy * heightOf(m.employee)).setFlipX(flip).setRotation(tilt);
+    this.body.setPosition(at.x + shift * this.base, at.y - lift).setScale(this.base * sx * widthOf(m.employee), this.base * sy * heightOf(m.employee)).setFlipX(flip).setRotation(tilt);
     if (flip) this.body.setOrigin(1 - m.anchor.x / m.frameWidth, this.body.originY); else this.body.setOrigin(m.anchor.x / m.frameWidth, this.body.originY);
     this.badge.setFrame(frame).setFlipX(flip).setOrigin(this.body.originX, this.body.originY).setRotation(tilt)
       .setPosition(this.body.x, this.body.y).setScale(this.body.scaleX, this.body.scaleY);
-    this.shadow.setScale((castPass ? .25 : .2) * (1 - lift / 40), (castPass ? .12 : .1) * (1 - lift / 40));
+    this.sitDown(seat);
+    if (seat) this.shadow.setScale(.15, .067);
+    else this.shadow.setScale((castPass ? .25 : .2) * (1 - lift / 40), (castPass ? .12 : .1) * (1 - lift / 40));
 
     // The hybrid's toon head, on the neck of this frame: blinks now and then, grins on emotes.
     let headTop: number | null = null;
@@ -473,7 +636,7 @@ export class Dweller {
       const age = 1.8 - this.emoteT;
       const pop = age < 0.12 ? age / 0.12 * 1.2 : age < 0.22 ? 1.2 - (age - 0.12) * 2 : 1;
       const top = headTop ?? this.body.y - (m.anchor.y - m.headTop[+frame]) * this.body.scaleY;
-      const p = this.snap(this.at.x + 6 * this.base * 3, top - 4);
+      const p = this.snap(at.x + 6 * this.base * 3, top - 4);
       this.bubble.setPosition(p.x, p.y).setScale(this.bubbleScale * pop).setAlpha(this.emoteT < 0.25 ? this.emoteT / 0.25 : 1);
       if (this.emoteT <= 0) this.bubble.setVisible(false);
     }

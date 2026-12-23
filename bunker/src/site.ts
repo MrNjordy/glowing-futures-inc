@@ -1,3 +1,4 @@
+import { restSound } from './sound';
 import type Phaser from 'phaser';
 import type { Company } from './company';
 import { validate } from './employee';
@@ -65,7 +66,7 @@ export function setupSite(game: Phaser.Game, goTo: (id: string) => boolean) {
     else if (m.type === 'happened') hearers.forEach((f) => f(m.what));
     else if (m.type === 'employee-back') bringBack(m.employee);
     // Out of sight (the classic site is up): it stops drawing altogether.
-    else if (m.type === 'rest') { if (m.on) game.loop.sleep(); else game.loop.wake(); }
+    else if (m.type === 'rest') { restSound(!!m.on); if (m.on) game.loop.sleep(); else game.loop.wake(); }
   });
   tell({ type: 'ready' });
 }

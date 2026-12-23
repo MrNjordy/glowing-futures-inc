@@ -16,7 +16,7 @@ async function boot() {
   // headline face) for every sign painted in the world, which is drawn once at load.
   try { await Promise.all([document.fonts.load('16px "Pixelify Sans"'), document.fonts.load('16px "Bebas Neue"')]); } catch { /* offline: fallback font */ }
   setupScreen();
-  setupSound();
+  setupSound(true);
   setupTouch();
   setupShaders();
   const game = new Phaser.Game({

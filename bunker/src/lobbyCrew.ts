@@ -1,3 +1,5 @@
+import { staffLook } from './season';
+import { fitHat } from './christmas';
 import type { BunkerScene } from './BunkerScene';
 import { buildDweller, Dweller, facing, preloadEmployee } from './dweller';
 import { DorisView } from './dorisView';
@@ -12,6 +14,7 @@ import { catKey, CatRoutine, makeCat, placeCat, preloadCat } from './isotope';
 import { pastDoor } from './rooms';
 import { onRounds } from './travel';
 import type { Door } from './doors';
+import { confide } from './barSecret';
 
 // One simulation per game. Only the active room advances it, even while other
 // scenes preload, sleep or are rebuilt after a lift ride.
@@ -51,7 +54,8 @@ class Colleague {
       tagAt: () => ({ x: actor.body.x, y: actor.body.y + 12 }),
       prompt: () => routine.speaking ? '' : 'E · Talk to ' + profile.name.split(' ')[0],
       use: () => {
-        speech.textContent = profile.job + ' · “' + person.talk() + '”';
+        const usual = person.talk();
+        speech.textContent = profile.job + ' · “' + (usual === routine.assignment.alert ? usual : confide(person.role.id, usual)) + '”';
         speech.hidden = false;
       },
     });
@@ -109,6 +113,7 @@ class Colleague {
 export class RoomCrew {
   readonly doris = new DorisView();
   surfaceOpen = false;
+  private syncHat?: () => void;
   private cat?: ReturnType<typeof makeCat>;
   private team = new Map<Routine, Colleague>();
   private present: Routine[] = [];
@@ -116,6 +121,7 @@ export class RoomCrew {
   hide() {
     this.doris.hide();
     this.cat?.setVisible(false);
+    this.syncHat?.();
     for (const colleague of this.team.values()) colleague.hide();
     this.present = [];
   }
@@ -135,7 +141,14 @@ export class RoomCrew {
     if (!cat) { cat = new CatRoutine(); cats.set(scene.game, cat); }
     const lobby = scene.room.id === 'lobby';
     cat.tick(dt, lobby ? me : undefined);
-    if (lobby && scene.textures.exists(catKey)) placeCat(this.cat ??= makeCat(scene), cat);
+    if (lobby && scene.textures.exists(catKey)) {
+      if (!this.cat) {
+        this.cat = makeCat(scene);
+        this.syncHat = fitHat(scene, this.cat, 'cat');
+      }
+      placeCat(this.cat, cat);
+      this.syncHat?.();
+    }
     community.step(dt, person => {
       const { route } = person;
       if (route.room !== scene.room.id || route.riding) return;
@@ -157,7 +170,7 @@ export class RoomCrew {
       }
       this.present.push(routine);
       if (!colleague && !built) {
-        const meta = buildDweller(scene, 'hybrid', routine.assignment.profile);
+        const meta = buildDweller(scene, 'hybrid', staffLook(routine.assignment.profile));
         if (meta?.employee) {
           colleague = new Colleague(scene, person, new Dweller(scene, meta));
           this.team.set(routine, colleague);

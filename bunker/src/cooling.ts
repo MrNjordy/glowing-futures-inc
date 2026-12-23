@@ -3,18 +3,20 @@ import { C, text } from './decor';
 import { HH, HW, iso } from './iso';
 import { put, canvas, rng, standing } from './draw';
 import { cutNorth, paintDoorFrame } from './doors';
-import { audio, soundOn } from './sound';
-import { FT, U, type Ctx, gauge, layFloor, longProp, quad, raiseWall, signPlate } from './works';
+import { audio, masterOutput, soundOn } from './sound';
+import { FT, U, type Ctx, layFloor, longProp, quad, raiseWall, signPlate } from './works';
+import { CoolingLife } from './coolingLife';
 import type { BunkerScene } from './BunkerScene';
 import type { RoomContent } from './rooms';
 
 // The Cooling Tunnel, from the Reactor Room round to Hydroponics: rings of curved
 // concrete, two huge pipes along the wall (the upper one steaming, the lower one furred
 // with frost), mist along the floor, green light from the Reactor end. Halfway, a heavy
-// floor hatch in chains. Something knocks on it now and then, if the sound is on.
+// floor hatch in chains. Something knocks on it now and then, if the sound is on. Its
+// furniture is in src/coolingLife.ts, drawn in src/coolingThings.ts.
 
 const W = 16, H = 3, WALL_H = 220;
-const PIPES = { gx: 3.3, gy: 0.04, fh: 0.5, tall: 176, hot: { z: 138, r: 31 }, cold: { z: 54, r: 34 } };
+const PIPES = { gx: 3.95, gy: 0.04, fh: 0.5, tall: 176, hot: { z: 138, r: 31 }, cold: { z: 54, r: 34 } };
 const HATCH = { gx: 8.9, gy: 1.78, w: 2.1, h: 1.7 };
 const JOINTS = [5.4, 11.2, 14.4]; // where the hot one leaks
 
@@ -25,15 +27,17 @@ export class Cooling implements RoomContent {
   private mist: { img: Phaser.GameObjects.Image; x: number; s: number; a: number }[] = [];
   private next = 5;
   private jolt = 0;
+  private life!: CoolingLife;
 
   *build(scene: BunkerScene): Generator<void, void> {
     this.scene = scene;
     const rand = rng(307);
     layFloor(scene, 'coolFloor', W, H, (ctx) => paintFloor(ctx, rng(29)));
     yield;
+    const gauges = [5.2, 9.3, 13.2].map((gx) => ({ gx, up: 190, at: 0 }));
     raiseWall(scene, 'coolWallNE', 'ne', W, WALL_H, (ctx, w, h) => {
       concrete(ctx, w, h, rand);
-      for (const u of [4.7, 9.3, 13.2]) { gauge(ctx, u * FT, h - 190, 9, rand()); }
+      for (const g of gauges) g.at = rand();
       cutNorth(ctx, scene.room, h);
       paintDoorFrame(ctx, scene.room, h, { jamb: '#4d6068', lintel: '#2c3d44', ink: '#e8f4ff', trim: C.gold, side: 'north' });
     });
@@ -44,7 +48,7 @@ export class Cooling implements RoomContent {
       const x = w / 2, y = h - 118; ctx.fillStyle = '#39444a'; ctx.beginPath(); ctx.arc(x, y, 54, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#12181b'; ctx.beginPath(); ctx.arc(x, y, 46, 0, Math.PI * 2); ctx.fill();
       for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2 + 0.3; ctx.fillStyle = '#5d6f78'; ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, 43, a, a + 0.7); ctx.fill(); }
       ctx.strokeStyle = '#93a5ad'; ctx.lineWidth = 1.6; for (const r of [14, 28, 42]) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); } for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 4; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 46, y - Math.sin(a) * 46); ctx.lineTo(x + Math.cos(a) * 46, y + Math.sin(a) * 46); ctx.stroke(); }
-      signPlate(ctx, x - 56, h - 50, 112, 32, [['A BRISK 4 DEGREES', 11]]);
+      signPlate(ctx, x - 56, 12, 112, 32, [['A BRISK 4 DEGREES', 11]]);
     });
     yield;
     longProp(scene, 'coolPipes', paintPipes(rand), PIPES.gx, PIPES.gy, W - PIPES.gx, PIPES.fh, PIPES.tall, 14, 'ne');
@@ -53,6 +57,9 @@ export class Cooling implements RoomContent {
     const hc = paintHatch(rng(31)); put(scene, 'coolHatch', hc);
     const p = iso(HATCH.gx, HATCH.gy);
     this.hatch = scene.add.image(p.x, p.y, 'coolHatch').setDepth(-8600).setPipeline('Light2D'); this.hatchY = p.y;
+    this.life = new CoolingLife(scene, { hatch: this.hatch, at: HATCH, hot: PIPES.hot.z, cold: PIPES.cold.z, pipesFrom: PIPES.gx, leak: JOINTS[1], gauges, thump: () => this.thump(0) });
+    yield* this.life.build();
+    yield;
 
     // Light: caged bulkhead lamps along the wall, the Reactor's green at the far end.
     for (const gx of [2.5, 7.0, 11.6]) { const l = iso(gx, 0), f = iso(gx, 1.5); scene.add.image(l.x, l.y - 196, 'glow').setTint(0xe4f4ff).setBlendMode(Phaser.BlendModes.ADD).setScale(0.3, 0.2).setAlpha(0.85).setDepth(-4930); scene.addLamp({ x: l.x, y: l.y - 190 }, f, 0xd4ecff, { radius: 420, intensity: 0.95, pool: 1.7, poolAlpha: 0.12, halo: false }); }
@@ -71,6 +78,7 @@ export class Cooling implements RoomContent {
   }
 
   update(dt: number, time: number) {
+    this.life.update(dt);
     this.mist.forEach((m) => { m.img.x = m.x + Math.sin(time / 5200 + m.s) * 46; m.img.setAlpha(m.a * (0.75 + 0.25 * Math.sin(time / 1900 + m.s * 2))); });
     // The knocking: only while there's someone to hear it.
     if (soundOn()) { if ((this.next -= dt) <= 0) { this.next = 14 + Math.random() * 22; this.knock(); } }
@@ -80,14 +88,20 @@ export class Cooling implements RoomContent {
 
   private knock() {
     const ctx = audio(); if (!ctx || ctx.state !== 'running') return;
-    const far = Math.hypot(this.scene.here.x - HATCH.gx, this.scene.here.y - HATCH.gy), loud = 0.5 / (1 + far * 0.18), times = Math.random() < 0.3 ? [0, 0.2, 0.5, 0.62] : [0, 0.34, 0.68];
-    for (const t of times) {
-      const at = ctx.currentTime + 0.05 + t, o = ctx.createOscillator(), g = ctx.createGain();
+    for (const t of Math.random() < 0.3 ? [0, 0.2, 0.5, 0.62] : [0, 0.34, 0.68]) this.thump(0.05 + t);
+  }
+  /** One knock from below, `wait` seconds from now: heard with the sound on, seen either way. */
+  private thump(wait: number) {
+    const ctx = soundOn() ? audio() : undefined;
+    if (ctx && ctx.state === 'running') {
+      const far = Math.hypot(this.scene.here.x - HATCH.gx, this.scene.here.y - HATCH.gy), loud = 0.5 / (1 + far * 0.18);
+      const at = ctx.currentTime + wait, o = ctx.createOscillator(), g = ctx.createGain();
       o.type = 'triangle'; o.frequency.setValueAtTime(150, at); o.frequency.exponentialRampToValueAtTime(46, at + 0.16);
       g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(loud, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
-      o.connect(g).connect(ctx.destination); o.start(at); o.stop(at + 0.32);
-      this.scene.time.delayedCall((0.05 + t) * 1000, () => { this.jolt = 1; this.dust(); });
+      o.connect(g).connect(masterOutput(ctx)); o.start(at); o.stop(at + 0.32);
     }
+    const hit = () => { this.jolt = 1; this.dust(); };
+    if (wait) this.scene.time.delayedCall(wait * 1000, hit); else hit();
   }
   private dust() {
     const p = iso(HATCH.gx, HATCH.gy);
@@ -115,7 +129,7 @@ function paintFloor(ctx: Ctx, rand: () => number) {
   for (let x = 0; x < W * U; x += 160) { const v = rand() * 12 - 6; ctx.fillStyle = `rgb(${112 + v},${124 + v},${128 + v})`; ctx.fillRect(x + 2, 0, 156, H * U); }
   for (let n = 0; n < 420; n++) { ctx.fillStyle = `rgba(${rand() < 0.5 ? '40,50,54' : '196,206,208'},${rand() * 0.14})`; ctx.fillRect(rand() * W * U, rand() * H * U, 4 + rand() * 40, 2 + rand() * 8); }
   // The drain by the pipes; the damp running to it; yellow edge lines for the cart.
-  ctx.fillStyle = '#2a3438'; ctx.fillRect(3.2 * U, 62, W * U, 26); for (let x = 3.2 * U; x < W * U; x += 14) { ctx.fillStyle = '#8a979b'; ctx.fillRect(x, 64, 6, 22); }
+  ctx.fillStyle = '#2a3438'; ctx.fillRect(3.85 * U, 62, W * U, 26); for (let x = 3.85 * U; x < W * U; x += 14) { ctx.fillStyle = '#8a979b'; ctx.fillRect(x, 64, 6, 22); }
   for (const y of [1.02, 2.74]) for (let x = 3.6 * U; x < W * U - 20; x += 46) { ctx.fillStyle = 'rgba(240,168,58,0.65)'; ctx.fillRect(x, y * U, 30, 6); }
   for (let n = 0; n < 11; n++) { const x = rand() * W * U, y = (1.1 + rand() * 1.8) * U, r = 26 + rand() * 50, g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(30,46,52,0.5)'); g.addColorStop(0.8, 'rgba(30,46,52,0.35)'); g.addColorStop(1, 'rgba(30,46,52,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, r * 1.5, r * 0.7, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(230,245,250,0.22)'; ctx.fillRect(x - r * 0.6, y - r * 0.2, r, 3); }
   for (let n = 0; n < 500; n++) { const k = rand(); ctx.fillStyle = `rgba(235,246,252,${0.5 * (1 - k)})`; ctx.fillRect((3.4 + rand() * 12.6) * U, (0.55 + k * k * 0.7) * U, 2 + rand() * 5, 2 + rand() * 4); } // frost creeping out from the cold pipe
@@ -135,7 +149,7 @@ function paintPipes(rand: () => number) {
     for (let n = 0; n < 1500; n++) { const k = rand() ** 1.6; ctx.fillStyle = `rgba(244,251,255,${0.15 + rand() * 0.4})`; ctx.beginPath(); ctx.arc(rand() * len, -cold.r + k * cold.r * 1.9, 1 + rand() * 3.2, 0, Math.PI * 2); ctx.fill(); }
     for (let n = 0; n < 60; n++) { const x = rand() * len, l = 5 + rand() * 15; ctx.fillStyle = 'rgba(226,244,252,0.85)'; ctx.beginPath(); ctx.moveTo(x - 2.4, cold.r - 3); ctx.lineTo(x + 2.4, cold.r - 3); ctx.lineTo(x, cold.r + l); ctx.fill(); }
     for (let x = 60; x < len; x += 165) { ctx.fillStyle = '#40606c'; ctx.fillRect(x - 7, -cold.r - 6, 14, cold.r * 2 + 12); ctx.fillStyle = '#e6f4fa'; ctx.fillRect(x - 7, -cold.r - 6, 14, 14); }
-    for (const x of [190, 640]) { ctx.fillStyle = '#eef8fc'; ctx.fillRect(x - 44, -12, 88, 24); text(ctx, '◄ COLD', x, 1, 13, '#2b5a72'); }
+    for (const x of [210, 640]) { ctx.fillStyle = '#eef8fc'; ctx.fillRect(x - 44, -12, 88, 24); text(ctx, '◄ COLD', x, 1, 13, '#2b5a72'); }
   });
   // The hot one: red lead paint, lagged, patched with tape.
   tube(hot.z, hot.r, [[0, '#9a4628'], [0.22, '#f0956a'], [0.5, '#c25f38'], [1, '#5e2614']]);

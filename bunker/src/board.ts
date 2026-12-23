@@ -6,7 +6,7 @@ import type { BunkerScene } from './BunkerScene';
 import { isSmall } from './screen';
 import { type Company, LABELS, boardLines, companyFeed } from './company';
 import { framed, service } from './site';
-import { audio, soundOn } from './sound';
+import { audio, environment, soundOn } from './sound';
 
 // The Production Office board: a 1950s station split-flap board on two steel posts, in
 // the Lobby right of the big rug. It shows who is on shift at the mine, for how long, the
@@ -121,7 +121,7 @@ class Clatter {
     src.buffer = this.noise; src.playbackRate.value = 0.8 + Math.random() * 0.5;
     f.type = 'bandpass'; f.frequency.value = 1800 + Math.random() * 900; f.Q.value = 1.4;
     g.gain.value = 0.05;
-    src.connect(f).connect(g).connect(a.destination); src.start();
+    src.connect(f).connect(g).connect(environment(a)); src.start();
   }
 }
 

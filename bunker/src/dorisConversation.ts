@@ -1,4 +1,5 @@
 import type { Staff } from './social';
+import { dodge } from './barSecret';
 import { Reports, answers, smallTalk, topic, type Context, type Report } from './dorisDialogue';
 
 // Only structured, local context crosses this boundary. Keep directions and
@@ -24,6 +25,8 @@ export class Conversation {
   async ask(input: string): Promise<string | undefined> {
     const question = input.trim().slice(0, 180);
     if (!question || this.pending) return;
+    const flustered = dodge(question);
+    if (flustered) { this.returning = true; return flustered; }
     const key = topic(question);
     let line: string;
     if (key === 'hello' || key === 'thanks' || key === 'sorry' || key === 'rude') {

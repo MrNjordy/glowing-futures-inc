@@ -316,7 +316,7 @@ export function makeProps(scene: Phaser.Scene) {
 }
 
 /** The Glow-Cola machine (shared by every room): `front` is the face its window is on. */
-export function makeGlowCola(scene: Phaser.Scene, key: string, front: 'u' | 'v') {
+export function makeGlowCola(scene: Phaser.Scene, key: string, front: 'u' | 'v', embossed = false) {
   // In the brand's colours (as on its posters): pale mint and cream, dark teal lettering,
   // a red tagline, a teal band, and the bottles glowing green behind the glass.
   type Face = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -388,6 +388,47 @@ export function makeGlowCola(scene: Phaser.Scene, key: string, front: 'u' | 'v')
     ctx.fillStyle = '#2a2a26'; ctx.fillRect(55.5, 134, 12, 8);
     for (let i = 0; i < 5; i++) { ctx.fillStyle = i % 2 ? '#d9a42a' : '#c9d3d0'; ctx.beginPath(); ctx.arc(57.5 + i * 2.1, 140 - (i % 2) * 1.5, 1.3, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = '#26302d'; ctx.fillRect(0, h - 5, w, 5);                    // kick plate
+    if (embossed) {
+      // The enamel curves down at the sides. The glass sits behind a chrome gasket.
+      const sweep = (x: number, width: number, stops: string[]) => {
+        const g = ctx.createLinearGradient(x,0,x+width,0);
+        stops.forEach((c,i) => g.addColorStop(i/(stops.length-1),c)); return g;
+      };
+      ctx.fillStyle = sweep(0,6,['#46645b','#faffde','rgba(244,255,222,0)']);
+      ctx.fillRect(0,0,6,h-5);
+      ctx.fillStyle = sweep(w-7,7,['rgba(26,53,48,0)','rgba(28,64,57,.24)','#243c35']);
+      ctx.fillRect(w-7,0,7,h-5);
+      const chrome = sweep(wx-2,ww+4,['#455551','#fffde5','#859993','#f1fff5','#566e68']);
+      const rim = (x: number,y: number,width: number,height: number,r: number) => {
+        ctx.beginPath(); ctx.roundRect(x,y,width,height,r);
+        ctx.lineWidth = 4; ctx.strokeStyle = '#30433e'; ctx.stroke();
+        ctx.lineWidth = 2.3; ctx.strokeStyle = chrome; ctx.stroke();
+      };
+      ctx.save(); ctx.beginPath(); ctx.roundRect(wx,wy,ww,wh,5); ctx.clip();
+      const recess = ctx.createLinearGradient(0,wy,0,wy+wh);
+      recess.addColorStop(0,'#081e1b'); recess.addColorStop(.12,'rgba(7,33,28,0)');
+      recess.addColorStop(.85,'rgba(7,33,28,0)'); recess.addColorStop(1,'rgba(8,29,27,.75)');
+      ctx.fillStyle = recess; ctx.fillRect(wx,wy,ww,wh);
+      ctx.fillStyle = sweep(wx,ww,['#09231e','rgba(13,43,31,0)','rgba(180,254,138,.08)','rgba(6,42,28,0)','#071c16']);
+      ctx.fillRect(wx,wy,ww,wh);
+      ctx.fillStyle = 'rgba(232,255,255,.2)'; ctx.beginPath();
+      ctx.moveTo(36,33); ctx.lineTo(45,33); ctx.lineTo(5,98); ctx.lineTo(5,83); ctx.fill();
+      ctx.restore();
+      rim(wx,wy,ww,wh,5); rim(9,131,40,12,3);
+      ctx.fillStyle = 'rgba(28,46,40,.54)'; ctx.fillRect(px,wy,pw,2); ctx.fillRect(px,wy,2,wh);
+      ctx.fillStyle = '#f3ffe6'; ctx.fillRect(px+pw-1,wy,1,wh);
+      for (let i=0; i<3; i++) {
+        const x = px+pw/2, y = wy+29+i*9;
+        ctx.fillStyle = '#223d36'; ctx.beginPath(); ctx.arc(x,y+1,4,0,Math.PI*2); ctx.fill();
+        const button = ctx.createRadialGradient(x-1,y-2,.4,x,y,3.5);
+        button.addColorStop(0,'#fff9ca'); button.addColorStop(.45,i===1 ? '#ffcf3d' : '#ff6346');
+        button.addColorStop(1,i===1 ? '#966417' : '#892111');
+        ctx.fillStyle = button; ctx.beginPath(); ctx.arc(x,y-.5,3.4,0,Math.PI*2); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(18,46,37,.5)'; ctx.fillRect(3,29,w-6,2.4);
+      ctx.fillStyle = '#fffce5'; ctx.fillRect(7,4,w-14,1.5);
+      ctx.fillStyle = '#46675e'; ctx.fillRect(8,144,43,1.5);
+    }
     // Wear: a dent, a scuffed corner, rust where the mop goes, a hand-written note.
     ctx.fillStyle = 'rgba(60,80,70,0.25)'; ctx.beginPath(); ctx.ellipse(w - 9, 100, 3, 4.5, 0.4, 0, Math.PI * 2); ctx.fill();
     for (let i = 0; i < 26; i++) { ctx.fillStyle = `rgba(140,66,24,${0.3 + (i % 3) * 0.2})`; ctx.fillRect((i * 37) % w, h - 6 - ((i * 13) % 7), 1.5, 1.2); }
@@ -475,8 +516,10 @@ export function makePosterDecal(scene: Phaser.Scene, key: string, srcKey: string
 }
 
 /** Company Notice Board: cork board with the newest poster pinned to it. */
-export function makeNoticeBoard(scene: Phaser.Scene, srcKey: string | null, wall: Wall = 'ne', key = 'noticeBoard') {
-  decal(scene, key, wall, 1.2, 92, (ctx, w, h) => {
+export function makeNoticeBoard(scene: Phaser.Scene, srcKey: string | null, wall: Wall = 'ne', key = 'noticeBoard', tiles = 1.2) {
+  const k = tiles / 1.2;
+  decal(scene, key, wall, tiles, 92 * k, (ctx) => {
+    ctx.scale(k, k); const w = 84, h = 92;
     ctx.fillStyle = '#3a2a1a'; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#b48a58'; ctx.fillRect(3, 3, w - 6, h - 6);
     for (let n = 0; n < 160; n++) { ctx.fillStyle = `rgba(80,50,20,${Math.random() * 0.35})`; ctx.fillRect(3 + Math.random() * (w - 8), 3 + Math.random() * (h - 8), 1.5, 1.5); }

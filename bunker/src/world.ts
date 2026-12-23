@@ -32,6 +32,14 @@ export type RoomStart = { room: RoomId; arrival?: Arrival; standby?: boolean; /*
 /** The fade's half, in ms: out, the room changes, in. About half a second in all. */
 export const FADE = 240;
 
+/** Rooms that are on no plan (src/bar.ts, src/den.ts): the address, the page round the game and the map go on saying he's in the Mine. */
+const HIDDEN: readonly RoomId[] = ['bar', 'den'];
+export const isHidden = (id: RoomId) => HIDDEN.includes(id);
+/** In front of the rocks: where he comes back up, or finds himself if the page was opened again while he was down there. */
+const ROCKS = { x: 1.6, y: 1.7 }, DOWN = 'gfi.down-there';
+const wasDown = () => { try { return sessionStorage.getItem(DOWN) !== null; } catch { return false; } };
+const noteDown = (down: boolean) => { try { if (down) sessionStorage.setItem(DOWN, '1'); else sessionStorage.removeItem(DOWN); } catch { /* private mode */ } };
+
 let game: Phaser.Game;
 let make: (key: string) => Phaser.Scene;
 let count = 0;
@@ -73,7 +81,8 @@ function start(s: RoomStart) {
 export function roomReady(scene: BunkerScene, standby: boolean) {
   if (standby) { if (making) making.scene = scene; return; }
   live = scene; since = 0;
-  tellRoom(scene.room.id);
+  noteDown(isHidden(scene.room.id));
+  tellRoom(isHidden(scene.room.id) ? 'mine' : scene.room.id);
   fadeEl().classList.remove('on'); busy = false;
 }
 
@@ -196,7 +205,7 @@ export function startWorld(g: Phaser.Game, factory: (key: string) => Phaser.Scen
   g.events.on('poststep', (_t: number, dtMs: number) => tend(Math.min(dtMs, 50) / 1000));
   const room = shared?.start.room ?? roomFromUrl().id;
   history.replaceState({ room }, '', urlFor(room));
-  start({ room, at: shared?.start.at });
+  start({ room, at: shared?.start.at ?? (room === 'mine' && wasDown() ? ROCKS : undefined) });
   window.addEventListener('popstate', (e) => {
     const id = (e.state?.room as RoomId | undefined) ?? roomFromUrl().id;
     if (shared) {
@@ -206,7 +215,7 @@ export function startWorld(g: Phaser.Game, factory: (key: string) => Phaser.Scen
       if (!busy) history.replaceState({ room: roomNow }, '', urlFor(roomNow));
       return;
     }
-    if (!(id in ROOMS) || id === roomNow) return;
+    if (!(id in ROOMS) || isHidden(id) || id === roomNow) return;
     change(id, arrivalFor(id), false);
   });
 }
@@ -218,11 +227,19 @@ export function goTo(id: RoomId, arrival: Arrival) {
   change(id, arrival, true);
 }
 
+/** Through the rocks, the stairs or the curtain: a fade, and the address says nothing. */
+export function slip(to: 'bar' | 'den' | 'mine', at: { x: number; y: number } | undefined = to === 'mine' ? ROCKS : undefined) {
+  if (busy || shared) return;
+  busy = true;
+  fadeEl().classList.add('on');
+  setTimeout(() => start({ room: to, arrival: { kind: 'jump' }, at }), FADE);
+}
+
 export const roomHere = () => roomNow;
 
 /** For the website round the game: take him to a room, wherever he is; false if it has to wait (a ride, a fade). */
 export function summon(id: string) {
-  if (!(id in ROOMS)) return true; // no such room: nothing to wait for
+  if (!(id in ROOMS) || isHidden(id)) return true; // no such room: nothing to wait for
   if (busy || !live || live.hold) return false;
   shut();
   if (id !== roomNow) goTo(id, { kind: 'jump' });

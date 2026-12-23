@@ -11,7 +11,7 @@ export default defineConfig(({ command }) => ({
     __LOCAL_PACK__: command === 'serve' && existsSync('assets/pvgames'),
   },
   // The Lobby door and creator use the company badge from the website.
-  server: { port: 5180, fs: { allow: ['.', '../website/assets/logo.webp'] } },
+  server: { port: 5180, fs: { allow: ['.', '../website/assets/logo.webp', '../website/assets/radio.mp3'] } },
   build: {
     rollupOptions: { input: { game: 'index.html', creator: 'creator.html' } },
     chunkSizeWarningLimit: 2000,

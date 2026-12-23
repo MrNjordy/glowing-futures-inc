@@ -4,7 +4,7 @@ import { C, text } from './decor';
 import { type Pt, box, canvas, onFront, poly, put, rng, standing } from './draw';
 import { iso } from './iso';
 import { onHappening, panel, service } from './site';
-import { audio, soundOn } from './sound';
+import { audio, masterOutput, soundOn } from './sound';
 
 // The savings counter in the Pension Office, in front of the seniority clock: where CAPS are
 // staked, USDG is claimed and savings are taken out. This file is only how it looks and how
@@ -156,7 +156,7 @@ function ring() {
   const note = (type: OscillatorType, f: number, at: number, len: number, vol: number) => {
     const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain();
     o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    o.connect(g).connect(a.destination); o.start(t); o.stop(t + len + 0.02);
+    o.connect(g).connect(masterOutput(a)); o.start(t); o.stop(t + len + 0.02);
   };
   note('sine', 95, 0, 0.14, 0.16); note('sine', 2093, 0.22, 1.1, 0.05); note('sine', 4190, 0.22, 0.5, 0.02);
 }

@@ -3,10 +3,14 @@ import { C, decal, text } from './decor';
 import { HH, HW, iso } from './iso';
 import { type Pt, box, canvas, poly, put, rng, standing } from './draw';
 import { cutWest } from './doors';
-import { audio, soundOn } from './sound';
+import { audio, environment, pensionSound, soundOn } from './sound';
 import type { BunkerScene } from './BunkerScene';
 import { type RoomContent, doorOn } from './rooms';
 import { SavingsCounter } from './savings';
+import { Aside } from './aside';
+import { garland } from './christmas';
+import { CHRISTMAS } from './season';
+import { type Ornament, SHELF_TOP, paintArmchair, paintBear, paintBench, paintCalendar, paintGrey, paintLocked, paintOrnament, paintPins, paintPlant, paintRegister, paintRota, paintSavings, paintShelf, paintSuit, paintSteam, paintTea } from './pensionThings';
 
 // The Pension Office: a quiet, cosy old savings office, warm and a little sleepy. Worn
 // herringbone wood under a long faded green runner; dark wood panelling below, faded
@@ -19,7 +23,9 @@ import { SavingsCounter } from './savings';
 // DAY 0 · 1x to DAY 28 · 3x, its pendulum swinging slowly (a soft tick with the sound on):
 // PATIENCE IS PAID. Walls of small numbered brass drawers either side, one a little open
 // with a bottle cap showing. In front of the clock stands the savings counter
-// (src/savings.ts). The vault's door, a heavy square bank door (src/doors.ts), is in the left wall.
+// (src/savings.ts). The furniture is drawn in src/pensionThings.ts: it keeps to the walls and the
+// front right corner, clear of the runner, the staff's stop on it and Doris's way to the desk.
+// The vault's door, a heavy square bank door (src/doors.ts), is in the left wall.
 
 const FT = 70, U = 100;
 const W = 11, H = 9, WALL_H = 280; // snug
@@ -31,13 +37,62 @@ const SCONCES = { ne: [3.55, 7.45], nw: [7.75], up: 196, crown: 256 };
 const WINDOW = { gy: 1.9, tiles: 2.3, lo: 96, hi: 222 };
 const RUNNER = { gy: 5.6, half: 0.62 };
 
+/** The waiting bench (the bear has its far end), the armchairs, the tea table on its rug, the plant. */
+const BENCH = { gx: 8.0, gy: 0.12, w: 2.0, h: 0.5 };
+const CHAIR_A = { gx: 6.35, gy: 7.75, w: 0.85, h: 0.9 }, CHAIR_B = { gx: 7.87, gy: 7.0, w: 0.9, h: 0.85 };
+// (Tile centres 7.5,7.5 and 7.5,8.5 stay free: he finds his way along those.)
+const TEA = { gx: 8.02, gy: 8.25, w: 0.6 };
+const PLANT = { gx: 9.95, gy: 7.85, w: 0.6 };
+/** The desk, and what lies on it (its top is 52 px up). */
+const DESK = { gx: 0.12, gy: 7.15, w: 0.85, h: 1.8, top: 52 };
+/** The shelf under the window; the five things along it, left of the window's far side first. */
+const SHELF = { gx: 0.08, gy: 0.65, w: 0.5, h: 2.5 };
+const ORNAMENTS: { id: Ornament; name: string; line: string }[] = [
+  { id: 'radio', name: 'Radio', line: 'Light music. Mostly light.' },
+  { id: 'jug', name: 'Jug', line: 'Empty. It rings nicely.' },
+  { id: 'gnome', name: 'Gnome', line: 'He has seen the garden.' },
+  { id: 'brick', name: 'Brick', line: 'Part of the original outside.' },
+  { id: 'bottle', name: 'Bottle', line: 'Vintage. Still fizzing.' },
+];
+/** The order on the dusting rota, and the note each one gives: in order, it's a tune. */
+const ROTA: Ornament[] = ['gnome', 'radio', 'bottle', 'jug', 'brick'];
+const NOTES: Record<Ornament, number> = { gnome: 392, radio: 494, bottle: 587, jug: 659, brick: 784 };
+/** The locked drawer and the hairpins beside it (along the clock's wall, px up it); the open one. */
+const LOCKED = { gx: 2.48, up: 98 }, PINS = { gx: 3.08, up: 92 }, OPEN = { gx: 8.52, up: 118 };
+const CALENDAR = { gy: 8.45, up: 152 }, SUIT = { gy: 3.72, up: 108 };
+
+const BEAR_SAYS = ['He was told it wouldn’t be long.', 'Ticket number 2. They are still serving number 1.', 'He had a full beard when he arrived. It was brown.'];
+const TEA_SAYS = ['Still warm. Nobody has made any since spring.', 'Glow-leaf blend. You can read by it.', 'One biscuit left. It has seniority.'];
+const REGISTER_SAYS = ['Birthdays, in Doris’s best handwriting. One candle. It is shared.', 'Next birthday: Len. He has asked for daylight. Noted.'];
+const CALENDAR_SAYS = ['23 October. It has been a long one.', 'The rest of the year is still on the pad.'];
+const LOCK_SAYS = ['A hairpin bends.', 'Another hairpin bends. Nearly, probably.', 'Click. Inside: more hairpins.'];
+
 export class Pension implements RoomContent {
+  private dustMotes: Phaser.GameObjects.Image[] = [];
+  private vaultCentre = { x: 0, y: 0 };
+  private vaultGlint!: Phaser.GameObjects.Image;
   private pendulum!: Phaser.GameObjects.Image;
   private lastSide = 0;
   private counter!: SavingsCounter;
+  private aside!: Aside;
+  private steam: Phaser.GameObjects.Image[] = [];
+  private pot = { x: 0, y: 0 };
+  private leaves!: Phaser.GameObjects.Image;
+  private ornaments = new Map<Ornament, { img: Phaser.GameObjects.Image; y: number; hop: number }>();
+  /** How much of the rota has been done, in order. */
+  private dusted = 0;
+  private grey!: Phaser.GameObjects.Image;
+  private daylight!: Phaser.GameObjects.Image;
+  /** The painting: seconds left of the other view, and of a flicker. */
+  private outage = 0;
+  private flicker = 0;
+  private lock!: Phaser.GameObjects.Image;
+  private lockOpen = 0;
+  private picks = 0;
 
   *build(scene: BunkerScene): Generator<void, void> {
     const rand = rng(83), room = scene.room, vd = doorOn(room.id, 'west')!;
+    this.aside = new Aside(scene);
     put(scene, 'penFloor', paintFloor(rng(5)));
     scene.add.image(iso(0, H).x, 0, 'penFloor').setOrigin(0, 0).setDepth(-10000).setPipeline('Light2D');
     yield;
@@ -45,6 +100,10 @@ export class Pension implements RoomContent {
     // The false window's painting, lit from behind (unlit: it glows).
     decal(scene, 'penView', 'nw', WINDOW.tiles, WINDOW.hi - WINDOW.lo, (ctx, w, h) => paintView(ctx, w, h, rng(29)));
     scene.onWall('penView', 'nw', WINDOW.gy, (WINDOW.lo + WINDOW.hi) / 2).setDepth(-4999).resetPipeline();
+    // And what it covers, which nobody is meant to see.
+    decal(scene, 'penGrey', 'nw', WINDOW.tiles, WINDOW.hi - WINDOW.lo, (ctx, w, h) => paintGrey(ctx, w, h, rng(31)));
+    this.grey = scene.onWall('penGrey', 'nw', WINDOW.gy, (WINDOW.lo + WINDOW.hi) / 2).setDepth(-4998.9).setVisible(false);
+    this.grey.resetPipeline();
 
     yield;
     decal(scene, 'penWallNE', 'ne', W, WALL_H, (ctx, w, h) => {
@@ -52,6 +111,8 @@ export class Pension implements RoomContent {
       for (const [a, b] of DRAWERS) drawerBank(ctx, a * FT, b * FT, h, rand, a > 5);
       paintClock(ctx, CLOCK.gx * FT, h, rand);
       for (const gx of SCONCES.ne) pictureLamp(ctx, gx * FT, h - SCONCES.crown);
+      // Christmas, along the drawers' crowns. The clock doesn't take part.
+      if (CHRISTMAS) for (const [a, b] of DRAWERS) { ctx.save(); ctx.translate(a * FT, h - 252); garland(ctx, (b - a) * FT, 2); ctx.restore(); }
     });
     yield;
     decal(scene, 'penWallNW', 'nw', H, WALL_H, (ctx, w, h) => {
@@ -59,11 +120,21 @@ export class Pension implements RoomContent {
       // The false window's frame: it's a window, honestly.
       const cx = (H - WINDOW.gy) * FT, hw = WINDOW.tiles * FT / 2, y0 = h - WINDOW.hi, y1 = h - WINDOW.lo;
       ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(cx - hw, y0, hw * 2, y1 - y0); ctx.restore();
-      const wood = (x: number, y: number, ww: number, hh: number) => { ctx.fillStyle = '#5a3a20'; ctx.fillRect(x, y, ww, hh); ctx.fillStyle = 'rgba(255,220,160,0.18)'; ctx.fillRect(x, y, ww, 1.5); };
-      wood(cx - hw - 10, y0 - 10, hw * 2 + 20, 10); wood(cx - hw - 10, y1, hw * 2 + 20, 9); wood(cx - hw - 10, y0, 10, y1 - y0); wood(cx + hw, y0, 10, y1 - y0);
-      wood(cx - 3, y0, 6, y1 - y0); wood(cx - hw, (y0 + y1) / 2 - 3, hw * 2, 6);
-      ctx.fillStyle = '#c9b07a'; ctx.fillRect(cx - hw - 16, y1 + 9, hw * 2 + 32, 6);
-      ctx.fillStyle = '#e8dcbc'; ctx.fillRect(cx - 50, y1 + 22, 100, 12); text(ctx, 'SCENIC VIEW · DO NOT OPEN', cx, y1 + 28.5, 4.8, '#5a3a20');
+      const left = cx-hw-10, right = cx+hw+10;
+      poly(ctx,[[left-9,y0-20],[right-9,y0-20],[right,y0-10],[left,y0-10]],'#aa7040');
+      poly(ctx,[[left-9,y0-20],[left,y0-10],[left,y1+9],[left-9,y1-1]],'#321a0b');
+      ctx.fillStyle='#532c17'; ctx.fillRect(left,y0-10,right-left,10);
+      ctx.fillRect(left,y0,10,y1-y0); ctx.fillRect(right-10,y0,10,y1-y0);
+      ctx.fillStyle='#d69953'; ctx.fillRect(left,y0-10,right-left,2);
+      ctx.fillRect(left+1,y0-8,2,y1-y0+8); ctx.fillRect(right-9,y0,2,y1-y0);
+      ctx.fillStyle='#28160d'; ctx.fillRect(left+7,y0-3,right-left-14,3);
+      ctx.fillRect(left+7,y0,3,y1-y0);
+      poly(ctx,[[left-5,y1],[right,y1],[right+8,y1+9],[left+3,y1+9]],'#b77c40');
+      ctx.fillStyle='#442110'; ctx.fillRect(left+3,y1+9,right-left+5,8);
+      ctx.fillStyle='#efb65f'; ctx.fillRect(left+3,y1+9,right-left+5,2);
+      ctx.fillStyle='#291709'; ctx.fillRect(cx-53,y1+19,106,16);
+      ctx.fillStyle='#efdab0'; ctx.fillRect(cx-51,y1+20,102,12);
+      text(ctx,'SCENIC VIEW · DO NOT OPEN',cx,y1+26,5.7,'#422313');
       // The vault's doorway: cut, then its frame, thick square steel with bolts.
       cutWest(ctx, room, h, vd.h);
       vaultFrame(ctx, (H - vd.at) * FT, vd.half * FT, h, vd.h!, rand);
@@ -72,6 +143,17 @@ export class Pension implements RoomContent {
     yield;
     scene.add.image(0, -WALL_H, 'penWallNE').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
     scene.add.image(iso(0, H).x, -WALL_H, 'penWallNW').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
+
+    // Floating dust catches the sconce and the light from the false window.
+    // Reuse the existing soft glow. No emitters or per-frame textures.
+    for (let i = 0; i < 14; i++) {
+      this.dustMotes.push(scene.add.image(0,0,'glow').setDepth(-4938).setTint(0xffebad)
+        .setBlendMode(Phaser.BlendModes.ADD).setScale(.024 + i % 3 * .006).setAlpha(0));
+    }
+    const door = iso(0,vd.at);
+    this.vaultGlint = scene.add.image(door.x,door.y - vd.h! - 42,'glow')
+      .setDepth(-4939).setTint(0xffde8e).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    this.vaultCentre = { x: this.vaultGlint.x, y: this.vaultGlint.y };
 
     // The clock's pendulum, behind the glass of its case.
     put(scene, 'penPendulum', paintPendulum());
@@ -82,19 +164,22 @@ export class Pension implements RoomContent {
     // A writing desk with a green bank lamp, at the front of the left wall.
     const desk = paintDesk(rng(2));
     put(scene, 'penDesk', desk.c);
-    scene.prop('penDesk', 0.12, 7.15, 0.85, 1.8, { dy: 12 });
+    // (Nobody can get behind it, so it's drawn before anyone in front.)
+    scene.prop('penDesk', DESK.gx, DESK.gy, DESK.w, DESK.h, { dy: 12, depth: DESK.gx + DESK.gy + 0.7 });
     yield;
     const lampAt = iso(0.55, 7.5);
-    scene.addLamp({ x: lampAt.x, y: lampAt.y - 90 }, lampAt, 0xffd890, { radius: 300, intensity: 1.1, pool: 1.3, poolAlpha: 0.14, halo: false, steady: true });
+    scene.addLamp({ x: lampAt.x, y: lampAt.y - 90 }, lampAt, 0xffd890, { radius: 280, intensity: 0.72, pool: 1.25, poolAlpha: 0.09, halo: false, steady: true });
     scene.add.image(lampAt.x + 4, lampAt.y - 82, 'glow').setTint(0xa8ff8a).setBlendMode(Phaser.BlendModes.ADD).setScale(0.22, 0.1).setAlpha(0.55).setDepth(5000);
 
     this.counter = new SavingsCounter(scene);
     yield;
 
-    // A bench for the patient, under the drawers on the right.
-    const bench = paintBench();
-    put(scene, 'penBench', bench.c);
-    scene.prop('penBench', 8.0, 1.0, 2.0, 0.6, { dy: 12 });
+    this.seating(scene);
+    yield;
+    this.window(scene);
+    yield;
+    this.paperwork(scene);
+    yield;
 
     // Light: the wall lamps' green shades, warm under; one warm light on the clock; the
     // window's daylight that isn't.
@@ -107,7 +192,7 @@ export class Pension implements RoomContent {
     const wn = iso(1.5, WINDOW.gy);
     scene.addLamp({ x: wn.x, y: wn.y - 150 }, wn, 0xfff2cc, { radius: 300, intensity: 0.8, pool: 1.2, poolAlpha: 0.08, halo: false, steady: true });
     const wg = iso(0, WINDOW.gy);
-    scene.add.image(wg.x + 10, wg.y - 160, 'glow').setTint(0xfff0c0).setBlendMode(Phaser.BlendModes.ADD).setScale(0.9, 0.7).setAlpha(0.22).setDepth(-4940);
+    this.daylight = scene.add.image(wg.x + 10, wg.y - 160, 'glow').setTint(0xfff0c0).setBlendMode(Phaser.BlendModes.ADD).setScale(0.9, 0.7).setAlpha(0.22).setDepth(-4940);
     // A gold glow from the vault, through its door.
     const vg = iso(0.6, vd.at);
     scene.addLamp({ x: vg.x, y: vg.y - 90 }, vg, 0xf0b050, { radius: 220, intensity: 0.9, pool: 0.9, poolAlpha: 0.1, halo: false, pulse: true });
@@ -116,8 +201,163 @@ export class Pension implements RoomContent {
     scene.addLamp({ x: ef.x, y: ef.y - 220 }, ef, 0xffe0b0, { radius: 420, intensity: 0.7, pool: 1.5, poolAlpha: 0.05, halo: false, steady: true });
   }
 
+  /** The bench and its bear, the armchairs, the tea, the plant. */
+  private seating(scene: BunkerScene) {
+    const { aside } = this;
+    put(scene, 'penBench', paintBench(BENCH.w, BENCH.h));
+    const bench = scene.prop('penBench', BENCH.gx, BENCH.gy, BENCH.w, BENCH.h, { dy: 10, depth: BENCH.gx });
+    scene.addSeats('Bench', [bench], { x: 8.6, y: 1.05 }, [0.42, 1.02].map((u) => ({
+      x: BENCH.gx + u, y: 0.42, z: 27, face: 'SW' as const, knees: { x: 0, y: 0.34 }, depth: BENCH.gx + u + 1.1, shins: BENCH.gx + u + 1.09 })));
+    put(scene, 'penBear', paintBear());
+    const bp = iso(BENCH.gx + 1.66, 0.4);
+    const bear = scene.add.image(bp.x, bp.y - 24, 'penBear').setOrigin(27 / 56, 66 / 74).setDepth(BENCH.gx + 2.15).setPipeline('Light2D');
+    this.says(scene, 'Ticket number 2', [bear], { x: 9.8, y: 1.05 }, 'Say hello', BEAR_SAYS, { gx: BENCH.gx + 1.66, gy: 0.4, up: 100 });
+
+    const chair = (key: string, c: typeof CHAIR_A, turned: boolean, spot: Pt) => {
+      put(scene, key, paintArmchair(turned)); put(scene, key + 'Arm', paintArmchair(turned, true));
+      const img = scene.prop(key, c.gx, c.gy, c.w, c.h, { dy: 10 }), deep = img.depth;
+      const over = scene.add.image(img.x, img.y, key + 'Arm').setOrigin(0.5, 1).setDepth(deep + 0.02).setPipeline('Light2D').setVisible(false);
+      scene.addSeats('Armchair', [img], { x: spot[0], y: spot[1] }, [{
+        x: c.gx + (turned ? 0.45 : 0.42), y: c.gy + (turned ? 0.42 : 0.45), z: 28, face: turned ? 'SW' : 'SE',
+        knees: turned ? { x: 0, y: 0.34 } : { x: 0.34, y: 0 }, depth: deep + 0.01, shins: deep + 0.009, over }]);
+    };
+    chair('penChairA', CHAIR_A, false, [7.5, 8.15]);
+    chair('penChairB', CHAIR_B, true, [7.4, 7.4]);
+
+    put(scene, 'penTea', paintTea(TEA.w));
+    const tea = scene.prop('penTea', TEA.gx, TEA.gy, TEA.w, TEA.w, { dy: 10 }), t = iso(TEA.gx + TEA.w / 2, TEA.gy + TEA.w / 2);
+    this.pot = { x: t.x + 16, y: t.y - 64 };
+    put(scene, 'penSteam', paintSteam());
+    for (let i = 0; i < 3; i++) this.steam.push(scene.add.image(this.pot.x, this.pot.y, 'penSteam').setOrigin(.5,1).setBlendMode(Phaser.BlendModes.ADD).setDepth(tea.depth + 0.01).setAlpha(0));
+    this.says(scene, 'Tea', [tea], { x: 9.05, y: 8.5 }, 'Have some tea', TEA_SAYS, { gx: TEA.gx + 0.3, gy: TEA.gy + 0.3, up: 92 });
+    // Their light: soft, and warm enough to read the paper by.
+    const l = iso(7.7, 7.9);
+    scene.addLamp({ x: l.x, y: l.y - 200 }, l, 0xffd49a, { radius: 330, intensity: 0.6, pool: 1.4, poolAlpha: 0.07, halo: false, steady: true });
+
+    // And one on the bench, so nobody waits in the dark.
+    const w = iso(9.0, 1.3);
+    scene.addLamp({ x: w.x, y: w.y - 200 }, w, 0xffdca8, { radius: 300, intensity: 0.7, pool: 1.2, poolAlpha: 0.06, halo: false, steady: true });
+
+    put(scene, 'penPlant', paintPlant(rng(17)));
+    const plant = scene.prop('penPlant', PLANT.gx, PLANT.gy, PLANT.w, PLANT.w, { dy: 0 });
+    this.leaves = scene.add.image(plant.x, plant.y - 74, 'glow').setTint(0x9dff6a).setBlendMode(Phaser.BlendModes.ADD).setScale(0.5, 0.45).setAlpha(0.16).setDepth(plant.depth + 0.01);
+  }
+
+  /** The shelf under the sunny window. Dusted in the rota's order, its things show what the painting is for. */
+  private window(scene: BunkerScene) {
+    put(scene, 'penShelf', paintShelf(SHELF.w, SHELF.h));
+    scene.prop('penShelf', SHELF.gx, SHELF.gy, SHELF.w, SHELF.h, { dy: 10, depth: 0.7 });
+    ORNAMENTS.forEach((o, i) => {
+      const gy = SHELF.gy + 0.25 + i * 0.5, p = iso(SHELF.gx + 0.28, gy), key = 'pen-' + o.id;
+      put(scene, key, paintOrnament(o.id));
+      const img = scene.add.image(p.x, p.y - SHELF_TOP, key).setOrigin(0.5, 44 / 48).setDepth(0.71 + i * 0.01).setPipeline('Light2D');
+      this.ornaments.set(o.id, { img, y: img.y, hop: 0 });
+      scene.interact.add({
+        name: o.name, kind: 'object', shapes: [img], reach: 0.6, spot: () => ({ x: 1.05, y: gy }),
+        prompt: () => 'E · Dust it', verb: () => 'Dust', quiet: () => this.aside.speaks(o.id), use: () => this.dust(o, gy),
+      });
+    });
+  }
+
+  private dust(o: (typeof ORNAMENTS)[number], gy: number) {
+    this.ornaments.get(o.id)!.hop = 0.3;
+    note(NOTES[o.id]);
+    if (this.outage > 0) return;
+    this.dusted = ROTA[this.dusted] === o.id ? this.dusted + 1 : ROTA[0] === o.id ? 1 : 0;
+    if (this.dusted === ROTA.length) {
+      this.dusted = 0; this.outage = 7;
+      pensionSound()?.outage();
+      this.aside.say('view', 'Scenic view will resume shortly.', 0, WINDOW.gy, WINDOW.hi + 22);
+      return;
+    }
+    // Each one in its turn, and the daylight thinks about it.
+    if (this.dusted) this.flicker = 0.28;
+    this.aside.say(o.id, o.line, SHELF.gx + 0.28, gy, SHELF_TOP + 58);
+  }
+
+  /** The desk's register and rota, the calendar over it; the drawers; the suit. */
+  private paperwork(scene: BunkerScene) {
+    const deskDepth = DESK.gx + DESK.gy + 0.7;
+    put(scene, 'penRegister', paintRegister());
+    // (standing()'s origin: its far corner is at fh * HW + pad across, tall + pad down.)
+    const rp = iso(DESK.gx + 0.16, DESK.gy + 0.52), register = scene.add.image(rp.x - 0.95 * HW - 8, rp.y - DESK.top - 38, 'penRegister').setOrigin(0, 0).setDepth(deskDepth + 0.01).setPipeline('Light2D');
+    this.says(scene, 'Birthday register', [register], { x: 1.35, y: 7.75 }, 'Read the register', REGISTER_SAYS, { gx: 0.5, gy: 7.95, up: DESK.top + 40 });
+    put(scene, 'penRota', paintRota());
+    const op = iso(DESK.gx + 0.5, DESK.gy + 1.58), rota = scene.add.image(op.x, op.y - DESK.top, 'penRota').setOrigin(0.5, 46 / 52).setDepth(deskDepth + 0.02).setPipeline('Light2D');
+    this.says(scene, 'Dusting rota', [rota], { x: 1.35, y: 8.65 }, 'Read the rota', ['Window shelf, in this order: gnome, radio, bottle, jug, brick. We have asked twice.'], { gx: 0.6, gy: 8.7, up: DESK.top + 54 });
+    decal(scene, 'penCalendar', 'nw', 0.8, 78, paintCalendar);
+    const calendar = scene.onWall('penCalendar', 'nw', CALENDAR.gy, CALENDAR.up);
+    this.says(scene, 'Calendar', [calendar], { x: 1.35, y: 8.2 }, 'Check the date', CALENDAR_SAYS, { gx: 0, gy: CALENDAR.gy, up: CALENDAR.up + 50 });
+
+    decal(scene, 'penSuit', 'nw', 0.8, 134, paintSuit);
+    scene.onWall('penSuit', 'nw', SUIT.gy, SUIT.up);
+
+    // The locked drawer. The third hairpin does it; it shuts itself again.
+    for (const open of [false, true]) decal(scene, open ? 'penLockOpen' : 'penLock', 'ne', 40 / FT, 38, (ctx, w) => paintLocked(ctx, w, open));
+    decal(scene, 'penPins', 'ne', 44 / FT, 34, paintPins);
+    this.lock = scene.onWall('penLock', 'ne', LOCKED.gx, LOCKED.up);
+    const pins = scene.onWall('penPins', 'ne', PINS.gx, PINS.up);
+    scene.interact.add({
+      name: 'Drawer 1045', kind: 'object', shapes: [this.lock, pins], reach: 0.9, spot: () => ({ x: 2.7, y: 0.75 }),
+      available: () => this.lockOpen <= 0, prompt: () => 'E · Try a hairpin', verb: () => 'Try', quiet: () => this.aside.speaks('lock'),
+      use: () => {
+        const n = this.picks++ % LOCK_SAYS.length;
+        pensionSound()?.pin(n === 2);
+        if (n === 2) { this.lockOpen = 5; this.lock.setTexture('penLockOpen'); note(1318, 0.12); } else note(233, 0.1);
+        this.aside.say('lock', LOCK_SAYS[n], LOCKED.gx, 0, LOCKED.up + 40);
+      },
+    });
+    decal(scene, 'penSavings', 'ne', 40 / FT, 36, (ctx, w) => paintSavings(ctx, w));
+    const cap = scene.onWall('penSavings', 'ne', OPEN.gx, OPEN.up);
+    this.says(scene, 'Drawer 4136', [cap], { x: 7.65, y: 0.65 }, 'Look inside', ['One bottle cap. Somebody’s entire retirement.'], { gx: OPEN.gx, gy: 0, up: OPEN.up + 40 }, 0.7);
+  }
+
+  /** A thing with something to say, one line after another. */
+  private says(scene: BunkerScene, name: string, shapes: Phaser.GameObjects.Image[], spot: { x: number; y: number }, prompt: string, lines: string[], at: { gx: number; gy: number; up: number }, reach = 0.8) {
+    let n = 0;
+    scene.interact.add({
+      name, kind: 'object', shapes, reach, spot: () => spot, prompt: () => 'E · ' + prompt, quiet: () => this.aside.speaks(name),
+      use: () => {
+        if (lines === TEA_SAYS) pensionSound()?.tea();
+        if (name === 'Birthday register' || name === 'Dusting rota' || name === 'Calendar')
+          pensionSound()?.paper(at.gx, at.gy);
+        this.aside.say(name, lines[n++ % lines.length], at.gx, at.gy, at.up);
+      },
+    });
+  }
+
   update(dt: number, time: number) {
     this.counter?.update(dt);
+    this.aside.update(dt);
+    for (let i = 0; i < this.dustMotes.length; i++) {
+      const lamp = i < 8;
+      const phase = (time / (5300 + i % 5 * 720) + i * .618) % 1;
+      const drift = Math.sin(time / 1600 + i * 4) * 7;
+      const gy = lamp ? SCONCES.nw[0] : WINDOW.gy;
+      const x = -gy * HW + (i % 4 - 1.5) * (lamp ? 10 : 25) + drift + phase * 18;
+      const y = gy * HH - (lamp ? SCONCES.up : WINDOW.hi) + 12 + phase * 100;
+      this.dustMotes[i].setPosition(x,y).setAlpha(Math.sin(phase * Math.PI) * (lamp ? .82 : .56));
+    }
+    // A short pass of reflected light across the polished nameplate.
+    const pass = Math.min(1, (time % 9400) / 1700);
+    const offset = (pass - .5) * 86;
+    this.vaultGlint.setPosition(this.vaultCentre.x + offset,
+      this.vaultCentre.y - offset * HH / HW)
+      .setScale(.075,.16).setAngle(-18).setAlpha(.78 * Math.sin(pass * Math.PI));
+
+    // The tea's steam, three wisps in turn; the plant, breathing.
+    this.steam.forEach((s, i) => {
+      const k = (time / 3600 + i / 3) % 1;
+      s.setPosition(this.pot.x + Math.sin(k * 7 + i) * 4, this.pot.y - k * 25)
+        .setScale(.55 + k * .6, .45 + k * .5).setFlipX(i === 1).setAlpha(Math.sin(k * Math.PI) * .52);
+    });
+    this.leaves.setAlpha(0.15 + 0.05 * Math.sin(time / 1400));
+    for (const o of this.ornaments.values()) if (o.hop > 0) { o.hop = Math.max(0, o.hop - dt); o.img.y = o.y - Math.sin((o.hop / 0.3) * Math.PI) * 7; }
+    if (this.lockOpen > 0 && (this.lockOpen -= dt) <= 0) this.lock.setTexture('penLock');
+    // The painting: a blink for each one right; all five, two blinks and it's gone for a while.
+    this.flicker = Math.max(0, this.flicker - dt); this.outage = Math.max(0, this.outage - dt);
+    const o = this.outage, off = this.flicker > 0.1 || (o > 0 && !(o > 6.45 && o < 6.75) && !(o > 0.25 && o < 0.5));
+    if (this.grey.visible !== off) { this.grey.setVisible(off); this.daylight.setTint(off ? 0x9aa8a0 : 0xfff0c0).setAlpha(off ? 0.1 : 0.22); }
     // Two seconds a swing; a tick at each end.
     const s = Math.sin((time / 1000) * Math.PI);
     this.pendulum.setRotation(s * 0.11);
@@ -132,10 +372,22 @@ function tick(side: number) {
   if (!soundOn()) return;
   const a = audio(); if (!a) return;
   const t = a.currentTime, o = a.createOscillator(), g = a.createGain(), f = a.createBiquadFilter();
-  o.type = 'triangle'; o.frequency.value = side > 0 ? 1650 : 1500;
-  f.type = 'lowpass'; f.frequency.value = 2400;
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
-  o.connect(f).connect(g).connect(a.destination); o.start(t); o.stop(t + 0.08);
+  // A low, rounded tick, well under the notes from the shelf.
+  o.type = 'triangle'; o.frequency.value = side > 0 ? 580 : 510;
+  f.type = 'lowpass'; f.frequency.value = 900;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.005, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+  o.connect(f).connect(g).connect(environment(a)); o.start(t); o.stop(t + 0.08);
+}
+
+/** One soft bell note. */
+function note(f: number, len = 0.7) {
+  if (!soundOn()) return;
+  const a = audio(); if (!a) return;
+  const t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+  o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g).connect(environment(a)); o.start(t); o.stop(t + len + 0.02);
 }
 
 // ---------- floor ----------
@@ -171,6 +423,20 @@ function paintFloor(rand: () => number) {
   ctx.fillStyle = fade; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
   for (let x = x0; x < x0 + 14; x += 3) { ctx.fillStyle = '#a89a70'; ctx.fillRect(x - 10, y0 + rand() * (y1 - y0), 8, 1); } // its fringe
   for (let y = y0 + 2; y < y1; y += 4) { ctx.fillStyle = '#b8a880'; ctx.fillRect(x0 - 8 - rand() * 4, y, 8, 1.2); }
+  // A braided rug under the armchairs, wound round and round out of old uniforms.
+  const rx = 7.72 * U, ry = 8.02 * U, rings = ['#5a2a1c', '#a34a30', '#c79a55', '#3f6a58', '#d8c79a', '#8a3a26', '#2f5548', '#c79a55'];
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(rx + 4, ry + 4, 152, 90, 0, 0, Math.PI * 2); ctx.fill();
+  rings.forEach((col, i) => { const k = 1 - i / rings.length; ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(rx, ry, 70 + 80 * k, 8 + 80 * k, 0, 0, Math.PI * 2); ctx.fill(); });
+  // Alternating light and dark strands follow each coil.
+  for (let i=0;i<rings.length;i++) {
+    const k=1-(i+.5)/rings.length;
+    for (const side of [-1,1]) {
+      ctx.beginPath(); ctx.ellipse(rx,ry,70+80*k+side*2,8+80*k+side*2,0,0,Math.PI*2);
+      ctx.setLineDash([5,4]); ctx.lineDashOffset=side*2; ctx.lineWidth=2.5;
+      ctx.strokeStyle=side>0?'rgba(35,13,6,.38)':'rgba(255,225,154,.36)'; ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]); ctx.lineDashOffset=0;
   // Skirting shadows.
   ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(0, 0, W * U, 12); ctx.fillRect(0, 0, 12, H * U);
   return c;
@@ -223,57 +489,108 @@ function paintWall(ctx: CanvasRenderingContext2D, w: number, h: number, rand: ()
 /** A brass picture lamp on a drawer bank's crown: a short arm, a long green shade pointing down. */
 function pictureLamp(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.fillStyle = '#b8892e'; ctx.fillRect(x - 3, y + 6, 6, 10); ctx.fillRect(x - 1.5, y - 2, 3, 10);
+  ctx.fillStyle='#1b3425'; ctx.fillRect(x-24,y-2,48,7);
   ctx.fillStyle = '#1e6a36'; ctx.beginPath(); ctx.moveTo(x - 24, y + 2); ctx.quadraticCurveTo(x, y - 12, x + 24, y + 2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#407552'; ctx.fillRect(x-24,y-2,48,3);
+  ctx.fillStyle='#142a20'; ctx.fillRect(x+17,y-2,7,6);
   ctx.fillStyle = 'rgba(200,255,190,0.4)'; ctx.fillRect(x - 15, y - 4, 12, 2);
   ctx.fillStyle = '#fff0b8'; ctx.fillRect(x - 21, y + 1, 42, 2.5);
 }
 
 /** A green-shaded wall lamp. */
 function sconce(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x - 5 + 2, y + 2, 10, 22);
-  ctx.fillStyle = '#b8892e'; ctx.fillRect(x - 5, y, 10, 22); ctx.fillRect(x - 1.5, y - 8, 3, 10);
-  ctx.fillStyle = '#2e6a3c'; ctx.beginPath(); ctx.moveTo(x - 16, y + 2); ctx.lineTo(x + 16, y + 2); ctx.lineTo(x + 9, y - 16); ctx.lineTo(x - 9, y - 16); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(200,255,180,0.35)'; ctx.fillRect(x - 8, y - 14, 3, 14);
-  ctx.fillStyle = '#ffe9b0'; ctx.fillRect(x - 13, y + 1, 26, 3);
+  ctx.save(); ctx.translate(x,y);
+  // The plate stays on the wall. A bent arm carries the glass out over the desk.
+  ctx.fillStyle='rgba(31,15,6,.42)'; ctx.fillRect(-13,-13,18,35);
+  ctx.fillStyle='#543318'; ctx.fillRect(-12,-15,16,34);
+  ctx.fillStyle='#d7a052'; ctx.fillRect(-10,-14,12,30);
+  ctx.fillStyle='#67471e'; ctx.fillRect(-8,-11,8,24);
+  ctx.fillStyle='#ffdc7b'; ctx.fillRect(-6,-7,5,14);
+  poly(ctx,[[-6,2],[7,11],[10,8],[-5,-4]],'#854811');
+  poly(ctx,[[-5,-4],[10,8],[12,6],[-2,-7]],'#ffe298');
+  ctx.translate(7,5); ctx.transform(1,.34,0,1,0,0);
+  const spill=ctx.createLinearGradient(0,0,0,93);
+  spill.addColorStop(0,'rgba(255,234,142,.46)'); spill.addColorStop(1,'rgba(255,211,84,0)');
+  poly(ctx,[[-16,0],[16,0],[52,93],[-28,93]],'rgba(255,219,120,.025)');
+  ctx.fillStyle=spill; ctx.fill();
+  const glass=ctx.createLinearGradient(-20,0,20,0);
+  glass.addColorStop(0,'#082b20'); glass.addColorStop(.32,'#66b877');
+  glass.addColorStop(.58,'#277052'); glass.addColorStop(1,'#102e26');
+  ctx.beginPath(); ctx.moveTo(-21,0); ctx.quadraticCurveTo(-19,-18,-8,-20);
+  ctx.lineTo(9,-20); ctx.quadraticCurveTo(18,-18,21,0); ctx.closePath();
+  ctx.fillStyle=glass; ctx.fill(); ctx.strokeStyle='#142b21'; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.fillStyle='#ffd376'; ctx.fillRect(-7,-23,14,4);
+  ctx.fillStyle='#b1e899'; ctx.fillRect(-10,-15,3,9);
+  for (const [r,dy,col] of [[22,0,'#5c3617'],[21,1,'#e7ac50'],[18,2,'#fff4b6'],[8,4,'#ffffee']] as const) {
+    ctx.beginPath(); ctx.ellipse(0,dy,r,4,0,0,Math.PI*2); ctx.fillStyle=col; ctx.fill();
+  }
+  ctx.restore();
 }
 
-/** A built-in bank of small numbered brass drawers, flat on the wall from x0 to x1. */
+/** Walnut cabinets with deep brass drawer fronts and hooded pulls. */
 function drawerBank(ctx: CanvasRenderingContext2D, x0: number, x1: number, h: number, rand: () => number, withOpen: boolean) {
   const top = h - 236, bot = h - 14, cw = (x1 - x0 - 12) / Math.round((x1 - x0 - 12) / 30), rh = 24;
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x0 + 4, top + 4, x1 - x0, bot - top);
-  ctx.fillStyle = '#3a2212'; ctx.fillRect(x0, top, x1 - x0, bot - top);
-  ctx.fillStyle = '#5a3a20'; ctx.fillRect(x0 - 4, top - 10, x1 - x0 + 8, 12); ctx.fillStyle = 'rgba(255,220,160,0.25)'; ctx.fillRect(x0 - 4, top - 10, x1 - x0 + 8, 2);
-  ctx.fillStyle = '#e8dcbc'; ctx.fillRect((x0 + x1) / 2 - 46, top - 26, 92, 13); text(ctx, 'PERSONAL ACCOUNTS', (x0 + x1) / 2, top - 19.5, 5.4, C.teal);
+  const span = x1 - x0;
+  const timber = ctx.createLinearGradient(x1,0,x1+14,0);
+  timber.addColorStop(0,'#281509'); timber.addColorStop(.6,'#673b1e'); timber.addColorStop(1,'#3e2011');
+  // In wall coordinates the back edge runs up and right. Leave the front
+  // in place so both interactive drawers still register with their openings.
+  ctx.fillStyle = 'rgba(31,12,4,.5)'; ctx.fillRect(x0+6,top-3,span+12,bot-top+10);
+  poly(ctx,[[x1,top],[x1+14,top-16],[x1+14,bot-16],[x1,bot]],'#251306');
+  ctx.fillStyle=timber; ctx.fillRect(x1+1,top,12,bot-top-22);
+  ctx.fillStyle='#281409'; ctx.fillRect(x0,top,span,bot-top);
+  for (const x of [x0,x1-6]) {
+    ctx.fillStyle='#8a4f23'; ctx.fillRect(x,top,6,bot-top);
+    ctx.fillStyle='#d2924e'; ctx.fillRect(x+1,top,1.5,bot-top);
+    ctx.fillStyle='#351a0b'; ctx.fillRect(x+4,top,2,bot-top);
+  }
+  const crown = top-10;
+  poly(ctx,[[x0-4,crown],[x0+10,crown-16],[x1+18,crown-16],[x1+4,crown]],'#a86b38');
+  poly(ctx,[[x1+4,crown],[x1+18,crown-16],[x1+18,crown-3],[x1+4,crown+13]],'#3f1e0e');
+  ctx.fillStyle='#613317'; ctx.fillRect(x0-4,crown,span+8,13);
+  ctx.fillStyle='#ebaf60'; ctx.fillRect(x0-4,crown,span+8,2);
+  ctx.fillStyle='#321909'; ctx.fillRect(x0-4,crown+9,span+8,4);
+  const mid = (x0+x1)/2;
+  ctx.fillStyle='#351907'; ctx.fillRect(mid-51,top-28,102,18);
+  ctx.fillStyle='#c78b3a'; ctx.fillRect(mid-50,top-28,100,16);
+  ctx.fillStyle='#fff0c9'; ctx.fillRect(mid-48,top-26,96,12);
+  text(ctx,'PERSONAL ACCOUNTS',mid,top-19.5,7.4,C.teal);
   let n = withOpen ? 4101 : 1001, row = 0;
-  const openAt = withOpen ? { c: 3, r: 4 } : { c: -1, r: -1 };
+  const brass = ctx.createLinearGradient(0,0,0,rh);
+  brass.addColorStop(0,'rgba(255,226,142,.46)'); brass.addColorStop(.45,'rgba(255,215,128,0)');
+  brass.addColorStop(1,'rgba(57,23,8,.46)');
   for (let y = top + 6; y + rh <= bot - 26; y += rh, row++) {
     let col = 0;
     for (let x = x0 + 6; x + cw <= x1 - 5; x += cw, col++, n++) {
       const v = rand() * 14 - 7;
-      const open = col === openAt.c && row === openAt.r;
-      if (open) {
-        ctx.fillStyle = '#0e0804'; ctx.fillRect(x + 1, y + 1, cw - 2, rh - 2);
-        // The drawer pulled out: its sides, the cap on top of whatever's in it.
-        ctx.fillStyle = '#6a4a28'; ctx.fillRect(x - 2, y + 9, cw + 4, rh - 4);
-        const cx = x + cw / 2, cy = y + 8;
-        ctx.fillStyle = '#c8a040'; ctx.beginPath(); ctx.ellipse(cx, cy, 7, 3.4, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#f6d070'; ctx.beginPath(); ctx.ellipse(cx, cy - 1, 5.5, 2.4, 0, 0, Math.PI * 2); ctx.fill();
-        for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; ctx.fillStyle = '#9a7428'; ctx.fillRect(cx + Math.cos(a) * 7 - 0.6, cy + Math.sin(a) * 3.4 - 0.6, 1.2, 1.2); }
-        ctx.fillStyle = `rgb(${190 + v},${144 + v},${70 + v})`; ctx.fillRect(x - 2, y + 11, cw + 4, rh - 5);
-        ctx.fillStyle = '#2a1a0a'; ctx.fillRect(x + cw / 2 - 5, y + 17, 10, 3);
-        text(ctx, String(n), x + cw / 2, y + 13.5 + 2, 2.8, '#3a2412');
-        continue;
-      }
+      // The open drawer and cap are painted by the interactive foreground decal.
+      if (withOpen && col === 3 && row === 4) continue;
       ctx.fillStyle = `rgb(${168 + v},${124 + v},${56 + v})`; ctx.fillRect(x + 1, y + 1, cw - 2, rh - 2);
-      ctx.fillStyle = 'rgba(255,240,190,0.35)'; ctx.fillRect(x + 1, y + 1, cw - 2, 1);
-      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x + 1, y + rh - 2, cw - 2, 1);
-      ctx.fillStyle = '#e8dcbc'; ctx.fillRect(x + cw / 2 - 7, y + 4, 14, 6);
-      text(ctx, String(n), x + cw / 2, y + 7, 2.6, '#3a2412');
-      ctx.fillStyle = '#4a3212'; ctx.fillRect(x + cw / 2 - 4, y + 15, 8, 2.5);
+      ctx.save(); ctx.translate(x,y); ctx.fillStyle=brass; ctx.fillRect(1,1,cw-2,rh-2); ctx.restore();
+      const end = x+cw-1, mid = x+cw/2;
+      poly(ctx,[[x+1,y+4],[x+4,y+1],[end,y+1],[end-3,y+4]],'#dec080');
+      poly(ctx,[[end-3,y+4],[end,y+1],[end,y+rh-4],[end-3,y+rh-1]],'#593517');
+      ctx.fillStyle='#f1cd83'; ctx.fillRect(x+1,y+4,1,15);
+      ctx.fillStyle='#613811'; ctx.fillRect(mid-9,y+5,16,8);
+      ctx.fillStyle='#eed7a2'; ctx.fillRect(mid-8,y+6,14,6);
+      text(ctx,String(n),mid-1,y+9,4.1,'#311c0b');
+      ctx.fillStyle='#38210e'; ctx.fillRect(mid-7,y+16,12,5);
+      poly(ctx,[[mid-8,y+17],[mid-5,y+14],[mid+6,y+14],[mid+4,y+17]],'#ffdc83');
+      ctx.fillStyle='#b87d2d'; ctx.fillRect(mid-8,y+17,12,2);
+
     }
   }
+  // Projecting bottom rail with a narrow brass lip and a shadow below.
+  poly(ctx,[[x0,bot-44],[x1,bot-44],[x1-6,bot-37],[x0-6,bot-37]],'#a76b32');
+  ctx.fillStyle='#51280e'; ctx.fillRect(x0-6,bot-37,span,9);
+  ctx.fillStyle='#f2ba62'; ctx.fillRect(x0-6,bot-37,span,1.5);
+  poly(ctx,[[x1-6,bot-37],[x1,bot-44],[x1,bot-35],[x1-6,bot-28]],'#2e170b');
   // A kick plate.
-  ctx.fillStyle = '#24140a'; ctx.fillRect(x0, bot - 26, x1 - x0, 26);
+  ctx.fillStyle='#351c0e'; ctx.fillRect(x0,bot-26,span,26);
+  ctx.fillStyle='#754121'; ctx.fillRect(x0-3,bot-25,span+6,7);
+  ctx.fillStyle='#c7853a'; ctx.fillRect(x0-3,bot-25,span+6,1.5);
+  ctx.fillStyle='#1b1009'; ctx.fillRect(x0+5,bot-15,span-10,12);
+  ctx.fillStyle='#522b14'; ctx.fillRect(x0+7,bot-13,span-14,10);
 }
 
 /** The seniority clock: a tall brass-and-walnut wall case, its great dial, the pendulum's glass. */
@@ -353,8 +670,24 @@ function vaultFrame(ctx: CanvasRenderingContext2D, cx: number, half: number, flo
   for (let x = x0 + 30; x < x1 - 30; x += 24) { ctx.fillStyle = '#1a2220'; ctx.beginPath(); ctx.arc(x, y0 + t / 2, 2.6, 0, Math.PI * 2); ctx.fill(); }
   // A gold band and its sign.
   ctx.fillStyle = C.gold; ctx.fillRect(x0, y0 - 6, x1 - x0, 6);
-  ctx.fillStyle = '#122624'; ctx.fillRect(cx - 50, y0 - 26, 100, 20); ctx.strokeStyle = C.gold; ctx.lineWidth = 1.2; ctx.strokeRect(cx - 47.5, y0 - 23.5, 95, 15);
-  text(ctx, 'THE VAULT', cx, y0 - 15.5, 8, C.gold);
+  ctx.save(); ctx.translate(cx,y0-16);
+  ctx.fillStyle='rgba(38,16,6,.55)'; ctx.fillRect(-56,-12,111,29);
+  poly(ctx,[[-60,-21],[42,-21],[52,-10],[-50,-10]],'#c98b37');
+  poly(ctx,[[-60,-21],[-50,-10],[-50,12],[-60,1]],'#663413');
+  const rim=ctx.createLinearGradient(-50,0,51,0);
+  rim.addColorStop(0,'#9d5c1d'); rim.addColorStop(.28,'#ffe7a0');
+  rim.addColorStop(.6,'#b97824'); rim.addColorStop(1,'#ffd873');
+  ctx.fillStyle=rim; ctx.fillRect(-50,-11,102,23);
+  ctx.fillStyle='#091c16'; ctx.fillRect(-48,-9,98,19);
+  ctx.fillStyle='#245548'; ctx.fillRect(-46,-7,94,16);
+  ctx.fillStyle='#16392f'; ctx.fillRect(-46,0,94,9);
+  for (const u of [-42,43]) {
+    ctx.beginPath(); ctx.arc(u,1,4,0,Math.PI*2); ctx.fillStyle='#091b18'; ctx.fill();
+    ctx.beginPath(); ctx.arc(u,0,3,0,Math.PI*2); ctx.fillStyle='#ffbf41'; ctx.fill();
+    ctx.fillStyle='#fff8ae'; ctx.fillRect(u-1.5,-2,2,2);
+  }
+  text(ctx,'THE VAULT',1,2,13,'#091712');
+  text(ctx,'THE VAULT',0,.5,13,'#ffdf83'); ctx.restore();
   // The hinge side's welded patch.
   ctx.fillStyle = 'rgba(160,120,60,0.3)'; ctx.fillRect(x0 + 4, floor - 60 - rand() * 40, t - 8, 24);
 }
@@ -367,23 +700,38 @@ function paintDesk(rand: () => number) {
   box(ctx, P, 0.04, 0.6, fw, fh - 0.04, 20, 46, ['#5a341a', '#4a2a14', '#3a1e0e']);
   box(ctx, P, 0, 0, fw, fh, 46, 52, ['#6a4022', '#4e2e16', '#3e2210']);
   poly(ctx, [P(0.18, 0.5, 52), P(0.72, 0.5, 52), P(0.72, 1.3, 52), P(0.18, 1.3, 52)], '#2e4a32');
-  const [px, py] = P(0.45, 0.9, 52); ctx.fillStyle = '#efe6cf'; ctx.save(); ctx.translate(px, py); ctx.rotate(0.6); ctx.fillRect(-9, -6, 18, 12); ctx.restore();
+  for (const v of [.62,1.19]) {
+    poly(ctx,[P(fw,v,44),P(fw,v+.54,44),P(fw,v+.54,22),P(fw,v,22)],'#281309');
+    poly(ctx,[P(fw,v+.02,42),P(fw,v+.52,42),P(fw,v+.52,24),P(fw,v+.02,24)],'#764325');
+    for (let i=0;i<8;i++) {
+      const t=v+.04+rand()*.22, z=25+rand()*15;
+      poly(ctx,[P(fw,t,z),P(fw,t+.22,z),P(fw,t+.22,z+1)],'rgba(244,184,106,.3)');
+    }
+    const [x,y]=P(fw,v+.27,34);
+    ctx.fillStyle='#321708'; ctx.beginPath(); ctx.arc(x,y+1,4,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#edb859'; ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fff1bb'; ctx.fillRect(x-1,y-2,2,2);
+  }
+  poly(ctx,[P(0,fh,52),P(fw,fh,52),P(fw,0,52),P(fw,0,50),P(fw,fh,50),P(0,fh,50)],'#b8753d');
   // The bank lamp: brass stem, the long green glass shade.
   const [lx, ly] = P(0.45, 0.35, 52);
-  ctx.fillStyle = '#b8892e'; ctx.beginPath(); ctx.ellipse(lx, ly, 10, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(lx - 1.5, ly - 30, 3, 30);
-  ctx.fillStyle = '#1e6a36'; ctx.beginPath(); ctx.moveTo(lx - 22, ly - 28); ctx.quadraticCurveTo(lx, ly - 46, lx + 22, ly - 28); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(200,255,190,0.45)'; ctx.fillRect(lx - 14, ly - 36, 10, 2);
-  ctx.fillStyle = '#fff0b8'; ctx.fillRect(lx - 18, ly - 29, 36, 2.5);
-  void rand;
-  return s;
-}
-
-/** A plain wooden bench. */
-function paintBench() {
-  const fw = 2.0, fh = 0.6, s = standing(fw, fh, 60, 10), { ctx, P } = s;
-  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); for (const p of [P(0, 0), P(fw, 0), P(fw, fh + 0.1), P(0, fh + 0.1)]) ctx.lineTo(...p); ctx.fill();
-  for (const u of [0.15, fw - 0.25]) box(ctx, P, u, 0.12, u + 0.1, fh - 0.12, 0, 26, ['#3a1e0e', '#2e180a', '#221006']);
-  box(ctx, P, 0, 0.05, fw, fh - 0.05, 26, 32, ['#7a4c26', '#5a361a', '#4a2a12']);
+  ctx.save(); ctx.translate(lx,ly);
+  for (const [y,r,col] of [[2,11,'#351a0b'],[0,10,'#c28731'],[-2,8,'#ffdc87'],[-3,6,'#915d1c']] as const) {
+    ctx.fillStyle=col; ctx.beginPath(); ctx.ellipse(0,y,r,r*.42,0,0,Math.PI*2); ctx.fill();
+  }
+  ctx.fillStyle='#794819'; ctx.fillRect(-2,-32,5,30);
+  ctx.fillStyle='#ffdc7d'; ctx.fillRect(-1,-32,2,29);
+  ctx.translate(0,-30); ctx.rotate(-.19);
+  const shade=ctx.createLinearGradient(0,-11,0,3);
+  shade.addColorStop(0,'#113725'); shade.addColorStop(.3,'#4ca06e'); shade.addColorStop(1,'#0b422f');
+  ctx.beginPath(); ctx.roundRect(-21,-10,42,14,6); ctx.fillStyle=shade; ctx.fill();
+  ctx.fillStyle='#7fd699'; ctx.fillRect(-14,-7,18,1.5);
+  ctx.fillStyle='#b67e32'; ctx.fillRect(-21,2,42,3);
+  ctx.fillStyle='#fff4bd'; ctx.beginPath(); ctx.ellipse(0,4,18,2.5,0,0,Math.PI*2); ctx.fill();
+  for(const u of [-21,21]) {
+    ctx.fillStyle='#f7c866'; ctx.beginPath(); ctx.arc(u,-2,2.3,0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
   return s;
 }
 
@@ -408,12 +756,19 @@ function paintView(ctx: CanvasRenderingContext2D, w: number, h: number, rand: ()
   t.fillStyle = '#4e8a36'; t.beginPath(); t.moveTo(0, h * 0.8); t.quadraticCurveTo(w * 0.5, h * 0.62, w, h * 0.78); t.lineTo(w, h); t.lineTo(0, h); t.fill();
   t.fillStyle = '#f4f0e0'; for (let x = 4; x < w * 0.55; x += 9) t.fillRect(x, h * 0.78, 2, 10); t.fillRect(2, h * 0.8, w * 0.55, 2);
   t.fillStyle = '#c84a3a'; t.fillRect(w * 0.18, h * 0.5, 16, 10); t.beginPath(); t.moveTo(w * 0.18 - 2, h * 0.5); t.lineTo(w * 0.18 + 8, h * 0.43); t.lineTo(w * 0.18 + 18, h * 0.5); t.fill();
+  t.fillStyle='#fff4d3'; t.fillRect(w*.18+2,h*.5+2,4,4);
+  t.fillStyle='#663d28'; t.fillRect(w*.18+9,h*.5+2,4,8);
+  t.strokeStyle='#803d27'; t.lineWidth=2; t.beginPath(); t.moveTo(w*.18-2,h*.5);
+  t.lineTo(w*.18+8,h*.43); t.lineTo(w*.18+18,h*.5); t.stroke();
   // Its paint flaking off: ragged holes.
   t.globalCompositeOperation = 'destination-out';
   for (const [fx, fy, fr] of [[0.82, 0.62, 16], [0.3, 0.32, 10], [0.62, 0.86, 12], [0.1, 0.72, 7], [0.92, 0.2, 9]] as const) {
     t.beginPath(); const n = 11;
     for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, rr = fr * (0.55 + rand() * 0.7); t.lineTo(w * fx + Math.cos(a) * rr * 1.5, h * fy + Math.sin(a) * rr); }
-    t.fill();
+    t.closePath(); t.globalCompositeOperation='source-over';
+    t.strokeStyle='#fff0b9'; t.lineWidth=3; t.stroke();
+    t.strokeStyle='#61533b'; t.lineWidth=1.5; t.stroke();
+    t.globalCompositeOperation='destination-out'; t.fill();
   }
   ctx.drawImage(top.c, 0, 0);
   // Lit from behind: a warm bloom over it all.

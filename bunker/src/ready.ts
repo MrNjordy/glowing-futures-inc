@@ -1,3 +1,4 @@
+import { staffLook } from './season';
 import type Phaser from 'phaser';
 import { bodyKey, retain } from './appearance';
 import { buildDweller, Dweller, paintUniform } from './dweller';
@@ -16,7 +17,8 @@ const FREE = 45; // ms
 function* draw(scene: Phaser.Scene): Generator<void, void> {
   // An owner that never leaves, so nothing it holds is ever let go.
   const always = { textures: scene.textures, events: { once() {} } } as unknown as Phaser.Scene;
-  for (const { profile } of shift) {
+  for (const assignment of shift) {
+    const profile = staffLook(assignment.profile);
     yield* paintUniform(scene, profile);
     if (!phone) continue;
     const meta = buildDweller(scene, 'hybrid', profile);

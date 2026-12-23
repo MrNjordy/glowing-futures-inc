@@ -78,7 +78,7 @@ export function preloadDoris(scene: Phaser.Scene) {
 export function* buildCast(scene: Phaser.Scene, spec: CastSpec): Generator<void, Built> {
   // The walk study and the three desk poses use the same garment mesh.
   // Keep the procedural body for legacy mode and failed asset loads.
-  const dressed = spec === DORIS && relaxed && scene.textures.exists(deskKey);
+  const dressed = (spec === DORIS || spec === winterDoris) && relaxed && scene.textures.exists(deskKey);
   const bw = dressed ? 152 : 64 * RES, bh = dressed ? 184 : 120 * RES;
   const feetY = dressed ? 144 : bh - 4 * RES;
   const hw = 80 * RES, hh = 82 * RES, neckY = hh - 14 * RES;
@@ -329,4 +329,34 @@ export const DORIS: CastSpec = {
       },
     },
   }],
+};
+
+// The Christmas brim replaces the scarf at the hairline. Keep the nape curls.
+export const winterCap: Layer = {
+  part: 'head',
+  shapes: () => {
+    const felt = hex('#d52e24'), fur = hex('#fff0d3');
+    return [
+      { c: [0, 43, -1], r: [22, 14, 22], base: felt },
+      { c: [6, 51, -1], r: [15, 10, 15], base: felt },
+      { c: [17, 49, 2], r: [10, 8, 9], base: felt },
+      { c: [0, 36, 0], r: [24, 6, 25], base: fur },
+      { c: [25, 40, 8], r: [6.5, 6.5, 6.5], base: fur },
+    ];
+  },
+};
+
+export const winterDoris: CastSpec = {
+  ...DORIS, name: 'doris-winter',
+  hair: {
+    ...DORIS.hair,
+    shapes: pose => [
+      ...DORIS.hair.shapes!(pose).filter(s => s.c[1] < CY),
+      // A little auburn curl visible under either end of the brim.
+      ...[-1, 1].map((s): LayerShape => ({
+        c: [s * 15, 31, 14], r: [6, 7, 6], base: HAIR, shade: curl(s),
+      })),
+    ],
+  },
+  accessories: [winterCap],
 };

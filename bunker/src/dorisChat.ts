@@ -1,6 +1,6 @@
 import type { BunkerScene } from './BunkerScene';
 import { conversation } from './dorisConversation';
-import { audio } from './sound';
+import { audio, environment } from './sound';
 import { iso } from './iso';
 import './dorisChat.css';
 
@@ -30,7 +30,7 @@ function tick() {
   tone.frequency.exponentialRampToValueAtTime(260, now + .025);
   gain.gain.setValueAtTime(.024, now);
   gain.gain.exponentialRampToValueAtTime(.0001, now + .028);
-  tone.connect(gain).connect(ctx.destination);
+  tone.connect(gain).connect(environment(ctx));
   tone.start(now);
   tone.stop(now + .03);
 }

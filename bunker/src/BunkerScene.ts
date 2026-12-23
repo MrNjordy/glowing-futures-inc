@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
-import { chatShot, composeShot } from './dorisChat';
+import { listen, enterSound, leaveSound } from './sound';
+import { chatShot, composeShot, talking } from './dorisChat';
 import { RoomCrew } from './lobbyCrew';
 import { shared, type Crew } from './net/seam';
+import type { Seat } from './seats';
 import { blankDoris, callCrew } from './later';
 import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, grid, iso } from './iso';
@@ -241,6 +243,7 @@ export class BunkerScene extends Phaser.Scene {
     // What this room draws and animates is its own: dropped when the room is freed (what was
     // loaded from files stays, for the next visit).
     this.events.once('shutdown', () => {
+      leaveSound(this.life);
       this.ending.abort();
       this.hud.remove();
       this.scale.off('resize', this.fitCamera, this);
@@ -317,6 +320,7 @@ export class BunkerScene extends Phaser.Scene {
 
   /** He's in this room now: its name, its light on the screen's edges, its tags. */
   private goLive() {
+    enterSound(this.room.id, this.life);
     const vignette = document.getElementById('vignette');
     if (vignette) vignette.style.opacity = String(this.room.look.vignette);
     showRoomName(this.room.name);
@@ -410,11 +414,11 @@ export class BunkerScene extends Phaser.Scene {
     return (manifest?.posters ?? []).filter((p) => this.textures.exists(posterKey(p))).sort((a, b) => b.date.localeCompare(a.date));
   }
 
-  /** The Company Notice Board, carrying the newest poster (readable with E). */
-  hangNoticeBoard(wall: 'ne' | 'nw', at: number, up: number) {
-    const newest = this.allPosters()[0] ?? null;
+  /** The Company Notice Board, carrying the newest poster (readable with E). `not`: a group that belongs elsewhere (adverts). */
+  hangNoticeBoard(wall: 'ne' | 'nw', at: number, up: number, o: { tiles?: number; not?: string } = {}) {
+    const all = this.allPosters(), newest = all.find((p) => p.group !== o.not) ?? all[0] ?? null;
     const key = wall === 'ne' ? 'noticeBoard' : 'noticeBoardNW';
-    makeNoticeBoard(this, newest && posterKey(newest), wall, key);
+    makeNoticeBoard(this, newest && posterKey(newest), wall, key, o.tiles);
     const img = this.onWall(key, wall, at, up);
     if (newest) { this.postersUsed.add(newest.id); this.groupsShown.add(newest.group); this.addNotice(img, wall, at, newest, 'Notice board'); }
     return img;
@@ -425,7 +429,7 @@ export class BunkerScene extends Phaser.Scene {
    * one from `want`'s group if asked, else from a group not on show yet if it can.
    * Without the manifest, a code-drawn one.
    */
-  hangPoster(wall: 'ne' | 'nw', at: number, up: number, tiles: number, o: { fallback: string; want?: string }) {
+  hangPoster(wall: 'ne' | 'nw', at: number, up: number, tiles: number, o: { fallback: string; want?: string; spot?: { x: number; y: number } }) {
     const pool = shuffle(this.allPosters().filter((p) => !this.postersUsed.has(p.id)));
     const p = (o.want && pool.find((q) => q.group === o.want)) || pool.find((q) => !this.groupsShown.has(q.group)) || pool[0];
     if (!p) return this.onWall(fallbackPoster(o.fallback, wall), wall, at, up);
@@ -433,19 +437,43 @@ export class BunkerScene extends Phaser.Scene {
     const key = `wall:${this.room.id}:${p.id}`;
     makePosterDecal(this, key, posterKey(p), wall, tiles);
     const img = this.onWall(key, wall, at, up);
-    this.addNotice(img, wall, at, p, 'Poster');
+    this.addNotice(img, wall, at, p, 'Poster', o.spot);
     return img;
   }
 
   /** A poster or the notice board: walk up, E (or a click) to read it full size. */
-  private addNotice(img: Phaser.GameObjects.Image, wall: 'ne' | 'nw', at: number, poster: Poster, name: string) {
-    const spot = wall === 'ne' ? { x: at, y: 0.8 } : { x: 0.8, y: at };
+  private addNotice(img: Phaser.GameObjects.Image, wall: 'ne' | 'nw', at: number, poster: Poster, name: string, stand?: { x: number; y: number }) {
+    const spot = stand ?? (wall === 'ne' ? { x: at, y: 0.8 } : { x: 0.8, y: at });
     this.interact.add({
       name, kind: 'object', shapes: [img], spot: () => spot, reach: 1.3,
       prompt: () => name === 'Poster' ? 'E · Read poster' : 'E · Read notice',
       use: () => { this.path = []; this.face = wall === 'ne' ? 'NE' : 'NW'; openNotice(poster); },
     });
   }
+
+  /** Where he's sitting, if he is. He still stands at its spot as far as walking goes: any step gets him up. */
+  private seat?: Seat;
+  /**
+   * Something to sit on: E (or a click, or a tap) sits him down on the nearest place, E
+   * again or walking off gets him up. Not in the shared bunker, which doesn't know of it yet.
+   */
+  addSeats(name: string, shapes: Phaser.GameObjects.Image[], spot: { x: number; y: number }, seats: Seat[], allowed = () => true) {
+    if (shared || !AS_DWELLER) return;
+    const mine = () => !!this.seat && seats.includes(this.seat);
+    this.interact.add({
+      name, kind: 'object', shapes, reach: 0.8, spot: () => mine() ? this.pos : spot,
+      available: () => mine() || (!this.seat && allowed()), quiet: mine,
+      prompt: () => mine() ? 'E · Stand up' : 'E · Sit down', verb: () => mine() ? 'Stand' : 'Sit',
+      use: () => { this.path = []; const far = (s: Seat) => Math.hypot(s.x - this.pos.x, s.y - this.pos.y); this.seat = mine() ? undefined : [...seats].sort((a, b) => far(a) - far(b))[0]; },
+    });
+  }
+
+  /** Him, as he's drawn (none with the older figures). */
+  get me() { return AS_DWELLER ? this.roomDweller : undefined; }
+  /** Whether he's sitting on something. */
+  get sitting() { return !!this.seat; }
+  /** Seconds he's been dancing, or 0. Any step, a seat or a second E stops him. */
+  dancing = 0;
 
   /** Where he stands, in tiles. */
   get here() { return this.pos; }
@@ -562,6 +590,7 @@ export class BunkerScene extends Phaser.Scene {
     const add = (v: Variant | 'toon' = ROOM_VARIANT) => { const m = all[v] ?? all[ROOM_VARIANT]!, d = new Dweller(this, m); d.snap = (x, y) => this.snap(x, y); this.dwellers.push(d); this.unfiltered.push(d.bubble); this.props.push(...d.sprites); return d; };
     if (COMPARE && pixel && spot) return this.buildCompare(add);
     const d = this.roomDweller = add();
+    d.onPart = (s) => this.flat(s);
     if (AS_DWELLER) {
       // You play him: our pixel player steps aside.
       for (const o of [this.player, this.rim, this.contact, this.shadow]) o.setVisible(false);
@@ -611,7 +640,7 @@ export class BunkerScene extends Phaser.Scene {
     const d = this.roomDweller;
     if (d && AS_DWELLER) {
       const s = iso(this.pos.x, this.pos.y);
-      d.walking = moving; d.pace = stick.pace || 1; d.facing = this.face as Dir;
+      d.walking = moving; d.pace = stick.pace || 1; d.facing = this.seat?.face ?? this.face as Dir; d.seat = this.seat;
       // (Over the picture that fades as the room lights up.)
       d.place(s.x, s.y, this.pos.x + this.pos.y + (this.entering && this.entering < 0.6 ? 8100 : 0));
     } else if (d && this.room.dwellerSpot) {
@@ -623,7 +652,11 @@ export class BunkerScene extends Phaser.Scene {
       if (dist < 1.3 && !this.greeted) { this.greeted = true; d.emote(Math.random() < 0.5 ? 'heart' : 'bang'); }
       if (dist > 2) this.greeted = false;
     }
+    // Dancing: a turn on every beat, and a hop.
+    const steps = ['S', 'SE', 'S', 'SW', 'E', 'N', 'W', 'S'] as const, beat = 0.46;
+    if (d && this.dancing) { this.dancing += dt; d.facing = steps[Math.floor(this.dancing / beat) % steps.length]; }
     for (const dw of this.dwellers) dw.update(dt);
+    if (d && this.dancing) { const up = Math.abs(Math.sin(this.dancing / beat * Math.PI)) * 9; for (const s of d.sprites) s.y -= up; }
   }
 
   /** ?lineup: every hairdo standing in a row, to pick one. */
@@ -942,6 +975,8 @@ export class BunkerScene extends Phaser.Scene {
     }
     if (thumb) { const g = grid(stick.x, stick.y); mx = g.gx; my = g.gy; }
     const len = Math.hypot(mx, my);
+    if (len || this.hold) this.seat = undefined;
+    if (len || this.hold || this.seat) this.dancing = 0;
     if (len) {
       const step = (SPEED * dt) / len;
       const px = this.pos.x, py = this.pos.y;
@@ -977,8 +1012,9 @@ export class BunkerScene extends Phaser.Scene {
     this.placePlayer();
     if (this.follow) { const s = iso(this.pos.x, this.pos.y); this.follow.setPosition(s.x, s.y - 70); }
     this.updateDwellers(dt, !!len);
+    listen(this.room.id, this.pos, talking(this), !!this.seat);
     this.content.update?.(dt, time, this.pos);
-    this.cover.update(dt, this.pos, this.hold);
+    this.cover.update(dt, this.pos, this.hold || !!this.seat);
     this.followCamera(dt);
     this.updateOccluders();
 

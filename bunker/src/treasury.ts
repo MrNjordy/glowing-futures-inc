@@ -1,3 +1,4 @@
+import { sheen } from './vaultThings';
 import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
 import { C, text } from './decor';
@@ -5,9 +6,9 @@ import { type Pt, box, canvas, onFront, poly, put, rng, standing } from './draw'
 import { HH, HW, iso } from './iso';
 import { bottleCap } from './mine';
 import { onHappening, panel, service } from './site';
-import { audio, soundOn } from './sound';
+import { audio, masterOutput, soundOn, vaultSound } from './sound';
 
-// The treasury desk in the Vault, on the clear floor by the way in from the Pension Office: where
+// The treasury desk in the Vault, against the back wall, facing the way in from the Pension Office: where
 // the company's holdings are read, its auctions filled and its upkeep run. This file is only how it
 // looks and how it reacts; what it does is one line, service('vault'), and the website opens the
 // desk's screen over the room (website/bunker-entrance.js).
@@ -17,10 +18,11 @@ import { audio, soundOn } from './sound';
 // one pan and bottle caps in the other. When something goes through, the balance tips and settles,
 // the boxes light up from inside and the coins ring.
 //
-// It keeps clear of the staff's way (from the east door along gy 6), and out from behind the door's frame.
+// It keeps well clear of the staff's way (from the east door along gy 6), and on the screen it stands
+// between the THINKING MACHINES column and the door's frame, touching neither.
 
 /** Where it stands and the ground it covers, in tiles; he stands at `spot`, in front of it. */
-export const TREASURY = { gx: 11.05, gy: 3.1, w: 2.6, h: 0.9, spot: { x: 12.25, y: 4.95 } };
+export const TREASURY = { gx: 10.1, gy: 0.45, w: 2.6, h: 0.9, spot: { x: 11.4, y: 2.3 } };
 const TOP = 58, TALL = 160, PAD = 14, FT = 70;
 const POST = { u: 1.92, v: 0.42, z: TOP + 74 }, ARM = 0.5, DROP = 40;
 const DIAL = { u: 0.5, v: 0.4, z: TOP + 34, r: 23 };
@@ -34,6 +36,9 @@ function paintDesk() {
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); for (const p of [P(0, h), P(w + 0.1, 0.1), P(w + 0.12, h + 0.12), P(0.05, h + 0.14)]) ctx.lineTo(...p); ctx.fill();
   box(ctx, P, 0.05, 0.05, w - 0.05, h - 0.05, 0, 7, ['#1a2322', '#141c1c', '#0c1212']);
   box(ctx, P, 0, 0, w, h, 7, TOP - 5, ['#56706a', '#33504a', '#1f3430']);
+  const side = (v: number, z: number) => P(w, v, z);
+  poly(ctx, [side(0.06, 11), side(h - 0.06, 11), side(h - 0.06, 49), side(0.06, 49)], '#101e1c');
+  poly(ctx, [side(0.09, 12), side(h - 0.09, 12), side(h - 0.09, 46), side(0.09, 46)], '#304842');
   // Its front: the gold stripe, and boxes like the ones in the walls, each with its number and its lock.
   onFront(ctx, P, h, () => {
     const g = ctx.createLinearGradient(0, -TOP + 6, 0, -TOP + 13); g.addColorStop(0, '#ffd880'); g.addColorStop(0.5, C.gold); g.addColorStop(1, '#a8701e');
@@ -45,7 +50,7 @@ function paintDesk() {
       ctx.fillStyle = 'rgba(225,250,240,.35)'; ctx.fillRect(x + 1, y + 1, bw - 3, 1.4); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x + 1, y + 13.4, bw - 3, 1.6);
       ctx.fillStyle = '#d8b060'; ctx.fillRect(x + 3, y + 4, 9, 6); text(ctx, String(n), x + 7.5, y + 7.3, 4.5, '#2a1a08'); ctx.beginPath(); ctx.arc(x + bw - 7, y + 8, 2.6, 0, 7); ctx.fill();
     }
-    const px = 4 + 2 * bw + 1; ctx.fillStyle = '#2a1a08'; ctx.fillRect(px, -TOP + 16, bw * 3 - 3, 33); ctx.fillStyle = '#d2a03e'; ctx.fillRect(px + 2, -TOP + 18, bw * 3 - 7, 29);
+    const px = 4 + 2 * bw + 1; ctx.fillStyle = '#2a1a08'; ctx.fillRect(px, -TOP + 16, bw * 3 - 3, 33); ctx.fillStyle = sheen(ctx, px, -40, 67, 13, '#b87926', '#ffe08b', '#d59a3e'); ctx.fillRect(px + 2, -TOP + 18, bw * 3 - 7, 29);
     ctx.strokeStyle = '#7a5418'; ctx.lineWidth = 1; ctx.strokeRect(px + 4, -TOP + 20, bw * 3 - 11, 25);
     text(ctx, 'TREASURY', wide / 2, -TOP + 28, 13, '#2a1a08'); text(ctx, 'EVERYTHING IS COUNTED', wide / 2, -TOP + 39, 6, '#4a2e0c');
   });
@@ -61,6 +66,9 @@ function paintDesk() {
   onFront(ctx, P, DIAL.v, () => {
     const x = DIAL.u * FT, y = -DIAL.z, r = DIAL.r, ring = (d: number, rr: number, col: string) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x + d, y + d * 0.4, rr, 0, 7); ctx.fill(); };
     ring(4, r + 4, '#5a3c10'); ring(0, r + 4, '#d8a848'); ring(0, r + 1, '#6e4a16'); ring(0, r, '#f4ead0');
+    ctx.strokeStyle = '#fff0ae'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(x, y, r + 3, 3.2, 5.5); ctx.stroke();
+    ctx.fillStyle = sheen(ctx, x, y - r, 4, 2 * r, '#b09864', '#fff4cf', '#e4ca93');
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
     ctx.strokeStyle = '#6fae3a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, r - 4, 0.15, 0.9); ctx.stroke(); // where it's a bargain
     ctx.fillStyle = '#12302c'; for (let k = 0; k <= 12; k++) { const a = Math.PI * 0.75 + (k / 12) * Math.PI * 1.5, l = k % 3 ? 2 : 4.5; ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillRect(r - 2 - l, -0.8, l, 1.6); ctx.restore(); }
     text(ctx, 'GOING', x, y + 10, 7, C.red);
@@ -88,8 +96,8 @@ function paintBalance(a: number) {
   const end = (k: number): Pt => [B.x + k * Math.cos(a) * ARM * HW, B.y + k * Math.cos(a) * ARM * HH + k * Math.sin(a) * ARM * FT];
   const pan = (k: number) => {
     const [x, y] = end(k), py = y + DROP;
-    ctx.strokeStyle = '#a87c30'; ctx.lineWidth = 1; ctx.beginPath(); for (const d of [-17, 0, 17]) { ctx.moveTo(x, y); ctx.lineTo(x + d, py + (d ? 0 : 5)); } ctx.stroke();
-    ctx.fillStyle = '#6e4a16'; ctx.beginPath(); ctx.ellipse(x, py + 2, 19, 10.5, 0, 0, Math.PI); ctx.fill(); ctx.fillStyle = '#c0902e'; ctx.beginPath(); ctx.ellipse(x, py, 19, 8, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#8a6420'; ctx.beginPath(); ctx.ellipse(x, py + 0.6, 16, 6, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#f3cc74'; ctx.lineWidth = 1.4; ctx.beginPath(); for (const d of [-17, 0, 17]) { ctx.moveTo(x, y); ctx.lineTo(x + d, py + (d ? 0 : 5)); } ctx.stroke();
+    ctx.fillStyle = sheen(ctx, x - 19, py, 38, 0, '#68411a', '#ffdb81', '#b27520', '#573514'); ctx.beginPath(); ctx.ellipse(x, py + 2, 19, 10.5, 0, 0, Math.PI); ctx.fill(); ctx.fillStyle = '#ffe496'; ctx.beginPath(); ctx.ellipse(x, py, 19, 8, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#8a6420'; ctx.beginPath(); ctx.ellipse(x, py + 0.6, 16, 6, 0, 0, 7); ctx.fill();
     if (k < 0) { // the gold bar
       poly(ctx, [[x - 12, py - 1], [x + 5, py + 4], [x + 5, py - 4], [x - 9, py - 8]], '#c88f20'); poly(ctx, [[x + 5, py + 4], [x + 13, py], [x + 11, py - 7], [x + 5, py - 4]], '#8a5c10'); poly(ctx, [[x - 9, py - 8], [x + 5, py - 4], [x + 11, py - 7], [x - 3, py - 11]], '#ffe08a');
     } else for (const [dx, dy, gold] of [[-7, 0, 1], [6, 1, 0], [0, -3, 1], [-4, -6, 0], [4, -7, 1]] as const) bottleCap(ctx, x + dx, py + dy, 5.5, !!gold, dx, 0.55);
@@ -118,23 +126,23 @@ export class TreasuryDesk {
     const { gx, gy, w, h, spot } = TREASURY;
     const s = paintDesk(); put(scene, 'vaultDesk', s.c); put(scene, 'vaultNeedle', paintNeedle());
     for (let k = 0; k < TILTS; k++) put(scene, 'vaultBal' + k, paintBalance((k / (TILTS - 1) * 2 - 1) * MOST));
-    const body = scene.prop('vaultDesk', gx, gy, w, h, { dy: PAD, solid: true });
+    const body = scene.prop('vaultDesk', gx, gy, w, h, { dy: PAD, solid: true, depth: gx + gy + 1.15 });
     const on = (u: number, v: number, z: number) => { const p = iso(gx + u, gy + v); return { x: p.x, y: p.y - z }; };
     const post = on(POST.u, POST.v, POST.z + 4), dial = on(DIAL.u, DIAL.v, DIAL.z), front = on(w / 2, h, 26);
     this.balance = scene.add.image(post.x, post.y, 'vaultBal6').setOrigin(B.x / B.w, B.y / B.h).setDepth(body.depth + 0.002).setPipeline('Light2D');
     this.needle = scene.add.image(dial.x, dial.y, 'vaultNeedle').setDepth(body.depth + 0.002).setPipeline('Light2D');
     this.glow = scene.add.image(front.x, front.y, 'glow').setTint(0xffc850).setBlendMode(Phaser.BlendModes.ADD).setScale(1.5, 0.9).setAlpha(0).setDepth(body.depth + 0.003);
-    scene.addLamp(on(1.3, 0.4, 150), iso(gx + 1.3, gy + h + 0.5), 0xffd890, { radius: 270, intensity: 0.75, pool: 1.1, poolAlpha: 0.1, halo: false, steady: true });
+    scene.addLamp(on(1.3, 0.4, 150), iso(gx + 1.3, gy + h + 0.5), 0xffd890, { radius: 270, intensity: 0.42, pool: 1.1, poolAlpha: 0.06, halo: false, steady: true });
     scene.interact.add({
       name: 'Treasury Desk', kind: 'object', shapes: [body], reach: 1.4, spot: () => spot,
-      prompt: () => 'E · See to the treasury', verb: () => 'Vault', use: () => service('vault'),
+      prompt: () => 'E · See to the treasury', verb: () => 'Vault', use: () => { vaultSound()?.desk(); service('vault'); },
     });
     onHappening((what) => { if (what.startsWith('vault')) { this.t = 0; count(); } }, scene.life);
   }
 
   update(dt: number, time: number) {
     // Opened from the Service Desk, or from an address: he's put in front of it.
-    if (panel.service === 'vault' && !this.scene.hold && this.scene.distanceTo(TREASURY.spot) > 1.8) this.scene.place(TREASURY.spot, 'NW');
+    if (panel.service === 'vault' && !this.scene.hold && this.scene.distanceTo(TREASURY.spot) > 1.8) this.scene.place(TREASURY.spot, 'NE');
     if (this.t >= 0 && (this.t += dt) > 5) this.t = -1;
     const t = this.t, tip = t < 0 ? 0 : 0.95 * Math.exp(-t * 0.9) * Math.sin(t * 5), a = tip + 0.12 * Math.sin(time / 1700);
     this.balance.setTexture('vaultBal' + Math.round((Phaser.Math.Clamp(a, -1, 1) + 1) / 2 * (TILTS - 1)));
@@ -150,7 +158,7 @@ function count() {
   const note = (type: OscillatorType, f: number, at: number, len: number, vol: number) => {
     const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain();
     o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    o.connect(g).connect(a.destination); o.start(t); o.stop(t + len + 0.02);
+    o.connect(g).connect(masterOutput(a)); o.start(t); o.stop(t + len + 0.02);
   };
   note('triangle', 210, 0, 0.09, 0.14); note('sine', 105, 0, 0.12, 0.14);
   for (let k = 0; k < 7; k++) { const f = 2300 + ((k * 397) % 1300), at = 0.28 + k * 0.11 + ((k * 7) % 3) * 0.02; note('sine', f, at, 0.35, 0.03); note('sine', f * 2.4, at, 0.16, 0.012); }

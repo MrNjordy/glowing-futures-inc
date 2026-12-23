@@ -138,7 +138,7 @@ async function bonds(req, env) {
 // /employee: the employee each wallet keeps (name, occupation, looks), so a player finds them again on any device. Kept in the
 // Cloudflare KV namespace bound as EMPLOYEES, one per wallet, readable by anyone like the names on the terminal. Writing one takes
 // the wallet's signature over exactly what is kept (employeeText, the same in bunker-entrance.js), and never an older save over a newer.
-const LOOKS = { face: 3, skin: 6, hair: 8, colour: 8, eyes: 3, eyeColour: 4, brow: 3, nose: 3, age: 3, facial: 3, glasses: 4, hat: 4, build: 3, height: 3, outfit: 4, fabric: 8, trim: 5, boots: 4, walk: 4, idle: 3, mood: 3 };
+const LOOKS = { face: 3, skin: 6, hair: 8, colour: 8, eyes: 3, eyeColour: 4, brow: 3, nose: 3, age: 3, facial: 3, glasses: 4, hat: 5, build: 3, height: 3, outfit: 4, fabric: 8, trim: 5, boots: 4, walk: 4, idle: 3, mood: 3 };
 const employeeText = (wallet, e) => ["Glowing Futures Inc. (glowingfutures.xyz)", "Keep my employee with this wallet. This is free and sends no transaction.", "",
   "Wallet: " + wallet, "Name: " + e.name, "Occupation: " + e.job, "Looks: " + Object.keys(LOOKS).map(k => e.traits[k]).join("-"), "Employee: " + e.id, "Saved: " + new Date(e.at).toISOString()].join("\n");
 const plain = (s, max) => typeof s === "string" && s.length > 0 && s.length <= max && s === s.trim() && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(s);

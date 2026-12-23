@@ -1,7 +1,7 @@
 import { C, text } from './decor';
 import { FLOORS, PLACES, ROOMS, type Place, doorsOf, sizeOf } from './rooms';
 import { isSmall } from './screen';
-import { goTo, inTransit, roomHere } from './world';
+import { goTo, inTransit, isHidden, roomHere } from './world';
 import { isNoticeOpen } from './posters';
 
 // The shelter map: a real floor plan, drawn from the layout (FLOORS and PLACES in
@@ -29,7 +29,7 @@ const MARKS: Record<string, (c: Ctx) => void> = {
   vault: (c) => { c.strokeRect(1.2, 1.2, 14.6, 9.6); },
   mine: (c) => { for (const y of [9.6, 10.3]) line(c, 0, y, 12, y); for (let x = 0.5; x < 12; x += 1) line(c, x, 9.3, x, 10.6); },
   rail: (c) => { for (const y of [1.15, 1.85]) line(c, 0, y, 10, y); for (let x = 0.5; x < 10; x += 1) line(c, x, 0.85, x, 2.15); },
-  hydroponics: (c) => { for (const y of [2.75, 4.95, 7.15]) for (const x of [4.1, 9.3]) c.strokeRect(x, y, 4.2, 0.85); },
+  hydroponics: (c) => { for (const y of [2.75, 4.95, 7.15]) for (const x of y > 7 ? [9.3] : [4.1, 9.3]) c.strokeRect(x, y, 4.2, 0.85); },
   reactor: (c) => { for (const [x, y, r] of [[7.3, 8, 2.45], [7.3, 8, 1], [12.1, 10.9, 1.15]]) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke(); } },
   cooling: (c) => { for (const y of [0.35, 0.75]) line(c, 3.3, y, 16, y); c.strokeRect(7.9, 1, 2, 1.6); },
 };
@@ -101,6 +101,7 @@ let wired = false;
 export function openMap(here: string) {
   const el = view(), plan = el.querySelector('.plan')!, small = isSmall(); let n = 0;
   plan.replaceChildren();
+  if (isHidden(here)) { const e = make('div', 'sealed', 'YOU ARE NOT HERE'); e.style.cssText = 'text-align:center;margin:0 0 10px'; plan.append(e); }
   for (const fl of FLOORS) {
     const floor = make('div', 'floor'), places = on(fl.n);
     floor.append(make('div', 'flabel', `LEVEL ${fl.n} · ${fl.name}`)); plan.append(floor);

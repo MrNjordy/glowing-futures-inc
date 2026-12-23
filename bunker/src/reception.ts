@@ -1,4 +1,5 @@
 import { openChat, talking } from './dorisChat';
+import type { Atmosphere } from './atmosphere';
 import Phaser from 'phaser';
 import { C, text } from './decor';
 import { type Pt, box, poly, put, rng, standing } from './draw';
@@ -7,7 +8,7 @@ import { type Built, Castmember, DORIS } from './cast';
 import type { BunkerScene } from './BunkerScene';
 import { desk as DORIS_AT, startRounds, type DorisRounds } from './doris';
 import { walkKey } from './dorisView';
-import { audio } from './sound';
+import { audio, environment, lobbySound } from './sound';
 import { placeSpeech } from './screen';
 import { shared, type Desk } from './net/seam';
 
@@ -59,7 +60,11 @@ function paintDesk(rand: () => number) {
     band(0, 4, '#1a2724', 1, -0.04);                 // the kick plinth, set back
     band(4, Z - 3, '#2f7a6c');                        // teal front
     if (i % 4 === 0) band(6, Z - 5, '#285f55', 1);    // fluting
+    band(Z - 8, Z - 3, '#143f38', 1);
+    band(Z - 8, Z - 7, '#77aea0');
+    band(19, 21, '#4c3014');
     band(20, 24, C.gold, 1.05);                       // the gold stripe
+    band(23, 24, '#ffe9a6');
     band(9, 10, '#c9d3d0', 1.15);                     // chrome
     band(Z - 3, Z, '#d6dfdc', 1.2);                   // chrome trim under the top
   }
@@ -79,18 +84,28 @@ function paintDesk(rand: () => number) {
     ctx.fillStyle = 'rgba(190,200,196,0.55)'; ctx.fillRect(x, y, 1.5 + rand() * 2, 1 + rand());
   }
   // The top: worn wood with a dark edge, lighter where hands rest.
-  const top = (z: number, out = 0.04) => {
-    const pts: Pt[] = [];
-    for (let i = 0; i <= N; i++) { const v = (i / N) * DESK.fh; pts.push(P(front(v) + out, v, z)); }
-    for (let i = N; i >= 0; i--) { const v = (i / N) * DESK.fh; pts.push(P(back(v) - 0.02, v, z)); }
-    return pts;
-  };
+  // Leave full-depth shelves under the switchboard and both standards. Scoop
+  // the middle back to Doris's waist, keeping a margin under the papers.
+  const inner: Pt[] = [];
+  for (let i = 0; i <= N; i++) {
+    const v = i / N * DESK.fh;
+    const t = Math.max(0, Math.min(1, (v - .77) / .58, (2.12 - v) / .48));
+    inner.push(P(.04 + .30 * t * t * (3 - 2*t), v, Z + 4));
+  }
+  const top: Pt[] = [];
+  for (let i = 0; i <= N; i++) {
+    const v = i / N * DESK.fh;
+    top.push(P(front(v) + .04, v, Z + 4));
+  }
+  for (let i = N; i >= 0; i--) top.push(inner[i]);
   for (let i = 0; i < N; i++) {
     const v0 = (i / N) * DESK.fh, v1 = ((i + 1) / N) * DESK.fh;
     poly(ctx, [P(front(v0) + 0.04, v0, Z), P(front(v1) + 0.04, v1, Z), P(front(v1) + 0.04, v1, Z + 4), P(front(v0) + 0.04, v0, Z + 4)], '#5a361c');
   }
-  poly(ctx, top(Z + 4), '#93603a');
-  ctx.save(); ctx.beginPath(); for (const [x, y] of top(Z + 4)) ctx.lineTo(x, y); ctx.closePath(); ctx.clip();
+  poly(ctx, top, '#93603a');
+  ctx.strokeStyle = '#582e19'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); for (const p of inner) ctx.lineTo(...p); ctx.stroke();
+  ctx.save(); ctx.beginPath(); for (const [x, y] of top) ctx.lineTo(x, y); ctx.closePath(); ctx.clip();
   for (let n = 0; n < 34; n++) { // grain along its length
     const u = 0.15 + rand() * 0.85, v = rand() * DESK.fh, [x, y] = P(u, v, Z + 4);
     ctx.strokeStyle = rand() < 0.5 ? 'rgba(70,40,20,0.35)' : 'rgba(190,130,80,0.25)'; ctx.lineWidth = 1;
@@ -105,28 +120,62 @@ function paintDesk(rand: () => number) {
   ctx.beginPath(); for (let i = 0; i <= N; i++) { const v = (i / N) * DESK.fh; ctx.lineTo(...P(front(v) + 0.04, v, Z + 4)); } ctx.stroke();
 
   const T = Z + 4; // things on the desk stand on its top
-  // The sign on two chrome posts behind her: RECEPTION.
-  for (const v of [0.45, 2.15]) {
-    const [x0, y0] = P(0.16, v, T), [x1, y1] = P(0.16, v, 158);
-    ctx.strokeStyle = '#9aa7a4'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0 - 1, y0); ctx.lineTo(x1 - 1, y1); ctx.stroke();
+  // A stepped enamel lightbox on chrome standards, bolted through the worktop.
+  const contact = (u: number, v: number, rx: number, ry: number) => {
+    const [x,y] = P(u,v,T);
+    ctx.fillStyle = 'rgba(36,15,6,.49)'; ctx.beginPath();
+    ctx.ellipse(x+1,y+1,rx,ry,-.2,0,Math.PI*2); ctx.fill();
+  };
+  for (const v of [.45,2.15]) {
+    const [x,y] = P(.16,v,T), [,head] = P(.16,v,160);
+    contact(.16,v,7,4);
+    const steel = ctx.createLinearGradient(x-2.5,0,x+2.5,0);
+    steel.addColorStop(0,'#354f49'); steel.addColorStop(.32,'#fff2c9'); steel.addColorStop(1,'#576960');
+    ctx.fillStyle = steel; ctx.fillRect(x-2.5,head,5,y-head);
+    for (const h of [0,4,y-head-4]) {
+      ctx.fillStyle = '#49301a'; ctx.beginPath(); ctx.ellipse(x,y-h,6,3,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = C.gold; ctx.beginPath(); ctx.ellipse(x,y-h-1,5,2,0,0,Math.PI*2); ctx.fill();
+    }
   }
-  onUFace(ctx, P, 0.16, 2.4, 186, () => { // high enough to clear her hair
-    const w = 2.0 * FT * 1.0 + 6, h = 30;
-    ctx.fillStyle = '#5a3a1c'; ctx.fillRect(-2, -2, w + 4, h + 4);
-    ctx.fillStyle = C.teal; ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = C.gold; ctx.lineWidth = 2; ctx.strokeRect(3, 3, w - 6, h - 6);
-    text(ctx, 'RECEPTION', w / 2, h / 2 + 1, 17, C.cream);
-    ctx.fillStyle = 'rgba(140,66,24,0.5)'; ctx.fillRect(w - 12, h - 6, 6, 3); // a rust tear
+  onUFace(ctx,P,.16,2.52,191,() => {
+    const w = 2.44 * FT, m = w/2;
+    const panel = (x: number,y: number,width: number,h: number,r: number,col: string | CanvasGradient) => {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x,y,width,h,r); ctx.fill();
+    };
+    const brass = ctx.createLinearGradient(0,-4,0,39);
+    brass.addColorStop(0,'#fff1b2'); brass.addColorStop(.36,'#ca7c24');
+    brass.addColorStop(.7,'#ffe199'); brass.addColorStop(1,'#a7601f');
+    panel(-2,1,w+6,38,10,'#271b14');
+    panel(-2,-2,w+4,38,10,brass);
+    panel(0,0,w,34,8,'#092924');
+    panel(3,3,w-6,28,6,'#236457');
+    panel(4,5,w-8,25,5,C.teal);
+    for (const side of [-1,1]) {
+      const x = m + side*(m-14);
+      for (const j of [-1,0,1]) panel(x-(j ? 5 : 8),16+j*5,j ? 10 : 16,2,1,brass);
+    }
+    ctx.save(); ctx.shadowColor = '#ffc559'; ctx.shadowBlur = 4;
+    text(ctx,'RECEPTION',m,18,22,'#fff2c4'); ctx.restore();
+    // The company atom, with a small backlit crown above the lettering.
+    for (const [r,col] of [[12,'#392316'],[11,'#ffc557'],[9,C.teal]] as const) {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(m,-6,r,0,Math.PI*2); ctx.fill();
+    }
+    ctx.strokeStyle = '#ffe8a2'; ctx.lineWidth = 1;
+    for (const a of [0,Math.PI/3,-Math.PI/3]) {
+      ctx.beginPath(); ctx.ellipse(m,-6,7,2.7,a,0,Math.PI*2); ctx.stroke();
+    }
+    ctx.fillStyle = C.glow; ctx.beginPath(); ctx.arc(m,-6,2,0,Math.PI*2); ctx.fill();
   });
   // On the desk, back to front: the switchboard, the Geiger counter, papers, the bell and
   // the ticket dispenser.
+  box(ctx,P,.1,.18,.46,.77,T-.5,T+1,['#4e2a14','#311c13','#301812']);
   box(ctx, P, 0.12, 0.2, 0.42, 0.74, T, T + 20, ['#4a3a2c', '#3e3025', '#2c221a']);
   onUFace(ctx, P, 0.42, 0.72, T + 19, () => {
-    ctx.fillStyle = '#1c1612'; ctx.fillRect(3, 2, 38, 16);
+    ctx.fillStyle = '#aa733d'; ctx.beginPath(); ctx.roundRect(0,0,36,19,2); ctx.fill();
+    ctx.fillStyle = '#1c1612'; ctx.beginPath(); ctx.roundRect(1,1,34,17,2); ctx.fill();
     const jacks: [number, number][] = [];
     for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) {
-      const x = 6 + c * 6.2, y = 5 + r * 5;
+      const x = 4 + c * 5.5, y = 5 + r * 5;
       ctx.fillStyle = '#d6b060'; ctx.beginPath(); ctx.arc(x, y, 1.4, 0, Math.PI * 2); ctx.fill();
       jacks.push([x, y]);
     }
@@ -136,10 +185,11 @@ function paintDesk(rand: () => number) {
     [[0, 9], [3, 14], [5, 7], [10, 16], [12, 2]].forEach(([a, b], i) => {
       const [x0, y0] = jacks[a], [x1, y1] = jacks[b];
       ctx.strokeStyle = cols[i]; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.bezierCurveTo(x0, y0 + 16 + i * 3, x1, y1 + 16 + i * 2, x1, y1); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.bezierCurveTo(x0, y0 + 10 + i * 1.5, x1, y1 + 10 + i * 1.5, x1, y1); ctx.stroke();
     });
   });
   // The Geiger counter: a yellow case, a dial, a handle, the probe beside it.
+  contact(.64,1.14,16,10);
   box(ctx, P, 0.46, 0.96, 0.74, 1.26, T, T + 12, ['#e8b83a', '#d9a42a', '#a87818']);
   onUFace(ctx, P, 0.74, 1.24, T + 11, () => {
     ctx.fillStyle = '#f4ecd4'; ctx.beginPath(); ctx.arc(10, 5, 4.2, 0, Math.PI * 2); ctx.fill();
@@ -151,6 +201,7 @@ function paintDesk(rand: () => number) {
   { const [a, b] = [P(0.66, 1.3, T + 1.5), P(0.8, 1.42, T + 1.5)];
     ctx.strokeStyle = '#3a3a36'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.bezierCurveTo(a[0] - 6, a[1] - 2, a[0] - 4, a[1] - 9, ...P(0.6, 1.24, T + 4)); ctx.stroke(); }
+  contact(.58,1.7,19,11);
   // Papers: a stack, a little skewed, with a clip.
   for (let n = 0; n < 5; n++) {
     const d = (rand() - 0.5) * 0.04, z = T + n * 0.9;
@@ -159,6 +210,7 @@ function paintDesk(rand: () => number) {
   for (let l = 0; l < 4; l++) { const [a, b] = [P(0.44, 1.56 + l * 0.07, T + 4.6), P(0.68, 1.57 + l * 0.07, T + 4.6)];
     ctx.strokeStyle = 'rgba(60,60,70,0.4)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
   { const [x, y] = P(0.4, 1.52, T + 5); ctx.fillStyle = '#b8c2c0'; ctx.fillRect(x - 1, y - 3, 5, 3); }
+  contact(.72,2.12,11,5);
   // The brass bell.
   { const [x, y] = P(0.72, 2.12, T);
     ctx.fillStyle = '#3a2414'; ctx.beginPath(); ctx.ellipse(x, y, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
@@ -169,7 +221,15 @@ function paintDesk(rand: () => number) {
     ctx.fillStyle = 'rgba(255,250,220,0.8)'; ctx.fillRect(x - 4, y - 8, 2, 3);
     ctx.fillStyle = '#c99a3a'; ctx.fillRect(x - 1, y - 12, 2, 3); ctx.beginPath(); ctx.ellipse(x, y - 12, 2.5, 1.3, 0, 0, Math.PI * 2); ctx.fill(); }
   // The ticket dispenser and its card.
+  // A small bracket projects from the curve under the ticket machine.
+  box(ctx,P,.52,2.28,.94,2.54,T-5,T-1,['#774226','#472416','#452314']);
+  box(ctx,P,.52,2.28,.94,2.54,T-1,T,['#9b643b','#e5af60','#bb8241']);
+  contact(.81,2.4,9,6);
   box(ctx, P, 0.72, 2.3, 0.9, 2.5, T, T + 16, ['#e05a3e', '#c8432b', '#8e2c1e']);
+  onUFace(ctx,P,.9,2.5,T+16,() => {
+    ctx.fillStyle = '#58251b'; ctx.beginPath(); ctx.roundRect(1,4,12,5,2); ctx.fill();
+    ctx.fillStyle = '#ff9572'; ctx.fillRect(1,1,11,1);
+  });
   { const [x, y] = P(0.9, 2.42, T + 9); ctx.fillStyle = '#f4efe2'; ctx.fillRect(x - 1, y - 1, 5, 7); ctx.fillStyle = '#c8432b'; ctx.fillRect(x, y + 1, 3, 1); }
   { const [x0, y0] = P(0.8, 2.4, T + 16), [x1, y1] = P(0.8, 2.4, T + 24);
     ctx.strokeStyle = '#9aa7a4'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
@@ -235,7 +295,7 @@ export class Reception {
   private shown = 0;      // seconds left on the bubble
   private feet = iso(DORIS_AT.x, DORIS_AT.y);
 
-  constructor(private scene: BunkerScene, built: Built) {
+  constructor(private scene: BunkerScene, built: Built, air?: Atmosphere) {
     const rand = rng(31);
     const desk = paintDesk(rand);
     put(scene, 'lobbyDesk', desk.c);
@@ -247,6 +307,24 @@ export class Reception {
       const xr = k === 0 ? w : Math.round(ox + (0.5 - v0) * HW), xl = k === n - 1 ? 0 : Math.round(ox + (0.5 - v1) * HW);
       scene.add.image(at.x, at.y, 'lobbyDesk').setOrigin(ox / w, oy / h).setCrop(xl, 0, xr - xl, h)
         .setDepth(DESK.gx + 0.25 + DESK.gy + (v0 + v1) / 2).setPipeline('Light2D');
+    }
+    if (air) {
+      // Same origins and shear as the painted lightbox and the two pilot bulbs.
+      const centre = iso(DESK.gx+.16, DESK.gy+DESK.fh/2);
+      scene.add.image(centre.x,centre.y-173,'glow').setDepth(DESK.gx+DESK.gy+1.85)
+        .setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd98a).setAlpha(.19)
+        .setDisplaySize(154,38).setRotation(-Math.atan(K));
+      const board = iso(DESK.gx+.42,DESK.gy+.72);
+      for (const [i,colour] of [0xffda55,0xff5733].entries()) {
+        const offset = (5+i*5)*SX;
+        const light = scene.add.image(board.x+offset,board.y-DESK.z-3-offset*K,'glow')
+          .setDepth(DESK.gx+DESK.gy+1.1).setTint(colour).setBlendMode(Phaser.BlendModes.ADD)
+          .setDisplaySize(12,12).setAlpha(.06);
+        air.every(.8+i*1.4, 2+i, 5+i, () => {
+          lobbySound()?.relay();
+          scene.tweens.add({targets:light,alpha:.9,duration:140,hold:210,yoyo:true,ease:'Sine.inOut'});
+        });
+      }
     }
     // He can't walk into it, nor round behind it to her.
     scene.solids.push({ x0: DESK.gx, y0: DESK.gy, x1: DESK.gx + 0.68, y1: DESK.gy + DESK.fh });
@@ -315,7 +393,7 @@ export class Reception {
         tone.frequency.value = hz;
         gain.gain.setValueAtTime(.045, now);
         gain.gain.exponentialRampToValueAtTime(.0001, now+.75);
-        tone.connect(gain).connect(ctx.destination);
+        tone.connect(gain).connect(environment(ctx));
         tone.start(now); tone.stop(now+.8);
       }
     };
@@ -365,7 +443,9 @@ export class Reception {
     const who = shared ? shared.desk.visitor(me) : me;
     const close = Math.hypot(who.x - DORIS_AT.x, who.y - DORIS_AT.y) < 5;
     this.doris.lookAt(close ? iso(who.x, who.y) : null);
+    const previous = this.doris.body.frame.name;
     this.doris.update(dt, this.shown > 0);
+    if (previous !== this.doris.body.frame.name && Number(this.doris.body.frame.name) === 2) lobbySound()?.paper();
     if (this.shown > 0) {
       this.shown -= dt;
       if (this.shown <= 0 || Math.hypot(me.x - DORIS_AT.x, me.y - DORIS_AT.y) > 3.2) { this.shown = 0; this.bubble.hidden = true; }

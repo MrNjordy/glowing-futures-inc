@@ -1,16 +1,18 @@
 import Phaser from 'phaser';
 import { C, text } from './decor';
 import { HH, HW, iso } from './iso';
-import { type Pt, box, poly, put, rng, standing } from './draw';
+import { type Pt, box, canvas, poly, put, rng, standing } from './draw';
 import { cutWest, paintDoorFrame } from './doors';
 import { SHADE, type Vein, bottleCap, cables, cord, glowVeins, jaggedTop, lift, paintRock, paintShade, rails, slab, timberSet } from './mine';
 import { FT, U, type Ctx, layFloor, raiseWall } from './works';
+import { RailLife } from './railLife';
 import type { BunkerScene, Lamp } from './BunkerScene';
 import type { RoomContent } from './rooms';
 
 // The Rail Tunnel, from the mine to Hydroponics: rough rock held up with timber, the
 // mine's rails running through it, one lamp swinging on its cord, and a cart of caps
-// parked on a siding by the wall. Violet light comes in from the Hydroponics end.
+// parked on a siding by the wall. Violet light comes in from the Hydroponics end. Its
+// furniture is in src/railLife.ts, drawn in src/railThings.ts.
 
 const W = 10, H = 3, WALL_H = 210;
 const MAIN = 1.5, SIDING = { gy: 0.64, a: 2.1, b: 7.9, bend: 1.5 }; // (the main line carries on the mine's)
@@ -21,6 +23,7 @@ export class RailTunnel implements RoomContent {
   private lamp!: Lamp;
   private swing: Phaser.GameObjects.Image[] = [];
   private halo!: Phaser.GameObjects.Image;
+  private life!: RailLife;
 
   *build(scene: BunkerScene): Generator<void, void> {
     const rand = rng(211);
@@ -44,7 +47,11 @@ export class RailTunnel implements RoomContent {
     yield;
 
     put(scene, 'railCart', paintCart(rng(9)).c);
-    scene.prop('railCart', CART.gx, CART.gy, CART.fw, CART.fh, { dy: 12 });
+    const cart = scene.prop('railCart', CART.gx, CART.gy, CART.fw, CART.fh, { dy: 12 });
+    const { c, ctx } = canvas(120, 80), sh = ctx.createRadialGradient(60, 60, 6, 60, 60, 54); sh.addColorStop(0, 'rgba(12,7,3,0.6)'); sh.addColorStop(1, 'rgba(12,7,3,0)');
+    ctx.scale(1, 0.66); ctx.fillStyle = sh; ctx.fillRect(0, 0, 120, 120); put(scene, 'railShadow', c);
+    this.life = new RailLife(scene, cart); yield* this.life.build();
+    yield;
 
     // The one lamp, swinging: its cord, shade, light and pool go together.
     const top = { x: iso(LAMP.gx, LAMP.gy).x, y: iso(LAMP.gx, LAMP.gy).y - LAMP.z - LAMP.cord };
@@ -66,8 +73,9 @@ export class RailTunnel implements RoomContent {
     }).setDepth(4600);
   }
 
-  update(_dt: number, time: number) {
-    const a = 0.16 * Math.sin(time / 900) + 0.03 * Math.sin(time / 310);
+  update(dt: number, time: number) {
+    this.life.update(dt);
+    const a = (0.16 + 0.12 * this.life.shiver) * Math.sin(time / 900) + (0.03 + 0.05 * this.life.shiver) * Math.sin(time / 310);
     for (const s of this.swing) s.setRotation(a);
     const f = iso(LAMP.gx, LAMP.gy), dx = -Math.sin(a) * LAMP.cord, dy = (Math.cos(a) - 1) * LAMP.cord;
     this.halo.setPosition(f.x + dx, f.y - LAMP.z + dy);

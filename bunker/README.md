@@ -190,6 +190,12 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
 (`prop`).
 
 - **Lobby** (the default, `src/lobby.ts`): the main hall, a wide 20×12 rectangle.
+  - *Christmas in solo play.* A spruce with red baubles, gold trim and a glowing star
+    fills one bench planter. It fades when you pass behind it and keeps the planter’s
+    footprint. Both walls have garlands. At Reception, Doris’s Santa hat replaces
+    her scarf and bow, with auburn curls below the brim. Staff and Isotope wear
+    Santa hats automatically while `CHRISTMAS` is on in
+    `src/season.ts`. Gear → Headwear → Santa hat stays available all year.
   - *Landmark:* the door to the surface in the middle of the long back wall, a giant
     crimped bottle cap (21 crimps, worn silver, the company badge from
     `website/assets/logo.webp` in the middle) in a heavy teal and rust frame, about twice
@@ -208,17 +214,32 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     ceiling that aren't drawn, so there are no hot spots or pools on the floor, and a
     lighter vignette. The lamps you see are tube lamps on the walls, above the gold
     stripe; one of them stutters now and then.
+  - *Solo atmosphere:* steam escapes at the two patched joints, the three floor vents
+    breathe, dust catches the tube light and a loose contact occasionally sparks.
+    Reception has two independent switchboard lights and a warm sign. The surface
+    door vents only when it breaks the seal and kicks up dust on full closure.
+    `src/atmosphere.ts` reuses scene images for steam, sparks and dust bursts
+    (30 maximum, 14 on small screens). Reduced motion skips the new effects.
+    After changes, run `npm run build:site` from `bunker/` for the port 8080 preview.
   - *Exits:* a doorway in the middle of each short side: in the left wall, onto the West
     Corridor ("Offices · Vault"); on the open right-hand side, where no wall is drawn,
     marked on the floor ("Break Room · Residential"), closed for now.
   - *Along the walls:* left of the door, the lounge's lamp in the corner and its sofa, the
-    Glow-Cola machine, a bin (the pack's, recoloured), then the map of the shelter, big
+    Glow-Cola machine, a bin, then the map of the shelter, big
     and framed under a "SHELTER MAP · YOU ARE HERE" plate and a brass picture lamp (E
-    opens it large, and a click on a lit room goes there). Right of the door, past where it rolls to, Employee of the Week,
-    then the elevator at the end of the wall. On the left wall beside the doorway, near
-    Reception, a Glow-Cola poster and the Company Notice Board. The space round the rug stays open. Long free-standing
+    opens it large, and a click on a lit room goes there). Over the sofa, a large Glow-Cola
+    poster. Between the door and the elevator, a large sign with advice for going
+    out, which the door rolls over in part when it opens; under it, a bench with surface boots, a helmet and a Geiger counter,
+    then the elevator at the end of the wall. On the left wall, behind Reception, the Lost
+    Property cabinet and the Company Notice Board, where Doris stops on her rounds. On the
+    open front edge, in line with the rug, a low bench between two planters.
+    He can sit on it, on the sofa and on the two-seater (`src/seats.ts`): E sits him down, E again or walking off
+    gets him up.
+    (Not in the shared build yet.) The space round the rug stays open. The small furniture is drawn in `src/lobbyThings.ts`. Long free-standing
     things are sorted in slices along their length so he can walk behind one end and in
     front of the other.
+  - *Easter eggs:* a red and a blue Glow-Cola on the coffee table, the advice by the cap
+    door, and what's in Lost Property. Their lines show in one speech bubble (`src/aside.ts`).
   - *The Production Office board* (`src/board.ts`, figures from `src/company.ts`): right
     of the rug, a 1950s station split-flap board on two steel posts: dark teal case, gold
     stripe, cream letters (Bebas Neue) on black flaps, a little rust, a brass plate saying
@@ -270,11 +291,23 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     old wooden TV on a low stand against the left wall, flickering with the company test
     card and lighting the floor in front of it (E changes channel: the test card, please
     stand by, off), a red leather two-seater facing it across
-    a small wooden table with a magazine and the radio on it, a worn teal rug under them,
+    a small wooden table with a magazine, the radio and two Glow-Colas on it, a worn teal rug under them,
     and a standing lamp in the corner beside the sofa, the one warm pool of light in the
     room. It stays clear of the walk from the left doorway to the rug and of the door's
-    track. The two sofas, the lamp and the rug are drawn in code; the table, TV, stand and
-    radio are the pack's, recoloured (plain boxes without it).
+    track. All of it is drawn in code.
+  - *Sound in solo play.* Switch SOUND ON in the readings panel to reveal Music
+    and Environment. All three settings persist. Sound starts off for new players.
+    Music has finer control at low volumes across all rooms so footsteps and machinery stay audible.
+    The shared solo output boosts ordinary levels by 9.54 dB and softens loud peaks. Master-only
+    effects also pass through this output. The classic website has its own volume settings.
+    GFR plays three original instrumentals and the website radio recording throughout
+    the bunker. The website song comes second. Room sounds carry on through the
+    five seconds between songs. Walk towards the coffee table to hear it clearly. It softens during dialogue.
+    The TV, machine, leather seats, vents, desk, footsteps and cap gate follow
+    the action. The Lobby mix fades out when you leave. The song continues.
+    The hidden page and the classic site pause audio. Desktop and phone checks
+    are pending. After building, run
+    `node --test scripts/check-sound.mjs` for offline rendering and mock playback tests.
 - **Mine Shaft No. 1** (`?room=mine`, `src/mine.ts`), level 1 on the elevator: a cave cut
   into the rock, about 18×13 tiles, nothing like the Lobby.
   - *Landmark:* at the back, the old deep borer that dug the place, half buried in the
@@ -297,21 +330,89 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     shades or wire cages, each with its pool of light right under it and dust drifting
     through; green from the veins, slowly pulsing; and a soft light that goes where he
     goes, so he's always easy to see.
-  - The middle of the room is left clear for the desk and shift terminal to come.
+  - *To use:* the Shift Console (`src/console.ts`), where a shift is reported for: a dark
+    riveted desk with a wide green screen leaning back in its hood (who is on shift and the
+    jackpot, live), a boiler with two gauges and a chimney, and an iron lever. It opens the
+    shift screen on the website.
+  - *Furniture* (drawn in `src/mineThings.ts` and `src/mineStores.ts`; placed in
+    `src/mine.ts`): the cap sorter, whose crank sends a bear up the belt and back into the
+    NOT A CAP bin; the supervisor's board (the same live reading as the console's); half a
+    cart to sit in; a canary that glows; a crowbar behind glass, and what floats when it's
+    tapped; an asteroid with a hole through it; a mole that takes a cap and moves to another
+    of its three hills; three stacks of cases, one "CAPS (PROBABLY)"; a scale that weighs him
+    in caps; the workers' corner and its bottle. Only to look at: a full cart, spare tunnel,
+    tools, planks, cable.
+  - *Graphics approved 23 December.* Worn boards, contact shadows, brass gauges and
+    green CRT, clearer case lettering, drifting dust and two-stage steam. Helmets, lamps
+    and tools hang upright from angled rails. The bottle has thick olive glass. The mole
+    wears goggles and keeps the respirator under its chin.
+  - *Sound approved, 23 December.* Solo Environment creates
+    `src/mineAudio.ts` on demand. The borer follows the cough and Shift load.
+    Tunnel air, boiler, cart and earth, plank and rail steps respond to position
+    or movement. Footstep zones approximate the walks including missing boards.
+    The crank interrupts automatic acceptance. Belt, cap impacts, rejection,
+    bear landing, glass, gravity return, lever, scale, bottle and mole follow
+    room actions. Tap the crowbar glass for the gravity Easter egg. Only the
+    Mine ambience softens while objects float. The two canary events
+    and asteroid pulse stay silent. Other ambient cues use the events below.
+    Keep sound outside redraws and use actual frame crossings for impacts.
+  - *Random animations* (`idling` in `src/mine.ts`). First attempt after 4 eligible seconds,
+    then a shuffled bag with no immediate repeat. Wait 4.5–8.5 eligible seconds after
+    success or 1 after a blocked attempt. The countdown pauses during the borer cough,
+    sorter run by itself, theft, lamp swing and floating puzzle. Test with `act(name)`
+    and check its return value. The 11 events are `cough` (borer spits caps), `lamp`
+    (swing and dust), `heist` (rolling cap), `doze` (sorter accepts one), `dim` (canary),
+    `steam` (console), `fizz` (bottle), `peek` (mole), `hop` (canary), `weigh` (empty
+    scale) and `pulse` (asteroid). Player actions can interrupt the ambient movement.
+  - *Keep clear:* the staff's way, (14.5, 0) to (14.5, 5.6) to (10.9, 5.6), then the rails
+    (gy 9.95) or the south door (gx 10.9); the console's spot (7.3, 8.25); the arrival spots
+    (`world/core/spots.ts`). The console's left side stays low: the sorter's bins are behind it.
 - **Rail Tunnel** (`?room=rail`, `src/rail.ts`): from the mine to Hydroponics, 10×3: rough
   rock and timber, the mine's rails running through, one lamp swinging on its cord,
   violet light from the farm's end.
   - *Landmark:* an ore cart heaped with bottle caps ("CAPS · CART 7"), parked on a siding
     by the wall so the way through stays clear. Over it: "CARTS HAVE RIGHT OF WAY".
+  - *Furniture* (drawn in `src/railThings.ts`; placed and moved in `src/railLife.ts`). To
+    use: the waiting bench, "PASSENGERS, IF ANY" (two seats); the departures board, which
+    flips to another cancelled train; Cart 7, to push; Cart 8, "SELF-PROPELLED", to knock on;
+    and the load-bearing bear, to thank. Only to look at: tools on pegs.
+  - *Random animations* (`idling` in `src/railLife.ts`), one at a time, at least 8 seconds
+    apart, never the same twice running: `shuffle` (Cart 8 walks a little), `flip` (the
+    board) and `tremor` (the lamp swings, dust falls). Test with `act(name)`.
+  - *Keep clear:* the Hydroponics door swings in up to gx 1.6; the way past Cart 7 is the
+    narrowest, 1.99 tiles; the arrival spots (`world/core/spots.ts`).
 - **Hydroponics** (`?room=hydroponics`, `src/hydro.ts`): the farm, 20×9, humid and alive:
   wet white tiles gone green at the joints, puddles, dripping pipes, misted windows, mossy
-  cream walls with the gold stripe, six long troughs (LETTUCE, BEANS, DO NOT LICK) under
-  violet grow lamps. By the Rail Tunnel's door stands the mixing
+  cream walls with the gold stripe, five long troughs (LETTUCE, BEANS, DO NOT LICK), each
+  with a violet grow lamp on posts, and a drain down the middle. By the Rail Tunnel's door stands the mixing
   tank (`src/feeder.ts`): a glass of ETH and a glass of CAPS piped into a glowing tank of
   plant feed. It opens Hazard Pay on the website.
   - *Landmark:* one enormous tomato plant that has burst its planter and climbed both
     walls, its tomatoes glowing, and its award beside it: "EMPLOYEE OF THE MONTH (PLANT
-    DIVISION)".
+    DIVISION)". Congratulate it and it glows brighter.
+  - *Furniture* (drawn in `src/hydroThings.ts`; placed in `src/hydro.ts`): at the far end, a
+    film of a cornfield at sunset, shown to a row of corn seedlings, with a straw bale to sit
+    and watch from. It sticks now and then, burns through and starts again by itself, or when
+    the projector is thumped. Against the back wall, the potting bench and its briefcase
+    ("INSTANT GARDEN"), out of which a garden springs for seven seconds, and the mushrooms
+    ("DO NOT EAT. DO NOT LET THEM EAT."), which turn to face him. In the front corner, one
+    tomato on a sack truck. One of the lettuces is a bear.
+  - *Artwork:* the projector, briefcase and truck labels fit their plates. The lawn follows
+    the bench, with a hedge behind the fence. Window recesses, pipe fittings, raised signs
+    and screen mounts are painted once, outside the film's ten-frame-per-second loop.
+  - *Ambient animation:* beads slide down the windows, valves release steam, grow lamps
+    briefly dim, mushrooms sneeze glowing spores, the bear blinks, tomatoes wobble and
+    leaves fall. Each runs on its own random timer in the room, independent of the film.
+  - *Sound:* `src/hydroAudio.ts` mixes water, pump, air and lamps with local projector
+    chatter through Environment. The motor continues through a jam. Countdown clicks,
+    drips, steam, lamp dips, sneezes and leaves follow the existing room events. Steps
+    distinguish tile, puddles and drain. Straw, plant, garden, mushrooms and bear respond
+    to use. The tank keeps its own gurgle. Both builds and offline suites passed.
+    Sound approved on 23 December 2026. Live navigation and precise
+    audiovisual sync remain for release checks.
+  - *Keep clear:* the staff's stop (15.5, 2) and their way from it to the east door (gy 1.5)
+    and the south door (gx 15.5), the tank's spot (18, 6.05) and the arrival spots
+    (`world/core/spots.ts`).
 - **Reactor Room** (`?room=reactor`, `src/reactor.ts`): 15×14, the tallest walls in the
   shelter, catwalks across them and their shadows; steel grating over a deep green glow,
   so the light comes from below; gauges, valve wheels, pipes as thick as a man, and a wall
@@ -323,31 +424,98 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     and the counter ticks.
   - *Landmark:* a round railed pool of clear water, the core glowing at the bottom, slow
     bubbles: "REACTOR No. 1". Beside it a smaller capped base: "No. 2 · RESERVED".
+  - *Furniture* (drawn in `src/reactorThings.ts`; placed and moved in `src/reactorLife.ts`).
+    To use: Turbine No. 1, "PLEASE HUM ALONG", whose flywheel speeds up; the hot cell, where
+    two robot arms give Sample 14, a bear, his tea; the rinse shower; the warm bench, to sit
+    on; the heavy suit, which lights up, stands and runs flat; the night desk, with a clock
+    that counts down from 108 minutes and a button that resets it; the pool, where something
+    swims past; and No. 2, to knock on. Only to look at: coolant pumps, the crane, fresh fuel
+    rods, a spent fuel cask, drums, and a puddle, a hose and a glove on the floor.
+  - *Graphics review, 23 December 2026.* Suit study approved. The
+    lead wrap hangs over worn canvas, with one air hose and heavy rubber gloves. Keep
+    the visor and battery on the SUIT anchors as the sprite rises. The smaller plates
+    now keep their letter height and fit the width separately. Check the desk, cask
+    and drum on a phone. The desk instruction spans three lines. No timing changes.
+  - *Second pass, 23 December 2026.* The Reactor bench alone opts into
+    `Seat.openBench` for the SE uniform. The lap in `dweller.ts` joins each knee to
+    its own boot and clips the near hand from the left of the frame. Check both
+    places on the bench, then stand up and walk. Wall instruments have recessed
+    housings and projecting handwheels. The two original name plates have brass
+    edges and fixings. No. 2 has a tiered lid. The pool, controls action, standing
+    spots and clocks are unchanged. The controls use the room’s metal finishes.
+  - *23 December 2026.* Second graphics pass approved. Reactor
+    sound is next. See docs/radio.md, Next session. Preserve the existing controls tick.
+  - *Random animations* (`idling` in `src/reactorLife.ts`), one at a time, 6 to 12 seconds
+    apart, from a shuffled bag, never the same twice running: `bird` (presses the button),
+    `crane` (dips a rod, the core brightens), `steam` (turbine), `swim`, `bow` (an arm
+    straightens the bear's) and `dim` (the lamps). Test with `act(name)`. Each has its own
+    clock and `pose` sets every position from it, so it ends where it began.
+  - *Keep clear:* the staff's way, (10.9, 0) to (10.9, 4) to (3, 4) to (3, 5.5) to the west
+    door; the controls' spot (12.9, 3.4); the arrival spots (`world/core/spots.ts`).
 - **Cooling Tunnel** (`?room=cooling`, `src/cooling.ts`): from the Reactor Room round to
   Hydroponics, 16×3: rings of curved concrete, two huge pipes (one steaming, one furred
   with frost), low mist, green light from the Reactor end.
   - *Landmark:* halfway, a heavy floor hatch in chains: "LOWER LEVELS. SEALED. DO NOT
     ASK." Something knocks on it now and then, only with the sound on.
+  - *Furniture* (drawn in `src/coolingThings.ts`; placed and moved in `src/coolingLife.ts`).
+    To use: the water recycler, "WATER CHIP ON ORDER. DELIVERY: 150 DAYS."; a block of ice,
+    "DO NOT DEFROST"; a bear between the hot and the cold pipe, "ON AVERAGE, COMFORTABLE.";
+    Glow-Colas frozen to the pipe; and the hatch, to knock on (it moves with the sound off
+    too). Only to look at: the staff's lunch on the hot pipe, and the gauges.
+  - *Random animations* (`idling` in `src/coolingLife.ts`), as in the Rail Tunnel: `steam`
+    (a joint lets go), `blink` (the eye in the ice) and `party` (light round the hatch).
+  - *Keep clear:* the pipes start at gx 3.95, right after the recycler, which has to stay
+    shallow or it hides the Hydroponics door; the arrival spots (`world/core/spots.ts`).
 - **West Corridor** (`?room=west`, `src/corridor.ts`): from the Lobby to the offices, 12×3,
   long, narrow and low (its walls 200 px against the rooms' 280 and up), wide enough for
   two to pass. Tidy and official, but old.
   - *Landmark:* a long window down into the mine shaft far below: darkness, a few tiny
     warm lamps, a slow green glow coming up ("PLEASE DO NOT TAP THE GLASS").
   - Cream walls over a teal dado with the gold stripe between, two pipes along the top,
-    polished dark green lino with a paler path worn down the middle. Two framed company
-    posters, a water cooler glowing faintly green, a clock stopped at 11:57 (OUT
-    OF ORDER), and "PATIENCE THIS WAY" stencilled on the dado, pointing to the offices.
-  - *Light:* one long light hanging in the middle that stutters every few seconds, and a
-    softer one at each end so he's always easy to see.
+    dark green lino with a long worn teal runner. Everything stands against the back wall,
+    from the offices' end: one big poster, a chained cupboard under a clock stopped at
+    11:57, the window with a bench under it (two seats, `scene.addSeats`) and "PATIENCE
+    THIS WAY" on the dado, the water cooler, and a cinema case. The way through, both
+    doorways and the whole front edge stay clear. The furniture is drawn in
+    `src/corridorThings.ts`.
+  - *Chet's place:* the cinema case by the Lobby's end is kept for his film poster. It
+    reads "NEXT ATTRACTION. STILL NEXT." until `public/posters/` has `poster-high-noon`,
+    then shows it and opens it full size by itself. The random posters in other rooms
+    could pick it too: keeping it out of them is still to do in `hangPoster`.
+  - *Easter eggs:* "DO NOT OPEN. DAVE INSIDE." (knock, he answers) · his lunch is at 12:00,
+    by a clock that never gets there · a bear in a hard hat rides the mine lift past the
+    window every minute or so; tap the glass three times and he stops to see who it was.
+    A late third tap brings him back up to the window. Dave's chained steel door has
+    a recessed meal hatch with yesterday's plate on the ledge.
+  - *Solo sound* (`src/corridorAudio.ts`). Knock for chains and a muffled reply.
+    The glass answers once, then twice. The third tap brings the lift to a stop.
+    Hear the shaft behind the glass, a sputtering tube, softer steps on the runner,
+    the bench creaking and bubbles breaking over the cooler’s B-flat hum.
+    The stopped clock stays silent. GFR keeps playing through both exits.
+  - *Cooler* stays dim. Three reusable bubbles rise and flatten into rings every few
+    seconds and whenever someone takes a drink.
+  - *Light:* one long light on short chains, from a rail above the window, that stutters
+    every few seconds, and a softer one at each end so he's always easy to see.
 - **Pension Office** (`?room=pension`, `src/pension.ts`): 11×9, snug: a quiet, cosy old
-  savings office, warm and a little sleepy. Empty for now.
+  savings office, warm and a little sleepy. Its furniture is drawn in `src/pensionThings.ts`.
+  - *Approved graphics, 23 December 2026.* Rolled leather chair arms overlap the seated
+    player. Steam curls above the tea, dust drifts in the lamp and window light, and a
+    reflection crosses the brass Vault sign. The suit hangs out from the wall. The rota
+    stands on a triangular foot beside the register. The tear-off calendar deliberately
+    stays on 23 October for the joke, independent of UTC.
+  - *Sound, 23 December 2026.* Faint ventilation, softer steps on the runner and rug,
+    bench and leather settling, tea, papers, hairpins and a latch. The false window
+    powers down on the fifth correct note. No extra repeating cues. The softened
+    clock tick, shelf tune and lock notes now follow Environment. Savings bell and
+    GFR unchanged. Sound and shelf reveal approved.
   - *Landmark:* the brass seniority clock on the back wall: a tall walnut and brass case,
     a great dial of time served marked DAY 0 · 1x, DAY 3 · 1.5x, DAY 7 · 2x, DAY 14 · 2.5x,
     DAY 28 · 3x, its pendulum swinging slowly behind glass (a soft tick at each end with
     the sound on), and a plate: "PATIENCE IS PAID." Either side, walls of small numbered
     brass drawers (PERSONAL ACCOUNTS) right up against its case, each with a brass picture
     lamp on its crown, one drawer a little open with a bottle cap showing. The
-    floor in front of the clock is kept clear for the counter to come.
+    savings counter sits below the clock in the savings screen. Keep access to the
+    counter and savings book clear where available.
   - *Floor:* worn herringbone wood under a long faded green runner, from the vault's door
     to the corridor.
   - *Walls:* dark wood panelling below, faded mustard wallpaper with a small atom pattern
@@ -356,14 +524,35 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     sunny landscape painted on it, lit from behind, its paint flaking to show a glowing
     green ruined skyline underneath.
   - *Light:* warm, from green-shaded wall lamps and a bank lamp on the writing desk; a
-    warm light on the clock.
+    warm light on the clock, and a soft one each over the bench and the armchairs.
+  - *Somewhere to wait:* a green bench under the right drawers, its far end taken by a bear
+    with a long white beard and ticket number 2; two old armchairs on a braided rug in the
+    front right corner, with tea that is still warm. Sit on any of them. A plant, doing
+    very well, by the corridor's door.
+  - *Under the window:* a shelf with a radio, a jug, a gnome, a brick and a bottle. Each
+    gives a note when dusted. In the order on the dusting rota (on the writing desk) the
+    painting goes for a few seconds and shows the same view, some time later.
+  - *Small things:* the birthday register and its one candle, where Doris checks her list; a
+    calendar still at 23 October; drawer 1045, locked, and a box of bent hairpins (the
+    third one does it); the open drawer's bottle cap; a hazard suit marked RETIREMENT WEAR.
+    At Christmas (`src/season.ts`) a garland along the drawers, never on the clock.
+  - *Kept clear:* the runner, the staff's stop on it, Doris's way to the desk, the front of
+    the counter, and the tile centres between the armchairs, which he walks along.
   - *The way to the vault:* in the left wall, a thick square steel frame, bolted, and the
     vault's door in it: a heavy square slab, rivets round its face, a six-spoked wheel,
     an edge nearly as thick as a wall. It swings open as he comes up to it.
 - **The Vault** (`?room=vault`, `src/vault.ts`): 16×12, its walls about a third taller
   than the other rooms' (390 px), so he feels small in there: the company's treasure room.
   Grand, silent and proud.
-  - *To use:* the treasury desk (`src/treasury.ts`), by the way in: a steel desk with
+  - *Sound* (`src/vaultAudio.ts`, solo): faint electrical hum, steel footsteps with soft reflections and a bench creak.
+    Opening each card gives the glass a distinct sound, from a low reactor note to a tube ping.
+    The desk engages quietly. Only treasury events trigger the existing master-only gavel and coins.
+    The retired case ticks once. Box 1957 unlatches and clicks shut six seconds later. A muffled squeak follows 3.5 seconds later on 15% of closures.
+    The terminal responds to guesses and only sounds its moves and draws while the large screen is open.
+    Stand still near Peace of Mind for three seconds to hear the lens focus. Sit for 30 seconds for two knocks.
+    Stay seated four seconds longer for the reply. Each happens once per visit.
+    New effects use Environment. GFR fades out inside and fades back in on exit, keeping its place.
+  - *To use:* the treasury desk (`src/treasury.ts`), against the back wall, facing the way in: a steel desk with
     safe-deposit boxes, an auction dial, a gavel and a brass balance. It opens the page's
     screen for holdings, auctions and operations (`service('vault')`); when something goes
     through, the balance tips and coins ring.
@@ -372,14 +561,29 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     POWER (a small reactor core in three rings), PROTECTION (a polished riveted shield),
     PEACE OF MIND (a large watching lens that slowly turns), PORTABLE POWER (a reactor in
     a suitcase, with a handle), THINKING MACHINES (vacuum tubes packed into the shape of
-    a brain). Behind them, neat stacks and a few spilled heaps of bottle caps.
+    a brain). Each opens its holding's card full size (`public/cards/<ticker>.webp`, fetched
+    only then; not in `public/posters`, which `npm run posters` wipes).
+  - *Furniture* (drawn in `src/vaultThings.ts`; few things, on purpose, and the front of the room
+    left empty): the glass case of retired caps on the left wall, which says how many CAPS
+    are retired, to the cap (the Lobby board's figure, `companyFeed`); a bench on the open
+    side to sit and look across the seal.
+  - *Easter eggs:* the old terminal (`src/vaultTerminal.ts`): guess the password in four
+    tries, it says how many letters are right; open, it plays noughts and crosses with
+    itself, always a draw, on its small screen too. It locks again when the page is reloaded.
+    And box 1957 in the back wall, not quite shut: the bear lives there.
+  - *Keep clear:* the way in along gy 6 and the staff's stop (10, 6.3).
   - *Floor:* big plates of dark polished steel, softly reflecting the columns, the company
     seal inlaid in brass at the centre (a rising sun with an orbit across it, and
-    GLOWING FUTURES INC. · PATIENCE IS PAID round it).
+    GLOWING FUTURES INC. · PATIENCE IS PAID round it). Brass lines join the
+    five columns, and lead from the door to the seal.
   - *Walls:* dark teal steel, riveted, lined with banks of numbered safe-deposit boxes,
     big ones below a thick gold stripe and small ones above it rising into the dark, and a few welded patches, their seams burnt blue and straw.
+    Each weld sits in a separate bank. Keep the suitcase inside the glass highlights,
+    the two lines on the retired caps plate legible and the bear's face clear at phone size.
+    The brass lids share the original outline. Keep the click shape and CRT alignment in sync with the art.
   - *Light:* dark, no warm lamps: gold spotlights from above, the columns' own glow, and
-    a soft light that goes where he goes.
+    a soft light that goes where he goes. Keep the beams behind the furniture and the
+    column glows behind the exhibits so the lens and metal retain their contrast.
   - *The way in:* the bank door's frame, thick steel, bolted (its near side cut away low,
     like the room's front, so it never hides him).
 - **Dormitory** (`?room=dormitory`, `src/dormitory.ts`): the first test room, 10×10, kept
@@ -436,9 +640,6 @@ picture and is remembered on the device.
 ### Later, room by room
 
 For when each room is personalised:
-- **West Corridor:** the flickering tube looks as if it lies across the window: hang it
-  from the ceiling.
-- **Pension Office:** leave the floor bare until the counter is in.
 - **Posters:** they need a cosmetic pass when opened on a phone.
 
 ## Posters
@@ -446,7 +647,7 @@ For when each room is personalised:
 The posters on the walls are our own published visuals: every `propaganda-*`,
 `glowcola-*` and `poster-*` image. Each visit picks a different set at random, never the
 same poster twice, a Glow-Cola poster by the left doorway, and where it can, each from
-a different group. The Company Notice Board shows the newest one. Stand in front of a poster and press E, or
+a different group. The Company Notice Board shows the newest one (in the Lobby, the newest that isn't a Glow-Cola advert). Stand in front of a poster and press E, or
 click it, to read it full size. Esc or a click closes it.
 
 To refresh them after posting new ones:

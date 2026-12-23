@@ -4,7 +4,7 @@ import { HH, HW, iso } from './iso';
 import { type Pt, canvas, poly, put, rng } from './draw';
 import { FLOORS as LEVELS, type Level, levelOf } from './rooms';
 import type { BunkerScene } from './BunkerScene';
-import { audio } from './sound';
+import { audio, environment } from './sound';
 import { type Arrival, goTo } from './world';
 
 // The cage elevator, the same in every room it stops at: set into the back-right wall
@@ -43,7 +43,7 @@ class Sounds {
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
     const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
     s.buffer = b; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.1; g.gain.value = gain;
-    s.connect(f).connect(g).connect(a.destination); s.start(a.currentTime + at);
+    s.connect(f).connect(g).connect(environment(a)); s.start(a.currentTime + at);
   }
   /** The gate: a run of clacks as it folds, and a clank as it meets the post. */
   gate() { for (let i = 0; i < 6; i++) this.noise(0.03, 2400 + Math.random() * 800, 0.05, i * 0.07); this.noise(0.12, 700, 0.14, 0.45); }
@@ -53,7 +53,7 @@ class Sounds {
     const o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
     o.type = 'sawtooth'; o.frequency.value = 52; f.type = 'lowpass'; f.frequency.value = 240;
     g.gain.setValueAtTime(0, a.currentTime); g.gain.linearRampToValueAtTime(0.07, a.currentTime + 0.4);
-    o.connect(f).connect(g).connect(a.destination); o.start();
+    o.connect(f).connect(g).connect(environment(a)); o.start();
     this.hum = { o, g, a };
     for (let t = 0.1; t < RIDE.drop; t += 0.09 + Math.random() * 0.12) this.noise(0.04, 900 + Math.random() * 1400, 0.035, t);
   }
@@ -68,7 +68,7 @@ class Sounds {
       const o = a.createOscillator(), g = a.createGain();
       o.frequency.value = f; g.gain.setValueAtTime(0.0001, a.currentTime + at);
       g.gain.exponentialRampToValueAtTime(0.09, a.currentTime + at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + at + 1.1);
-      o.connect(g).connect(a.destination); o.start(a.currentTime + at); o.stop(a.currentTime + at + 1.2);
+      o.connect(g).connect(environment(a)); o.start(a.currentTime + at); o.stop(a.currentTime + at + 1.2);
     }
   }
 }

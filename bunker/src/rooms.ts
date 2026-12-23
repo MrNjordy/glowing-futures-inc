@@ -10,6 +10,8 @@ import { RailTunnel } from './rail';
 import { Hydroponics } from './hydro';
 import { Reactor } from './reactor';
 import { Cooling } from './cooling';
+import { Bar } from './bar';
+import { Den } from './den';
 import { type Link as LinkOf, type Place as PlaceOf, type BuiltId, type RoomData, type RoomId, MINE_OUTLINE, ROOM_DATA, layout } from './roomData';
 
 export { FLOORS, OPPOSITE, atDoor, pastDoor } from './roomData';
@@ -206,9 +208,40 @@ const ROOM_LIST: Record<BuiltId, RoomSpec> = {
 /** A place, and a way through, with the rooms as the game draws them. */
 export type Place = PlaceOf<RoomSpec>;
 export type Link = LinkOf<RoomSpec>;
-export const { PLACES, ROOMS, placeOf, sizeOf, linksOf, doorsOf, doorOn, planProblems, levelOf } = layout(ROOM_LIST);
+const PLANNED = layout(ROOM_LIST);
+export const { PLACES, placeOf, sizeOf, linksOf, doorsOf, doorOn, planProblems, levelOf } = PLANNED;
+
+/** Two rooms that are on no plan, so on no map, and not in src/roomData.ts, so the shared world doesn't
+ * know them: the bar behind the Mine's rocks, and what's behind the bar's hats. */
+const OFF_PLAN: Record<string, RoomSpec> = {
+  bar: {
+    id: 'bar', name: 'SHELTER BLOCK C · SOLID ROCK', w: 12, h: 8, wallH: 200, spawn: { x: 1.5, y: 6.5 },
+    look: {
+      floor: 'own', ambient: 0x82727a, vignette: 0.4, lip: { left: 0x1e1712, right: 0x140f0b },
+      playerLight: { color: 0xffe2c0, radius: 210, intensity: 0.6 },
+      landmark: 'the lit dance floor, under a ball of bottle caps',
+    },
+    frame: frameOf(12, 8, 200),
+    preload: (scene) => Bar.preload(scene),
+    build: (scene) => fill(new Bar(), scene),
+  },
+  den: {
+    id: 'den', name: 'SHELTER BLOCK C · MORE SOLID ROCK', w: 5, h: 4, wallH: 170, spawn: { x: 1.5, y: 1.5 },
+    look: {
+      floor: 'own', ambient: 0x5e5866, vignette: 0.55, lip: { left: 0x1e1712, right: 0x140f0b },
+      playerLight: { color: 0xffe2c0, radius: 190, intensity: 0.5 },
+      landmark: 'the brass tank: FRESH AIR. PRE-INCIDENT. ONE PUFF EACH.',
+    },
+    frame: frameOf(5, 4, 170),
+    build: (scene) => fill(new Den(), scene),
+  },
+};
+/** Every room by its id. The two off the plan can be asked for, but aren't in any list of rooms. */
+export const ROOMS: Record<RoomId, RoomSpec> = { ...PLANNED.ROOMS };
+for (const id of Object.keys(OFF_PLAN)) Object.defineProperty(ROOMS, id, { value: OFF_PLAN[id], enumerable: false });
 
 export function roomFromUrl(): RoomSpec {
   const id = new URLSearchParams(location.search).get('room');
+  if (id && id in OFF_PLAN) return ROOMS.mine; // nothing there but rocks
   return id && id in ROOMS ? ROOMS[id] : ROOMS.lobby;
 }

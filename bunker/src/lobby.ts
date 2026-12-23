@@ -1,15 +1,24 @@
+import { lobbySound } from './sound';
+import { CHRISTMAS } from './season';
+import { garland } from './christmas';
 import { lobbyPass, finishDeck, useEmployee } from './polish';
 import Phaser from 'phaser';
+import { Atmosphere } from './atmosphere';
+import { isSmall } from './screen';
+import { shared } from './net/seam';
 import { CompanyBoard } from './board';
+import { LOST, paintBin, paintLostProperty, paintPlanter, paintSurfaceKit, paintThumbSign, paintWaitingBench } from './lobbyThings';
 import { Newsstand } from './newsstand';
 import { openMap, paintMapFace } from './map';
 import { placeSpeech } from './screen';
 import { doorSign } from './doors';
 import logoUrl from '../../website/assets/logo.webp';
-import { C, decal, recolourCopy, text } from './decor';
+import { Aside } from './aside';
+import { BENCH, BENCH_SEATS } from './seats';
+import { C, decal, makeGlowCola, text } from './decor';
 import { HH, HW, iso } from './iso';
 import { type Pt, box, canvas, poly, put, rng, standing } from './draw';
-import { DORIS, buildCast, preloadDoris } from './cast';
+import { DORIS, winterDoris, buildCast, preloadDoris } from './cast';
 import { Reception } from './reception';
 import { walkKey } from './dorisView';
 import { Elevator, cutLift } from './elevator';
@@ -25,9 +34,8 @@ import type { RoomContent, RoomLook } from './rooms';
 // the corridors to come: a real one in the left wall, and on the open right-hand side
 // (no wall drawn there) an exit marked on the floor.
 //
-// Everything is drawn in code at load, apart from the bin and the lounge's chairs, table,
-// TV and radio, which are the pack's, recoloured (plain shapes without the pack). The Glow-Cola machine, the posters
-// and the notice board are the shared ones. The company logo is the door's badge and is
+// Everything is drawn in code at load and needs nothing from the bought pack (the small
+// furniture is in src/lobbyThings.ts). The Glow-Cola machine, the posters and the notice board are the shared ones. The company logo is the door's badge and is
 // woven into the rug.
 
 const FT = 70;                 // flat px per tile, as for the wall decals
@@ -597,113 +605,109 @@ function paintWallMap(ctx: CanvasRenderingContext2D, w: number, h: number, rand:
 }
 
 /** What the Glow-Cola machine says as the bottle drops. */
+/** The advice by the door: where along the back wall. */
+const THUMB = 14.3;
+const FOUND = ['One bear, with luggage tag: “OWNER STILL LOOKING.” So is the bear.', 'One jar: “ONE FINGER. LIGHTLY USED. WILL SWAP.”', 'One umbrella. Somebody was an optimist.'];
 const COLA_LINES = ['Clunk. One Glow-Cola, on the house.', 'Clunk. Refreshingly radioactive.', 'Clunk. Drink the glow. Glow responsibly.'];
-
-/** Employee of the Week, framed on the wall: a cheerful portrait and a brass name plate. */
-function paintEmployeeOfTheWeek(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  ctx.fillStyle = '#3a2a1a'; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = C.gold; ctx.fillRect(3, 3, w - 6, h - 6);
-  ctx.fillStyle = C.teal; ctx.fillRect(6, 6, w - 12, h - 12);
-  text(ctx, 'EMPLOYEE', w / 2, 13, 7, C.gold); text(ctx, 'OF THE WEEK', w / 2, 21, 5.5, C.cream);
-  const px = 11, py = 27, pw = w - 22, ph = h - 50;
-  ctx.fillStyle = '#9cc8bb'; ctx.fillRect(px, py, pw, ph);
-  const rays = ctx.createRadialGradient(w / 2, py + ph * 0.45, 2, w / 2, py + ph * 0.45, pw * 0.7);
-  rays.addColorStop(0, '#f6e6b0'); rays.addColorStop(1, 'rgba(246,230,176,0)'); ctx.fillStyle = rays; ctx.fillRect(px, py, pw, ph);
-  ctx.save(); ctx.beginPath(); ctx.rect(px, py, pw, ph); ctx.clip();
-  const cx = w / 2, hy = py + ph * 0.42;
-  ctx.fillStyle = '#1f5a50'; ctx.beginPath(); ctx.ellipse(cx, py + ph + 4, pw * 0.42, ph * 0.38, 0, Math.PI, 0); ctx.fill(); // shoulders
-  ctx.fillStyle = C.gold; ctx.beginPath(); ctx.moveTo(cx - 8, py + ph - 14); ctx.lineTo(cx, py + ph - 6); ctx.lineTo(cx + 8, py + ph - 14); ctx.lineTo(cx + 5, py + ph - 16); ctx.lineTo(cx, py + ph - 10); ctx.lineTo(cx - 5, py + ph - 16); ctx.fill(); // collar
-  ctx.fillStyle = '#e8c9a0'; ctx.beginPath(); ctx.arc(cx, hy, 11, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#7a3a1c'; ctx.beginPath(); ctx.arc(cx, hy - 4, 12, Math.PI * 1.02, Math.PI * 1.98); ctx.fill(); // hair, set in waves
-  for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(cx + s * 10, hy - 2, 4.5, 0, Math.PI * 2); ctx.fill(); }
-  ctx.fillStyle = '#2a1a10'; ctx.fillRect(cx - 5, hy - 1, 2, 2); ctx.fillRect(cx + 3, hy - 1, 2, 2);
-  ctx.strokeStyle = '#a0402a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(cx, hy + 3, 4, 0.2, Math.PI - 0.2); ctx.stroke();
-  ctx.restore();
-  ctx.fillStyle = '#d9a648'; ctx.fillRect(10, h - 20, w - 20, 12);
-  text(ctx, 'J. OKAFOR · WK 1107', w / 2, h - 14, 4.6, '#3a2a1a');
-  // A gold star sticker, and the frame's grime.
-  ctx.fillStyle = '#ffd24a'; ctx.beginPath();
-  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 2.6 : 6; ctx.lineTo(w - 15 + Math.cos(a) * r, 33 + Math.sin(a) * r); }
-  ctx.fill();
-  const g = ctx.createLinearGradient(0, h * 0.6, 0, h); g.addColorStop(0, 'rgba(60,40,20,0)'); g.addColorStop(1, 'rgba(60,40,20,0.2)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-}
 
 // ---------- the door ----------
 
-/** The cap's outline: round, with a soft wave for the 21 crimps. */
-const capEdge = (a: number) => DOOR.r * (0.95 + 0.05 * Math.cos(a * DOOR.teeth));
+// Leave the rest of the door thickness to the recessed seal.
+const CROWN_DEPTH = DOOR.thick * .72;
+const SKIRT_DEPTH = DOOR.thick * .62;
 
-/** The flat face of the door, seen straight on: crimped rim, worn silver, the badge. */
+/** Draw in the plane of the wall. A bottle cap has a smooth circular shoulder.
+ * Only the loose edge of the metal flares out into separate crimps. */
+function paintCrimps(ctx: CanvasRenderingContext2D, angle: number) {
+  const { r, teeth } = DOOR, step = Math.PI * 2 / teeth;
+  // Project the displacement towards the room back into wall coordinates.
+  const dx = -FT * SKIRT_DEPTH, dy = 2 * HH * SKIRT_DEPTH;
+  const point = (a: number, radius: number, depth: number): Pt =>
+    [dx * depth + radius * Math.cos(a), dy * depth + radius * Math.sin(a)];
+  // The dark seal stays behind the skirt even when its folds turn past the opening.
+  ctx.beginPath(); ctx.arc(0,0,r*.915,0,Math.PI*2);
+  ctx.fillStyle = '#292f29'; ctx.fill();
+  ctx.beginPath(); ctx.arc(dx*.48,dy*.48,r*.91,0,Math.PI*2);
+  ctx.fillStyle = '#454942'; ctx.fill();
+
+  // A broad ridge on the rear lip pinches down to a short dimple at the shoulder.
+  // Start on the far side so the overlapping folds at the silhouette sort correctly.
+  const first = Math.round((Math.atan2(dy,dx) - angle) / step);
+  for (let i = 0; i < teeth; i++) {
+    const a = angle + (first + (i%2 ? -(i+1)/2 : i/2)) * step;
+    const rim = (t: number, radius: number) => point(a + t*step,r*radius,.08);
+    const neck = (t: number) => point(a + t*step,r*.825,.85);
+    const lit = .8 + .2*Math.cos(a+Math.PI*.75);
+    const steel = (l: number) => {
+      const n = Math.round(l*lit);
+      return `rgb(${n},${n+3},${n-6})`;
+    };
+    const silver = ctx.createLinearGradient(...rim(-.5,.96),...rim(.5,.96));
+    silver.addColorStop(0,steel(42)); silver.addColorStop(.16,steel(81));
+    silver.addColorStop(.28,steel(236)); silver.addColorStop(.4,steel(250));
+    silver.addColorStop(.66,steel(158)); silver.addColorStop(.82,steel(64));
+    silver.addColorStop(1,steel(34));
+    ctx.beginPath(); ctx.moveTo(...neck(-.52)); ctx.lineTo(...rim(-.52,.92));
+    ctx.bezierCurveTo(...rim(-.28,.92),...rim(-.31,1),...rim(-.16,1));
+    ctx.quadraticCurveTo(...rim(0,1),...rim(.16,1));
+    ctx.bezierCurveTo(...rim(.31,1),...rim(.28,.92),...rim(.52,.92));
+    ctx.lineTo(...neck(.52)); ctx.closePath(); ctx.fillStyle = silver; ctx.fill();
+    ctx.strokeStyle = '#353830'; ctx.lineWidth = 1.1; ctx.stroke();
+    // The stamped crease widens at the open edge and fades under the rolled bead.
+    ctx.beginPath(); ctx.moveTo(...rim(.23,.972));
+    ctx.quadraticCurveTo(...point(a+.25*step,r*.94,.36),...neck(.1));
+    ctx.lineTo(...rim(.4,.92)); ctx.closePath();
+    ctx.fillStyle = 'rgba(26,24,16,.4)'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(...rim(-.25,.97));
+    ctx.quadraticCurveTo(...rim(-.2,.997),...rim(.15,.99));
+    ctx.lineWidth = 1.6; ctx.strokeStyle = steel(255); ctx.stroke();
+  }
+  // Recess below the crown and a slim reflected stripe along the rolled shoulder.
+  for (const [depth, radius, col] of [[.76,.868,'#24261e'],[.89,.866,'#585e52'],[.99,.864,'#b7baa5'],[1.08,.855,'#44483f']] as const) {
+    ctx.beginPath(); ctx.arc(dx*depth,dy*depth,r*radius,0,Math.PI*2);
+    ctx.fillStyle = col; ctx.fill();
+  }
+}
+
+/** A stamped crown with the print reaching almost out to the folded skirt. */
 function paintDoorFace(logo: CanvasImageSource | null) {
-  const r = DOOR.r, s = r * 2 + 4, { c, ctx } = canvas(s, s), m = s / 2;
+  const r = DOOR.r, s = r*2 + 4, {c,ctx} = canvas(s,s), m = s/2;
   const rand = rng(21);
-  // The crimped skirt of a bottle cap: 21 soft rounded flutes pressed into the metal, the
-  // edge gently wavy. Each flute is lit on the side toward the top-left: soft bands, not
-  // teeth.
-  const edge = capEdge;
-  const N = DOOR.teeth * 24;
-  for (let i = 0; i < N; i++) {
-    const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1.2) / N) * Math.PI * 2, am = (a0 + a1) / 2;
-    const slope = -Math.sin(am * DOOR.teeth);                     // which way this bit of flute leans
-    const facing = Math.cos(am + Math.PI * 0.75);                 // toward the light (top-left)
-    const l = Phaser.Math.Clamp(178 + slope * facing * 34 + slope * 10 + facing * 26, 120, 232);
-    ctx.fillStyle = `rgb(${l * 0.97},${l},${l * 0.98})`;
-    ctx.beginPath(); ctx.moveTo(m, m); ctx.lineTo(m + Math.cos(a0) * edge(a0), m + Math.sin(a0) * edge(a0)); ctx.lineTo(m + Math.cos(a1) * edge(a1), m + Math.sin(a1) * edge(a1)); ctx.closePath(); ctx.fill();
-  }
-  // A crisp rolled edge round the skirt.
-  ctx.strokeStyle = 'rgba(55,60,58,0.8)'; ctx.lineWidth = 2; ctx.beginPath();
-  for (let i = 0; i <= 420; i++) { const a = (i / 420) * Math.PI * 2; ctx.lineTo(m + Math.cos(a) * (edge(a) - 1), m + Math.sin(a) * (edge(a) - 1)); }
-  ctx.stroke();
-  // The flat top, brushed and worn, with a raised lip.
-  const top = ctx.createRadialGradient(m - r * 0.3, m - r * 0.35, r * 0.1, m, m, r * 0.82);
-  top.addColorStop(0, '#e9ece8'); top.addColorStop(0.6, '#b9bfba'); top.addColorStop(1, '#8e9590');
-  ctx.fillStyle = top; ctx.beginPath(); ctx.arc(m, m, r * 0.8, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m, m, r * 0.8, Math.PI * 0.9, Math.PI * 1.75); ctx.stroke();
-  ctx.strokeStyle = 'rgba(40,45,42,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m, m, r * 0.8, Math.PI * -0.1, Math.PI * 0.75); ctx.stroke();
-  for (let n = 0; n < 70; n++) { // scratches round the face
-    const a = rand() * Math.PI * 2, rr = r * (0.3 + rand() * 0.5), len = 0.1 + rand() * 0.35;
-    ctx.strokeStyle = rand() < 0.5 ? 'rgba(255,255,255,0.35)' : 'rgba(50,55,52,0.25)'; ctx.lineWidth = 0.7;
-    ctx.beginPath(); ctx.arc(m, m, rr, a, a + len); ctx.stroke();
-  }
-  // Bolts round the lip, with rust under each, and rust where the rim meets the floor.
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2, x = m + Math.cos(a) * r * 0.72, y = m + Math.sin(a) * r * 0.72;
-    bolt(ctx, x, y, 2.8, rand);
-  }
-  for (let n = 0; n < 30; n++) {
-    const a = Math.PI * (0.15 + rand() * 0.7), rr = r * (0.55 + rand() * 0.4), x = m + Math.cos(a) * rr, y = m + Math.sin(a) * rr, sz = 3 + rand() * 8;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, sz); g.addColorStop(0, 'rgba(135,60,22,0.55)'); g.addColorStop(1, 'rgba(135,60,22,0)');
-    ctx.fillStyle = g; ctx.fillRect(x - sz, y - sz, sz * 2, sz * 2);
-  }
-  // The badge: the company logo without its own crimped edge, in a gold ring.
-  const br = r * 0.5;
-  ctx.fillStyle = '#2a1e12'; ctx.beginPath(); ctx.arc(m, m, br + 6, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = C.gold; ctx.beginPath(); ctx.arc(m, m, br + 4, 0, Math.PI * 2); ctx.fill();
+  const lip = ctx.createLinearGradient(m-53,m-62,m+50,m+63);
+  lip.addColorStop(0,'#fffbe6'); lip.addColorStop(.32,'#9ca8a4');
+  lip.addColorStop(.68,'#e2e5db'); lip.addColorStop(1,'#535d58');
+  ctx.beginPath(); ctx.arc(m,m,r*.85,0,Math.PI*2); ctx.fillStyle = lip; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#424740'; ctx.stroke();
+  const shoulder = ctx.createRadialGradient(m-1,m-1,r*.79,m,m,r*.85);
+  shoulder.addColorStop(0,'rgba(24,26,17,.32)');
+  shoulder.addColorStop(.55,'rgba(255,252,212,.54)');
+  shoulder.addColorStop(1,'rgba(28,25,18,.5)');
+  ctx.fillStyle = shoulder; ctx.fill();
+  const br = r * .793;
+  ctx.fillStyle = '#2a1e12'; ctx.beginPath(); ctx.arc(m, m, br + 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = C.gold; ctx.beginPath(); ctx.arc(m, m, br + 1, 0, Math.PI * 2); ctx.fill();
   ctx.save(); ctx.beginPath(); ctx.arc(m, m, br, 0, Math.PI * 2); ctx.clip();
   if (logo) {
-    const lw = br * 2 / 0.78; // the logo's inner circle is about 78% of its width
+    const lw = br * 2 / .87; // retain the cream lettering inside the original crimp
     ctx.drawImage(logo, m - lw / 2, m - lw / 2, lw, lw);
     ctx.fillStyle = 'rgba(70,60,40,0.12)'; ctx.fillRect(m - br, m - br, br * 2, br * 2); // a little dulled
   } else {
     ctx.fillStyle = C.teal; ctx.fillRect(m - br, m - br, br * 2, br * 2);
     text(ctx, 'GLOWING', m, m - 8, 11, C.gold); text(ctx, 'FUTURES', m, m + 6, 11, C.gold);
   }
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(255,240,200,0.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(m, m, br + 4, Math.PI, Math.PI * 1.6); ctx.stroke();
-  return c;
-}
-
-/** The crimped outline alone, in steel: stacked behind the face, it's the cap's deep skirt. */
-function paintDoorEdge() {
-  const r = DOOR.r, s = r * 2 + 4, { c, ctx } = canvas(s, s), m = s / 2;
-  // Fluted like the face, so the side shows the crimps running back to the wall.
-  const N = DOOR.teeth * 12;
-  for (let i = 0; i < N; i++) {
-    const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1.3) / N) * Math.PI * 2, l = 120 + 26 * Math.cos(((a0 + a1) / 2) * DOOR.teeth);
-    ctx.fillStyle = `rgb(${l * 0.96},${l},${l * 0.97})`;
-    ctx.beginPath(); ctx.moveTo(m, m); ctx.lineTo(m + Math.cos(a0) * capEdge(a0), m + Math.sin(a0) * capEdge(a0)); ctx.lineTo(m + Math.cos(a1) * capEdge(a1), m + Math.sin(a1) * capEdge(a1)); ctx.closePath(); ctx.fill();
+  // A broad reflection falls away into shade where the enamel curves over the lip.
+  const varnish = ctx.createRadialGradient(m-24,m-32,4,m,m,br);
+  varnish.addColorStop(0,'rgba(255,253,204,.26)'); varnish.addColorStop(.63,'rgba(255,251,220,0)');
+  varnish.addColorStop(.88,'rgba(48,23,11,.09)');
+  varnish.addColorStop(1,'rgba(48,23,11,.34)');
+  ctx.fillStyle = varnish; ctx.fillRect(m-br,m-br,2*br,2*br);
+  for (let i=0; i<36; i++) {
+    const a = rand()*Math.PI*2, d = br-rand()*6;
+    ctx.fillStyle = i%2 ? '#b4ada0' : '#784021';
+    ctx.fillRect(m+d*Math.cos(a),m+d*Math.sin(a),rand()*3,1.3);
   }
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,240,200,0.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(m, m, br + 1, Math.PI, Math.PI * 1.6); ctx.stroke();
   return c;
 }
 
@@ -713,14 +717,12 @@ export class LobbyDoor {
   private tex: Phaser.Textures.CanvasTexture;
   readonly img: Phaser.GameObjects.Image;
   private face: HTMLCanvasElement;
-  private edge: HTMLCanvasElement;
   private ox: number; private oy: number;
   private drawnAt = NaN;
   readonly solid = { x0: DOOR.x - 1.45, y0: 0, x1: DOOR.x + 1.45, y1: 0.36 };
 
   constructor(scene: BunkerScene, logo: CanvasImageSource | null) {
     this.face = paintDoorFace(logo);
-    this.edge = paintDoorEdge();
     const r = DOOR.r, m = 6, dx = HW * DOOR.thick, dy = HH * DOOR.thick;
     const w = 2 * r * SX + dx + 2 * m, h = 2 * r * Math.hypot(1, SX * K) + dy + 2 * m;
     this.ox = m + dx + r * SX; this.oy = m + r * Math.hypot(1, SX * K);
@@ -751,20 +753,11 @@ export class LobbyDoor {
     this.drawnAt = angle;
     const ctx = this.tex.getContext(), r = DOOR.r + 2;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.tex.width, this.tex.height);
-    // Back to front: the edge stacked from the wall out, then the face.
-    const steps = 14;
-    for (let i = 0; i <= steps; i++) {
-      const t = (i / steps) * DOOR.thick;
-      ctx.setTransform(1, 0, 0, 1, this.ox - HW * t, this.oy + HH * t);
-      ctx.transform(SX, SX * K, 0, 1, 0, 0);
-      ctx.rotate(angle);
-      ctx.globalAlpha = 1;
-      if (i < steps) {
-        ctx.drawImage(this.edge, -r, -r);
-        ctx.fillStyle = `rgba(0,0,0,${0.35 - (i / steps) * 0.25})`; // darker toward the wall
-        ctx.globalCompositeOperation = 'source-atop'; ctx.fillRect(-r, -r, r * 2, r * 2); ctx.globalCompositeOperation = 'source-over';
-      } else ctx.drawImage(this.face, -r, -r);
-    }
+    ctx.setTransform(SX, SX * K, 0, 1, this.ox, this.oy);
+    paintCrimps(ctx, angle);
+    ctx.setTransform(SX, SX * K, 0, 1, this.ox - HW * CROWN_DEPTH, this.oy + HH * CROWN_DEPTH);
+    ctx.rotate(angle);
+    ctx.drawImage(this.face, -r, -r);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.tex.refresh();
   }
@@ -779,9 +772,12 @@ export class Lobby implements RoomContent {
   private reception!: Reception;
   private corner!: WaitingCorner;
   private scene!: BunkerScene;
+  private aside!: Aside;
   private beams: Phaser.GameObjects.Image[] = [];
   private beaconLight!: Phaser.GameObjects.Light;
   private spin = 0;
+  private air?: Atmosphere;
+  private tree?: Phaser.GameObjects.Image;
   private dust!: Phaser.GameObjects.Particles.ParticleEmitter;
   private green!: Phaser.GameObjects.Light;
   private greenGlow!: Phaser.GameObjects.Image;
@@ -801,10 +797,25 @@ export class Lobby implements RoomContent {
 
   *build(scene: BunkerScene): Generator<void, void> {
     this.scene = scene;
+    this.aside = new Aside(scene);
     const { w: W, h: H } = scene.room;
     const pal = scene.room.look.walls!;
     const rand = rng(7);
     const doorU = DOOR.x * FT;
+    const reduced = !shared && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const lightLoad = !shared && (isSmall() || reduced);
+    this.air = shared || reduced ? undefined : new Atmosphere(scene, lightLoad);
+    const air = this.air;
+    if (air) {
+      // The pipe painter measures from the far end of this wall.
+      air.every(1.6, 13, 23, () => { lobbySound()?.steam(0, H*.34); air.plume(nwWall(H*.34 - 23/FT, 220), 'pipe', 1); });
+      air.every(7, 17, 29, () => { lobbySound()?.steam(0, H*.82); air.plume(nwWall(H*.82 - 3/FT, 220), 'pipe', -1); });
+      air.every(3.8, 10, 17, () => { lobbySound()?.steam(3.55, 1.7); air.plume(iso(3.55,1.7), 'vent', 1); });
+      air.every(6.5, 11, 19, () => { lobbySound()?.steam(17.75, 9.95); air.plume(iso(17.75,9.95), 'vent', -1); });
+      air.every(9.8, 13, 21, () => { lobbySound()?.steam(1.55, 9.55); air.plume(iso(1.55,9.55), 'vent', 1); });
+      // A loose connection at the end of the stuttering fluorescent tube.
+      air.every(17, 32, 67, () => { lobbySound()?.flicker(); air.shower(nwWall(LAMPS.nw[0] + .34, LAMPS.up-5), true); });
+    }
 
     // The floor and the rug.
     yield* paintFloor(scene, W, H);
@@ -843,6 +854,7 @@ export class Lobby implements RoomContent {
     const sideU = (H - SIDE.gy) * FT, nwOrigin = { x: iso(0, H).x, y: -WALL_H };
     yield;
 
+    const festive = CHRISTMAS && !shared;
     // Walls.
     decal(scene, 'lobbyWallNE', 'ne', W, WALL_H, (ctx, w, h) => {
       paintWall(ctx, w, h, rand, pal);
@@ -851,6 +863,7 @@ export class Lobby implements RoomContent {
       paintFrame(ctx, doorU, h - DOOR_CY, rand, h);
       for (const gx of LAMPS.ne) wallLamp(ctx, gx * FT, h - LAMPS.up, rand);
       cutLift(ctx, scene.room.elevator!.at, h);
+      if (festive) garland(ctx, w, 7);
     });
     yield;
     decal(scene, 'lobbyWallNW', 'nw', H, WALL_H, (ctx, w, h) => {
@@ -858,6 +871,7 @@ export class Lobby implements RoomContent {
       ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(sideU - SIDE.half * FT, h - SIDE.h, SIDE.half * FT * 2, SIDE.h); ctx.restore();
       paintDoorway(ctx, sideU, h, rand);
       paintPipes(ctx, w, h, rand);
+      if (festive) garland(ctx, w, 4);
       for (const gy of LAMPS.nw) wallLamp(ctx, (H - gy) * FT, h - LAMPS.up, rand);
     });
     scene.add.image(0, -WALL_H, 'lobbyWallNE').setOrigin(0, 0).setDepth(-5000).setPipeline('Light2D');
@@ -907,9 +921,10 @@ export class Lobby implements RoomContent {
       const shimmer = scene.add.image(cola.x,cola.y-42,'glow').setTint(0x82ffda)
         .setBlendMode(Phaser.BlendModes.ADD).setDepth(4.99).setScale(.53,.71);
       scene.tweens.add({ targets: shimmer, alpha: {from:.12,to:.23}, duration:2400, yoyo:true, repeat:-1, ease:'Sine.inOut' });
-      for (const [x,y] of [[4.8,8.3],[10,1.5],[1.6,2]]) {
+      const pools = reduced ? [] : [[4.8,8.3],[10,1.5],[1.6,2]];
+      for (const [x,y] of pools) {
         const f=iso(x,y);
-        scene.add.particles(f.x,f.y-78,'mote',{x:{min:-78,max:78},y:{min:-60,max:45},speedY:{min:-13,max:-4},speedX:{min:-6,max:6},lifespan:4400,frequency:420,scale:{start:.55,end:.14},alpha:{start:.48,end:0},tint:0xffda94,blendMode:Phaser.BlendModes.ADD}).setDepth(25);
+        scene.add.particles(f.x,f.y-78,'mote',{x:{min:-78,max:78},y:{min:-60,max:45},speedY:{min:-13,max:-4},speedX:{min:-6,max:6},lifespan:4400,frequency:lightLoad ? 860 : 420,scale:{start:.55,end:.14},alpha:{start:.48,end:0},tint:0xffda94,blendMode:Phaser.BlendModes.ADD}).setDepth(25);
       }
     }
     const lights = LIGHTS.map(([gx, gy]) => {
@@ -924,6 +939,15 @@ export class Lobby implements RoomContent {
       const tube = scene.onWall(wall === 'ne' ? 'lobbyTubeNE' : 'lobbyTubeNW', wall, at, LAMPS.up - 1).setDepth(-4940);
       tube.resetPipeline(); // it's the light, so it isn't lit by the room
       const halo = scene.add.image(p.x, p.y + 4, 'glow').setTint(0xfff0d6).setBlendMode(Phaser.BlendModes.ADD).setScale(0.95, 0.5).setAlpha(0.38).setDepth(-4939);
+      if (this.air && (i === 1 || i === 4)) {
+        // Only a few grains catch the light just below each tube.
+        scene.add.particles(p.x,p.y+33,'mote',{
+          x: {min:-32,max:32}, y:{min:-18,max:18}, speedX:{min:-5,max:5}, speedY:{min:3,max:10},
+          frequency: lightLoad ? 1400 : 680, lifespan: 3600, tint: 0xffebbc,
+          scale: {min:.35,max:.68}, alpha: {start:0,end:.6,ease:(t: number) => Math.sin(Math.PI*t)},
+          blendMode: Phaser.BlendModes.ADD,
+        }).setDepth(-4938);
+      }
       if (i === FLICKY) {
         // It dims the nearest of the room lights a little when it goes.
         const near = lights.reduce((m, l) => (Phaser.Math.Distance.Between(l.light.x, l.light.y, p.x, p.y) < Phaser.Math.Distance.Between(m.light.x, m.light.y, p.x, p.y) ? l : m));
@@ -949,18 +973,18 @@ export class Lobby implements RoomContent {
     // Dust shaken loose from the frame.
     this.dust = scene.add.particles(top.x, top.y, 'mote', {
       x: { min: -110, max: 110 }, y: { min: 0, max: 40 }, lifespan: 1800, speedY: { min: 15, max: 45 }, speedX: { min: -8, max: 8 },
-      gravityY: 30, alpha: { start: 0.8, end: 0 }, scale: { min: 0.5, max: 1.2 }, frequency: 35, tint: [0xd8c8a8, 0xb8a888, 0x9a8a70],
+      gravityY: 30, alpha: { start: 0.8, end: 0 }, scale: { min: 0.5, max: 1.2 }, frequency: lightLoad ? 75 : 35, tint: [0xd8c8a8, 0xb8a888, 0x9a8a70],
       emitting: false,
     }).setDepth(-4880);
 
     yield;
-    yield* this.furnish(scene, rand);
+    yield* this.furnish(scene, rand, festive);
     yield;
     this.door = new LobbyDoor(scene, logo);
     yield;
-    this.reception = new Reception(scene, yield* buildCast(scene, DORIS));
+    this.reception = new Reception(scene, yield* buildCast(scene, festive ? winterDoris : DORIS), this.air);
     yield;
-    this.corner = new WaitingCorner(scene, logo);
+    this.corner = new WaitingCorner(scene, logo, this.aside);
     yield;
     this.board.onNewShift = (line) => this.reception.queueLine(line);
     new Newsstand(scene);
@@ -980,14 +1004,15 @@ export class Lobby implements RoomContent {
   }
 
   /** Along the walls, leaving the middle and the door's track clear. */
-  private *furnish(scene: BunkerScene, rand: () => number): Generator<void, void> {
+  private *furnish(scene: BunkerScene, rand: () => number, festive: boolean): Generator<void, void> {
     const W = scene.room.w;
     // Wall-backed things: he's always in front of them, so they sit just behind him in depth.
     const back = (gx: number) => 0.2 + gx * 0.001;
 
     // Back wall, left of the door: the lounge (src/waiting.ts) with its lamp in the corner,
     // the Glow-Cola machine, a bin and the map.
-    const machine = scene.prop('vendingNE', 3.9, 0, 1.05, 0.75, { depth: back(3.9) });
+    if (!scene.textures.exists('lobbyVending')) makeGlowCola(scene, 'lobbyVending', 'v', true);
+    const machine = scene.prop('lobbyVending', 3.9, 0, 1.05, 0.75, { depth: back(3.9) });
     // Its bottle window glows green (not a light: the room has as many as it can take).
     const gw = iso(3.9 + 0.36, 0.8);
     const colaGlow = scene.add.image(gw.x, gw.y - 78, 'glow').setTint(0xa8f466).setBlendMode(Phaser.BlendModes.ADD).setScale(0.3, 0.42).setAlpha(0.3).setDepth(back(3.9) + 0.001);
@@ -998,25 +1023,24 @@ export class Lobby implements RoomContent {
     this.cola = { glow: colaGlow, flash: 0, bubble, shown: 0, n: 0 };
     scene.interact.add({
       name: 'Glow-Cola', kind: 'object', shapes: [machine], spot: () => ({ x: 4.42, y: 1.3 }), reach: 1.2,
-      prompt: () => 'E · Get a Glow-Cola',
+      prompt: () => 'E · Get a Glow-Cola', quiet: () => this.cola.shown > 0,
       use: () => {
         const c = this.cola;
+        lobbySound()?.bottle();
         c.flash = 1; c.shown = 3;
         c.bubble.textContent = COLA_LINES[c.n++ % COLA_LINES.length];
         c.bubble.hidden = false;
       },
     });
-    recolourCopy(scene, 'bin', 'lobbyBin', ['#22302d', '#3f5753', '#6d8a84', '#a9c1ba']);
-    const bin = scene.prop('lobbyBin', 5.35, 0.12, 0.42, 0.42, { depth: back(5.35) });
-    bin.setScale(44 / bin.width);
+    put(scene, 'lobbyBin', paintBin(0.42).c);
+    scene.prop('lobbyBin', 5.3, 0.12, 0.42, 0.42, { dy: 12, depth: back(5.35) });
     yield;
 
-    // Back wall, right of the door, past where it rolls to: Employee of the Week, then the
-    // elevator at the end (src/elevator.ts). The Company Notice Board is on the left wall,
-    // beside the Glow-Cola poster near Reception.
-    decal(scene, 'lobbyEotW', 'ne', 0.95, 104, paintEmployeeOfTheWeek);
-    scene.onWall('lobbyEotW', 'ne', 15.8, 192).setRotation(0.025); // never quite straight
-    scene.hangNoticeBoard('nw', 10.25, 180);
+    // Back wall, right of the door, past where it rolls to: the surface kit on its bench (below),
+    // then the elevator at the end (src/elevator.ts). The wall there stays bare. The Company Notice Board is on the left wall by
+    // Reception, under the pipes, big enough to make out from the floor. It leaves the
+    // Glow-Cola adverts to the lounge. Doris stops in front of it (src/doris.ts).
+    scene.hangNoticeBoard('nw', 10.25, 114, { tiles: 1.7, not: 'glowcola' });
     yield;
 
     // Free-standing: the Production Office board right of the rug (src/board.ts) and The
@@ -1033,19 +1057,56 @@ export class Lobby implements RoomContent {
     yield;
     // The map, big and framed on the back wall just left of the door, under its name
     // plate and a brass picture lamp (a glow, not a light: the room has as many lights as
-    // it can take). A Glow-Cola poster hangs on the left wall by the doorway instead.
+    // it can take). The Glow-Cola advert hangs over the sofa, by the machine.
     const MAP = { gx: 7.0, up: 170, tiles: 1.75, h: 160 };
     decal(scene, 'lobbyMap', 'ne', MAP.tiles, MAP.h, (ctx, w, h) => paintWallMap(ctx, w, h, rand));
     const map = scene.onWall('lobbyMap', 'ne', MAP.gx, MAP.up);
     const lampAt = neWall(MAP.gx, MAP.up + MAP.h / 2 - 11);
     scene.add.image(lampAt.x, lampAt.y + 40, 'glow').setTint(0xffd890).setBlendMode(Phaser.BlendModes.ADD).setScale(0.7, 0.55).setAlpha(0.4).setDepth(-4940);
     scene.add.image(lampAt.x, lampAt.y, 'glow').setTint(0xfff0c0).setBlendMode(Phaser.BlendModes.ADD).setScale(0.26, 0.09).setAlpha(0.7).setDepth(-4939);
-    scene.hangPoster('nw', 8.6, 172, 0.95, { fallback: 'posterGlowCola', want: 'glowcola' });
+    scene.hangPoster('ne', 2.0, 158, 1.7, { fallback: 'posterGlowCola', want: 'glowcola', spot: { x: 2.9, y: 1.45 } });
     scene.interact.add({
       name: 'Map', kind: 'object', shapes: [map], reach: 1.3,
       spot: () => ({ x: MAP.gx, y: 0.85 }),
       prompt: () => 'E · Read the map',
       use: () => openMap('lobby'),
+    });
+    yield;
+
+    // Between the cap door and the elevator, in the middle under the wall lamp: what to do
+    // before going out. The door rolls over part of it when it opens.
+    decal(scene, 'lobbyThumb', 'ne', 2.6, 122, paintThumbSign);
+    const thumb = scene.onWall('lobbyThumb', 'ne', THUMB, 158), aside = this.aside;
+    scene.interact.add({
+      name: 'Surface advice', kind: 'object', shapes: [thumb], reach: 0.9, spot: () => ({ x: THUMB, y: 1.3 }),
+      available: () => !!this.door && this.door.open < 0.05,
+      prompt: () => 'E · Read the advice', quiet: () => aside.speaks('advice'),
+      use: () => aside.say('advice', 'Before going out, hold up your thumb. If the cloud is bigger, stay in.', THUMB, 0, 226),
+    });
+    // Between where the door stops and the elevator: the surface kit.
+    put(scene, 'lobbyKit', paintSurfaceKit(1.5, 0.42).c);
+    scene.prop('lobbyKit', 15.0, 0.06, 1.5, 0.42, { dy: 10, depth: back(15) });
+
+    // Lost Property, on the left wall behind Reception, between the doorway and the notice board.
+    put(scene, 'lobbyLost', paintLostProperty().c);
+    const lost = scene.prop('lobbyLost', 0.04, 7.95, LOST.w, LOST.h, { dy: 10, depth: 0.25 });
+    let found = 0;
+    scene.interact.add({
+      name: 'Lost Property', kind: 'object', shapes: [lost], reach: 1.1, spot: () => ({ x: 1.4, y: 8.5 }),
+      prompt: () => 'E · Look through it', verb: () => 'Look', quiet: () => aside.speaks('lost'),
+      use: () => aside.say('lost', FOUND[found++ % FOUND.length], 0.4, 8.3, 104),
+    });
+    yield;
+
+    // Along the open front edge, in line with the rug: a low bench facing the cap door, a
+    // planter at each end. Low, so nobody is ever hidden by them.
+    const bench = this.sliced('lobbyBench', paintWaitingBench(BENCH.w, BENCH.h), 10, BENCH.gx, BENCH.gy, BENCH.w, BENCH.h);
+    scene.addSeats('Bench', bench, { x: 10, y: 10.8 }, BENCH_SEATS);
+    [-1, 1].forEach((side, i) => {
+      const tree = festive && side < 0; // behind the nearest sitter
+      put(scene, `lobbyPlanter${i}`, paintPlanter(0.46, rng(31 + i), tree).c);
+      const planter = scene.prop(`lobbyPlanter${i}`, RUG.x + side * (BENCH.w / 2 + 0.42) - 0.23, BENCH.gy, 0.46, 0.46, { dy: tree ? 52 : 22 });
+      if (tree) this.tree = planter;
     });
   }
 
@@ -1073,8 +1134,14 @@ export class Lobby implements RoomContent {
 
   update(dt: number, time: number, me: { x: number; y: number }) {
     this.scene.crew.surfaceOpen = this.door.opening;
+    if (this.tree) {
+      const p = iso(me.x, me.y), tree = this.tree;
+      const behind = me.x + me.y < tree.depth && Math.abs(p.x - tree.x) < 80 && p.y > tree.y - tree.height;
+      tree.setAlpha(Phaser.Math.Linear(tree.alpha, behind ? .32 : 1, 1 - Math.exp(-12 * dt)));
+    }
     this.reception.update(dt, me);
     this.corner.update(dt);
+    this.aside.update(dt);
     this.board.update(dt);
     // The Glow-Cola machine after a bottle: its window flashes, its line fades.
     const c = this.cola;
@@ -1087,7 +1154,18 @@ export class Lobby implements RoomContent {
       placeSpeech(c.bubble, (p.x + 6 - wv.x) * z, (p.y - 110 - wv.y) * z);
     }
     const d = this.door, was = d.moving;
+    const previous = d.open;
     d.update(dt);
+    lobbySound()?.gate(previous, d.open, d.gx);
+    if (this.air) {
+      if (previous === 0 && d.open > 0) {
+        for (const side of [-1,1]) this.air.plume(neWall(DOOR.x+side*1.49,DOOR_CY+9),'seal',side);
+      }
+      if (previous > 0 && d.open === 0) {
+        for (const side of [-1,1]) this.air.shower(neWall(DOOR.x+side*.42,6),false);
+      }
+      this.air.update(dt);
+    }
     // Beacons spin while it moves and for a moment after.
     this.spin = d.moving ? 1 : Math.max(0, this.spin - dt * 1.5);
     if (d.moving && !this.dust.emitting) this.dust.start();
@@ -1106,7 +1184,7 @@ export class Lobby implements RoomContent {
     // One wall tube stutters now and then.
     const t = this.tube;
     t.next -= dt;
-    if (t.next <= 0 && t.off <= 0) { t.off = 0.2 + Math.random() * 0.5; t.next = 6 + Math.random() * 10; }
+    if (t.next <= 0 && t.off <= 0) { lobbySound()?.flicker(); t.off = 0.2 + Math.random() * 0.5; t.next = 6 + Math.random() * 10; }
     t.off -= dt;
     const lit = t.off > 0 ? Math.random() < 0.45 : true;
     t.light.base = t.base * (lit ? 1 : 0.7);

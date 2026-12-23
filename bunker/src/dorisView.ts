@@ -1,3 +1,4 @@
+import { fitHat } from './christmas';
 import { openChat, talking } from './dorisChat';
 import { conversation } from './dorisConversation';
 import type { BunkerScene } from './BunkerScene';
@@ -14,6 +15,7 @@ export const walkKey = 'doris-walk';
 
 class WalkingDoris {
   private sprite;
+  private syncHat;
   private shadow;
   private bubble = document.createElement('div');
 
@@ -22,6 +24,7 @@ class WalkingDoris {
       .setOrigin(.5, 236/268).setScale(76/104, 134/184).setPipeline('Light2D');
     this.shadow = scene.add.image(0, 0, 'glow').setTint(0x100b08).setAlpha(.72).setScale(.22,.105).setDepth(-8400);
     scene.flat(sprite);
+    this.syncHat = fitHat(scene, sprite, 'walking');
     scene.flat(this.shadow);
     this.bubble.className = 'speech';
     scene.hud.append(this.bubble);
@@ -39,6 +42,7 @@ class WalkingDoris {
 
   hide() {
     this.sprite.setVisible(false);
+    this.syncHat?.();
     this.shadow.setVisible(false);
     this.bubble.hidden = true;
   }
@@ -53,6 +57,7 @@ class WalkingDoris {
     const dir = state.resting && !looking ? state.face : facing(aim.x, aim.y);
     const frame = DIRS.indexOf(dir)*25 + (state.moving ? 1 + Math.floor(state.distance*16)%24 : 0);
     this.sprite.setVisible(true).setFrame(frame).setPosition(at.x, at.y).setDepth(state.behindDesk ? 10.5 : p.x+p.y);
+    this.syncHat?.();
     this.shadow.setVisible(true).setPosition(at.x, at.y);
     bubble.hidden = !state.line || talking(scene);
     if (bubble.hidden) return;

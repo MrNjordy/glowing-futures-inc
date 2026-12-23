@@ -1,3 +1,4 @@
+import { SANTA_HAT } from './season';
 import {colours, type Employee} from './employee';
 import { studio, castPass } from './polish';
 import Phaser from 'phaser';
@@ -175,10 +176,11 @@ function headShapes(R: number, cy: number, mood: Mood | boolean,e?:Employee): Sh
   function piece(x:number,y:number,z:number,a:number,b:number,d:number,base:V=HAIR){
     shapes.push({c:[R*x,cy+R*y,R*z],r:[R*a,R*b,R*d],base,spec:.14})
   }
-  if(t.hair||t.hat===1||t.hat===3)shapes.pop();
-  if(t.hair===4||t.hair===2)for(const side of [-1,1])piece(side*.79,.04,-.25,.31,.76,.56);
-  if(t.hair===5)piece(0,.68,-.82,.48,.45,.44);
-  if(t.hat!==1&&t.hat!==3){
+  const santa=t.hat===SANTA_HAT;
+  if(t.hair||t.hat===1||t.hat===3||santa)shapes.pop();
+  if(t.hair===4||t.hair===2)for(const side of [-1,1])piece(side*.79,santa?-.09:.04,-.25,.31,santa?.55:.76,.56);
+  if(t.hair===5&&!santa)piece(0,.68,-.82,.48,.45,.44);
+  if(t.hat!==1&&t.hat!==3&&!santa){
     if(t.hair===1)piece(.19,.6,.62,.62,.18,.36);
     if(t.hair===2)for(const side of [-1,1])piece(side*.35,.7,.61,.395,.33,.36);
     if(t.hair===3)for(let i=0;i<12;i++){
@@ -186,6 +188,14 @@ function headShapes(R: number, cy: number, mood: Mood | boolean,e?:Employee): Sh
     }
   }
   const cloth=hex(colours(e,'fabric')),trim=hex(colours(e,'trim'));
+  if(santa){
+    const felt=hex('#d53528'), fur=hex('#fff0cd');
+    piece(0,.78,0,.99,.6,.98,felt);
+    piece(.28,1,0,.68,.47,.67,felt);
+    piece(.77,1.04,.09,.4,.29,.36,felt);
+    piece(0,.51,0,1.13,.275,1.12,fur);
+    piece(1.06,.78,.26,.25,.26,.25,fur);
+  }
   if(t.hat===1){piece(0,.59,0,1.04,.59,1.04,trim);piece(0,.43,.1,1.13,.108,1.11,trim);piece(0,.85,0,.1,.37,.86,trim)}
   if(t.hat===2){piece(0,.58,-.05,.99,.225,.94,cloth);piece(.54,.78,.62,.27,.2,.18,cloth);piece(.86,.64,.55,.23,.24,.18,cloth);piece(.71,.68,.68,.14,.14,.12,trim)}
   if(t.hat===3){piece(0,.66,0,1.06,.48,1.07,cloth);piece(0,.46,.71,.83,.106,.57,INK);piece(0,.69,1.02,.14,.14,.06,trim)}

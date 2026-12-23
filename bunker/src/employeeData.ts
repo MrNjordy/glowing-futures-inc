@@ -10,7 +10,7 @@ export const choices={
  age:['Adult','Young adult','Senior'],
  facial:['Clean cut','Moustache','Beard'],
  glasses:['Shades','Round','Goggles','None'],
- hat:['None','Hard hat','Headscarf','Service cap'],
+ hat:['None','Hard hat','Headscarf','Service cap','Santa hat'],
  build:['Regular','Slim','Broad'],
  height:['Medium','Short','Tall'],
  outfit:['Standard','Utility','Lab','Dress'],

@@ -202,11 +202,11 @@ body { position: fixed; inset: 0; }
 /* The brightness slider, under the sound switch. */
 .bright { display: flex; align-items: center; gap: 8px; margin-top: 6px; pointer-events: auto; font: 600 11px 'Pixelify Sans', monospace; letter-spacing: 1px; color: var(--cream); }
 .bright span { opacity: .75; }
-#bright { -webkit-appearance: none; appearance: none; width: 96px; height: 18px; margin: 0; background: transparent; cursor: pointer; touch-action: none; }
-#bright::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(90deg, #3a2a10, var(--gold)); border: 1px solid rgba(224,122,38,.6); }
-#bright::-moz-range-track { height: 4px; background: linear-gradient(90deg, #3a2a10, var(--gold)); border: 1px solid rgba(224,122,38,.6); }
-#bright::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 16px; margin-top: -7px; background: var(--cream); border: 2px solid var(--orange); border-radius: 0; }
-#bright::-moz-range-thumb { width: 8px; height: 12px; background: var(--cream); border: 2px solid var(--orange); border-radius: 0; }
+:is(#bright,#music,#environment) { -webkit-appearance: none; appearance: none; width: 96px; height: 18px; margin: 0; background: transparent; cursor: pointer; touch-action: none; }
+:is(#bright,#music,#environment)::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(90deg, #3a2a10, var(--gold)); border: 1px solid rgba(224,122,38,.6); }
+:is(#bright,#music,#environment)::-moz-range-track { height: 4px; background: linear-gradient(90deg, #3a2a10, var(--gold)); border: 1px solid rgba(224,122,38,.6); }
+:is(#bright,#music,#environment)::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 16px; margin-top: -7px; background: var(--cream); border: 2px solid var(--orange); border-radius: 0; }
+:is(#bright,#music,#environment)::-moz-range-thumb { width: 8px; height: 12px; background: var(--cream); border: 2px solid var(--orange); border-radius: 0; }
 
 /* ---------- by touch (html.touch) ---------- */
 .by-touch, .touch .by-mouse { display: none; }
@@ -258,10 +258,10 @@ body { position: fixed; inset: 0; }
 .small .label { width: 92px; }
 .small #sound { display: block; width: 100%; font-size: 16px; padding: 10px; margin-top: 10px; }
 .small .bright { display: block; font-size: 14px; margin-top: 12px; }
-.small #bright { width: 100%; height: 40px; }
-.small #bright::-webkit-slider-runnable-track { height: 8px; }
-.small #bright::-webkit-slider-thumb { width: 26px; height: 32px; margin-top: -13px; }
-.small #bright::-moz-range-thumb { width: 22px; height: 28px; }
+.small :is(#bright,#music,#environment) { width: 100%; height: 40px; }
+.small :is(#bright,#music,#environment)::-webkit-slider-runnable-track { height: 8px; }
+.small :is(#bright,#music,#environment)::-webkit-slider-thumb { width: 26px; height: 32px; margin-top: -13px; }
+.small :is(#bright,#music,#environment)::-moz-range-thumb { width: 22px; height: 28px; }
 .small .speech { max-width: min(220px, 56vw); z-index: 3; }
 
 /* Anything opened to read fills the screen, clear of the notch, under a big close button. */
@@ -342,3 +342,6 @@ body { position: fixed; inset: 0; }
 .small #map-btn span { padding: 0; }
 /* The readings open beside the column of round buttons, not under it. */
 .small .status { top: calc(10px + env(safe-area-inset-top)); right: calc(70px + env(safe-area-inset-right)); }
+
+#levels input { margin-left: auto; }
+.small .status.open { max-height: calc(100dvh - 110px); overflow-y: auto; pointer-events: auto; touch-action: pan-y; }

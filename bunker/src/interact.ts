@@ -38,6 +38,8 @@ export type Usable = {
   /** The prompt while it's the one lit ('' hides it, the action still works). */
   prompt: () => string;
   use: () => void;
+  /** While it's speaking (a bubble of its own is up): no name tag and no prompt over it. E still works. */
+  quiet?: () => boolean;
   /** What the round button says by touch (default: the prompt's first word). */
   verb?: () => string;
   /** Where the prompt and tag go, in world px (defaults: just above its shapes). */
@@ -162,6 +164,14 @@ export class Interact {
     }
     const cam = this.scene.cameras.main, wv = cam.worldView, z = cam.zoom;
     const screen = (p: Pt) => ({ x: (p.x - wv.x) * z, y: (p.y - wv.y) * z });
+    // Nothing of ours may lie over what somebody says: a tag or prompt that would touch a
+    // speech bubble, whoever's, isn't shown while the bubble is up.
+    const said = Array.from((this.scene as unknown as { hud: HTMLElement }).hud.querySelectorAll('.speech:not([hidden])')).map((b) => b.getBoundingClientRect());
+    const covers = (el: HTMLElement) => {
+      if (!said.length) return false;
+      const r = el.getBoundingClientRect();
+      return said.some((b) => r.left < b.right + 6 && r.right > b.left - 6 && r.top < b.bottom + 12 && r.bottom > b.top - 6);
+    };
     const k = 1 - Math.exp(-dt * 14); // about a tenth of a second in or out
     for (const e of this.list) {
       const want = !busy && (e === near || e === this.hovered) ? 1 : 0;
@@ -169,13 +179,14 @@ export class Interact {
       if (Math.abs(want - e.lit) < 0.01) e.lit = want;
       for (const s of e.outline ?? e.shapes) this.glow(e, s);
       // Its tag, while lit.
-      const show = e.lit > 0.02 && e.shapes.some((s) => s.visible);
+      const show = e.lit > 0.02 && e.shapes.some((s) => s.visible) && !e.quiet?.();
       e.tag.hidden = !show;
       if (show) {
         const t = screen(e.tagAt?.() ?? this.above(e, 14));
         e.tag.style.left = `${t.x}px`; e.tag.style.top = `${t.y}px`;
         e.tag.style.opacity = String(Math.min(1, e.lit * 1.4));
         e.tag.classList.toggle('lit', e.lit > 0.5);
+        if (covers(e.tag)) e.tag.hidden = true;
       }
     }
     // The prompt: only for the one lit by being near.
@@ -184,11 +195,12 @@ export class Interact {
     const act = thumb && near && does ? near.verb?.() ?? label.slice(4).split(' ')[0] : '';
     this.actEl.hidden = !act;
     if (act && this.actEl.textContent !== act) this.actEl.textContent = act;
-    this.promptEl.hidden = !label || (thumb && does);
+    this.promptEl.hidden = !label || (thumb && does) || !!near?.quiet?.();
     if (near && label) {
       this.promptEl.textContent = label;
       const p = screen(near.promptAt?.() ?? this.above(near, near.kind === 'object' ? 36 : 14));
       this.promptEl.style.left = `${p.x}px`; this.promptEl.style.top = `${p.y}px`;
+      if (!this.promptEl.hidden && covers(this.promptEl)) this.promptEl.hidden = true;
     }
   }
 
@@ -297,7 +309,10 @@ export class Interact {
     if (s.isCropped) {
       const c = (s as unknown as { _crop: { x: number; width: number } })._crop;
       const x0 = c.x <= 0 ? 0 : c.x + PAD, x1 = c.x + c.width >= f.cutWidth ? f.cutWidth + PAD * 2 : c.x + c.width + PAD;
-      g.img.setCrop(x0, 0, x1 - x0, f.cutHeight + PAD * 2);
+      const h = (c as { height?: number }).height ?? f.cutHeight; // (somebody sitting is cut at the hips)
+      g.img.setCrop(x0, 0, x1 - x0, h >= f.cutHeight ? f.cutHeight + PAD * 2 : h + PAD);
+    } else if (g.img.isCropped) {
+      g.img.setCrop();
     }
     const own = !e.outline; // an outline-only shape is never drawn itself
     g.img.setVisible(own ? s.visible : true).setAlpha(e.lit * (own ? s.alpha : 1))

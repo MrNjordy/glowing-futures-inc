@@ -4,7 +4,7 @@ import { C, text } from './decor';
 import { type Pt, box, canvas, onFront, put, rng, standing } from './draw';
 import { HH, HW, iso } from './iso';
 import { onHappening, panel, service } from './site';
-import { audio, soundOn } from './sound';
+import { audio, masterOutput, soundOn } from './sound';
 import { gauge } from './works';
 
 // The mixing tank in Hydroponics, on the clear floor by the way in from the Rail Tunnel: where
@@ -57,12 +57,10 @@ function paintTank() {
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); for (const p of [P(0, h), P(w + 0.1, 0.1), P(w + 0.12, h + 0.12), P(0.05, h + 0.14)]) ctx.lineTo(...p); ctx.fill();
   box(ctx, P, 0.05, 0.05, w - 0.05, h - 0.05, 0, 7, ['#24443a', '#1c382f', '#132820']);
   box(ctx, P, 0, 0, w, h, 7, TOP - 5, ['#d8e4d6', '#c9d8c9', '#8fa593']);
-  // Its front: the room's white tiles, gone green at the joints, and an enamel plate.
+  // Its front: the room's white tiles, gone green at the joints.
   onFront(ctx, P, h, () => {
     ctx.fillStyle = '#5f8a62'; ctx.fillRect(0, -TOP + 5, w * FT, TOP - 12);
     for (let x = 0; x < w * FT - 2; x += 20.2) for (let y = -TOP + 5; y < -8; y += 20) { const v = rand() * 16 - 8; ctx.fillStyle = `rgb(${214 + v},${225 + v},${213 + v})`; ctx.fillRect(x + 1, y + 1, 18.2, 18); ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(x + 1, y + 1, 18.2, 1.6); }
-    ctx.fillStyle = '#2a1e12'; ctx.fillRect(9, -42, 104, 31); ctx.fillStyle = '#f2e7c8'; ctx.fillRect(11, -40, 100, 27); ctx.strokeStyle = C.gold; ctx.lineWidth = 1.2; ctx.strokeRect(13, -38, 96, 23);
-    text(ctx, 'HAZARD PAY', 61, -30.5, 12, C.red); text(ctx, 'KEEP IT TOPPED UP', 61, -20.5, 7, C.teal);
     gauge(ctx, 166, -27, 9, 0.62);
   });
   // The top: brass, with a lip.
@@ -88,6 +86,10 @@ function paintTank() {
   ctx.globalCompositeOperation = 'source-atop';
   for (let i = 0; i < 90; i++) { const [x, y] = P(rand() * w, h, 5 + rand() ** 2.4 * 34); ctx.fillStyle = `rgba(${74 + rand() * 40},${124 + rand() * 40},${58 + rand() * 20},${0.25 + rand() * 0.4})`; ctx.beginPath(); ctx.arc(x, y, 1.5 + rand() * 4.5, 0, 7); ctx.fill(); }
   ctx.globalCompositeOperation = 'source-over';
+  onFront(ctx, P, h, () => { // (the plate is kept wiped)
+    ctx.fillStyle = '#2a1e12'; ctx.fillRect(9, -42, 104, 31); ctx.fillStyle = '#f2e7c8'; ctx.fillRect(11, -40, 100, 27); ctx.strokeStyle = C.gold; ctx.lineWidth = 1.2; ctx.strokeRect(13, -38, 96, 23);
+    text(ctx, 'HAZARD PAY', 61, -31, 12, C.red); text(ctx, 'KEEP IT TOPPED UP', 61, -19.5, 7, C.teal);
+  });
   const [mx, my] = P(0.1, h - 0.1, TOP);
   for (let k = 0; k < 9; k++) { const a = -Math.PI * (0.05 + 0.1 * k) , l = 9 + rand() * 9, x = mx + Math.cos(a) * l, y = my + Math.sin(a) * l; ctx.strokeStyle = '#3c7a3a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(x, y); ctx.stroke(); ctx.fillStyle = k % 2 ? '#78c058' : '#57a84a'; ctx.beginPath(); ctx.ellipse(x, y, 4.6, 2.6, a, 0, 7); ctx.fill(); }
   return s;
@@ -151,7 +153,7 @@ function gurgle() {
   const blip = (type: OscillatorType, f0: number, f1: number, at: number, len: number, vol: number) => {
     const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    o.connect(g).connect(a.destination); o.start(t); o.stop(t + len + 0.02);
+    o.connect(g).connect(masterOutput(a)); o.start(t); o.stop(t + len + 0.02);
   };
   blip('sine', 70, 95, 0, 1.6, 0.07);
   for (let k = 0; k < 9; k++) blip('sine', 180 + ((k * 53) % 130), 420 + ((k * 97) % 260), 0.12 + k * 0.17, 0.12, 0.05);
