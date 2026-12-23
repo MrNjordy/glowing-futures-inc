@@ -10,7 +10,7 @@ import { audio, environment, soundOn } from './sound';
 
 // The Production Office board: a 1950s station split-flap board on two steel posts, in
 // the Lobby right of the big rug. It shows who is on shift at the mine, for how long, the
-// jackpot pot and the CAPS retired, read live from the chain (src/company.ts). A flap
+// jackpot pot and what the shift costs now, read live from the chain (src/company.ts). A flap
 // turns only when its letter changes, rippling left to right, with a soft clatter if the
 // sound is on. When a new worker takes the shift the lamp on top turns for a few seconds.
 // E (or a click) opens it full size, with the way to the shift terminal.
@@ -21,6 +21,9 @@ export const BOARD = { gx: 13.0, gy: 5.0, L: 4.7, D: 0.3, pad: 16, tall: 236 };
 const FACE = { w: Math.round(BOARD.L * FT), h: 156, z: 206, v: 0.2 };   // the face, sheared onto v = const
 const N = 14;                       // flaps a row (a longer Shift Name ends in … here; the large view shows all 20)
 const VIEW_N = 20;
+const PRICED = 30_000;               // ms: the price falls all the time, but the flaps only follow it this often (the large view does every second)
+/** The lines as the flaps show them. */
+const flapLines = (c: Company | null) => { const l = boardLines(c); l[3] = boardLines(c, Math.floor(Date.now() / PRICED) * PRICED)[3]; return l; };
 const ROW0 = 39, ROW_H = 28.5, FX0 = 96, FW = 15.6, FH = 24;
 const FLIP = 0.075;                 // seconds a flap takes to fall
 const CHARS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$.,-…!?&\'_';
@@ -201,7 +204,7 @@ export class CompanyBoard {
 
   /** Spell the current lines; only letters that change are queued to flip. */
   private show() {
-    const lines = boardLines(this.data);
+    const lines = flapLines(this.data);
     lines.forEach((line, r) => {
       if (line === this.lines[r]) return;
       this.lines[r] = line;
@@ -262,8 +265,8 @@ export class CompanyBoard {
   }
 
   update(dt: number) {
-    // Minutes on shift count up between readings.
-    if (this.data) { const l = boardLines(this.data); if (l[1] !== this.lines[1]) this.show(); }
+    // Between readings the minutes on shift count up, and the price comes down.
+    if (this.data) { const l = flapLines(this.data); if (l[1] !== this.lines[1] || l[3] !== this.lines[3]) this.show(); }
     let moving = false;
     for (const row of this.rows) for (const cell of row) {
       if (!cell.queue.length) continue;

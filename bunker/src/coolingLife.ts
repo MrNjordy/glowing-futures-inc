@@ -1,3 +1,4 @@
+import { tunnelSound } from './sound';
 import Phaser from 'phaser';
 import { Aside } from './aside';
 import { decal } from './decor';
@@ -118,10 +119,13 @@ export class CoolingLife {
 
   update(dt: number) {
     this.aside.update(dt); this.idling(dt);
+    const sound = tunnelSound('cooling');
     for (const [k, t] of [...this.on]) {
       const n = t + dt; if (n >= LAST[k]) this.on.delete(k); else this.on.set(k, n);
+      if (k !== 'knock' && k !== 'party') sound?.cross(k,t,n);
       if (k === 'knock') for (const b of BEATS) if (t < b && n >= b) this.works.thump();
     }
+    sound?.motion(this.on);
     for (const p of this.puffs) { if (p.t > p.life) continue; p.t += dt; const k = p.t / p.life; p.img.setVisible(k > 0 && k < 1); if (k > 0) p.img.setPosition(p.x + p.drift * k, p.y - p.rise * k).setScale(p.size * (0.1 + 0.5 * k)).setAlpha(0.9 * Math.min(1, k * 8) * (1 - k)); }
     this.pose();
   }

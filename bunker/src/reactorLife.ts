@@ -1,3 +1,4 @@
+import { reactorSound } from './sound';
 import Phaser from 'phaser';
 import { Aside } from './aside';
 import { decal } from './decor';
@@ -72,7 +73,7 @@ export class ReactorLife {
     for (let k = 0; k < 8; k++) put(scene, 'reactorFly' + k, paintWheel(k));
     const hub = iso(TURB.gx + TURBINE.wheel.u, TURB.gy + TURBINE.v); this.wheel = lit(scene.add.image(hub.x, hub.y - TURBINE.z, 'reactorFly0').setDepth(DEEP.turbine + 0.01));
     const hum = say('turbine', TURB_SAYS, TURB.gx + 2.4, TURB.gy + 0.6, 122);
-    scene.interact.add({ name: 'Turbine No. 1', kind: object, shapes: [this.hull, this.wheel], outline: [this.hull], reach: 1.1, spot: () => ({ x: 4.0, y: 2.3 }), quiet: quiet('turbine'), prompt: () => 'E · Pat the turbine', verb: () => 'Pat', use: () => { this.rev = 1; hum(); } });
+    scene.interact.add({ name: 'Turbine No. 1', kind: object, shapes: [this.hull, this.wheel], outline: [this.hull], reach: 1.1, spot: () => ({ x: 4.0, y: 2.3 }), quiet: quiet('turbine'), prompt: () => 'E · Pat the turbine', verb: () => 'Pat', use: () => { this.rev = 1; reactorSound()?.pat(); hum(); } });
     yield;
 
     // The hot cell: what's in it is drawn on its front, behind the glass.
@@ -187,14 +188,17 @@ export class ReactorLife {
 
   update(dt: number, time: number) {
     this.aside.update(dt); this.idling(dt);
+    const sound = reactorSound();
     for (const [k, t] of [...this.on]) {
       const n = t + dt; if (n >= LAST[k]) this.on.delete(k); else this.on.set(k, n);
+      sound?.cross(k, t, n);
       if (k === 'bird' && t < 1.75 && n >= 1.75) this.reset();
       if (k === 'wash' && Math.floor(t * 5) !== Math.floor(n * 5) && n < 2.8) { const p = iso(1.1, 2.4); this.puff(p.x + (Math.random() - 0.5) * 50, p.y - 6, 3.95, { rise: 26, drift: 12, size: 0.7, life: 1.1 }); }
     }
     this.rev = Math.max(0, this.rev - dt / 3.5); this.turned += dt * (3.2 + 16 * ease(this.rev * 1.6));
     this.left -= dt; if (this.left <= 0) this.reset(); this.flap = Math.max(0, this.flap - dt); this.tell();
     for (const p of this.puffs) { if (p.t > p.life) continue; p.t += dt; const k = p.t / p.life; p.img.setVisible(k > 0 && k < 1); if (k > 0) p.img.setPosition(p.x + p.drift * k, p.y - p.rise * k * (1.7 - 0.7 * k)).setScale(p.size * (0.25 + k)).setAlpha(Math.min(1, k * 9) * (1 - k)); }
+    sound?.motion(ease(this.rev * 1.6), this.dark, this.surge, this.on);
     this.pose(time);
   }
 

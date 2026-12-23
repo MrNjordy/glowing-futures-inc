@@ -17,9 +17,9 @@ import { layEarth } from './earth';
 import { fallbackPoster, makeDecals, makeNoticeBoard, makePlayer, makePosterDecal, makeProps, recolour } from './decor';
 import { type Manifest, type Poster, isNoticeOpen, openNotice, posterKey, shuffle } from './posters';
 import { Interact } from './interact';
-import { isSmall, isUpright, showRoomName } from './screen';
+import { isSmall, isTouch, isUpright, showRoomName } from './screen';
 import { phone } from './sharp';
-import { dropStick, onTap, stick } from './touch';
+import { closeness, dropStick, onTap, stick } from './touch';
 import { KEEP } from './draw';
 import { PixelFX } from './pixelfx';
 import { type Dir, Dweller, EMOTES, type Meta, type Variant, buildDweller, facing as dwFacing, preloadDweller, preloadEmployee } from './dweller';
@@ -50,7 +50,7 @@ const PX: number | null = !PX_PARAM ? 1 : PX_PARAM === 'auto' ? null : Phaser.Ma
 // The camera, this much closer than the whole room (it follows the player, within the room).
 const CAM_ZOOM = 1.25;
 // On a phone: this many tiles across the screen, upright; at least this zoom, on its side.
-const PHONE = { across: 7.4, zoom: 0.5, low: 0.07 }; // (low: how far below the middle he stands, of the screen's height)
+const PHONE = { across: 6.1, zoom: 0.6, low: 0.07 }; // (low: how far below the middle he stands, of the screen's height)
 /** Every room's base light, this much over what its own colours say: phones show the dark darker. */
 const LIFT = 1.25;
 // You play the bobblehead employee: a PVGames kit body with our round head (the `hybrid`
@@ -100,6 +100,8 @@ export class BunkerScene extends Phaser.Scene {
   private content!: RoomContent;
   private pos = { x: 0, y: 0 };
   private dialogueZoom = false;
+  /** What two fingers had asked for when the camera was last set. */
+  private close = closeness();
   private instantReturn = false;
   private camAt = { x: 0, y: 0 };
   private path: { x: number; y: number }[] = [];
@@ -174,7 +176,7 @@ export class BunkerScene extends Phaser.Scene {
   /** The usual zoom for this screen (for a room that isn't showing yet too). */
   zoomNow() {
     const { width: w, height: h } = this.scale, usual = Math.min(w / 1240, h / 1060) * CAM_ZOOM;
-    return !isSmall() ? usual : isUpright() ? w / (PHONE.across * 2 * HW) : Math.max(usual, PHONE.zoom);
+    return (!isSmall() ? usual : isUpright() ? w / (PHONE.across * 2 * HW) : Math.max(usual, PHONE.zoom)) * (isTouch() ? closeness() : 1); // (two fingers: src/touch.ts)
   }
   /** Something added after the room was set up: with the pixel filter on, only the filtered camera draws it. */
   flat(o: Phaser.GameObjects.GameObject) { this.topCam?.ignore(o); }
@@ -906,6 +908,7 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   private fitCamera() {
+    this.close = closeness();
     const cam = this.cameras.main;
     const w = this.scale.width, h = this.scale.height;
     // The same scale in every room (the Dormitory's frame sets it), so he's always the same
@@ -924,6 +927,7 @@ export class BunkerScene extends Phaser.Scene {
    * centred that way.
    */
   private followCamera(dt: number) {
+    if (this.close !== closeness()) { this.fitCamera(); return; }
     const cam = this.cameras.main, f = this.room.frame;
     const p = iso(this.pos.x, this.pos.y);
     const shot = panel.open || WHOLE || COMPARE ? undefined : chatShot(this);

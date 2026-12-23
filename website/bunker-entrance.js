@@ -161,7 +161,7 @@
     root.prepend(frame); fetchAhead(false);
     frame.addEventListener("load", () => {   // the employee creator is a page of its own, without rooms or services
       const creating = /creator\.html$/.test(frame.contentWindow.location.pathname);
-      root.classList.toggle("creating", creating); if (creating) ready = false; atCreator = creating;
+      root.classList.toggle("creating", creating); root.classList.remove("reading"); if (creating) ready = false; atCreator = creating;
     });
     slow = setTimeout(() => { if (!ready) trouble("Still going down", "The lift is slow today. You can wait, or use the classic site."); }, 20000);
   }
@@ -192,6 +192,7 @@
     if (!frame || e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || e.data.gf !== "game") return;
     const m = e.data;
     if (m.type === "ready") { ready = true; clearTimeout(slow); if (open || !$("dk").hidden) cover(); }
+    else if (m.type === "reading") root.classList.toggle("reading", !!m.on);
     else if (m.type === "figures") figures();
     else if (m.type === "employee") { employee = String(m.name || "").trim().slice(0, 30); nameplate(); readBook(); who(); }
     else if (m.type === "service") openService(m.id);
@@ -220,7 +221,8 @@
     if (LIVE.epoch == null || LIVE.pot == null) return;
     const who = LIVE.worker ? window.GFNames.label(LIVE.worker) : "VACANT";
     $("ld-worker").textContent = LIVE.worker ? who : "Vacant"; $("ld-pot").textContent = $("t-pot").textContent;
-    post({ type: "figures", company: { worker: LIVE.worker, who, since: LIVE.since || 0, epoch: LIVE.epoch, pot: LIVE.pot, retired: LIVE.retired || 0, at: Date.now() } });
+    const s = LIVE.shift, d = 10 ** (LIVE.usdgDec ?? 6), price = s ? { read: s.obs / d, init: s.init / d, start: s.start, period: s.period, linear: s.linear } : null;
+    post({ type: "figures", company: { price, worker: LIVE.worker, who, since: LIVE.since || 0, epoch: LIVE.epoch, pot: LIVE.pot, retired: LIVE.retired || 0, at: Date.now() } });
   }
   window.addEventListener("company-figures", figures); window.addEventListener("names-change", figures);
   let epoch = null;

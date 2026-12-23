@@ -1,3 +1,5 @@
+import { smallPrint } from './barPrint';
+import { airCue } from './barAudio';
 import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
 import { Aside } from './aside';
@@ -55,13 +57,21 @@ export class Den implements RoomContent {
     this.eye = scene.add.image(eye.x, eye.y, 'glow').setTint(0x9fe6ff).setBlendMode(Phaser.BlendModes.ADD).setScale(0.13, 0.14).setDepth(this.tank.depth + 0.01);
     this.bubble = scene.add.image(eye.x, eye.y, 'mote').setDepth(this.tank.depth + 0.02).setScale(1).setAlpha(0);
     // (Before the cushions: sitting on one, E is for the air.)
-    scene.interact.add({ name: 'Fresh air', kind: 'object', shapes: [this.tank], reach: 0.8, spot: () => (scene.sitting ? scene.here : { x: 2.5, y: 1.6 }), available: () => this.t < 0, quiet: () => this.aside.speaks('air'), prompt: () => 'E · One puff', verb: () => 'Puff', use: () => { this.t = 0; } });
+    scene.interact.add({ name: 'Fresh air', kind: 'object', shapes: [this.tank], reach: 0.8, spot: () => (scene.sitting ? scene.here : { x: 2.5, y: 1.6 }), available: () => this.t < 0, quiet: () => this.aside.speaks('air'), prompt: () => 'E · One puff', verb: () => 'Puff', use: () => { this.t = 0; airCue('puff'); } });
     // Cushions, a hose to each.
     SEATS.forEach(({ x, y, col }, i) => {
       put(scene, 'denCushion' + i, paintCushion(col[0], col[1], col[2])); const f = iso(x, y), img = lit(scene.add.image(f.x, f.y + 20, 'denCushion' + i).setOrigin(0.5, 1).setDepth(x + y - 0.2));
       const to = { x: f.x + (x < 2 ? 24 : -26), y: f.y + 4 }, x0 = Math.min(tap.x, to.x) - 20, y0 = Math.min(tap.y, to.y) - 20, { c, ctx } = canvas(Math.abs(tap.x - to.x) + 40, Math.abs(tap.y - to.y) + 60);
       const pts = Array.from({ length: 25 }, (_, n) => { const u = n / 24; return [tap.x + (to.x - tap.x) * u - x0, tap.y + (to.y - tap.y) * u - y0 + Math.sin(u * Math.PI) * 26 + Math.sin(u * 11) * 3] as const; });
-      line(ctx, pts.map(([a, b]) => [a + 2, b + 4] as const), 'rgba(0,0,0,.35)', 5); line(ctx, [...pts], '#5a2c1c', 5); line(ctx, [...pts], '#c88a4a', 2); const [ex, ey] = pts[24]; line(ctx, [[ex, ey], [ex + (x < 2 ? -9 : 9), ey - 5]], '#f0c466', 5);
+      line(ctx, pts.map(([a, b]) => [a + 2, b + 4] as const), 'rgba(0,0,0,.35)', 5); line(ctx, [...pts], '#5a2c1c', 5); line(ctx, [...pts], '#c88a4a', 2);
+      line(ctx,pts.map(([a,b])=>[a,b-1] as const),'#fce295',.85);
+      for(const k of [2,3,21,22]) {
+        const [a,b]=pts[k], [u,v]=pts[k+1], len=Math.hypot(u-a,v-b)||1;
+        const dx=3*(b-v)/len,dy=3*(u-a)/len;
+        line(ctx,[[a-dx,b-dy],[a+dx,b+dy]],'#573018',2.8);
+        line(ctx,[[a-dx,b-dy-1],[a+dx,b+dy-1]],'#eed383',1.4);
+      }
+      const [ex, ey] = pts[24]; line(ctx, [[ex, ey], [ex + (x < 2 ? -9 : 9), ey - 5]], '#f0c466', 5);
       put(scene, 'denHose' + i, c); this.hoses.push(lit(scene.add.image(x0, y0, 'denHose' + i).setOrigin(0, 0).setDepth(-8200)));
       const at = { x: x < 2 ? 1.5 : 3.3, y: y < 2 ? 1.6 : 2.7 }, face = x < 2 ? 'SE' as const : 'SW' as const;
       scene.addSeats('Cushion', [img], at, [{ x, y, z: CUSHION.seat, face, knees: x < 2 ? { x: 0.3, y: 0 } : { x: 0, y: 0.3 }, depth: x + y + 0.05, shins: x + y + 0.06 }]);
@@ -73,7 +83,7 @@ export class Den implements RoomContent {
     ([[0.35, 0.95, '#c8903a', '#fbe0a0', -0.3], [0.3, 1.95, '#2f7a80', '#a8e0d8', 0.35], [3.5, 0.35, '#8a3a6a', '#f0a8c8', 0.25], [4.65, 0.4, '#c86a3a', '#ffd8a0', -0.2], [4.7, 1.8, '#5a4a9a', '#c8b8f0', 0.4], [4.7, 3.4, '#b88a30', '#fff0b8', -0.35], [0.4, 0.4, '#8a3a4a', '#f0b8a0', 0.1]] as const).forEach(([x, y, a, b, turn], i) => { put(scene, 'denPillow' + i, paintPillow(a, b, turn)); const f = iso(x, y); lit(scene.add.image(f.x, f.y + 8, 'denPillow' + i).setOrigin(0.5, 1).setDepth(x + y - 0.4)); scene.solids.push({ x0: x - 0.2, y0: y - 0.2, x1: x + 0.2, y1: y + 0.2 }); });
     scene.solids.push({ x0: 4.4, y0: 2, x1: 5, y1: 3 }, { x0: 3.7, y0: 0, x1: 4.5, y1: 0.4 }); // (nor behind the cushions)
     put(scene, 'denTray', paintTray()); const tr = iso(TEA.x, TEA.y), tray = lit(scene.add.image(tr.x, tr.y + TRAY.h - 44, 'denTray').setOrigin(0.5, 1).setDepth(TEA.x + TEA.y)); scene.solids.push({ x0: TEA.x - 0.25, y0: TEA.y - 0.25, x1: TEA.x + 0.25, y1: TEA.y + 0.25 });
-    let cups = 0; scene.interact.add({ name: 'Tea', kind: 'object', shapes: [tray], reach: 0.7, spot: () => ({ x: 2.5, y: 3.5 }), quiet: () => this.aside.speaks('tea'), prompt: () => 'E · Pour', verb: () => 'Pour', use: () => { this.steam = 0; this.aside.say('tea', ['Still warm. Nobody admits to making it.', 'The biscuits were a rumour.', 'It’s gravel tea. Mabel signed for it.'][cups++ % 3], TEA.x, TEA.y, 84); } });
+    let cups = 0; scene.interact.add({ name: 'Tea', kind: 'object', shapes: [tray], reach: 0.7, spot: () => ({ x: 2.5, y: 3.5 }), quiet: () => this.aside.speaks('tea'), prompt: () => 'E · Pour', verb: () => 'Pour', use: () => { this.steam = 0; airCue('tea'); this.aside.say('tea', ['Still warm. Nobody admits to making it.', 'The biscuits were a rumour.', 'It’s gravel tea. Mabel signed for it.'][cups++ % 3], TEA.x, TEA.y, 84); } });
     // The rug. Everybody down here is very attached to it.
     put(scene, 'denLabel', paintLabel()); const lb = iso(1.18, 2.86), label = lit(scene.add.image(lb.x, lb.y, 'denLabel').setOrigin((LABEL.h * HW / 100 + 2) / ((LABEL.w + LABEL.h) * HW / 100 + 4), 0).setDepth(-8300)); let asked = 0;
     scene.interact.add({ name: 'The rug', kind: 'object', shapes: [label], reach: 0.6, spot: () => ({ x: 1.5, y: 3.5 }), quiet: () => this.aside.speaks('rug'), prompt: () => 'E · Read', verb: () => 'Read', use: () => this.aside.say('rug', ['It’s holding the whole room together.', 'Somebody borrowed it once. They were asked, very calmly, to bring it back.', 'Please don’t spill anything on it. It’s been through enough.'][asked++ % 3], 1.8, 3, 40) });
@@ -88,12 +98,18 @@ export class Den implements RoomContent {
     for (let i = 0; i < 26; i++) this.motes.push({ img: scene.add.image(0, 0, 'mote').setTint([0xffffff, 0xfff0b0, 0xc8ffe0][i % 3]).setDepth(4710).setAlpha(0), x: mid.x + (rand() - 0.5) * 460, y: mid.y - 160 + rand() * 260, s: 0.7 + rand() * 1.2 });
     const lamp = (gx: number, gy: number, col: number, r: number, i: number, a: number) => { const f = iso(gx, gy); scene.addLamp({ x: f.x, y: f.y - 90 }, f, col, { radius: r, intensity: i, pool: r / 260, poolAlpha: a, halo: false }); };
     lamp(2.4, 1.3, 0xffb060, 300, 1.1, 0.17); lamp(1.0, 1.6, 0xff9a4a, 260, 1.1, 0.18); lamp(4.0, 1.4, 0xff7a9a, 260, 1.05, 0.15); lamp(3.0, 3.1, 0xffb84a, 260, 0.6, 0.12);
+    this.readPrint=smallPrint(scene,[
+      [1.05,0,92,67,'1953   1954   1955   1956'],
+      [3.95,0,118,90,'WHAT IS BREATHED HERE\nSTAYS HERE'],
+      [2.45,.6,34,38,'FRESH AIR\nPRE-INCIDENT\nONE PUFF EACH'],
+      [1.82,3.01,0,68,'THE RUG STAYS'],
+    ]);
     this.pose(0);
   }
 
   get idle() { return this.t < 0 && this.burp < 0; }
   /** The tank burps now and then, by itself. */
-  act(what: string) { if (what !== 'burp' || !this.idle) return false; this.burp = 0; return true; }
+  act(what: string) { if (what !== 'burp' || !this.idle) return false; this.burp = 0; airCue('burp'); return true; }
 
   update(dt: number, time: number) {
     this.aside.update(dt);
@@ -102,14 +118,16 @@ export class Den implements RoomContent {
     if (this.burp >= 0 && (this.burp += dt) > 1.6) this.burp = -1;
     if (this.t >= 0) {
       const was = this.t; this.t += dt; const past = (at: number) => was < at && this.t >= at;
-      if (past(PUFF.in)) this.scene.me?.emote('heart');
+      if (past(PUFF.in)) { airCue('release'); this.scene.me?.emote('heart'); }
       if (past(PUFF.out)) this.aside.say('air', SAYS[this.said++ % SAYS.length], 2.5, 0.5, 138);
       if (this.t >= PUFF.end) this.t = -1;
     }
     this.pose(time / 1000);
   }
 
+  private readPrint?: () => void;
   private pose(time: number) {
+    this.readPrint?.();
     this.lanterns.forEach((l, i) => { const a = Math.sin(time * 0.8 + i * 2) * 0.035; l.setRotation(a); this.halos[i].setPosition(l.x - Math.sin(a) * 104, l.y + 104).setAlpha(0.62 + 0.08 * Math.sin(time * 5.3 + i * 2.6) * Math.sin(time * 3.1 + i)); });
     this.wisps.forEach((w, i) => { const k = this.steam - i * 0.35, on = k > 0 && k < 1.8; w.setAlpha(on ? 0.5 * Math.sin((k / 1.8) * Math.PI) : 0); if (on) w.setPosition(this.wispAt.x + Math.sin(k * 3 + i) * 5, this.wispAt.y - k * 20).setScale(0.05 + k * 0.05); });
     const t = this.t, far = t < 0 ? 0 : ease((t - PUFF.in) / (PUFF.sky - PUFF.in)) * (1 - ease((t - PUFF.out) / (PUFF.end - PUFF.out))), draw = t >= 0 && t < PUFF.in ? Math.sin((t / PUFF.in) * Math.PI) : 0;
@@ -129,5 +147,18 @@ function paintFloor(ctx: Ctx, rand: () => number) {
   // Two rugs that weren't on the manifest either.
   const rug = (x: number, y: number, w: number, h: number, a: string, b: string) => { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(x + 6, y + 6, w, h); ctx.fillStyle = a; ctx.fillRect(x, y, w, h); ctx.strokeStyle = '#e0b050'; ctx.lineWidth = 4; ctx.strokeRect(x + 12, y + 12, w - 24, h - 24); ctx.fillStyle = b; for (let u = x + 40; u < x + w - 24; u += 46) for (let v = y + 42; v < y + h - 24; v += 46) { ctx.beginPath(); ctx.moveTo(u, v - 13); ctx.lineTo(u + 13, v); ctx.lineTo(u, v + 13); ctx.lineTo(u - 13, v); ctx.fill(); } };
   rug(100, 125, 300, 205, '#5a1e38', '#b87848');
+  for(const x of [100,400]) for(let y=126;y<329;y+=5)
+    line(ctx,[[x,y],[x+(x===100?-1:1)*(6+y%4),y+1]],'#cea35e',1.9);
+  for(const inset of [3,7,19,22]) {
+    ctx.lineWidth=1.6; ctx.strokeStyle=inset%2?'#db9863':'#311324';
+    ctx.strokeRect(100+inset,125+inset,300-2*inset,205-2*inset);
+  }
+  for(let x=140;x<376;x+=46) for(let y=167;y<306;y+=46) {
+    line(ctx,[[x,y-8],[x+8,y],[x,y+8],[x-8,y],[x,y-8]],'#6c2b38',2.5);
+    ctx.fillStyle='#ffe19a'; ctx.fillRect(x-2,y-2,4,4);
+  }
+  for(let y=128;y<329;y+=3) {
+    ctx.fillStyle=y%2?'#ffc97212':'#23091d21'; ctx.fillRect(100,y,300,1);
+  }
   const g = ctx.createLinearGradient(0, 0, 0, 80); g.addColorStop(0, 'rgba(8,5,8,.6)'); g.addColorStop(1, 'rgba(8,5,8,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W * U, 80);
 }

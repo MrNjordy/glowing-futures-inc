@@ -20,7 +20,7 @@ test('three GFR masters render to finite, level-matched mono without clipping', 
   assert.deepEqual(lengths,[52,76,98]);
 });
 
-test('one broadcast across rooms, independent levels, hidden page and Lobby, West, Pension, Vault, Hydroponics and Mine cues', async () => {
+test('one broadcast across rooms, independent levels, hidden page and Lobby, West, Pension, Vault, Hydroponics, Mine, Reactor and tunnel cues', async () => {
   const elements={}, saved=new Map(), frames=[], workers=[], contexts=[], sources=[], gains=[];
   globalThis.window=Object.assign(new EventTarget(),{setTimeout,clearTimeout});
   const recording=readdirSync('dist/assets').find(name=>/^radio-.*[.]mp3$/.test(name));
@@ -45,6 +45,7 @@ test('one broadcast across rooms, independent levels, hidden page and Lobby, Wes
     deliver(){this.onmessage({data:{rate:22050,samples:new Float32Array(22050)}});}
   };
   const param=()=>({
+    cancelScheduledValues(){},
     setTargetAtTime(v){assert.ok(Number.isFinite(v));this.value=v;},
     setValueAtTime(v){this.value=v;},
     linearRampToValueAtTime(v){this.value=v;},
@@ -63,13 +64,14 @@ test('one broadcast across rooms, independent levels, hidden page and Lobby, Wes
     createBuffer(_,n,rate){return {duration:n/rate,getChannelData:()=>new Float32Array(n)};}
     async decodeAudioData(bytes){assert.equal(bytes,mp3);return this.createBuffer(1,88000,1000);}
     createBufferSource(){return source();}
-    createOscillator(){return Object.assign(source(),{frequency:param()});}
+    createOscillator(){return Object.assign(source(),{frequency:param(),detune:param()});}
     createBiquadFilter(){return {...node(),frequency:param(),Q:param()};}
     createStereoPanner(){return {...node(),pan:param()};}
+    createDelay(){return {...node(),delayTime:param()};}
     createWaveShaper(){return node();}
     createGain(){const gain=param();gains.push(gain);return {...node(),gain};}
   };
-  const bundle=await build({entryPoints:['src/sound.ts'],define:{'import.meta.url':JSON.stringify(import.meta.url)},write:false,bundle:true,format:'esm'});
+  const bundle=await build({stdin:{contents:"export * from './src/sound'; export * from './src/barMusic'; export * from './src/barAudio'",resolveDir:process.cwd()},define:{'import.meta.url':JSON.stringify(import.meta.url)},write:false,bundle:true,format:'esm'});
   const s=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
   const fire=(target,name)=>target.dispatchEvent(new Event(name));
   const life={}, pos={x:2,y:2};
@@ -324,6 +326,131 @@ test('one broadcast across rooms, independent levels, hidden page and Lobby, Wes
       assert.equal(s.mineSound(),undefined);
       assert.ok(sources.slice(first).every(src=>Number.isFinite(src.stopAt)));
     }
+  }
+  for (const pause of ['master','hidden','rest','exit']) {
+    s.enterSound('reactor',life);
+    const here=(x=7,y=4,seated=false)=>{
+      a.currentTime+=.1;
+      s.listen('reactor',{x,y},false,seated);
+    };
+    const first=sources.length;
+    here();
+    const room=s.reactorSound(), winch=gains.at(-1);
+    room.pat(); room.bubble(.13);
+    const cues={tea:6,bow:2,bird:10,hand:9,suit:8,wash:7,crane:4,steam:1,swim:1,dim:0,knock:4};
+    for (const [key,count] of Object.entries(cues)) {
+      for (const fps of [15,30,60]) {
+        const before=sources.length;
+        for (let frame=0;frame<7*fps;frame++) room.cross(key,frame/fps,(frame+1)/fps);
+        const added=sources.length-before;
+        assert.equal(added,count,key);
+      }
+    }
+    room.motion(1,.5,.7,new Map([['wash',1],['crane',1],['steam',1],['swim',3]]));
+    here(); assert.ok(winch.value>0);
+    room.motion(0,0,0,new Map()); here(); assert.equal(winch.value,0);
+    for (const [u,v,count] of [[1,5.5,3],[2,8,4]]) {
+      here(u,v);
+      const before=sources.length;
+      for (let k=1;k<=3;k++) here(u+k*.31,v);
+      assert.equal(sources.length-before,count);
+    }
+    const before=sources.length;
+    here(1,10,true); here(1,10,true); here(1,10,false);
+    assert.equal(sources.length-before,4);
+    elements.environment.value='0'; fire(elements.environment,'input');
+    assert.equal(gains[0].value,0);
+    elements.environment.value='85'; fire(elements.environment,'input');
+    if (pause==='master') fire(elements.sound,'click');
+    if (pause==='hidden') { document.hidden=true; fire(document,'visibilitychange'); }
+    if (pause==='rest') s.restSound(true);
+    if (pause==='exit') s.leaveSound(life);
+    assert.equal(s.reactorSound(),undefined);
+    assert.ok(sources.slice(first).every(src=>Number.isFinite(src.stopAt)));
+    if (pause==='master') fire(elements.sound,'click');
+    if (pause==='hidden') { document.hidden=false; fire(document,'visibilitychange'); }
+    if (pause==='rest') s.restSound(false);
+    if (pause!=='exit') {
+      here(); assert.equal(gains.at(-1).value,0);
+      s.enterSound('rail',{});
+      assert.equal(s.reactorSound(),undefined);
+      assert.ok(sources.slice(first).every(src=>Number.isFinite(src.stopAt)));
+    }
+  }
+  for (const id of ['rail','cooling']) for (const pause of ['master','hidden','rest','exit']) {
+    const rail=id==='rail', other=rail?'cooling':'rail';
+    s.enterSound(id,life);
+    const here=(x=4,seated=false)=>{
+      a.currentTime+=.1;
+      s.listen(id,{x,y:1.5},false,seated);
+    };
+    const first=sources.length;
+    here();
+    const room=s.tunnelSound(id), moving=gains.at(-1);
+    assert.equal(s.tunnelSound(other),undefined);
+    const cues=rail ? {flip:33,push:17,peek:4,shuffle:28,lift:5,tremor:15}
+      : {steam:3,days:8,tap:5,blink:5,pat:2,tug:9,party:0,knock:0};
+    for (const [key,count] of Object.entries(cues)) for (const fps of [15,30,60]) {
+      const before=sources.length;
+      for (let frame=0;frame<6*fps;frame++) room.cross(key,frame/fps,(frame+1)/fps);
+      assert.equal(sources.length-before,count,key);
+    }
+    room.motion(new Map([['push',2],['steam',1]])); here(); assert.ok(moving.value>0);
+    room.motion(new Map()); here(); assert.equal(moving.value,0);
+    const before=sources.length;
+    here(4.3); here(4.6); here(4.9);
+    assert.equal(sources.length-before,rail?3:2);
+    if (rail) {
+      here(2,true); here(2,true); here(2,false);
+      assert.equal(sources.length-before,7);
+    }
+    elements.environment.value='0'; fire(elements.environment,'input');
+    assert.equal(gains[0].value,0);
+    elements.environment.value='85'; fire(elements.environment,'input');
+    if (pause==='master') fire(elements.sound,'click');
+    if (pause==='hidden') { document.hidden=true; fire(document,'visibilitychange'); }
+    if (pause==='rest') s.restSound(true);
+    if (pause==='exit') s.leaveSound(life);
+    assert.equal(s.tunnelSound(id),undefined);
+    assert.ok(sources.slice(first).every(src=>Number.isFinite(src.stopAt)));
+    if (pause==='master') fire(elements.sound,'click');
+    if (pause==='hidden') { document.hidden=false; fire(document,'visibilitychange'); }
+    if (pause==='rest') s.restSound(false);
+    if (pause!=='exit') {
+      here(); assert.equal(gains.at(-1).value,0);
+      s.enterSound(other,{});
+      assert.equal(s.tunnelSound(id),undefined);
+      assert.ok(sources.slice(first).every(src=>Number.isFinite(src.stopAt)));
+    }
+  }
+  for (const id of ['mine','bar','den']) {
+    const ctl=new AbortController(), first=sources.length;
+    s.enterSound(id,ctl.signal);
+    s.listen(id,pos,false,false);
+    if (id==='mine') { s.stone(); s.stone(true); }
+    else {
+      assert.equal(gains[2].value,0);
+      assert.equal(s.jukebox(id).out.gain,gains[1]);
+      const score=id==='bar'?new s.Jukebox(ctl.signal):new s.DenMusic();
+      const cues=id==='bar'?['thump','pour','polish','rumble','cap','sip']:['puff','release','burp','tea'];
+      for (const cue of cues) {
+        const n=sources.length;
+        if (id==='bar') s.counterCue(cue,0,6); else s.airCue(cue);
+        assert.ok(sources.length>n);
+      }
+      for (let i=0;i<3;i++) {
+        const n=sources.length;
+        if (id==='bar') { score.play(i+1); assert.equal(score.tune,(i+1)%3); }
+        for (let k=0;k<440;k++) { a.currentTime+=.1; score.update(i===1?1:0); }
+        assert.ok(sources.length>n+30);
+      }
+      if (id==='den') score.hush();
+    }
+    ctl.abort(); s.leaveSound(ctl.signal);
+    assert.equal(s.localHit(id),undefined);
+    assert.equal(s.jukebox(id),undefined);
+    assert.ok(sources.length>first);
+    assert.ok(sources.slice(first).every(v=>Number.isFinite(v.stopAt)));
   }
   s.enterSound('lobby',life);
   s.leaveSound(life);

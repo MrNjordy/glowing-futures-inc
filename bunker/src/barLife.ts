@@ -1,3 +1,5 @@
+import { smallPrint } from './barPrint';
+import { counterCue } from './barAudio';
 import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
 import { Aside } from './aside';
@@ -171,6 +173,21 @@ export class BarLife {
     decal(scene, 'barPassed', 'nw', PASSED.tiles, PASSED.h, paintPassed); scene.onWall('barPassed', 'nw', STAIR.gy + 0.6, 162);
     const st = paintSteps(); put(scene, 'barSteps', st.c); const steps = scene.prop('barSteps', STAIR.gx, STAIR.gy, STEPS.w, STEPS.h, { dy: STEPS.pad });
     scene.interact.add({ name: 'Back to work', kind: object, shapes: [steps, arch], outline: [steps], reach: 0.8, spot: () => ({ x: 1.3, y: 6.5 }), prompt: () => 'E · Go up', verb: () => 'Go up', use: () => slip('mine') });
+    this.readPrint=smallPrint(scene,[
+      [0,2.2,88,92,'STAFF PARTY · JULY 1921'],
+      [0,4.8,166,78,'HOUSE RULES\n1. THERE IS NO BAR.\n2. SEE RULE 1.'],
+      [0,4.8,94,60,'HATS. JUST HATS.'],
+      [0,6.5,162,78,'THIS ROOM HAS PASSED INSPECTION.\nTHERE WAS NO INSPECTION.'],
+      [5.35,0,148,192,'ROCK BOTTOM\nIT’S ALL UP FROM HERE.'],
+      [8.55,0,132,70,'EMERGENCY PLAN\n1. SIT.\n2. ORDER.\n3. STAY UNTIL IT PASSES.'],
+      [.8,.68,41,15,'BUTTONS: DECORATIVE\nTHUMP HERE'],
+      [1.85,.61,47,48,'FRAGILE'], [1.85,.61,15,56,'GRAVEL'],
+      [3.1,1.52,59,16,'CLOSED'], [5.35,1.76,15,106,'BORER BLADE NO. 2 · DO NOT LEAN'],
+      [4.6,2.94,0,114,'GRAVEL · THIS WAY UP'],
+      [8.35,5.1,15,42,'TAB · SINCE 1961'],
+      [9.15,1.16,6,24,'GRAVEL'], [9.15,.42,6,24,'GRAVEL'],
+      [11.37,2.02,88,46,'VACANT     ENGAGED'], [11.37,2.02,45,38,'RESERVED'],
+    ]);
     this.pose(0);
   }
 
@@ -211,7 +228,7 @@ export class BarLife {
   update(dt: number, time: number) {
     this.aside.update(dt); this.music.update(); this.idling(dt);
     const had = this.t('hang');
-    for (const [k, t] of [...this.on]) { const n = t + dt; if (n >= LAST[k]) this.on.delete(k); else this.on.set(k, n); }
+    for (const [k, t] of [...this.on]) { const n = t + dt; counterCue(k, t, n); if (n >= LAST[k]) this.on.delete(k); else this.on.set(k, n); }
     const me = this.scene.here;
     // His hat is on its peg, the rack swings in, and he's through: if he's still standing there.
     if (had >= 0 && had < 1.3 && this.t('hang') >= 1.3 && Math.hypot(me.x - 0.9, me.y - 4.6) < 1.3) slip('den');
@@ -228,13 +245,15 @@ export class BarLife {
   /** Whether he's still where he ordered. */
   private get holding() { const h = this.scene.here, s = this.scene.me?.seat, q = s ?? h; return Math.hypot(q.x - this.at.x, q.y - this.at.y) < 0.35; }
 
+  private readPrint?: () => void;
   /** Everything where its clock says it is. */
   private pose(time: number) {
+    this.readPrint?.();
     const r = this.t('rumble'), shake = hold(r, 0, 0.3, 2, 3.5) * Math.sin(r * 47) * 1.6, beat = 0.5 + 0.5 * Math.sin(time * 6.8), { scene } = this;
     // The jukebox, and its thump.
     const th = this.t('thump'), knock = th >= 0 ? Math.sin(th * 34) * 3.4 * (1 - ease(th / 0.7)) : 0, dark = th >= 0 && th < 0.45;
     this.juke.setPosition(this.jukeAt.x + knock + shake, this.jukeAt.y); this.lights.setPosition(this.juke.x, this.juke.y).setAlpha(dark ? 0.1 : 0.62 + 0.38 * beat);
-    this.neon.setAlpha(Math.sin(time * 1.7) > 0.985 || Math.sin(time * 0.61) > 0.996 ? 0.45 : 0.96);
+    this.neon.setTint(Math.sin(time * 1.7) > 0.985 || Math.sin(time * 0.61) > 0.996 ? 0x857a88 : 0xffffff);
     // The floor: a slow drift of colour; brighter under his feet; all of it when he dances.
     const set = SETS[this.music.tune], me = scene.here; this.dusk += ((scene.dancing ? 1 : 0) - this.dusk) * 0.08;
     this.squares.forEach((q, i) => {

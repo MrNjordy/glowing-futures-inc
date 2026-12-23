@@ -1,3 +1,4 @@
+import { tunnelSound } from './sound';
 import Phaser from 'phaser';
 import { Aside } from './aside';
 import { decal } from './decor';
@@ -83,6 +84,12 @@ export class RailLife {
 
     decal(scene, 'railPegs', 'ne', 90 / FT, 64, paintPegs); scene.onWall('railPegs', 'ne', PEGS.gx, PEGS.up);
     const { c, ctx } = canvas(48, 48), g = ctx.createRadialGradient(24, 24, 1, 24, 24, 23); g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 48, 48); put(scene, 'railDust', c);
+    // Dense flecks in the core, fine powder along the edge of the plume.
+    const chip = canvas(10, 12);
+    chip.ctx.fillStyle = '#fff'; chip.ctx.fillRect(3, 4, 3, 4);
+    chip.ctx.fillStyle = '#8b7560'; chip.ctx.fillRect(4, 7, 3, 2);
+    chip.ctx.fillStyle = '#fffa'; chip.ctx.fillRect(0, 1, 1, 2); chip.ctx.fillRect(8, 6, 1, 1);
+    put(scene, 'railGrit', chip.c);
     for (let k = 0; k < 34; k++) this.grit.push({ img: scene.add.image(0, 0, 'mote').setVisible(false), t: 9, life: 1, x: 0, y: 0, fall: 0, drift: 0, puff: false });
     this.pose();
   }
@@ -100,7 +107,7 @@ export class RailLife {
     for (let k = 0; k < n; k++) {
       const p = iso(gx + (Math.random() - 0.5) * 0.7, 0.05 + Math.random() * 0.35), g = this.grit[this.nextGrit++ % this.grit.length], puff = k % 2 === 0;
       Object.assign(g, { t: -Math.random() * 0.5, life: puff ? 1.5 : 0.75 + Math.random() * 0.2, x: p.x, y: p.y - 176, fall: puff ? 52 : 172, drift: (Math.random() - 0.5) * 16, puff });
-      g.img.setTexture(puff ? 'railDust' : 'mote').setTint(puff ? 0xd8bc96 : 0xd0b088).setDepth(gx + 0.6).setVisible(false);
+      g.img.setTexture(puff ? 'railDust' : 'railGrit').setTint(puff ? 0xe5c79a : 0xf0d6a9).setDepth(gx + 0.6).setVisible(false);
     }
   }
 
@@ -121,11 +128,16 @@ export class RailLife {
 
   update(dt: number) {
     this.aside.update(dt); this.idling(dt);
-    for (const [k, t] of [...this.on]) { const n = t + dt; if (n >= LAST[k]) this.on.delete(k); else this.on.set(k, n); }
+    const sound = tunnelSound('rail');
+    for (const [k, t] of [...this.on]) {
+      const n = t + dt; if (n >= LAST[k]) this.on.delete(k); else this.on.set(k, n);
+      sound?.cross(k,t,n);
+    }
+    sound?.motion(this.on,this.shiver);
     if (!this.settled) { const t = this.at('flip'); this.tell(t < 0 ? 1 : t / LAST.flip); this.settled = t < 0; }
     for (const g of this.grit) {
       if (g.t > g.life) continue; g.t += dt; const k = g.t / g.life; g.img.setVisible(k > 0 && k < 1); if (k <= 0) continue;
-      g.img.setPosition(g.x + g.drift * k, g.y + g.fall * (g.puff ? k : k * k)).setScale(g.puff ? 0.7 + k * 1.3 : 1.5).setAlpha(g.puff ? 0.95 * Math.min(1, k * 6) * (1 - k) : 0.9);
+      g.img.setPosition(g.x + g.drift * k + (g.puff ? Math.sin(k * 5 + g.x) * k * 9 : 0), g.y + g.fall * (g.puff ? k : k * k)).setScale(g.puff ? 0.35 + k * 1.55 : 0.8 + 0.25 * Math.sin(g.x)).setAlpha(g.puff ? Math.min(1, k * 7) * (1 - k * k) : Math.max(0, Math.min(1, (1 - k) * 7)));
     }
     this.pose();
   }

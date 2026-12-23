@@ -28,6 +28,8 @@ export type Company = {
   epoch: number;
   /** The jackpot pot, in dollars (what a hit would pay now). */
   pot: number;
+  /** What taking the shift costs, in dollars, falling to nothing over `period` seconds (null: not read). `linear`: it has been seen to fall that way; else it's the last price read. */
+  price?: { read: number; init: number; start: number; period: number; linear: boolean } | null;
   /** CAPS retired: burned, plus held by the vault for good. */
   retired: number;
   /** When these were read (ms). */
@@ -70,12 +72,13 @@ export function fitName(raw: string) {
   return s;
 }
 
-let usdgDec: number | null = null, capsDec: number | null = null, usdg: string | null = null;
+let decay = 0, usdgDec: number | null = null, capsDec: number | null = null, usdg: string | null = null;
 
 /** One reading of everything the board shows, or null if the chain didn't answer. */
 export async function readCompany(): Promise<Company | null> {
   const b = [
     call('slot', MINE, '0x1a88bc66'),                       // the shift: epoch, prices, start, worker, message
+    call('price', MINE, '0x9d1b464a'),                      // the shift's price now
     call('burn', CAPS, '0x1eedc93c'),                       // CAPS burned
     call('vc', CAPS, '0x70a08231' + pad(VAULT)),            // CAPS held by the vault
     call('pot', JACKPOT, '0x4ba2363a'),                     // the pot
@@ -83,6 +86,7 @@ export async function readCompany(): Promise<Company | null> {
     call('spOwed', SPLITTER, '0xe2016d20'),                 // owed to the jackpot already
     call('spBps', SPLITTER, '0xc0395821'),                  // the jackpot's share of the rest
   ];
+  if (!decay) b.push(call('decay', MINE, '0xd3b30cd2'));   // seconds it takes to fall to nothing
   if (capsDec == null) b.push(call('dc', CAPS, '0x313ce567'));
   if (!usdg) b.push(call('usdg', MINE, '0xf5b91b7b'));
   else b.push(call('spBal', usdg, '0x70a08231' + pad(SPLITTER)));
@@ -108,6 +112,13 @@ export async function readCompany(): Promise<Company | null> {
     const share = waiting > 0n ? (waiting * (big(r.spBps) ?? 0n)) / 10000n : 0n;
     const pot = units((big(r.pot) ?? 0n) + owed + share, usdgDec ?? 6) ?? 0;
     const retired = (units(big(r.burn), capsDec) ?? 0) + (units(big(r.vc), capsDec) ?? 0);
+    if (r.decay) decay = Number(big(r.decay) ?? 0n);
+    const read = units(big(r.price), usdgDec ?? 6), init = units(w(base + 1), usdgDec ?? 6) ?? 0;
+    const price = read == null ? null : { read, init, start: since, period: decay, linear: false };
+    if (price && decay) {   // (the same test as the website's: only counted down if that matches what was read)
+      const guess = falling(price, Date.now());
+      price.linear = read === 0 ? guess < init * 0.01 : Math.abs(guess - price.read) / price.read < 0.02 + 2 / decay;
+    }
     let who = vacant ? 'VACANT' : short(miner);
     if (!vacant) {
       const n = await rpc([call('name', NAMES, '0xf5c57382' + pad(miner))]);   // nameOf(worker)
@@ -115,7 +126,7 @@ export async function readCompany(): Promise<Company | null> {
       const name = len ? fitName(decode(h.slice(128, 128 + len * 2))) : '';
       if (name) who = name;
     }
-    return { worker: vacant ? null : miner, who, since, epoch, pot, retired, at: Date.now() };
+    return { worker: vacant ? null : miner, who, since, epoch, pot, price, retired, at: Date.now() };
   } catch { return null; }
 }
 
@@ -161,12 +172,18 @@ export function companyFeed(on: (c: Company) => void): () => void {
   return () => { listeners.delete(on); };
 }
 
+const falling = (p: { init: number; start: number; period: number }, now: number) => p.init * Math.min(1, Math.max(0, 1 - (now / 1000 - p.start) / p.period));
+/** What the shift costs at that moment, in dollars; null if it isn't known. */
+export function shiftPrice(c: Company, now = Date.now()) {
+  const p = c.price;
+  return !p || !Number.isFinite(p.read) ? null : p.linear && p.period > 0 ? falling(p, now) : p.read;
+}
+
 /** The four lines, as the board spells them. */
 export function boardLines(c: Company | null, now = Date.now()) {
   if (!c) return ['LINE DOWN', 'LINE DOWN', 'LINE DOWN', 'LINE DOWN'];
   const mins = c.worker ? Math.max(0, Math.floor((now / 1000 - c.since) / 60)) : 0;
-  const money = c.pot >= 100 ? Math.round(c.pot).toLocaleString('en-US') : c.pot.toFixed(2);
-  const caps = c.retired >= 1e6 ? (c.retired / 1e6).toFixed(2) + 'M' : Math.round(c.retired).toLocaleString('en-US');
-  return [c.who.toUpperCase(), c.worker ? `${mins} MIN` : '—', '$' + money, caps];
+  const money = (v: number) => '$' + (v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2)), price = shiftPrice(c, now);
+  return [c.who.toUpperCase(), c.worker ? `${mins} MIN` : '—', money(c.pot), price == null ? '-' : money(price)];
 }
-export const LABELS = ['ON SHIFT NOW', 'TIME ON SHIFT', 'JACKPOT POT', 'CAPS RETIRED'];
+export const LABELS = ['ON SHIFT NOW', 'TIME ON SHIFT', 'JACKPOT POT', 'SHIFT PRICE'];

@@ -276,7 +276,13 @@ body { position: fixed; inset: 0; }
 }
 .small :is(#board-view, #news-view, #lift, #map-view) .hdr .cat { display: none; }
 .small :is(#notice, #board-view, #news-view, #lift, #map-view) .x { flex: none; width: 54px; height: 54px; border-radius: 50%; font-size: 0; display: grid; place-items: center; background: var(--orange); border: 2px solid var(--cream); }
-.small .overlay .x::before { content: '✕'; font: 700 26px/1 system-ui, sans-serif; color: #fff; padding-top: 4px; }
+/* (The cross is drawn, not a letter, and apart from the button's own words, which would push it up.) */
+.small .overlay .x { position: relative; }
+.small .overlay .x::before { content: ''; position: absolute; inset: 0; margin: auto; width: 24px; height: 24px; transform: rotate(45deg); background: linear-gradient(#fff, #fff) center / 100% 4px no-repeat, linear-gradient(#fff, #fff) center / 4px 100% no-repeat; }
+/* A poster, the shift board and the newsstand are as tall as they are: in the middle, the room dimmed round them. */
+.small :is(#notice, #board-view, #news-view) { display: flex; background: rgba(6, 12, 10, .86); padding-top: env(safe-area-inset-top); }
+.small :is(#notice, #board-view, #news-view) .sheet { min-width: 0; margin: auto 0; border: solid var(--gold); border-width: 3px 0; }
+.small :is(#notice, #board-view, #news-view) .hdr { padding-top: 8px; }
 .small #notice img { width: 100%; margin: 0; aspect-ratio: auto; min-height: 60vw; }
 .small .sheet .foot { font-size: 14px !important; line-height: 1.4; padding: 12px 16px 18px !important; }
 /* The map: each level's plan with its rooms numbered, then those rooms as a list to tap. */

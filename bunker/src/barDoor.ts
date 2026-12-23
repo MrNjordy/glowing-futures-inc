@@ -1,3 +1,4 @@
+import { stone } from './barAudio';
 import Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
 import { Aside } from './aside';
@@ -41,7 +42,7 @@ export class BarDoor {
   }
 
   private knock() {
-    this.bump = 0.22; this.flash = 0.3; this.quiet = 2.2;
+    stone(); this.bump = 0.22; this.flash = 0.3; this.quiet = 2.2;
     if (secret.found || ++this.knocks > NO.length) this.begin(); else this.aside.say('rocks', NO[this.knocks - 1], SAYS.gx, SAYS.gy, SAYS.up);
   }
   private begin() { this.knocks = 0; this.open = 0; this.aside.say('rocks', secret.found ? '“Mind your head.”' : '“Fine. Mind your head.”', SAYS.gx, SAYS.gy, SAYS.up); }
@@ -64,6 +65,7 @@ export class BarDoor {
     this.open += dt;
     // He walked off: they close again.
     if (!near && this.open < OPEN.in) this.open = OPEN.in + (OPEN.end - OPEN.in) * 0.5;
+    if (near && was < OPEN.part && this.open >= OPEN.part) stone(true);
     if (near && was < OPEN.in && this.open >= OPEN.in) { noteVisit(); slip('bar'); }
     const apart = ease((this.open - OPEN.part) / 0.7) * (1 - ease((this.open - OPEN.in - 0.5) / 0.6));
     this.pile.setAlpha(apart ? 0.004 : 1); this.hole.setAlpha(apart);

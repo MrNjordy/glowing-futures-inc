@@ -245,7 +245,8 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     stripe, cream letters (Bebas Neue) on black flaps, a little rust, a brass plate saying
     PRODUCTION OFFICE and a lamp on top. It shows who is on shift at the mine (their Shift
     Name, or the short address), how many minutes they've held it (counting), the jackpot
-    pot and the CAPS retired (burned, plus held by the vault, the fund's treasury). A flap turns only when its
+    pot and what the shift costs now. The price falls all the time: the flaps follow it every
+    30 seconds, the full-size view as it goes. A flap turns only when its
     letter changes, rippling left to right, with a soft clatter if the sound is on (off by
     default; the switch is in the HUD's status panel). When a new worker takes the shift
     the flaps ripple, the lamp on top turns for a few seconds, and Doris has a line ready
@@ -379,6 +380,11 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
   - *Random animations* (`idling` in `src/railLife.ts`), one at a time, at least 8 seconds
     apart, never the same twice running: `shuffle` (Cart 8 walks a little), `flip` (the
     board) and `tremor` (the lamp swings, dust falls). Test with `act(name)`.
+  - *Finish and sound:* Shaded fittings, raised signs and layered dust use the shared
+    drawing helpers in `src/tunnelFinish.ts` and the room artwork. Listen for the track
+    ringing under the draft, flaps settling, Cart 7 rolling back and caps shifting.
+    Cart 8's boots follow its stride. The bench creaks and the timbers strain under load.
+    `src/tunnelAudio.ts` follows the existing animation clocks through Environment.
   - *Keep clear:* the Hydroponics door swings in up to gx 1.6; the way past Cart 7 is the
     narrowest, 1.99 tiles; the arrival spots (`world/core/spots.ts`).
 - **Hydroponics** (`?room=hydroponics`, `src/hydro.ts`): the farm, 20×9, humid and alive:
@@ -443,8 +449,12 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     housings and projecting handwheels. The two original name plates have brass
     edges and fixings. No. 2 has a tiered lid. The pool, controls action, standing
     spots and clocks are unchanged. The controls use the room’s metal finishes.
-  - *23 December 2026.* Second graphics pass approved. Reactor
-    sound is next. See docs/radio.md, Next session. Preserve the existing controls tick.
+  - *Sound* (`src/reactorAudio.ts`). A steady turbine note carries through the room.
+    Pumps, pool circulation and bubbles follow the listener. Steps ring on grating
+    and land more heavily on the solid paths and pool rim. The bench settles on use.
+    The flywheel, arms, shower, suit, desk, swimmer, crane, vent and lights follow
+    existing actions and animation clocks. Manual use takes over from the bird or
+    bow adjustment. New sounds follow Environment. The controls tick is unchanged.
   - *Random animations* (`idling` in `src/reactorLife.ts`), one at a time, 6 to 12 seconds
     apart, from a shuffled bag, never the same twice running: `bird` (presses the button),
     `crane` (dips a rod, the core brightens), `steam` (turbine), `swim`, `bow` (an arm
@@ -464,6 +474,11 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     too). Only to look at: the staff's lunch on the hot pipe, and the gauges.
   - *Random animations* (`idling` in `src/coolingLife.ts`), as in the Rail Tunnel: `steam`
     (a joint lets go), `blink` (the eye in the ice) and `party` (light round the hatch).
+  - *Finish and sound:* Bolted flanges close the pipe ends beside the recycler. Frost,
+    layered ice and shaded hardware distinguish the two temperatures. In `src/tunnelAudio.ts`
+    the fan and pump fade with distance. Pressure rises with the gauges, metal ticks as it
+    cools and the counter clicks both ways. Ice, bear and bottles respond to touch.
+    The existing hatch effects stay separate.
   - *Keep clear:* the pipes start at gx 3.95, right after the recycler, which has to stay
     shallow or it hides the Hydroponics door; the arrival spots (`world/core/spots.ts`).
 - **West Corridor** (`?room=west`, `src/corridor.ts`): from the Lobby to the offices, 12×3,
@@ -565,7 +580,7 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     only then; not in `public/posters`, which `npm run posters` wipes).
   - *Furniture* (drawn in `src/vaultThings.ts`; few things, on purpose, and the front of the room
     left empty): the glass case of retired caps on the left wall, which says how many CAPS
-    are retired, to the cap (the Lobby board's figure, `companyFeed`); a bench on the open
+    are retired, to the cap (`companyFeed`); a bench on the open
     side to sit and look across the seal.
   - *Easter eggs:* the old terminal (`src/vaultTerminal.ts`): guess the password in four
     tries, it says how many letters are right; open, it plays noughts and crosses with
@@ -612,11 +627,14 @@ Two classes on `<html>` switch it all: `touch` (the last thing used was a finger
   usable's own `verb`). A tap on bare floor does nothing.
 - **The screen:** the room's name slides in for two seconds; the readings, the sound and
   the brightness are behind the Geiger button; whatever is opened to read fills the screen.
-  Upright, about 7 tiles show across and he stands a little below the middle.
+  Upright, about 6 tiles show across and he stands a little below the middle.
 
 **Light:** every room's base light is lifted a quarter over its own colours (`LIFT` in
 `src/BunkerScene.ts`). The BRIGHTNESS slider, beside the sound switch, brightens the whole
 picture and is remembered on the device.
+
+**Closer and further** (`src/touch.ts`): two fingers put down together pinch the view, from 0.6 to 1.7
+times the usual, remembered on the device (`bunker-zoom`). The usual view upright is 6.1 tiles across.
 
 **Sharp and fluid** (`src/sharp.ts`; phones only, everything else is drawn as it always was):
 - The picture is drawn with up to two dots to each page px. Only the renderer knows: the

@@ -69,4 +69,10 @@ export function setupSite(game: Phaser.Game, goTo: (id: string) => boolean) {
     else if (m.type === 'rest') { restSound(!!m.on); if (m.on) game.loop.sleep(); else game.loop.wake(); }
   });
   tell({ type: 'ready' });
+  // Something to read is open over the game (a poster, the map): the page puts its own button away on a phone.
+  let reading = false;
+  new MutationObserver(() => {
+    const now = !!document.querySelector('.overlay:not([hidden])');
+    if (now !== reading) tell({ type: 'reading', on: reading = now });
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
 }

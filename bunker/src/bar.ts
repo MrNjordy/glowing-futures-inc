@@ -51,7 +51,21 @@ export class Bar implements RoomContent {
 /** Fairy lights along the top of a wall: old indicator bulbs, some of them still indicating. */
 function lights(ctx: Ctx, w: number, seed: number) {
   const cols = [PINK, AMBER, MINT, '#ffeec8'], rand = rng(seed); ctx.strokeStyle = '#17100c'; ctx.lineWidth = 2;
-  for (let x = 0; x < w; x += 100) { ctx.beginPath(); ctx.moveTo(x, 22); ctx.quadraticCurveTo(x + 50, 46, x + 100, 22); ctx.stroke(); for (let k = 0; k < 5; k++) { const t = (k + 0.5) / 5, y = 22 + 48 * t * (1 - t) + 4, col = cols[Math.floor(rand() * 4)]; ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 11; ctx.fillStyle = rand() < 0.15 ? '#4a4038' : col; ctx.beginPath(); ctx.ellipse(x + t * 100, y, 3.2, 4.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.fill(); ctx.restore(); } }
+  for(let x=0;x<w;x+=100) {
+    ctx.save(); ctx.shadowColor='#160908'; ctx.shadowOffsetY=4; ctx.shadowBlur=3;
+    ctx.beginPath(); ctx.moveTo(x,22); ctx.quadraticCurveTo(x+50,46,x+100,22); ctx.stroke();
+    ctx.fillStyle='#b58347'; ctx.fillRect(x-3,19,6,6); ctx.restore();
+    for(let k=0;k<5;k++) {
+      const t=(k+.5)/5, u=x+t*100, y=26+48*t*(1-t), col=cols[Math.floor(rand()*4)];
+      ctx.save(); ctx.fillStyle='#2c1912'; ctx.fillRect(u-3,y-6,6,6);
+      ctx.fillStyle='#d39d57'; ctx.fillRect(u-3,y-4,6,1.5);
+      const lit=rand()>=.15;
+      if(lit) { ctx.shadowColor=col; ctx.shadowBlur=11; }
+      ctx.fillStyle=lit?col:'#4a4038'; ctx.beginPath(); ctx.ellipse(u,y+2,3.2,4.4,0,0,Math.PI*2);
+      ctx.fill(); ctx.fill(); ctx.shadowBlur=0;
+      ctx.fillStyle=lit?'#fff8d8':'#85786a'; ctx.fillRect(u-1.8,y,1.6,3.2); ctx.restore();
+    }
+  }
 }
 
 function paintFloor(ctx: Ctx, rand: () => number) {
@@ -66,6 +80,13 @@ function paintFloor(ctx: Ctx, rand: () => number) {
   // The dance floor's frame and dark glass.
   const { x, y, n, size } = FLOOR, s = n * size * U; ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(x * U - 8, y * U - 4, s + 20, s + 18); ctx.fillStyle = '#b98528'; ctx.fillRect(x * U - 9, y * U - 9, s + 18, s + 18); ctx.fillStyle = '#2b2430'; ctx.fillRect(x * U, y * U, s, s);
   for (let k = 1; k < n; k++) { ctx.fillStyle = '#8a6424'; ctx.fillRect(x * U + k * size * U - 2, y * U, 4, s); ctx.fillRect(x * U, y * U + k * size * U - 2, s, 4); }
+  ctx.strokeStyle='#ffe29a'; ctx.lineWidth=2;
+  ctx.strokeRect(x*U-8,y*U-8,s+16,s+16);
+  for(let k=0;k<=n;k++) for(const d of [-5,s+5]) {
+    ctx.fillStyle='#432817';
+    ctx.fillRect(x*U+k*size*U-2,y*U+d-2,4,4);
+    ctx.fillRect(x*U+d-2,y*U+k*size*U-2,4,4);
+  }
   for (const e of [0, 1]) { const g = e ? ctx.createLinearGradient(0, 0, 100, 0) : ctx.createLinearGradient(0, 0, 0, 100); g.addColorStop(0, 'rgba(8,5,8,.6)'); g.addColorStop(1, 'rgba(8,5,8,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W * U, H * U); }
   for (let k = 0; k < 12; k++) bottleCap(ctx, (1 + rand() * 10) * U, (2.6 + rand() * 5) * U, 7, rand() < 0.6, rand() * 3, 1);
 }

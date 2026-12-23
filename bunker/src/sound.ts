@@ -1,3 +1,6 @@
+import { roomAudio } from './roomAudio';
+import { tunnelAudio } from './tunnelAudio';
+import { reactorAudio } from './reactorAudio';
 import { mineAudio } from './mineAudio';
 import { hydroAudio } from './hydroAudio';
 import { vaultAudio } from './vaultAudio';
@@ -14,6 +17,8 @@ let ctx: AudioContext | null = null;
 let effects: GainNode, music: GainNode;
 let master: WaveShaperNode | undefined;
 let radio: ReturnType<typeof station> | undefined;
+let tunnel: ReturnType<typeof tunnelAudio> | undefined;
+let reactor: ReturnType<typeof reactorAudio> | undefined;
 let shaft: ReturnType<typeof mineAudio> | undefined;
 let farm: ReturnType<typeof hydroAudio> | undefined;
 let vault: ReturnType<typeof vaultAudio> | undefined;
@@ -21,6 +26,15 @@ let office: ReturnType<typeof pensionAudio> | undefined;
 let west: ReturnType<typeof corridorAudio> | undefined;
 let hall: ReturnType<typeof lobbyAudio> | undefined;
 let room = '', next = 0;
+let local: ReturnType<typeof roomAudio> | undefined;
+let listener = {x:0,y:0};
+export function localHit(id:'mine'|'bar'|'den') {
+  if (!solo || room!==id || !audio() || !ctx) return;
+  if (!local) { local=roomAudio(ctx,effects); local.start(); }
+  local.position(listener.x,listener.y);
+  return local.hit;
+}
+function stopLocal(immediate=false) { local?.leave(immediate); local=undefined; }
 let currentLife: AbortSignal | undefined;
 const levels = { music: 68, environment: 85 };
 // Give quiet music settings finer control, with headroom for the room effects.
@@ -72,23 +86,34 @@ export function audio(): AudioContext | null {
 
 export function enterSound(id:string, life:AbortSignal) {
   if (!solo) return;
+  stopLocal();
   currentLife = life;
   room = id;
   next = 0;
-  hall?.leave(); west?.leave(); office?.leave(); vault?.leave(); farm?.leave(); shaft?.leave();
+  hall?.leave(); west?.leave(); office?.leave(); vault?.leave(); farm?.leave(); shaft?.leave(); reactor?.leave(); tunnel?.leave();
   if (!ready) requestAnimationFrame(()=>requestAnimationFrame(()=>{ ready = true; }));
 }
 
 export function leaveSound(life:AbortSignal) {
   if (currentLife!==life) return;
+  stopLocal();
   currentLife=undefined;
   room='';
-  hall?.leave(); west?.leave(); office?.leave(); vault?.leave(); farm?.leave(); shaft?.leave();
+  hall?.leave(); west?.leave(); office?.leave(); vault?.leave(); farm?.leave(); shaft?.leave(); reactor?.leave(); tunnel?.leave();
 }
 
 export function listen(id:string, pos:{x:number;y:number}, talking:boolean, seated:boolean) {
   if (room!==id || !audio() || !ctx) return;
+  listener=pos;
   if (id==='lobby') hall?.move(pos.x,pos.y,seated);
+  if (id==='rail' || id==='cooling') {
+    if (tunnel?.id!==id) tunnel=tunnelAudio(ctx,effects,id);
+    tunnel.move(pos.x,pos.y,seated);
+  }
+  if (id==='reactor') {
+    reactor ??= reactorAudio(ctx,effects);
+    reactor.move(pos.x,pos.y,seated);
+  }
   if (id==='mine') {
     shaft ??= mineAudio(ctx,effects);
     shaft.move(pos.x,pos.y,seated);
@@ -114,6 +139,8 @@ export function listen(id:string, pos:{x:number;y:number}, talking:boolean, seat
   radio?.(room,pos.x,pos.y,talking);
   if (id==='lobby') hall?.mix();
   if (id==='west') west?.mix();
+  if (id===tunnel?.id) tunnel.mix();
+  if (id==='reactor') reactor?.mix();
   if (id==='mine') shaft?.mix();
   if (id==='hydroponics') farm?.mix();
   if (id==='vault') vault?.mix();
@@ -122,6 +149,8 @@ export function listen(id:string, pos:{x:number;y:number}, talking:boolean, seat
 
 /** For Rock Bottom's jukebox and the den behind it (src/barMusic.ts): the Music slider's own output, only while he's in there. */
 export const jukebox = (where='bar') => room===where && audio() && ctx && music ? { ctx, out: music } : undefined;
+export const tunnelSound = (id:'rail'|'cooling') => room===id && tunnel?.id===id && audio() ? tunnel : undefined;
+export const reactorSound = () => room==='reactor' && audio() ? reactor : undefined;
 export const mineSound = () => room==='mine' && audio() ? shaft : undefined;
 export const hydroSound = () => room==='hydroponics' && audio() ? farm : undefined;
 export const vaultSound = () => room==='vault' && audio() ? vault : undefined;
@@ -138,7 +167,8 @@ function show() {
 
 function sync() {
   if (!audible()) {
-    hall?.leave(); west?.leave(); office?.leave(); vault?.leave(); farm?.leave(true); shaft?.leave(true);
+    stopLocal(true);
+    hall?.leave(); west?.leave(); office?.leave(); vault?.leave(); farm?.leave(true); shaft?.leave(true); reactor?.leave(true); tunnel?.leave(true);
     next=0;
     void ctx?.suspend().catch(()=>{});
   }

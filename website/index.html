@@ -1893,7 +1893,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
         linear = obs === 0 ? pred < init * 0.01 : Math.abs(pred - obs) / obs < 0.02 + 2 / decayPeriod;
       }
       shift = { obs, init, start, period: decayPeriod, linear };
-      LIVE.usdgDec = usdgDec;
+      LIVE.usdgDec = usdgDec; LIVE.shift = shift;   // (read by the game's shift board)
       tickPrice();
     }
     if (LIVE.jackpot && usdgDec != null && r.pot) {

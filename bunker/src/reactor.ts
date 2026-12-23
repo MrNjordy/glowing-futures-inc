@@ -1,3 +1,4 @@
+import { reactorSound } from './sound';
 import Phaser from 'phaser';
 import { C, text } from './decor';
 import { HH, HW, iso } from './iso';
@@ -133,7 +134,10 @@ export class Reactor implements RoomContent {
     this.core[0].setAlpha(0.4 + 0.14 * k + 0.3 * more); this.core[1].setAlpha(0.6 + 0.2 * k + 0.2 * more + 0.04 * Math.sin(time / 70));
     const p = iso(POOL.gx, POOL.gy);
     for (const b of this.bubbles) {
-      b.t += dt * b.v; if (b.t >= 1) { b.t = 0; b.x = (Math.random() - 0.5) * 190; }
+      b.t += dt * b.v; if (b.t >= 1) {
+        if (b.s > .11) reactorSound()?.bubble(b.s);
+        b.t = 0; b.x = (Math.random() - 0.5) * 190;
+      }
       const y = 66 - b.t * 88, s = b.s * (0.5 + b.t * 0.7);
       b.img.setPosition(p.x + b.x * (0.6 + b.t * 0.4) + Math.sin(time / 500 + b.v * 90) * 4, p.y + y).setScale(s, b.t > 0.93 ? s * 0.6 : s).setAlpha(Math.min(0.75, b.t * 5, (1 - b.t) * 12));
     }

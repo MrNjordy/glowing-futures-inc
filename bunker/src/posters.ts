@@ -47,6 +47,6 @@ export function closeNotice() {
   img.removeAttribute('src');
 }
 
-// (On a phone it fills the screen: only its button closes it.)
-el.addEventListener('click', (e) => { if (!isSmall() || (e.target as HTMLElement).closest('.x')) closeNotice(); });
+// (On a phone: its button, or a tap beside it.)
+el.addEventListener('click', (e) => { if (!isSmall() || e.target === el || (e.target as HTMLElement).closest('.x')) closeNotice(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) closeNotice(); });
