@@ -28,7 +28,7 @@ function okCall(c) {
 const MAX_BATCH = 20, MAX_BODY = 16384;
 const json = j => new Response(JSON.stringify(j), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
-// The vault's holdings. Prices come from the Robinhood Chain explorer, fetched here so the browser never calls it directly.
+// The vault's holdings. Prices come from GeckoTerminal, then DexScreener, fetched here so the browser never calls them directly.
 const HOLDINGS = [
   "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774",   // OKLO
   "0x329fcACEb9AD6F9580DD5F643fed0646900D043c",   // LMT
@@ -36,8 +36,8 @@ const HOLDINGS = [
   "0xBEF75684C43c4ea7BD18Dd532a2244674Ee8b926",   // NNE
   "0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373",   // ANT
 ];
-const EXPLORER_API = "https://robinhoodchain.blockscout.com/api/v2/tokens/";
 const GECKO_API = "https://api.geckoterminal.com/api/v2/networks/robinhood/tokens/multi/";
+const DEX_API = "https://api.dexscreener.com/tokens/v1/robinhood/";
 const PRICE_TTL = 300;
 
 async function prices(req, ctx) {
@@ -45,20 +45,19 @@ async function prices(req, ctx) {
   const hit = await cache.match(key);
   if (hit) return hit;
   const out = {};
-  await Promise.all(HOLDINGS.map(async a => {
-    try {
-      const r = await fetch(EXPLORER_API + a, { headers: { accept: "application/json", "user-agent": "glowingfutures.xyz price reader" } });
-      const rate = r.ok ? Number((await r.json()).exchange_rate) : NaN;
-      if (rate > 0) out[a.toLowerCase()] = rate;
-    } catch { /* leave it out; the page shows the holding without a value */ }
-  }));
-  // GeckoTerminal for any the explorer has no price for (OKLO trades only in a small ETH pool)
+  const ask = async url => { const r = await fetch(url, { headers: { accept: "application/json", "user-agent": "glowingfutures.xyz price reader" } }); return r.ok ? r.json() : null; };
+  try {
+    for (const t of (await ask(GECKO_API + HOLDINGS.join(",")))?.data || []) { const at = t.attributes || {}; if (Number(at.price_usd) > 0 && at.address) out[at.address.toLowerCase()] = Number(at.price_usd); }
+  } catch { /* the next source */ }
+  // GeckoTerminal turns Cloudflare's shared addresses away at busy times: DexScreener for any it left out, from each one's deepest pool
   const missing = HOLDINGS.filter(a => !out[a.toLowerCase()]);
   if (missing.length) {
     try {
-      const r = await fetch(GECKO_API + missing.join(","), { headers: { accept: "application/json", "user-agent": "glowingfutures.xyz price reader" } });
-      const list = r.ok ? (await r.json()).data || [] : [];
-      for (const tk of list) { const at = tk.attributes || {}; if (Number(at.price_usd) > 0 && at.address) out[at.address.toLowerCase()] = Number(at.price_usd); }
+      const deep = {};
+      for (const p of await ask(DEX_API + missing.join(",")) || []) {
+        const a = String(p.baseToken?.address).toLowerCase(), usd = Number(p.priceUsd), liq = Number(p.liquidity?.usd) || 0;
+        if (usd > 0 && missing.some(m => m.toLowerCase() === a) && !(deep[a] >= liq)) { deep[a] = liq; out[a] = usd; }
+      }
     } catch { /* the page falls back to the pools */ }
   }
   const res = new Response(JSON.stringify(out), { headers: { "content-type": "application/json", "cache-control": "public, max-age=" + PRICE_TTL } });

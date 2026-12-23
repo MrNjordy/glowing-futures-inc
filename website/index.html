@@ -1929,7 +1929,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   ];
   const V3_QUOTER = "0x33e885eD0Ec9bF04EcfB19341582aADCb4c8A9E7", V4_QUOTER = "0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94";
   const ONE_CENT_OF_A_SHARE = 10n ** 16n;
-  const OKLO = "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774", STATE_VIEW = "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b";
+  const OKLO = "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774", STATE_VIEW = "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b", OKLO_POOL = "58f187dd17ac479fe139249866b1be0fe142947555018726cac63330eb785daf";
   // Like rpc(), but one call that fails (a pool with no liquidity) does not sink the rest
   async function rpcLoose(batch) {
     for (const url of LIVE.rpcs) {
@@ -1954,19 +1954,19 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
       }
       return { jsonrpc: "2.0", id: "q" + i, method: "eth_call", params: [{ to: q.v3 ? V3_QUOTER : V4_QUOTER, data }, "latest"] };
     });
-    // OKLO only trades against ETH: 0.01 OKLO into ETH, and 0.01 ETH into USDG on the main ETH/USDG pool
+    // OKLO: the price its OKLO/USDG pool stands at (the ETH ones are nearly empty). ETH: 0.01 into USDG on the main ETH/USDG pool
     const v4In = (c0, c1, fee, ts, zeroForOne, amount) => "0xaa9d21cb" + P(32) + Ad(c0) + Ad(c1) + P(fee) + P(ts) + Ad("0x0") + P(zeroForOne ? 1 : 0) + P(amount) + P(8 * 32) + P(0);
-    batch.push({ jsonrpc: "2.0", id: "oklo", method: "eth_call", params: [{ to: V4_QUOTER, data: v4In("0x0", OKLO, 50000, 500, false, ONE_CENT_OF_A_SHARE) }, "latest"] });
+    batch.push({ jsonrpc: "2.0", id: "oklo", method: "eth_call", params: [{ to: STATE_VIEW, data: "0xc815641c" + OKLO_POOL }, "latest"] });
     batch.push({ jsonrpc: "2.0", id: "eth", method: "eth_call", params: [{ to: V4_QUOTER, data: v4In("0x0", LIVE.usdg, 500, 10, true, ONE_CENT_OF_A_SHARE) }, "latest"] });
     batch.push({ jsonrpc: "2.0", id: "slot0", method: "eth_call", params: [{ to: STATE_VIEW, data: "0xc815641c" + LIVE.lpPoolId }, "latest"] });
     const r = await rpcLoose(batch); if (!r) return {};
     const out = {};
     QUOTES.forEach((q, i) => { const h = r["q" + i]; if (h && h.length >= 66) { const usdgOut = Number(BigInt(h.slice(0, 66))); if (usdgOut > 0) out[q.a.toLowerCase()] = usdgOut / 1e6 * 100; } });
     const word0 = h => h && h.length >= 66 ? Number(BigInt(h.slice(0, 66))) : 0;
+    const okloSqrt = word0(r.oklo) / 2 ** 96;   // USDG first (6 decimals), OKLO second (18)
+    if (okloSqrt > 0) out[OKLO.toLowerCase()] = 1e12 / okloSqrt ** 2;
     const ethUsd = word0(r.eth) / 1e6 * 100;
     if (ethUsd > 0) {
-      const okloEth = word0(r.oklo) / 1e16;
-      if (okloEth > 0) out[OKLO.toLowerCase()] = okloEth * ethUsd;
       // Full-range pool, WETH first: each liquidity token holds 2^96 / sqrtPrice WETH and the same value in CAPS
       const sqrtP = word0(r.slot0);
       if (sqrtP > 0) out.lp = 2 * (2 ** 96 / sqrtP) * ethUsd;
