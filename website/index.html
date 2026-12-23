@@ -1434,7 +1434,7 @@ document.getElementById("x-link").href = X_URL;
 (function () {
   const btn = document.getElementById("radio-btn"), audio = document.getElementById("radio");
   if (!btn || !audio) return;
-  audio.volume = 0.45;
+  audio.volume = 0.72;
   function set(on) { btn.setAttribute("aria-pressed", on ? "true" : "false"); btn.querySelector("b").textContent = on ? "ON" : "OFF"; }
   btn.addEventListener("click", () => {
     if (audio.paused) { audio.play().then(() => set(true)).catch(() => set(false)); }
@@ -1460,7 +1460,7 @@ const crackle = (function () {
       }
       const src = ctx.createBufferSource(); src.buffer = buf;
       const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2600; bp.Q.value = 0.6;
-      const g = ctx.createGain(); g.gain.value = 0.22;
+      const g = ctx.createGain(); g.gain.value = 0.35;
       src.connect(bp).connect(g).connect(ctx.destination); src.start();
     } catch (e) {}
   };
