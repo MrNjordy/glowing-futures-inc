@@ -12,6 +12,7 @@ It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor p
 | --- | --- |
 | `protocol.ts` | what a browser and the world say to each other: types only |
 | `core/world.ts` | the world: who comes and goes, what they ask, one pass of the loop, saving and reloading |
+| `core/desk.ts` | Doris's time: who has it, who waits, one offer, one question under way. What she may say is `Rules`, handed in |
 | `core/clock.ts` | elapsed time to ticks (30 a second), the UTC calendar, the activity cycle |
 | `core/presence.ts` | who is here and on which connection, 15 s of grace, movement and doors |
 | `core/view.ts` | what a room may see, written out field by field |
@@ -60,6 +61,19 @@ what that room sees now, `frame(room)` the same with whether Doris is in her sea
 - **Every time someone comes in is a new occupation**, numbered once and never again, even after a
   reload. `welcome` carries it in `deliver`, for the server alone; hand it back with `resume`. If
   that occupation is over, the answer is `gone`, whoever is here under the same key by then.
+- **Doris has one listener at a time** (`core/desk.ts`). Whoever asks while she's busy gets a place in one line, and
+  hears only their own number. When it's their turn they have 10 seconds to say yes, and she stands still for it. The
+  first in line loses the connection: she waits, 15 seconds at most from the first drop, however often they come back.
+  It ends on goodbye, on leaving, after 90 idle seconds, or after five minutes once somebody is waiting.
+- **What is said to her goes to one connection.** Every `talk.*` message is made for one (`only` in `deliver`) and
+  `server/wire.ts` drops one that isn't. The room sees `busy`, and she looks at whoever is nearest, her listener or not.
+  None of it is stored or logged but what a finished turn changed.
+- **Turns are numbered.** No answer in 5 seconds: `talk.stalled`, and that turn is dead whatever arrives later. A retry
+  names the turn it replaces, so it counts once. An answer is sent again after a cut only if the page never said
+  `talk.heard`, and only if she may still say it.
+- **Who she is comes from outside:** `World.open(store, { rules })`, the `Rules` in `core/desk.ts`. Without them she has the
+  solo game's simple replies. With `ask` something else picks one of her written options and sends its number back as
+  `{ type: 'written', conv, turn, pick }`. Nothing asks for one yet.
 - **One room a pass.** A second door or journey in the same pass is refused as `too-fast`.
 - **A door names the step that led to it** (`after`): if that step was refused, so is the door.
 - **A look** keeps only the creator's own traits, each within its choices.
@@ -112,7 +126,6 @@ outside it.
 - **Room for 16 employees**, here, on their way in, or within their 15 seconds; and 16 logins waiting
   for a pass, whoever hung up included. Past either: `full` (4007). Coming back or taking over needs
   no new place, so it is never refused for that. News of a lost line is never refused either.
-- **Doris can't be talked to yet:** the gateway answers `unavailable` and the world never hears.
 
 ## The game in it
 
@@ -162,7 +175,10 @@ website's build has none of this in it.
 - **Nobody is put on top of anybody.** Coming in, from the map and out of the elevator, he gets the usual
   spot, or the free one next to it (`core/spots.ts`, one for each of the 16). Two who walk onto one
   spot are drawn one in front of the other, each whole (`bunker/src/net/layers.ts`).
-- **Not here yet:** talking to Doris.
+- **Talking to Doris** goes by her rules in `world/character/`, which `server/node.ts` hands to the world. `net/talk.ts` is the page's side of it: what
+  is so is in `now` and `held`, and what he can do is `request`, `leave`, `accept`, `pass`, `say`, `retry` and `end`. The panel
+  (`src/dorisChat.ts`) opens once she is his, on her first words, and again after a reload. The game's own Doris never answers here.
+- **The cat's picture is asked for again** a few seconds later if it didn't come, as when the server was just starting.
 - A picture that never arrives holds a room for 20 seconds at most; it opens without it.
 
 ## Tests
@@ -188,6 +204,11 @@ pair of pages with nothing beside it, and what the server's passes cost.
 
 `spots.test.mjs` and, in real pages, `spots-pages.test.mjs` are where people are put. The second also tries every spot in
 `core/spots.ts` in the real rooms: run it after moving furniture.
+
+`desk.test.mjs` is Doris's line, offers, refusals, lost lines and late answers, with pretend rules. `private.test.mjs` is that nobody
+else gets a word or a clue: the same shift twice with only the words changed, marked words looked for on every other line, in the log and
+in what is stored, and 40 storms (`STORMS`, `SEED`). Each has a leak put in on purpose that it must catch. `talk.test.mjs` is
+the page's side without a browser, and `talk-pages.test.mjs` the panel in real pages.
 
 `cast-pages.test.mjs` is the staff, Doris and the cat in two pages, run the same way. Its worlds are
 wound forward first to just before what it wants to see. `SHOTS=<folder>` keeps pictures. Run a few

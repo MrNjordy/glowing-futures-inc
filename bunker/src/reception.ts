@@ -353,6 +353,7 @@ export class Reception {
       promptAt: () => { const t = this.doris.top, z = this.scene.cameras.main.zoom; return { x: t.x - 26 - 105 / z, y: t.y + 18 }; },
       prompt: () => (this.shown > 0 ? '' : 'E · Talk to Doris'),
       use: () => {
+        if (shared) { shared.doris.request(); return; } // she has one listener at a time: the panel opens once it's him (src/net/crew.ts)
         this.say();
         openChat(scene, this.bubble.textContent!, DORIS_AT);
         if (talking(scene)) this.bubble.hidden = true;

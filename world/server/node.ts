@@ -5,6 +5,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer, type Request, type Response } from 'node:http';
 import { dirname, extname, join, resolve, sep } from 'node:path';
+import { rules } from '../character/doris';
 import { World, type LogEntry } from '../core/world';
 import { Gateway, type Entry, type Wire } from './gateway';
 import { openFile, SqliteStore } from './sqlite';
@@ -126,7 +127,7 @@ export async function start({ Sockets, mock, port, data, site, log }: Settings) 
     if (saved && !saved.world.id.startsWith(MARK)) throw new Error('That file holds a world this server didn\'t make');
     let first = !saved;
     const ids = () => { const id = randomUUID(); if (!first) return id; first = false; return MARK + id; };
-    gateway = new Gateway(World.open(store, { ids, log }), { tickets, secrets, now: steady, utc: () => Date.now(), log });
+    gateway = new Gateway(World.open(store, { ids, log, rules }), { tickets, secrets, now: steady, utc: () => Date.now(), log });
   } catch (e) { server.close(); db?.close(); throw e; }
 
   const timer = setInterval(() => gateway!.pass(), EVERY);

@@ -236,6 +236,7 @@ export class DorisSheet {
   }
 }
 
+const COUNTER = { x: 4.75, y: 8.4 }; // where a visitor stands
 /** Doris away from her desk: src/dorisView.ts draws the solo game's the same way. */
 export class Walker {
   at?: Point;
@@ -243,15 +244,51 @@ export class Walker {
   private shadow;
   private bubble: Bubble;
   private far = 0;
+  private going?: { aim: Point; next: number; told: boolean };
+  private wanted = 0;
+  private readonly entry;
 
-  constructor(private scene: BunkerScene) {
-    this.sprite = scene.add.sprite(0, 0, SHEET, 0).setOrigin(0.5, 236 / 268).setScale(76 / 104, 134 / 184).setPipeline('Light2D');
+  constructor(private scene: BunkerScene, private session: Session) {
+    const sprite = this.sprite = scene.add.sprite(0, 0, SHEET, 0).setOrigin(0.5, 236 / 268).setScale(76 / 104, 134 / 184).setPipeline('Light2D');
     this.shadow = scene.add.image(0, 0, 'glow').setTint(0x100b08).setAlpha(0.72).setScale(0.22, 0.105).setDepth(-8400);
     scene.flat(this.sprite); scene.flat(this.shadow);
     this.bubble = new Bubble(scene);
     this.hide();
+    // Away from her desk she can be talked to as well, as in the solo game (src/dorisView.ts).
+    this.entry = scene.interact.add({
+      name: 'Doris', kind: 'character', shapes: [sprite],
+      available: () => sprite.visible && !!this.now(),
+      spot: () => (this.behind ? COUNTER : this.now() ?? this.at!), reach: 1.4, standOff: 0.92,
+      tagAt: () => ({ x: sprite.x, y: sprite.y + 12 }),
+      prompt: () => 'E · Talk to Doris',
+      use: () => {
+        this.going = undefined;
+        // Behind the desk, and still too far along it: he goes to the counter, and has a moment for her to come by.
+        const p = this.now(), { here } = scene as unknown as { here: Point };
+        if (p && this.behind && Math.hypot(p.x - here.x, p.y - here.y) > 2.8) { this.wanted = performance.now() + 8000; scene.walkTo(COUNTER); } else session.doris.request();
+      },
+    });
   }
-  hide() { this.at = undefined; this.sprite.setVisible(false); this.shadow.setVisible(false); this.bubble.hide(); }
+  private now(): Point | undefined { return this.session.actors.get('doris'); }
+  private get behind() { const p = this.now(); return this.scene.room.id === 'lobby' && !!p && p.x > 1.8 && p.x < 3.6 && p.y > 6.6; }
+  /** He's on his way over: she waits for him, if the world agrees, and he follows if not. */
+  private meet(me: Point) {
+    const p = this.now(), t = performance.now();
+    if (this.wanted) {
+      // Out from behind it: after her, as if he'd clicked her now.
+      if (p && !this.behind) { this.wanted = 0; this.scene.interact['activate'](this.entry); }
+      else if (!p || t > this.wanted || Math.hypot(COUNTER.x - me.x, COUNTER.y - me.y) > 2) this.wanted = 0;
+      else if (Math.hypot(p.x - me.x, p.y - me.y) <= 2.8) { this.wanted = 0; this.session.doris.request(); }
+      return;
+    }
+    if (!p || !this.scene.interact.approaching(this.sprite)) { if (this.going?.told) this.session.approach(null); this.going = undefined; return; }
+    const g = this.going ??= { aim: { x: p.x, y: p.y }, next: 0, told: false };
+    if (!g.told && Math.hypot(p.x - me.x, p.y - me.y) < 2.6) { g.told = true; this.session.approach('doris'); }
+    if (t < g.next || Math.hypot(p.x - g.aim.x, p.y - g.aim.y) < 0.4) return;
+    g.aim = { x: p.x, y: p.y }; g.next = t + 250;
+    this.scene.interact.follow(this.sprite);
+  }
+  hide() { this.at = undefined; this.going = undefined; this.wanted = 0; this.sprite.setVisible(false); this.shadow.setVisible(false); this.bubble.hide(); }
 
   show(w: Shown, line: string, me: Point) {
     const { scene } = this, s = iso(w.x, w.y);
@@ -262,6 +299,7 @@ export class Walker {
     this.sprite.setVisible(true).setPosition(s.x, s.y).setDepth(behind ? 10.5 : w.x + w.y)
       .setFrame(DIRS.indexOf(w.facing) * FRAMES + (w.moving ? 1 + (Math.floor(this.far * 16) % 24) : 0));
     this.shadow.setVisible(true).setPosition(s.x, s.y);
+    this.meet(me);
     this.bubble.show(line, s, 86, me);
   }
 }

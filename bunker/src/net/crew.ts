@@ -6,6 +6,8 @@ import type { Door } from '../doors';
 import { buildDweller, Dweller, paintUniform, preloadEmployee, readyHead } from '../dweller';
 import type { Employee } from '../employee';
 import { iso } from '../iso';
+import { desk as DORIS_AT } from '../doris';
+import { openChat } from '../dorisChat';
 import { catKey, makeCat, placeCat, preloadCat } from '../isotope';
 import { type Air, Colleague, DorisSheet, type SharedDesk, STAFF, Walker } from './cast';
 import { Layers } from './layers';
@@ -18,6 +20,7 @@ import type { Timeline } from './timeline';
 
 type Point = { x: number; y: number };
 const FADE = 0.12;        // s to go, and to come
+const AGAIN = 4;          // s before the cat's picture is asked for once more
 const SPARE = 4;          // looks kept for when somebody comes back
 
 /** A look, as the drawing code wants it. */
@@ -145,6 +148,7 @@ export class SharedCrew implements Crew {
   readonly staff = new Map<string, Colleague>();
   walker?: Walker;                  // Doris, when she's not at her desk
   cat?: ReturnType<typeof makeCat>;
+  private again = 0;
   private wired = false;
   private layers = new Layers();
 
@@ -174,7 +178,9 @@ export class SharedCrew implements Crew {
 
   update(scene: BunkerScene, dt: number, me: Point) {
     const { session, timeline } = this;
-    if (!this.wired) { this.wired = true; scene.events.once('shutdown', () => this.close()); if (scene.room.id === 'lobby') { preloadCat(scene); scene.load.start(); } }
+    if (!this.wired) { this.wired = true; scene.events.once('shutdown', () => this.close()); if (scene.room.id === 'lobby') { scene.load.on('loaderror', (f: { key: string }) => { if (f.key === catKey) this.again = AGAIN; }); preloadCat(scene); scene.load.start(); } }
+    // (Its picture didn't come: the server may have been starting again.)
+    if (this.again > 0 && (this.again -= dt) <= 0) { preloadCat(scene); scene.load.start(); }
     // The world has them in another room, or hasn't answered yet: nobody from the last one here.
     if (session.room !== scene.room.id || session.between) { this.hide(); return; }
     // The line is down, or has only just come back: everyone stands as they were.
@@ -202,7 +208,9 @@ export class SharedCrew implements Crew {
     // At her desk she's src/reception.ts's to draw; anywhere else, here. Never both.
     const d = timeline.where('doris'), lobby = scene.room.id === 'lobby', ready = this.sheet.ready(scene);
     if (lobby) { this.desk.people = () => [...this.guests.values()].filter((g) => g.here).map((g) => g.at); this.desk.see(!!d?.home); }
-    if (d && !d.home && ready) (this.walker ??= new Walker(scene)).show(d, this.air.line('doris'), me); else this.walker?.hide();
+    if (d && !d.home && ready) (this.walker ??= new Walker(scene, session)).show(d, this.air.line('doris'), me); else this.walker?.hide();
+    // He has her time and no panel yet: just granted, or here again after a reload or from another tab.
+    if (d && session.doris.bare) openChat(scene, session.doris.first, d.home ? DORIS_AT : { x: d.x, y: d.y });
     const cat = timeline.where('isotope');
     if (cat && scene.textures.exists(catKey)) placeCat(this.cat ??= makeCat(scene), { x: cat.x, y: cat.y, left: !!cat.left, frame: cat.frame ?? 0 });
     else this.cat?.setVisible(false);

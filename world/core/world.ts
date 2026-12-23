@@ -10,19 +10,18 @@
 import { Simulation, type Visitor } from '../../bunker/src/simulation';
 import { EMOTES, DIRS } from '../../bunker/src/actorTypes';
 import { choices } from '../../bunker/src/employeeData';
-import type { PreparedReply } from '../../bunker/src/dorisMemory';
 import type { ClientMessage, ClockMessage, FrameActor, Look, Npc, PrivateMessage, Refusal, RoomMessage, RoomView, StaffId } from '../protocol';
 import { calendar, seconds, Ticker, type Cycle } from './clock';
 import { byLift, GRACE, onTheMap, Presence, REST_BETWEEN_JOURNEYS, through, type Person } from './presence';
 import { inRoom } from './spots';
 import { Damaged, join, SCHEMA, split, type EventRow, type Receipt, type Store } from './store';
 import { framed, roomView, spoken } from './view';
+import { Desk, plain, REACH as ASKING, type Question, type Rules, type Tell } from './desk';
 
 const SAVE_EVERY = seconds(60);
-const IDLE = seconds(90);                      // a conversation nobody is having
 const APPROACH = seconds(1);                   // as long as the simulation lets anyone hold a colleague
 const REST = seconds(5);                       // and then they are left to get on
-const REACH = { staff: 1.85, doris: 3, approach: 3, bell: 1.85 }; // tiles, half a tile more than on screen
+const REACH = { staff: 1.85, doris: ASKING, approach: 3, bell: 1.85 }; // tiles, half a tile more than on screen
 const BELL = { x: 4.9, y: 9.15 };              // on the reception desk (bunker/src/reception.ts)
 const TRY_AGAIN = 1000;                        // ms between tries while storage is unreachable
 const LONGEST = 180;                           // characters in one turn with Doris
@@ -42,10 +41,12 @@ export type Input =
   | { type: 'lost'; conn: string }
   | { type: 'leave'; conn: string }
   | { type: 'message'; conn: string; message: unknown }
+  /** Which of the lines she may say was picked, from outside (`Options.ask`). Too late, and it's nothing. */
+  | { type: 'written'; conv: number; turn: number; pick: number }
   | { type: 'erase'; key: string };
 
-/** `occupation`: with a `welcome`, for the server alone. */
-export type Delivery = { conn: string; visit?: number; occupation?: number; message: PrivateMessage | RoomMessage | ClockMessage };
+/** `occupation`: with a `welcome`, for the server alone. `only`: made for this one connection. */
+export type Delivery = { conn: string; visit?: number; occupation?: number; only?: true; message: PrivateMessage | RoomMessage | ClockMessage };
 
 export type Output = {
   private: { conn: string; message: PrivateMessage }[];
@@ -77,15 +78,13 @@ export type Options = {
   cycle?: Cycle;
   /** Ticks before Doris answers, standing in for whoever writes her replies. */
   replyTicks?: number;
+  /** Who Doris is: her own rules, one set for each time the world is loaded. */
+  rules?: (sim: Simulation) => Rules;
+  /** Somebody else picks her answers: called with each question, answered by a `written` input. Never logged. */
+  ask?: (q: Question) => void;
   /** Called with every input as it is applied, and the tick it comes before. Inputs hold
    * what people said to Doris: for tests only, never on real traffic. */
   record?: (tick: number, input: Input, at: number) => void;
-};
-
-type Talk = {
-  conv: number; person: Person; activeAt: number;
-  said?: { text: string; act: string };
-  reply?: { prepared: PreparedReply; due: number; act: string };
 };
 
 /** Everything that is lost when a world is dropped. */
@@ -95,7 +94,9 @@ type Live = {
   acts: Map<string, Map<string, string>>;
   /** Acts done in this tick, stored with it. */
   receipts: Receipt[];
-  talk?: Talk; talks: number;
+  desk: Desk;
+  /** Employees this tick changed, for `Desk`. */
+  changed: Set<string>;
   rest: Map<Npc, number>;
   asking: Map<Npc, Person>;
   said: Map<Npc, string>;
@@ -107,6 +108,15 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const internal = (key: string, permanent: boolean) => (permanent ? 'p:' : 's:') + key;
 const kept = (key: string) => key.startsWith('p:');
 const near = (a: { x: number; y: number }, b: { x: number; y: number }, reach: number) => Math.hypot(a.x - b.x, a.y - b.y) <= reach;
+
+/** A number for a conversation or an offer: as good as its name, and nothing to be read from it. Counting them
+ * would tell whoever gets two how much went on at the desk in between. */
+function numbered(name: string) {
+  let a = 0x811c9dc5, b = 0x9e3779b9;
+  for (let i = 0; i < name.length; i++) { a = Math.imul(a ^ name.charCodeAt(i), 0x01000193); b = Math.imul(b ^ name.charCodeAt(i), 0x85ebca6b) ^ (b >>> 15); }
+  a = Math.imul(a ^ (a >>> 16), 0xc2b2ae35); b = Math.imul(b ^ (b >>> 13), 0x27d4eb2f);
+  return ((a ^ (a >>> 15)) & 0xfffff) * 0x100000000 + ((b ^ (b >>> 16)) >>> 0) + 1;
+}
 
 /** Only the creator's own traits, each within its choices. Anything else the server passes is dropped. */
 export function safeLook(look: unknown): Look {
@@ -220,7 +230,7 @@ export class World {
   #view(live: Live, room: string): RoomView {
     const asking = new Map([...live.asking].filter(([npc, p]) => p.room === room && live.here.get(p.key) === p
       && (npc !== 'doris' || p.approach?.npc === 'doris')));
-    return roomView(live.sim, live.here.in(room), { listener: live.talk?.person, asking }, room);
+    return roomView(live.sim, live.here.in(room), { held: live.desk.held, asking }, room);
   }
 
   /** What the staff and Doris remember of one employee. For the character rules, never a client. */
@@ -245,8 +255,18 @@ export class World {
   #start(sim: Simulation, id: string, revision: number) {
     this.#id = id;
     this.#ticker = new Ticker(); // resumes where it stopped: nothing to catch up
-    this.#live = { sim, here: new Presence(), revision, savedAt: sim.tick, acts: new Map(), receipts: [], talks: 0, rest: new Map(), asking: new Map(),
+    this.#live = { sim, here: new Presence(), revision, savedAt: sim.tick, acts: new Map(), receipts: [], desk: this.#desk(sim), changed: new Set(), rest: new Map(), asking: new Map(),
       said: new Map(spoken(sim).map(({ id, line }) => [id, line])) };
+  }
+
+  #desk(sim: Simulation): Desk {
+    const live = () => this.#live!;
+    return new Desk({
+      sim, rules: (this.options.rules ?? plain)(sim), next: () => numbered(this.options.ids()), alone: (p) => this.#alone(live(), p),
+      free: (p, act) => { live().acts.get(p.key)?.delete(act); },
+      did: (p, act) => this.#did(live(), p, live().changed, act, 'doris'),
+      replyTicks: this.options.replyTicks ?? 0, ask: this.options.ask,
+    });
   }
 
   #load(saved: NonNullable<ReturnType<Store['load']>>, expected?: string) {
@@ -322,11 +342,12 @@ export class World {
    * the clock: exactly fifteen seconds is never rounded down to a little less.) */
   #expire(live: Live, out: Output, by: number) {
     for (const p of [...live.here.all]) if (p.lostAt !== undefined && by - p.lostAt >= GRACE - 1e-6) this.#remove(live, out, p);
+    live.desk.expire(this.#teller(out), by);
   }
 
   /** Apply what came in, move everyone on, and store what changed. Returns what to tell. */
   #tick(live: Live, inputs: readonly { input: Input; at?: number }[], at: number): Output {
-    const { sim, here } = live, mine = empty(), changed = new Set<string>(), erase = new Set<string>();
+    const { sim, here } = live, mine = empty(), changed = live.changed = new Set<string>(), erase = new Set<string>();
     here.tick();
     // Grace is kept on the steady clock, from arrival to arrival, however long either waited
     // for this pass: before each thing that came in, whoever had run out of time by then leaves.
@@ -340,7 +361,7 @@ export class World {
 
     const visitors: Visitor[] = [...here.all].map(({ key, room, x, y, approach, conn }) =>
       ({ key, room, x, y, approaching: approach?.npc, away: conn === undefined ? true : undefined }));
-    const result = sim.step({ visitors, listener: live.talk?.person.key });
+    const result = sim.step({ visitors, listener: live.desk.listener?.key });
 
     // Collected after every tick: an emote lasts one, and a pass runs several.
     for (const r of sim.community.residents) if (r.emote && !r.route.riding && EMOTES.includes(r.emote))
@@ -349,7 +370,7 @@ export class World {
       if (line && line !== live.said.get(id)) this.#tellRoom(live, mine, { type: 'line', room, id, line });
       live.said.set(id, line);
     }
-    this.#converse(live, mine, changed);
+    live.desk.converse(this.#teller(mine), sim.tick);
     let event: EventRow | undefined;
     if (result) {
       const { id: sequence, ...what } = result.event;
@@ -362,35 +383,12 @@ export class World {
     return mine;
   }
 
-  /** Approaches and conversations that have run out, or been walked away from. */
+  /** Approaches and conversations that have run out, or been walked away from, and whose turn it is with Doris. */
   #upkeep(live: Live, out: Output) {
-    const { sim, here, talk } = live;
+    const { sim, here } = live;
     for (const p of here.all) if (p.approach && (sim.tick >= p.approach.until || !this.#within(live, p, p.approach.npc, REACH.approach + 1)))
       this.#leaveBe(live, p);
-    if (!talk) return;
-    if (!this.#within(live, talk.person, 'doris', REACH.doris + 0.5)) this.#endTalk(live, out, 'elsewhere');
-    // Nobody is idle while their connection is lost: grace decides that.
-    else if (talk.person.conn !== undefined && sim.tick - talk.activeAt >= IDLE) this.#endTalk(live, out, 'idle');
-  }
-
-  #converse(live: Live, out: Output, changed: Set<string>) {
-    const { sim, talk } = live;
-    if (!talk) return;
-    const { person: p, said } = talk;
-    if (said) {
-      const prepared = sim.prepare(p.key, said.text);
-      if (prepared) {
-        talk.reply = { prepared, due: sim.tick + (this.options.replyTicks ?? 0), act: said.act };
-        talk.said = undefined;
-      }
-    }
-    const { reply } = talk;
-    if (!reply || sim.tick < reply.due) return;
-    talk.reply = undefined;
-    talk.activeAt = sim.tick;
-    if (!sim.complete(p.key, reply.prepared)) return;
-    this.#did(live, p, changed, reply.act, 'doris');
-    this.#tell(out, p, { type: 'talk.reply', conv: talk.conv, act: reply.act, line: reply.prepared.line });
+    live.desk.upkeep(this.#teller(out), sim.tick);
   }
 
   // ---------- people ----------
@@ -398,8 +396,9 @@ export class World {
   #tell(out: Output, p: Person, message: PrivateMessage, occupation?: number) {
     if (p.conn === undefined) return;
     out.private.push({ conn: p.conn, message });
-    out.deliver.push({ conn: p.conn, visit: p.visit, occupation, message });
+    out.deliver.push({ conn: p.conn, visit: p.visit, occupation, only: true, message });
   }
+  #teller(out: Output): Tell { return (p, message) => this.#tell(out, p, message); }
   /** To everyone in that room at this moment, but the one it is about. */
   #tellRoom(live: Live, out: Output, message: RoomMessage, but?: Person) {
     out.room.push(message);
@@ -408,9 +407,9 @@ export class World {
 
   #time(utc: number): ClockMessage { return { type: 'clock', ...calendar(utc, this.#cycle) }; }
 
-  #greet(live: Live, out: Output, p: Person, utc: number) {
+  #greet(out: Output, p: Person, utc: number) {
     const { type: _, ...clock } = this.#time(utc);
-    this.#tell(out, p, { type: 'welcome', permanent: p.permanent, clock, conv: live.talk?.person === p ? live.talk.conv : undefined }, p.occupation);
+    this.#tell(out, p, { type: 'welcome', permanent: p.permanent, clock }, p.occupation);
     this.#place(out, p);
   }
   #place(out: Output, p: Person, seq?: number) {
@@ -450,6 +449,7 @@ export class World {
       out.erased.push(input.key);
       return;
     }
+    if (input.type === 'written') { live.desk.written(input.conv, input.turn, input.pick); return; }
     const { conn } = input, on = here.on(conn);
     const only = (message: PrivateMessage) => { out.private.push({ conn, message }); out.deliver.push({ conn, message }); };
     if (input.type === 'join' || input.type === 'resume') {
@@ -458,47 +458,36 @@ export class World {
       if (input.type === 'join') {
         const q = here.add({ key, permanent: input.permanent, look: safeLook(input.look), occupation: ++this.#occupations }, conn, this.options.ids(), 'lobby');
         this.#tellRoom(live, out, { type: 'joined', room: q.room, id: q.id }, q);
-        return this.#greet(live, out, q, utc);
+        return this.#greet(out, q, utc);
       }
       if (!p || (input.occupation !== undefined && input.occupation !== p.occupation)) return only({ type: 'gone' });
-      this.#hush(live, p);
+      live.desk.lost(p, heard); // from another tab, the line before this one ends here
       this.#leaveBe(live, p);
-      if (live.talk?.person === p) live.talk.activeAt = sim.tick; // back in time: the conversation goes on
       const old = here.connect(p, conn);
       if (old !== undefined) { const message = { type: 'replaced' } as const; out.private.push({ conn: old, message }); out.deliver.push({ conn: old, message }); }
-      return this.#greet(live, out, p, utc);
+      this.#greet(out, p, utc);
+      live.desk.returned(this.#teller(out), p, heard, sim.tick);
+      return;
     }
     if (!on) return input.type === 'message' ? only({ type: 'gone' }) : undefined;
     if (input.type === 'leave') { this.#tell(out, on, { type: 'gone' }); this.#remove(live, out, on); }
-    else if (input.type === 'lost') { this.#hush(live, on); this.#leaveBe(live, on); here.lose(on, heard); }
+    else if (input.type === 'lost') { live.desk.lost(on, heard); this.#leaveBe(live, on); here.lose(on, heard); }
     else this.#message(live, out, on, input.message, changed, erase);
   }
 
   /** Gone for good. A session employee is forgotten here; a permanent one is kept. */
   #remove(live: Live, out: Output, p: Person) {
-    if (live.talk?.person === p) this.#endTalk(live, out, 'elsewhere');
+    live.desk.gone(this.#teller(out), p, live.sim.tick, true);
     this.#leaveBe(live, p);
     live.here.remove(p);
     this.#tellRoom(live, out, { type: 'left', room: p.room, id: p.id });
     if (!p.permanent) { live.sim.forget(p.key); live.acts.delete(p.key); }
   }
 
-  /** Drop the answer on its way, and free its act to be sent again. Doris goes on waiting for them. */
-  #hush(live: Live, p: Person) {
-    const talk = live.talk;
-    if (talk?.person !== p) return;
-    live.sim.cancel(p.key);
-    const act = talk.said?.act ?? talk.reply?.act;
-    if (act !== undefined) live.acts.get(p.key)?.delete(act);
-    talk.said = talk.reply = undefined;
-  }
-
-  #endTalk(live: Live, out: Output, why: 'done' | 'idle' | 'elsewhere') {
-    const { talk } = live;
-    if (!talk) return;
-    this.#hush(live, talk.person);
-    this.#tell(out, talk.person, { type: 'talk.closed', conv: talk.conv, why });
-    live.talk = undefined;
+  /** Nobody else, staff included, within three tiles of Doris or of them. */
+  #alone(live: Live, p: Person) {
+    const { sim, here } = live, d = sim.doris.position, close = (q: { x: number; y: number }, room: string) => (room === p.room && near(q, p, 3)) || (room === d.room && near(q, d, 3));
+    return ![...here.all].some((q) => q !== p && close(q, q.room)) && !sim.community.residents.some(({ route }) => !route.riding && close(route.position, route.room));
   }
 
   /** Stop holding up a colleague, who then can't be stopped again for a moment. */
@@ -515,7 +504,7 @@ export class World {
 
   /** Into another room, by a door or from the map. What was going on in this one is over. */
   #go(live: Live, out: Output, p: Person, room: Person['room'], at: { x: number; y: number }, seq: number) {
-    if (live.talk?.person === p) this.#endTalk(live, out, 'elsewhere');
+    live.desk.gone(this.#teller(out), p, live.sim.tick, false);
     this.#leaveBe(live, p);
     this.#tellRoom(live, out, { type: 'left', room: p.room, id: p.id }, p);
     live.here.arrive(p, this.options.ids(), room, at);
@@ -536,11 +525,11 @@ export class World {
   }
 
   #ask(live: Live, out: Output, p: Person, m: ClientMessage, changed: Set<string>, erase: Set<string>): Refusal | undefined {
-    const { sim, here, talk } = live;
+    const { sim, here, desk } = live, tell = this.#teller(out);
     const act = 'act' in m ? m.act : undefined;
     if (act !== undefined && (typeof act !== 'string' || !ACT.test(act))) return 'invalid';
     // Everything that happens in a room is for this visit only.
-    if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'bell') && m.visit !== p.visit) return 'elsewhere';
+    if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'talk.leave' || m.type === 'bell') && m.visit !== p.visit) return 'elsewhere';
     switch (m.type) {
       case 'move':
         if (m.visit !== p.visit) return 'elsewhere';
@@ -580,7 +569,7 @@ export class World {
         if (npc === null) { this.#leaveBe(live, p); return; }
         if (!isStaff(npc) && npc !== 'doris') return 'invalid';
         if (!this.#within(live, p, npc, REACH.approach)) return 'too-far';
-        const occupied = npc === 'doris' ? talk && talk.person !== p
+        const occupied = npc === 'doris' ? !!sim.greeting || (desk.held && !desk.talking(p))
           : sim.community.residents.some((r) => r.role.id === npc && (r.facing || r.route.speaking));
         if (occupied || sim.tick < (live.rest.get(npc) ?? 0) || [...here.all].some((q) => q.approach?.npc === npc)) return 'busy';
         this.#leaveBe(live, p);
@@ -591,12 +580,9 @@ export class World {
       case 'talk.request': {
         const { npc } = m;
         if (npc === 'doris') {
-          if (!this.#within(live, p, npc, REACH.doris)) return 'too-far';
-          if (talk) return talk.person === p ? 'repeated' : 'busy';
-          this.#leaveBe(live, p);
-          live.talk = { conv: ++live.talks, person: p, activeAt: sim.tick };
-          this.#tell(out, p, { type: 'talk.grant', seq: m.seq, conv: live.talk.conv });
-          return;
+          const why = desk.request(tell, p, m.seq, sim.tick);
+          if (!why) this.#leaveBe(live, p);
+          return why;
         }
         if (!isStaff(npc) || act === undefined) return 'invalid';
         const what = 'staff:' + npc, known = this.#known(live, p, act, what, erase);
@@ -612,23 +598,18 @@ export class World {
         return;
       }
       case 'talk.say': {
-        if (!talk || talk.person !== p || m.conv !== talk.conv) return 'elsewhere';
         if (typeof m.text !== 'string' || !m.text.trim() || m.text.length > LONGEST || act === undefined) return 'invalid';
-        const known = this.#known(live, p, act, 'doris', erase);
-        if (known) return known;
-        if (talk.said || talk.reply) return 'busy';
-        this.#reserve(live, p, act, 'doris');
-        talk.said = { text: m.text, act };
-        talk.activeAt = sim.tick;
-        return;
+        return desk.say(tell, p, { conv: m.conv, turn: m.turn, retry: m.retry, act, text: m.text }, sim.tick,
+          () => this.#known(live, p, act, 'doris', erase), () => this.#reserve(live, p, act, 'doris'));
       }
-      case 'talk.end':
-        if (!talk || talk.person !== p || m.conv !== talk.conv) return 'elsewhere';
-        this.#endTalk(live, out, 'done');
-        return;
+      case 'talk.leave': return desk.leave(tell, p);
+      case 'talk.accept': return desk.accept(tell, p, m.offer, m.seq, sim.tick);
+      case 'talk.pass': return desk.pass(tell, p, m.offer);
+      case 'talk.heard': return desk.heard(p, m.conv, m.turn);
+      case 'talk.end': return desk.end(tell, p, m.conv, sim.tick);
       case 'bell': {
         if (p.room !== 'lobby' || !near(p, BELL, REACH.bell)) return 'too-far';
-        const rung = talk ? 'busy' : sim.ring();
+        const rung = desk.held ? 'busy' : sim.ring();
         if (rung === 'busy') return 'busy';
         this.#tell(out, p, { type: 'bell', seq: m.seq, called: rung === 'called' });
         return;

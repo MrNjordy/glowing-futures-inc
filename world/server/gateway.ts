@@ -289,7 +289,6 @@ export class Gateway {
     // Anything said after `session` shows it arrived.
     const seat = this.#seats.get(seatOf(line.who!));
     if (seat?.holder === line) { seat.before = seat.claim = undefined; seat.unproven = false; }
-    if ('unavailable' in got) return this.#say(line, { type: 'refused', seq: got.unavailable, why: 'unavailable', visit: line.shown!.visit });
     const { message } = got;
     if (message.type === 'ready') return;
     if (message.type === 'resync') { if (message.visit === line.shown?.visit) line.shown.whole = true; return; }

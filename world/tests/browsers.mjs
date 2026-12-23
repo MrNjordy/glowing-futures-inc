@@ -48,15 +48,16 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGPIPE']) process.on(sign
 
 export class Case {
   things = [];
-  async start({ data, port = 0, site = SITE } = {}) {
+  async start({ data, port = 0, site = SITE, build = this.build ?? out } = {}) {
+    this.build = build;
     this.dir ??= mkdtempSync(join(tmpdir(), 'world-page-')); this.data = data ?? join(this.dir, 'world.sqlite');
-    const child = this.child = spawn(process.execPath, [run, '--mock', '--port', String(port), '--data', this.data, '--site', site], { env: { ...process.env, WORLD_BUILD: out } }), log = this.log = []; servers.add(child); child.once('exit', () => servers.delete(child)); let text = '';
+    const child = this.child = spawn(process.execPath, [run, '--mock', '--port', String(port), '--data', this.data, '--site', site], { env: { ...process.env, WORLD_BUILD: build } }), log = this.log = []; servers.add(child); child.once('exit', () => servers.delete(child)); let text = '';
     this.port = await new Promise((ok, no) => { child.stdout.on('data', (d) => { text += d; const l = text.split('\n'); text = l.pop(); for (const x of l) { const e = JSON.parse(x); log.push(e); if (e.type === 'started') ok(e.port); } }); child.on('exit', (c) => no(new Error('server ended ' + c))); });
     return this;
   }
   async kill(signal) { const ended = new Promise((ok) => this.child.once('exit', ok)); this.child.kill(signal); await ended; }
   /** A browser of its own, with its own line to the server. `block`: pictures that never load. */
-  async open(as, { size = DESK, line = {}, path = '', init, browser, context, block } = {}) {
+  async open(as, { heard, size = DESK, line = {}, path = '', init, browser, context, block } = {}) {
     const own = !browser && !context; browser ??= context ? undefined : await launch(); if (own) this.things.push(() => browser.close());
     const r = await relay(this.port, line); this.things.push(() => r.close());
     const ctx = context ?? await browser.newContext(size), page = await ctx.newPage(); page.setDefaultTimeout(12_000); Object.assign(page, { line: r, errors: [], browser, ctx });
@@ -64,6 +65,7 @@ export class Case {
     if (!context) await ctx.route((u) => u.hostname !== '127.0.0.1', (q) => q.abort()); // nothing goes out from here
     if (block) await ctx.route(block, (q) => q.abort()); // from the first request on: nothing is cached yet
     page.url_ = `http://127.0.0.1:${r.port}/${as || path ? '?' : ''}${[as && 'who=' + as, path].filter(Boolean).join('&')}`;
+    heard?.(page); // before anything comes
     if (init) await page.addInitScript(init);
     await page.goto(page.url_, { waitUntil: 'commit' }); return page;
   }

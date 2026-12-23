@@ -1,7 +1,7 @@
 // The clock, the loop, who is here, what is refused, and what a room may see.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Bench, chance, clock, count, LOOK, presence, rooms, seen, Simulation, store as stored, until, UTC, World } from './harness.mjs';
+import { back, Bench, chance, clock, count, LOOK, presence, rooms, seen, Simulation, store as stored, until, UTC, World } from './harness.mjs';
 
 const { MemoryStore, split } = stored;
 const why = (heard) => heard.find((m) => m.type === 'refused')?.why;
@@ -119,9 +119,9 @@ test('matches the simulation driven directly, tick by tick, for 30 minutes and t
     }
     const d = sim.doris.position, close = d.room === o?.room && Math.hypot(d.x - o.x, d.y - o.y) <= 3;
     let say;
-    if (t % 1000 === 0 && close) { bob.post({ type: 'talk.request', npc: 'doris' }); listener = 's:bob'; turns++; bob.conv = turns; }
-    if (t % 1000 === 30 && listener) { bob.post({ type: 'talk.say', conv: turns, text: 'thanks' }); say = true; }
-    if (t % 1000 === 60 && listener) { bob.post({ type: 'talk.end', conv: turns }); listener = undefined; }
+    if (t % 1000 === 0 && close) { bob.post({ type: 'talk.request', npc: 'doris' }); listener = 's:bob'; turns++; }
+    if (t % 1000 === 30 && listener) { bob.post({ type: 'talk.say', conv: bob.conv, text: 'thanks' }); say = true; }
+    if (t % 1000 === 60 && listener) { bob.post({ type: 'talk.end', conv: bob.conv }); listener = undefined; }
     const r = sim.step({ visitors: [...inside.values()], listener });
     if (say) assert.ok(sim.complete('s:bob', sim.prepare('s:bob', 'thanks')));
     if (r) events.push(r);
@@ -256,7 +256,7 @@ test('one conversation at a time; it survives a short cut, never a late or stale
   const b = bench({ replyTicks: 60 }), ann = b.person('ann').join(), bob = b.person('bob').join();
   atDoris(b, ann); bob.walk(4.9, 9.6); atDoris(b, ann);
   assert.deepEqual(types(ann.ask({ type: 'talk.request', npc: 'doris' })), ['talk.grant']);
-  assert.equal(why(bob.ask({ type: 'talk.request', npc: 'doris' })), 'busy'); assert.equal(why(bob.ask({ type: 'approach', npc: 'doris' })), 'busy');
+  assert.deepEqual(bob.ask({ type: 'talk.request', npc: 'doris' }), [{ type: 'talk.place', place: 1 }]); assert.equal(why(bob.ask({ type: 'approach', npc: 'doris' })), 'busy');
   assert.equal(why(bob.ask({ type: 'talk.say', conv: ann.conv, text: 'news' })), 'elsewhere');
   assert.equal(why(bob.ask({ type: 'bell' })), 'busy');
   for (const text of ['', '  ', 'x'.repeat(181), 5, undefined]) assert.equal(why(ann.ask({ type: 'talk.say', conv: ann.conv, text })), 'invalid');
@@ -264,8 +264,8 @@ test('one conversation at a time; it survives a short cut, never a late or stale
   // Cut off before the answer: it is never given, and nothing is remembered.
   ann.end('lost'); const cut = b.run(400, 1);
   assert.equal(cut.private.length, 0); assert.equal(b.world.recall('ann', true).bond.affection, 0);
-  assert.equal(seen(b, 'doris').busy, true); assert.equal(why(bob.ask({ type: 'talk.request', npc: 'doris' })), 'busy'); assert.equal(why(bob.ask({ type: 'bell' })), 'busy');
-  ann.resume(); assert.equal(ann.heard[0].conv, ann.conv);
+  assert.equal(seen(b, 'doris').busy, true); assert.deepEqual(bob.ask({ type: 'talk.request', npc: 'doris' }), [{ type: 'talk.place', place: 1 }]); assert.equal(why(bob.ask({ type: 'bell' })), 'busy');
+  ann.resume(); assert.equal(back(ann), ann.conv);
   ann.post({ type: 'talk.say', conv: ann.conv, text: 'thanks', act: 'a1' }).after(70);
   assert.deepEqual(types(ann.heard), ['talk.reply']); assert.equal(b.world.recall('ann', true).bond.affection, 1);
   assert.equal(why(ann.ask({ type: 'talk.say', conv: ann.conv, text: 'thanks', act: 'a1' })), 'repeated');
@@ -274,8 +274,8 @@ test('one conversation at a time; it survives a short cut, never a late or stale
   assert.equal(b.run(200, 1).private.length, 0); assert.ok(!b.seen.slice(-200).some((o) => o.private.some((p) => p.conn === old)));
   assert.equal(b.world.recall('ann', true).bond.affection, 1);
   // Past the grace, she is free for the next person.
-  ann.end('lost'); b.run(451, 1); assert.equal(seen(b, 'doris').busy, false);
-  assert.deepEqual(types(bob.ask({ type: 'talk.request', npc: 'doris' })), ['talk.grant']); assert.ok(bob.conv !== ann.conv);
+  ann.end('lost'); bob.hear(b.run(451, 1)); assert.equal(seen(b, 'doris').busy, true, 'held for the next in line'); assert.equal(bob.heard.at(-1).type, 'talk.offer');
+  assert.deepEqual(types(bob.ask({ type: 'talk.accept', offer: bob.offer })), ['talk.grant']); assert.ok(bob.conv !== ann.conv);
   b.run(2700, 1); assert.ok(b.seen.some((o) => o.private.some((p) => p.conn === bob.conn && p.message.why === 'idle')));
   bob.ask({ type: 'talk.request', npc: 'doris' }); const far = bob.walk(10, 9.6); assert.ok(far.some((m) => m.why === 'elsewhere')); assert.equal(seen(b, 'doris').busy, false);
 });

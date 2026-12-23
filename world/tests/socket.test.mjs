@@ -95,7 +95,15 @@ describe('the server on this machine', { concurrency: 8, skip: major < 22 && 'ne
     await sleep(3000); let same = 0; for (const [t, v] of one) if (two.has(t)) { assert.equal(two.get(t), v); same++; } assert.ok(same >= 10, `${same}`);
     // Whoever of the staff comes near answers A alone.
     const r = await a.chat('net'); assert.equal((await a.ask({ type: 'talk.request', npc: r.npc, act: r.act })).why, 'repeated'); await sleep(300); assert.ok(!b.raw_.some((t) => t.includes(JSON.stringify(r.line)))); assert.equal(b.heard.some((m) => m.type === 'answer'), false);
-    assert.equal((await a.ask({ type: 'talk.request', npc: 'doris' })).why, 'unavailable'); for (const t of b.raw_) if (!t.startsWith('{"type":"session"')) assert.ok(!t.includes(a.secret) && !t.includes('mock-')); assert.ok(!JSON.stringify(s.log).match(/mock-|"line"|net-/)); assert.equal((await s.stop()).code, 0);
+    for (const t of b.raw_) if (!t.startsWith('{"type":"session"')) assert.ok(!t.includes(a.secret) && !t.includes('mock-')); assert.ok(!JSON.stringify(s.log).match(/mock-|"line"|net-/)); assert.equal((await s.stop()).code, 0);
+  });
+
+  test('Doris: one listens while the other waits, and what is said goes down one line', async () => {
+    const s = await serve(), a = await new Client(s, 'alice').join(), b = await new Client(s, 'bob').join(), got = (c, type, n = 1) => until(() => c.heard.filter((m) => m.type === type)[n - 1], type, 20_000); await Promise.all([a.walk(5, 9.1), b.walk(5.6, 9.3)]);
+    a.post({ type: 'talk.request', npc: 'doris' }); const { conv, line } = await got(a, 'talk.grant'); b.post({ type: 'talk.request', npc: 'doris' }); assert.equal((await got(b, 'talk.place')).place, 1); const say = (c, conv, turn) => c.send({ type: 'talk.say', seq: ++c.seq, conv, turn, text: 'news', act: `${c.as}-${turn}` });
+    say(a, conv, 1); const r = await got(a, 'talk.reply'); assert.deepEqual([r.conv, r.turn], [conv, 1]); await sleep(400); for (const x of [JSON.stringify(line), JSON.stringify(r.line), `"conv":${conv}`]) { assert.ok(a.raw_.some((t) => t.includes(x)), x); assert.ok(!b.raw_.some((t) => t.includes(x)), x); }
+    assert.equal(b.actors.get('doris')?.busy, true); a.send({ type: 'talk.end', seq: ++a.seq, conv }); const { offer } = await got(b, 'talk.offer'); b.send({ type: 'talk.accept', seq: ++b.seq, offer }); const own = await got(b, 'talk.grant'); assert.notEqual(own.conv, conv); say(b, own.conv, 1); await got(b, 'talk.reply'); assert.equal(a.heard.filter((m) => m.type === 'talk.reply').length, 1);
+    assert.deepEqual([a.closed, b.closed], [undefined, undefined]); assert.ok(!JSON.stringify(s.log).match(/mock-|"line"|news|conv/)); assert.equal((await s.stop()).code, 0);
   });
 
   test('broken and oversized messages close that line only', async () => {
@@ -130,9 +138,9 @@ describe('the server on this machine', { concurrency: 8, skip: major < 22 && 'ne
 
   test('a stop saves everything, a kill loses no act; the world goes on, and Doris and Bea remember', async () => {
     const data = join(folder(), 'world.sqlite'), { openFile, SqliteStore } = load('world/server/sqlite.js'), { World } = load('world/core/world.js');
-    // Before the server: a world where Alice has talked with Doris, which nobody can do over the line yet.
+    // Before the server: a world where Alice has talked with Doris.
     { const db = openFile(data); let n = 0; const w = World.open(new SqliteStore(db), { ids: () => 'local-' + ++n }); let t = 0; const go = () => w.pass(t += 100, Date.now()), p = { seq: 0 }, say = (m) => { w.send({ type: 'message', conn: 'x', message: { seq: ++p.seq, visit: 1, ...m } }); return go().private.map((q) => q.message); }; go(); w.send({ type: 'join', conn: 'x', key: 'mock-alice', permanent: true, look: {} }); go();
-      for (let i = 1; i <= 20; i++) { say({ type: 'move', x: 10 - i * 0.25, y: 9.1, facing: 'W', moving: i < 20 }); } const { conv } = say({ type: 'talk.request', npc: 'doris' }).find((m) => m.type === 'talk.grant'); say({ type: 'talk.say', conv, text: 'thanks', act: 'seed' }); go(); assert.equal(w.recall('mock-alice', true).bond.affection, 1); assert.equal(w.close(), true); db.close(); }
+      for (let i = 1; i <= 20; i++) { say({ type: 'move', x: 10 - i * 0.25, y: 9.1, facing: 'W', moving: i < 20 }); } const { conv } = say({ type: 'talk.request', npc: 'doris' }).find((m) => m.type === 'talk.grant'); say({ type: 'talk.say', conv, turn: 1, text: 'thanks', act: 'seed' }); go(); assert.equal(w.recall('mock-alice', true).bond.affection, 1); assert.equal(w.close(), true); db.close(); }
     const alice = () => rows(data, "SELECT data FROM people WHERE key = 'p:mock-alice'")[0].data, world = () => { const [w] = rows(data, 'SELECT id, revision, data FROM world'); return { ...w, ...JSON.parse(w.data) }; }, seeded = alice(); const start = world();
     let s = await serve({ data }), a = await new Client(s, 'alice').join(); await sleep(1500); const last = a.tick; let end = await s.stop(); assert.equal(end.code, 0); await until(() => a.closed, 'told'); assert.equal(a.closed, CLOSED.stopping); const saved = world(); assert.ok(saved.tick >= last && saved.revision > start.revision); assert.equal(alice(), seeded);
     s = await serve({ data }); a.server = s; await a.resume(); assert.equal(a.closed, CLOSED.gone, 'a secret from before the restart'); a = await new Client(s, 'alice').join(); assert.equal(a.room, 'lobby'); assert.ok(a.tick >= saved.tick && a.tick < saved.tick + 90, `${a.tick - saved.tick}`);

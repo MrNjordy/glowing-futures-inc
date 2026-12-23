@@ -49,8 +49,8 @@ each('a place is held 14,999 ms and gone at 15,000, by when things arrived, howe
     ann.open('resume', back);
     const out = live.pass(how === 'back waits 900 ms' ? back + 900 : Math.max(back, live.t) + 40); told.push(...out.deliver); ann.hear(out);
     const what = `${how}, ${offset} ms after a tick, away ${away}`;
-    assert.deepEqual(types(ann.heard), away < 15_000 ? ['welcome', 'placed'] : ['gone'], what);
-    if (away < 15_000) assert.equal(ann.heard[0].conv, conv, what);
+    assert.deepEqual(types(ann.heard), away < 15_000 ? ['welcome', 'placed', 'talk.resumed'] : ['gone'], what);
+    if (away < 15_000) assert.equal(ann.heard[2].conv, conv, what);
     assert.equal(lefts(told.filter((d) => d.conn === bob.conn)).length, away < 15_000 ? 0 : 1, what);
     assert.equal(live.doris().busy, away < 15_000, what);
     live.world.close(); live.store.drop();
@@ -59,26 +59,26 @@ each('a place is held 14,999 ms and gone at 15,000, by when things arrived, howe
 
 each('one long stall: a loss, a return and someone else\'s request, each by its own arrival', (_, kind) => {
   const run = (work, want) => { const t = trio(kind.make()), at = t.live.t; work({ ...t, at }); const out = t.live.pass(at + 20_000);
-    assert.equal(types(t.bob.hear(out).heard).filter((x) => x !== 'left')[0] === 'talk.grant' ? 'granted' : why(t.bob.heard), want); t.ann.hear(out); return { ...t, out }; };
+    assert.equal(types(t.bob.hear(out).heard).filter((x) => x !== 'left')[0] === 'talk.grant' ? 'granted' : t.bob.heard.find((m) => m.type === 'talk.place') ? 'waiting' : why(t.bob.heard), want); t.ann.hear(out); return { ...t, out }; };
   const ask = { type: 'talk.request', npc: 'doris' };
   // Her time was up before he asked, or not yet.
   let r = run(({ ann, bob, at }) => { ann.end('lost', at); bob.post(ask, at + 15_000); }, 'granted'); assert.equal(lefts(r.out.deliver).length, 1);
-  r = run(({ ann, bob, at }) => { ann.end('lost', at); bob.post(ask, at + 14_999); }, 'busy'); assert.equal(lefts(r.out.deliver).length, 1, 'gone by the end of the pass');
+  r = run(({ ann, bob, at }) => { ann.end('lost', at); bob.post(ask, at + 14_999); }, 'waiting'); assert.equal(lefts(r.out.deliver).length, 1, 'gone by the end of the pass');
   // Back in time: she keeps Doris, though the whole of it waited out the stall.
-  r = run(({ ann, bob, at }) => { ann.end('lost', at); ann.open('resume', at + 14_999); bob.post(ask, at + 15_001); }, 'busy'); assert.deepEqual(types(r.ann.heard), ['welcome', 'placed']); assert.equal(lefts(r.out.deliver).length, 0);
+  r = run(({ ann, bob, at }) => { ann.end('lost', at); ann.open('resume', at + 14_999); bob.post(ask, at + 15_001); }, 'waiting'); assert.deepEqual(types(r.ann.heard), ['welcome', 'placed', 'talk.resumed']); assert.equal(lefts(r.out.deliver).length, 0);
   // Late: he gets her, whichever came first within the same millisecond.
   r = run(({ ann, bob, at }) => { ann.end('lost', at); ann.open('resume', at + 15_000); bob.post(ask, at + 15_000); }, 'granted'); assert.deepEqual(types(r.ann.heard), ['gone']);
   r = run(({ ann, bob, at }) => { ann.end('lost', at); bob.post(ask, at + 15_000); ann.open('resume', at + 15_000); }, 'granted'); assert.deepEqual(types(r.ann.heard), ['gone']);
   // Lost again inside the stall: the second loss starts a new fifteen seconds.
-  r = run(({ ann, bob, at }) => { ann.end('lost', at); ann.open('resume', at + 6000); ann.end('lost', at + 6001); bob.post(ask, at + 19_000); }, 'busy'); assert.equal(lefts(r.out.deliver).length, 0);
+  r = run(({ ann, bob, at }) => { ann.end('lost', at); ann.open('resume', at + 6000); ann.end('lost', at + 6001); bob.post(ask, at + 19_000); }, 'waiting'); assert.equal(lefts(r.out.deliver).length, 0);
 });
 
 each('order wins over a clock that slips; closes that come twice or late change nothing', (store) => {
   const { live, ann, bob } = trio(store), at = live.t;
   live.send({ type: 'lost', conn: ann.conn }, at + 50); live.send({ type: 'lost', conn: ann.conn }, at + 9000);
   ann.open('resume', at + 10); // told of later, though its clock says earlier
-  const out = live.pass(at + 100); assert.deepEqual(types(ann.hear(out).heard), ['welcome', 'placed']);
-  const old = ann.conn; ann.open('resume', at + 9100).hear(live.pass(at + 9200)); assert.deepEqual(types(ann.heard), ['welcome', 'placed']);
+  const out = live.pass(at + 100); assert.deepEqual(types(ann.hear(out).heard), ['welcome', 'placed', 'talk.resumed']);
+  const old = ann.conn; ann.open('resume', at + 9100).hear(live.pass(at + 9200)); assert.deepEqual(types(ann.heard), ['welcome', 'placed', 'talk.resumed']);
   live.send({ type: 'lost', conn: old }, at + 9300); // the old connection's close, at last
   const after = live.until(at + 26_000); assert.equal(lefts(after).length, 0); assert.ok(ann.where); assert.ok(bob.where);
   assert.throws(() => live.send({ type: 'lost', conn: ann.conn }, NaN), RangeError);

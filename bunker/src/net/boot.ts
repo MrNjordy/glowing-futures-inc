@@ -122,13 +122,12 @@ async function boot() {
     get between() { return session.between; },
     get line() { return session.line; },
     desk,
+    doris: session.doris,
+    chat: (over) => session.doris.chat(over),
     crew: () => new SharedCrew(session, timeline, wardrobe, air, desk, sheet),
     opened: (scene) => {
       // His own uniform stays for good: no room has to wait for it over a line that has just dropped.
       retain({ textures: scene.textures, events: { once() {} } } as unknown as Phaser.Scene, bodyKey(me), () => {});
-      // Talking to Doris comes later: until then nobody is offered it.
-      const { interact } = scene, add = interact.add.bind(interact);
-      interact.add = (u) => add(u.name === 'Doris' ? { ...u, available: () => false, prompt: () => '' } : u);
     },
     moved: (here, at, facing, moving) => session.moved(here, at, facing, moving),
     walked: (to) => session.walked(to),

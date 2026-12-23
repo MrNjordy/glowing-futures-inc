@@ -149,9 +149,9 @@ test('resync: one whole frame, looks and all, and no words from before', () => {
   assert.deepEqual(Object.keys(frames[0]).sort(), ['ack', 'actors', 'moved', 'pose', 'rev', 'tick', 'type', 'visit']); assert.deepEqual(Object.keys(frames[1]).sort(), ['ack', 'base', 'changed', 'gone', 'moved', 'pose', 'rev', 'tick', 'type', 'visit']);
 });
 
-test('Doris can\'t be talked to, or held up, and trying costs nothing', () => {
-  const h = hall(), a = h.tab('alice').in(); a.walk(5, 9); const busy = () => h.world.view('lobby').actors.find((x) => x.id === 'doris')?.busy;
-  for (const m of [{ type: 'talk.request', npc: 'doris' }, { type: 'approach', npc: 'doris' }, { type: 'talk.say', conv: 1, text: 'hello', act: 'x' }, { type: 'talk.end', conv: 1 }]) assert.deepEqual([a.ask(m).why, a.last.type !== 'talk.grant'], ['unavailable', true]);
+test('a conversation that was never granted: refused, and it costs nothing', () => {
+  const h = hall(), a = h.tab('alice').in(); a.walk(5, 9); const busy = () => h.world.view('lobby').actors.find((x) => x.id === 'doris')?.busy, bare = (m) => { a.raw({ seq: ++a.seq, ...m }); h.pass(); return a.answer(a.seq); };
+  for (const m of [{ type: 'talk.say', conv: 1, turn: 1, text: 'hello', act: 'x' }, { type: 'talk.end', conv: 1 }, { type: 'talk.accept', offer: 1 }, { type: 'talk.pass', offer: 1 }, { type: 'talk.heard', conv: 1, turn: 1 }, { type: 'talk.leave', visit: a.visit }]) assert.equal(bare(m).why, 'elsewhere', m.type);
   assert.ok(!busy()); assert.equal(h.world.recall('mock-alice', true).bond.familiarity, 0); assert.equal(a.closed, undefined); assert.equal(a.ask({ type: 'bell' }).type, 'bell');
 });
 
@@ -165,7 +165,11 @@ test('coming in and going out, only the fields that are agreed', () => {
   const secret = { key: 'p:mock-alice', observers: ['p:x'], conv: 7 };
   assert.deepEqual(write({ conn: 'c9', visit: 3, message: { type: 'line', room: 'lobby', id: 'bea', line: 'Hello', ...secret } }), { type: 'line', room: 'lobby', id: 'bea', line: 'Hello', visit: 3 });
   assert.deepEqual(write({ conn: 'c9', visit: 3, message: { type: 'welcome', permanent: true, clock: { utc: 1, day: 'd', cycle: 1, phase: 1, ...secret }, ...secret } }), { type: 'welcome', permanent: true, clock: { utc: 1, day: 'd', cycle: 1, phase: 1 } });
-  for (const type of ['talk.grant', 'talk.reply', 'talk.closed', 'taken', 'event', 'constructor']) assert.equal(write({ conn: 'c9', message: { type, ...secret } }), undefined);
+  for (const type of ['taken', 'event', 'constructor', 'talk.request', 'talk.say']) assert.equal(write({ conn: 'c9', only: true, message: { type, ...secret } }), undefined);
+  // Doris's words: only if they were made for one connection, and only these fields.
+  const all = { place: 1, offer: 2, kind: 'turn', ms: 10_000, seq: 3, conv: 4, line: 'Hello', turn: 5, act: 'a', retry: 5, why: 'no', room: 'lobby', id: 'x', person: 'p:mock-alice', text: 'what he asked', options: ['x'], heard: false };
+  const may = { 'talk.place': ['place', 'line'], 'talk.offer': ['offer', 'kind', 'ms'], 'talk.grant': ['seq', 'conv', 'line'], 'talk.reply': ['conv', 'turn', 'act', 'line'], 'talk.stalled': ['conv', 'turn'], 'talk.resumed': ['conv', 'turn', 'retry'], 'talk.closed': ['conv', 'why', 'line'] };
+  for (const [type, names] of Object.entries(may)) { const message = { ...all, ...secret, conv: 4, type }; assert.equal(write({ conn: 'c9', visit: 3, message }), undefined, `${type} to a room`); assert.deepEqual(Object.keys(write({ conn: 'c9', visit: 3, only: true, message })).sort(), ['type', 'visit', ...names].sort(), type); }
 });
 
 each('storage fails in the tick someone comes in, talks and leaves: only `stale` goes out, then all can come back', (store) => {

@@ -39,7 +39,7 @@ export class Hall {
   constructor(store, o = {}) { this.store = store; this.t = 0; this.log = []; this.names = count('id'); let n = 0;
     this.secrets = { make: () => 'secret-' + String(++n).padStart(20, '0'), hash: (s) => createHash('sha256').update(s).digest('hex') }; this.o = o; this.start(); }
   start() {
-    this.world = World.open(this.store, { ids: this.names, log: (e) => this.log.push(e) });
+    this.world = World.open(this.store, { ids: this.names, log: (e) => this.log.push(e), ...this.o.world });
     this.tickets = new MockTickets(this.secrets, () => this.t);
     this.gate = new Gateway(this.world, { tickets: this.tickets, secrets: this.secrets, now: () => this.t, utc: () => UTC + this.t, log: (e) => this.log.push(e) }); this.pass(0);
   }

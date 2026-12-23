@@ -3,6 +3,7 @@ import type { Door } from '../doors';
 import type { Dir } from '../dweller';
 import type { Employee } from '../employee';
 import type { RoomId } from '../rooms';
+import type { Chat, Talk } from './talk';
 
 // Where the shared bunker plugs into the game. The ordinary game imports this file and no
 // other in this folder: `shared` stays empty, and everything runs as it always has. Only the
@@ -44,8 +45,12 @@ export interface Shared {
   /** Which line they are on, never the same again once it has gone; 0 while there is none. */
   readonly line: number;
   readonly desk: Desk;
+  /** This player's time with Doris: the one there is, on the server. Never src/dorisConversation.ts. */
+  readonly doris: Talk;
+  /** The conversation just granted, for the panel (src/dorisChat.ts). Undefined: there is none. */
+  chat(over: () => void): Chat | undefined;
   crew(scene: BunkerScene): Crew;
-  /** A room is being made: leave out what the world doesn't offer yet. */
+  /** A room is being made. */
   opened(scene: BunkerScene): void;
   /** Once a frame, in the room on screen. Nowhere: the lift has hold of them. */
   moved(here: RoomId, at: Point | undefined, facing: Dir, moving: boolean): void;

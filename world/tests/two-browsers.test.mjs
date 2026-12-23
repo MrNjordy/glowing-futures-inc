@@ -30,8 +30,8 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
     const worn = (p) => p.evaluate(() => { const s = window.__bunker, k = (d) => [d.body.texture.key, d.head.texture.key.replace(/^head-v1-[\d.]+/, ''), +d.body.scaleX.toFixed(2)]; return { me: k(s.roomDweller), them: [...s.crew.guests.values()].filter((g) => g.actor).map((g) => k(g.actor)), kind: window.__bunker.crew.team === undefined }; });
     await until(async () => (await worn(a)).them.length && (await worn(b)).them.length, 'both drawn'); const [x, y] = [await worn(a), await worn(b)];
     assert.deepEqual(x.me.slice(0, 2), y.them[0].slice(0, 2)); assert.deepEqual(y.me.slice(0, 2), x.them[0].slice(0, 2)); assert.notDeepEqual(x.me, y.me); assert.ok(x.me[0].startsWith('crew-') && y.me[0].startsWith('crew-')); assert.ok(x.kind && y.kind, 'no staff live in the page');
-    // Nobody offers a chat with Doris yet.
-    assert.deepEqual(await a.evaluate(() => window.__bunker.interact.list.filter((e) => e.name === 'Doris').some((e) => e.available())), false);
+    // One Doris to talk to, at her desk or on her rounds: never two.
+    assert.deepEqual(await a.evaluate(() => window.__bunker.interact.list.filter((e) => e.name === 'Doris' && e.available()).length), 1);
     await walk(a, 13, 8); await until(async () => { const { at } = await state(a); return Math.hypot(at.x - 13, at.y - 8) < 0.15; }, 'there'); await sleep(900); const [s, t] = [await sound(a, 'lobby'), await state(b)]; assert.deepEqual([s.others.length, t.others.length], [1, 1]); near(t.others[0], s.at); clean(a, b);
   });
 
@@ -97,7 +97,7 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
     await a.reload(); await until(async () => /already on shift/.test(await words(a)), 'asks after a reload'); assert.equal((await state(copy)).phase, 'here'); await a.click('#line button'); await inside(a, 'west'); assert.equal((await state(copy)).phase, 'replaced'); clean(copy); clean(a);
   });
 
-  // What there is, less what is made once when first needed: Doris away from her desk (two objects and a bubble), the cat, and
+  // What there is, less what is made once when first needed: Doris away from her desk (two objects, a bubble and a name), the cat, and
   // the lit outline of a colleague, one for each picture of them that was lit (src/interact.ts, solo too; they go with the room).
   // Those are counted apart: never more than there are pictures of the staff, in each room that is open.
   const things = (p) => p.evaluate(() => { window.__things = () => { const s = window.__bunker, k = s.crew, lit = (x) => x.startsWith('glow:'), keys = s.textures.getTextureKeys(), rooms = window.__world.game.scene.scenes.length, sheets = new Set([...k.staff.values()].filter((c) => c.ready).flatMap((c) => [c.actor.body, c.actor.head].map((o) => o.texture.key)));
@@ -110,7 +110,7 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
     const visit = async (ms) => { const { ticket } = await (await fetch(`http://${own}/ticket`, { method: 'POST', headers: { origin: `http://${own}` }, body: '{}' })).json(), ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}` } }); n++;
       const pick = (k) => (n * 7 + k * 3) % 4; await new Promise((ok) => ws.on('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ticket, look: { skin: pick(1), fabric: n % 8, trim: n % 5, outfit: pick(2), boots: pick(3), hair: n % 8, face: n % 3 } }));
       const visit = await new Promise((ok) => ws.on('message', (d) => { const m = JSON.parse(d); if (m.type === 'placed') ok(m.visit); })); await sleep(ms); ws.send(JSON.stringify({ type: 'travel', seq: 1, visit, to: 'pension' })); await sleep(200); ws.close(); };
-    const count = () => a.evaluate(() => { const s = window.__bunker, w = window.__world; return { ...window.__things(), anims: s.anims.anims.size, guests: s.crew.guests.size, looks: w.wardrobe.size, usable: s.interact.list.length, tags: document.querySelectorAll('#hud *').length - (s.crew.walker ? 1 : 0), load: s.load.listenerCount('loaderror'), scene: s.events.listenerCount('shutdown'), game: w.game.events.listenerCount('poststep') + w.game.events.listenerCount('prestep') }; });
+    const count = () => a.evaluate(() => { const s = window.__bunker, w = window.__world; return { ...window.__things(), anims: s.anims.anims.size, guests: s.crew.guests.size, looks: w.wardrobe.size, usable: s.interact.list.length - (s.crew.walker ? 1 : 0), tags: document.querySelectorAll('#hud *').length - (s.crew.walker ? 2 : 0) /* her bubble and her name */, load: s.load.listenerCount('loaderror'), scene: s.events.listenerCount('shutdown'), game: w.game.events.listenerCount('poststep') + w.game.events.listenerCount('prestep') }; });
     // (The server keeps a place for 15 s after somebody goes, and has 16: about one a second.)
     const some = async (k) => { const all = []; for (let i = 0; i < k; i++) { all.push(visit(700)); await sleep(1150); } await Promise.all(all); await until(async () => !(await count()).guests, 'all gone'); };
     await some(10); const first = await count(); await some(20); const mid = await count(); await some(20); const last = await count(); console.log('after 10, 30 and 50 strangers', JSON.stringify([first, mid, last]));

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { Case, DESK, inside, PHONE, SITE, sleep, state } from './browsers.mjs';
 import { count, sqlite, store, UTC, World } from './harness-more.mjs';
-import { against, dance, drew, record, Seen, summary } from './history.mjs';
+import { against, dance, drew, exact, record, Seen, summary } from './history.mjs';
 
 const SOLO = process.env.WORLD_SOLO, only = process.env.ONLY;
 const until = async (f, what, ms = 10_000) => { for (const end = Date.now() + ms; ;) { const v = await f(); if (v) return v; assert.ok(Date.now() < end, 'never: ' + what); await sleep(40); } };
@@ -69,10 +69,12 @@ describe('one whole shift', { concurrency: 2, skip: !SITE && 'set WORLD_SITE to 
         // The pictures first, then the record: the other way round the last pictures would be of what isn't in it yet.
         const pages = [await drew(a), await drew(b), await drew(t)], passes = c.passes(); if (process.env.KEEP) writeFileSync(`${process.env.KEEP}/${kind}.json`, JSON.stringify({ passes, pages }));
         const stood = passes.slice(1).map((q, i) => Math.round(q.at - passes[i].at)).filter((ms) => ms > 250); console.log(`  ${kind}: the server stood still, ms (one is its restart):`, JSON.stringify(stood));
-        for (const [i, who] of ['Alice', 'Bob', 'Alice, other tab'].entries()) { const r = against(passes, pages[i]), n = summary(r); console.log(`  ${kind}, ${who}'s page:`, JSON.stringify(n)); assert.ok(r.compared > 300, `${r.compared}`); assert.ok(n.walking.n === 0 || n.walking.p95 <= far, `walking ${n.walking.p95}`); assert.ok(!r.settled.length || n.settled.max <= 0.05, `settled ${n.settled.max}`);
-          // The staff, Doris and the cat within 0.2 tiles. Whoever turns right round between two frames (0.2 s) is out by up to half that way, 0.24 at their pace, for a picture or two.
-          const cast = Object.values(r.cast).flat(); for (const [id, d] of Object.entries(n.cast)) assert.ok(d <= 0.24, `${id} ${d}`); assert.ok(cast.filter((d) => d > 0.2).length <= cast.length * 0.001, 'more than the odd picture');
-          assert.ok(!r.coming.length || n['on coming in'].max <= 0.85, `coming in ${n['on coming in'].max}`); assert.deepEqual([r.seat, r.strangers], [0, 0]); assert.equal(r.pose, 0); }
+        for (const [i, who] of ['Alice', 'Bob', 'Alice, other tab'].entries()) { const r = against(passes, pages[i], far), n = summary(r); console.log(`  ${kind}, ${who}'s page:`, JSON.stringify(n)); assert.ok(r.compared > 300, `${r.compared}`); assert.ok(r.walking.length > 200, `only ${r.walking.length} pictures of anybody walking`); assert.ok(exact(r.walking, 0.95) <= far, `walking ${exact(r.walking, 0.95)}`); assert.ok(r.settled.length > 100 && exact(r.settled, 1) <= 0.05, `settled ${exact(r.settled, 1)}`);
+          // The staff, Doris and the cat within 0.2 tiles. Whoever turns right round between two frames is out by up to half that way, 0.24 at their pace for frames 0.2 s apart, for a picture or two.
+          const cast = Object.values(r.cast).flat(); for (const [id, l] of Object.entries(r.cast)) assert.ok(exact(l, 1) <= 0.24, `${id} ${exact(l, 1)}`); assert.ok(cast.filter((d) => d > 0.2).length <= cast.length * 0.001, 'more than the odd picture');
+          assert.ok(!r.coming.length || exact(r.coming, 1) <= 0.85, `coming in ${exact(r.coming, 1)}`); assert.deepEqual([r.seat, r.strangers], [0, 0]);
+          // Whole poses, everybody who should be there, and the cat's own picture among them.
+          assert.ok(r.posed > 300 && r.cats > 100, `${r.posed} poses, ${r.cats} of the cat`); assert.ok(exact(r.place, 1) <= 0.005, `somebody is ${exact(r.place, 1)} from where the page's own frames put them`); assert.deepEqual(r.pose.slice(0, 5), []); assert.deepEqual(r.missing.slice(0, 5), []); }
         await c.kill('SIGTERM'); const kept = people(data), alice = kept.find(([k]) => k === 'p:mock-alice')[1], bob = kept.find(([k]) => k === 'p:mock-bob')?.[1]; const visits = (q) => Object.values(q?.visits ?? {}).reduce((m, n) => m + n, 0); assert.deepEqual([visits(alice), visits(bob)], [1, 0], 'remembered once, and of her alone');
       } finally { await c.close(); }
     });

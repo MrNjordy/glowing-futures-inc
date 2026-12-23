@@ -76,3 +76,16 @@ dialog.morale.compact[open] { height: min(155px, var(--available) - 34px); paddi
   .morale nav button { font-size: 13px; min-height: 34px; }
   .morale p { margin: 2px 0; }
 }
+
+dialog.morale.desk-note[open] {
+  width: min(490px, 94vw); height: auto; max-height: calc(var(--available) - var(--gap) - 22px);
+  grid-template-rows: auto minmax(0, 1fr) auto; row-gap: 10px; animation: none;
+}
+.desk-note section { overflow-wrap: anywhere; white-space: pre-line; }
+.desk-note footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.desk-note time { margin-right: auto; font: bold 16px monospace; color: #ffda94; }
+.desk-note button { min-height: 44px; }
+.desk-note button:first-of-type { background: var(--brass); color: #152f2b; }
+@media (max-height: 480px) and (max-width: 760px) {
+  .framed dialog.morale.desk-note[open] { width: min(490px, 100vw - 86px); }
+}

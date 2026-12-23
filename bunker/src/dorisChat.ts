@@ -2,13 +2,19 @@ import type { BunkerScene } from './BunkerScene';
 import { conversation } from './dorisConversation';
 import { audio, environment } from './sound';
 import { iso } from './iso';
+import type { Now, Talk } from './net/talk';
+import { shared } from './net/seam';
 import './dorisChat.css';
 
 type Point = { x: number; y: number };
 type Shot = { speaker: Point; top: number; bottom: number; reduced: boolean };
 let active: BunkerScene | undefined;
 let shot: Shot | undefined;
-export const chatShot = (scene: BunkerScene) => active === scene ? shot : undefined;
+// Called once per visible scene frame, including before a conversation is granted.
+export function chatShot(scene: BunkerScene) {
+  if (shared && !scene.hud.hidden && !scene.life.aborted) deskNotice(scene, shared.doris);
+  return active === scene ? shot : undefined;
+}
 
 // Position both figures in the space above the panel, including when a
 // soft keyboard has shifted or shortened the visible part of the frame.
@@ -38,9 +44,18 @@ export const talking = (scene: BunkerScene) => active === scene;
 
 export function openChat(scene: BunkerScene, greeting: string, speaker: Point) {
   const dialog = document.createElement('dialog');
-  if (active || !dialog.showModal || scene.hud.hidden || scene.life.aborted) return;
+  if (active || shared?.doris.held || !dialog.showModal || scene.hud.hidden || scene.life.aborted) return;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const session = conversation(scene.game);
+  // In the shared bunker she's the server's: that conversation, or none at all.
+  let lastAnswer: string | undefined;
+  const theirs = shared?.chat(() => {
+    const n = shared?.doris.now;
+    // A final reply can be followed by a close without its own line.
+    if (n?.at === 'none' && n.why === 'no' && !n.line && lastAnswer) finalWords.set(n, lastAnswer);
+    close();
+  });
+  if (shared && !theirs) return;
+  const session = theirs ?? conversation(scene.game);
   const controller = new AbortController(), signal = controller.signal;
   const keys = scene.input.keyboard;
   keys?.resetKeys();
@@ -60,6 +75,7 @@ export function openChat(scene: BunkerScene, greeting: string, speaker: Point) {
   const input = dialog.querySelector('input')!;
   const close = () => {
     if (signal.aborted) return;
+    if (theirs) retryQuestion = undefined;
     controller.abort();
     session.cancel();
     active = undefined;
@@ -72,11 +88,16 @@ export function openChat(scene: BunkerScene, greeting: string, speaker: Point) {
   scene.life.addEventListener('abort', close, { signal });
   scene.sys.events.once('sleep', close);
   signal.addEventListener('abort', () => scene.sys.events.off('sleep', close));
-  dialog.oncancel = close;
-  dialog.querySelector('button')!.onclick = close;
+  dialog.oncancel = e => {
+    if (shared?.doris.held) e.preventDefault();
+    else close();
+  };
+  dialog.querySelector('button')!.onclick = () => { if (!shared?.doris.held) close(); };
   // Phaser captures movement keys at window level, including ordinary letters.
   window.addEventListener('keydown', e => {
+    if (notice && e.target instanceof Node && notice.contains(e.target)) return;
     e.stopImmediatePropagation();
+    if (shared?.doris.held) { e.preventDefault(); return; }
     if (e.key === ' ' && e.target === log && finish) { e.preventDefault(); finish(); }
     if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close(); }
   }, { signal, capture: true });
@@ -132,23 +153,28 @@ export function openChat(scene: BunkerScene, greeting: string, speaker: Point) {
   }
   const buttons = dialog.querySelectorAll<HTMLButtonElement>('nav button, form button');
   let busy = false;
-  async function send(text: string) {
-    if (busy || !text.trim()) return;
+  async function send(text: string, retry = false) {
+    if (busy || !text.trim() || shared?.doris.held) return;
+    const n = shared?.doris.now;
+    if (n && (n.at !== 'talking' || (n.quiet !== undefined && !retry))) return;
     finish?.();
     busy = true;
     buttons.forEach(b => b.disabled = true);
-    append(text.trim(), true);
-    const line = append('One moment, dear…');
+    if (!retry) append(text.trim(), true);
+    const line = append(theirs ? 'One moment…' : 'One moment, dear…');
     const answer = await session.ask(text);
+    if (theirs && answer) lastAnswer = answer;
     if (signal.aborted) return;
-    speak(line, answer ?? 'Would you say that again, dear?');
+    if (theirs && answer === undefined) line.remove();
+    else speak(line, answer ?? 'Would you say that again, dear?');
     log.scrollTop = log.scrollHeight;
     buttons.forEach(b => b.disabled = false);
     busy = false;
   }
+  if (theirs) retryQuestion = text => void send(text, true);
   form.onsubmit = e => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || shared?.doris.held || (shared?.doris.now.at === 'talking' && shared.doris.now.quiet !== undefined)) return;
     void send(input.value);
     input.value = '';
     input.focus();
@@ -156,7 +182,7 @@ export function openChat(scene: BunkerScene, greeting: string, speaker: Point) {
   dialog.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => void send(b.textContent!)));
   document.body.append(dialog);
   dialog.showModal();
-  speak(append(''), greeting);
+  if (!theirs || greeting) speak(append(''), greeting);
   if (window.matchMedia('(pointer: fine)').matches) input.focus();
   const viewport = document.documentElement.classList.contains('framed')
     ? window.parent.visualViewport ?? window.visualViewport : window.visualViewport;
@@ -175,4 +201,113 @@ export function openChat(scene: BunkerScene, greeting: string, speaker: Point) {
   window.addEventListener('resize', fit, { signal });
   viewport?.addEventListener('resize', fit, { signal });
   viewport?.addEventListener('scroll', fit, { signal });
+}
+
+// A private slip over the desk. Leave the conversation mounted behind it during a
+// short interruption so focus, the draft and the outstanding question survive.
+const finalWords = new WeakMap<Now, string>();
+let notice: HTMLDialogElement | undefined;
+let retryQuestion: ((question: string) => void) | undefined;
+let previous: Now | undefined;
+let holding = false;
+let countdown: HTMLElement | undefined;
+
+function deskNotice(scene: BunkerScene, talk: Talk) {
+  const n = talk.now;
+  const remaining = () => n.at === 'offered' ? Math.max(0, Math.ceil((n.until - performance.now()) / 1000)) : 0;
+  if (previous === n && holding === talk.held) {
+    if (countdown) {
+      const seconds = remaining();
+      if (countdown.textContent !== seconds + ' s') countdown.textContent = seconds + ' s';
+      if (!seconds) notice?.querySelectorAll('button').forEach(b => b.disabled = true);
+    }
+    return;
+  }
+  notice?.close();
+  notice?.remove();
+  notice = countdown = undefined;
+  previous = n;
+  holding = talk.held;
+  let message: string, primary: [string, () => void] | undefined, dismiss: [string, () => void] | undefined;
+  if (holding) message = 'The line to Management is down. Please hold.';
+  else if (n.at === 'waiting') {
+    const place = n.place === 1 ? 'You’re first in line.' : 'Your place in line is ' + n.place + '.';
+    message = (n.line || 'Doris is busy.') + ' ' + place;
+    dismiss = ['Leave line', () => talk.leave()];
+  } else if (n.at === 'offered') {
+    message = n.answered ? 'One moment…' : n.kind === 'back' ? 'Have you got a minute?' : 'Doris is free. Talk now?';
+    if (!n.answered) {
+      primary = ['Talk now', () => talk.accept()];
+      dismiss = ['Pass', () => talk.pass()];
+    }
+  } else if (n.at === 'talking' && n.quiet !== undefined) {
+    const question = n.quiet;
+    message = 'The line went quiet. Try again?';
+    primary = ['Retry', () => retryQuestion?.(question)];
+    dismiss = ['Done', () => talk.end()];
+  } else if (n.at === 'none' && n.why) {
+    const end = {
+      done: '', lost: '', idle: 'The conversation ended while you were away.',
+      elsewhere: 'You’ve left reception.', expired: 'Your turn has passed.',
+      later: 'Please come back later.', no: '', turn: 'Time for the next person.',
+      busy: 'Doris is busy.', 'too-far': 'Step a little closer to Doris.', late: 'No answer. Please try again.',
+    };
+    message = n.line || finalWords.get(n) || end[n.why];
+    if (!message) return;
+    dismiss = ['Done', () => { slip.close(); slip.remove(); notice = undefined; }];
+  } else return;
+
+  const slip = notice = document.createElement('dialog');
+  slip.className = 'overlay morale desk-note';
+  slip.setAttribute('aria-label', 'Doris Atwell');
+  slip.innerHTML = '<header><div class="plate"><strong>Doris Atwell</strong><span>DIRECTOR OF MORALE</span></div></header>' +
+    '<section role="status" tabindex="0"></section><footer></footer>';
+  const body = slip.querySelector('section')!, foot = slip.querySelector('footer')!;
+  body.textContent = message;
+  if (n.at === 'offered' && primary) {
+    countdown = document.createElement('time');
+    countdown.textContent = remaining() + ' s';
+    foot.append(countdown);
+  }
+  const run = (action?: () => void) => {
+    if (notice === slip && !talk.held && talk.now === n && (n.at !== 'offered' || remaining())) action?.();
+  };
+  for (const item of [primary, dismiss]) {
+    if (!item) continue;
+    const button = document.createElement('button');
+    button.textContent = item[0];
+    button.onclick = () => run(item[1]);
+    foot.append(button);
+  }
+  slip.oncancel = e => { e.preventDefault(); run(dismiss?.[1]); };
+  slip.onkeydown = e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); run(dismiss?.[1]); }
+  };
+  const life = new AbortController();
+  const clear = () => {
+    life.abort();
+    scene.sys.events.off('sleep', clear);
+    if (notice === slip) {
+      notice = countdown = undefined;
+      if (n.at !== 'none') previous = undefined;
+      slip.close();
+      slip.remove();
+    }
+  };
+  slip.onclose = clear;
+  scene.sys.events.once('sleep', clear);
+  scene.life.addEventListener('abort', clear, { signal: life.signal });
+  const v = document.documentElement.classList.contains('framed') ? window.parent.visualViewport : window.visualViewport;
+  const fit = () => {
+    slip.style.setProperty('--available', (v?.height ?? innerHeight) + 'px');
+    slip.style.setProperty('--offset', (v?.offsetTop ?? 0) + 'px');
+  };
+  fit();
+  v?.addEventListener('resize', fit, { signal: life.signal });
+  v?.addEventListener('scroll', fit, { signal: life.signal });
+  document.body.append(slip);
+  slip.showModal();
+  (foot.querySelector('button') ?? body).focus();
+  scene.input.keyboard?.resetKeys();
 }

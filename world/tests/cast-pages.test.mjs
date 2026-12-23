@@ -101,6 +101,11 @@ describe('the staff, Doris and the cat in two pages', { concurrency: 3, skip: !S
     for (const d of [1, 2, 4, 5, 6, 7]) assert.ok(w.looks.slice(d * 25, d * 25 + 25).every((h, i) => h !== w.looks[TURNED[d] * 25 + i]), `the same picture both ways: ${d}`); for (const l of Object.values(n.facing)) assert.ok(l.length > 3 || l.length === 1 || n.away < 200, 'she steps'); clean(a);
   }, [leaves(1), 14]);
 
+  about('the cat\'s picture lost once, as when the server starts again: he is there soon after, without changing room', async (c) => {
+    const a = await c.open('alice', { block: /isotope/ }); await inside(a); const cat = () => a.evaluate(() => [!!window.__world.timeline.where('isotope'), !!window.__bunker.crew.cat?.visible]); await sleep(1500); assert.deepEqual(await cat(), [true, false]);
+    await a.ctx.unroute(/isotope/); await wait(a, () => window.__bunker.crew.cat?.visible, undefined, 9000); clean(a);
+  });
+
   about('without Doris\'s walk, changing room while it is being made', async (c) => {
     const a = await c.open('alice', { block: /doris-walk/, init: observe, path: 'room=west' }); await inside(a, 'west'); const early = await a.evaluate(() => window.__world.game.textures.exists('shared-doris'));
     for (const to of ['lobby', 'west', 'lobby']) { await a.waitForFunction((to) => { const s = window.__bunker; return !s.entering && s.beside.some((b) => b.id === to); }, to, { timeout: 15_000 }); await a.evaluate((to) => { const s = window.__bunker; s.goThrough(s.doors.find((d) => d.link.to === to).link); }, to); await inside(a, to, 15_000); }

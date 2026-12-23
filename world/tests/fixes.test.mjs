@@ -1,7 +1,7 @@
 // Acts done once, damaged rows, grace and looks, on both storages.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Bench, seen, until, World } from './harness.mjs';
+import { back, Bench, seen, until, World } from './harness.mjs';
 import { each } from './story.mjs';
 import { storages } from './storages.mjs';
 
@@ -43,7 +43,7 @@ each('1. the same act sent to Doris and to Bea in one tick: only the first', (st
 each('1. an act cut off before it was answered can be sent again, once', (store) => {
   const b = new Bench(store, { replyTicks: 60 }), ann = b.person('ann').join(); ann.walk(5, 9); doris(b, ann);
   // Lost connection before the answer: freed, and done on the retry.
-  say(ann, 'cut'); ann.end('lost').after(10); ann.resume(); assert.equal(ann.heard[0].conv, ann.conv);
+  say(ann, 'cut'); ann.end('lost').after(10); ann.resume(); assert.equal(back(ann), ann.conv);
   ann.post({ type: 'talk.say', conv: ann.conv, text: 'thanks', act: 'cut' }).after(70); assert.equal(reply(ann)?.act, 'cut');
   // Taken over by another device mid-turn: the same.
   say(ann, 'swap'); ann.resume(); ann.post({ type: 'talk.say', conv: ann.conv, text: 'thanks', act: 'swap' }).after(70); assert.equal(reply(ann)?.act, 'swap');
@@ -111,7 +111,7 @@ each('3. grace is fifteen seconds of real time: a stall neither stretches it nor
     if (stall) { ann.open('resume'); ann.hear(b.pass(ticks)); }
     else { for (let i = 1; i < ticks; i++) b.pass(1); ann.open('resume'); ann.hear(b.pass(1)); }
     const where = `${ticks} ticks${stall ? ', in one pass' : ''}`;
-    if (held) { assert.equal(ann.heard[0].type, 'welcome', where); assert.equal(ann.heard[0].conv, ann.conv, where); }
+    if (held) { assert.equal(ann.heard[0].type, 'welcome', where); assert.equal(back(ann), ann.conv, where); }
     else { assert.deepEqual(ann.heard.map((m) => m.type), ['gone'], where); assert.equal(seen(b, 'doris').busy, false, where); }
     if (stall) assert.ok(b.log.some((e) => e.type === 'ticks-dropped'));
     b.world.close(); b.store.drop();
@@ -121,7 +121,7 @@ each('3. grace is fifteen seconds of real time: a stall neither stretches it nor
 each('3. a conversation near its idle limit keeps its grace, and goes on after it', (store) => {
   const b = new Bench(store), ann = b.person('ann').join(); ann.walk(5, 9); doris(b, ann);
   b.run(2670, 1); ann.end('lost'); b.run(60, 1); ann.resume();
-  assert.equal(ann.heard[0].conv, ann.conv); assert.equal(seen(b, 'doris').busy, true);
+  assert.equal(back(ann), ann.conv); assert.equal(seen(b, 'doris').busy, true);
   b.run(2000, 1); assert.equal(seen(b, 'doris').busy, true, 'idle counts again from the resume');
   say(ann, 'back'); assert.ok(reply(ann));
   // Lost again and never back: free once the grace is over, not before.

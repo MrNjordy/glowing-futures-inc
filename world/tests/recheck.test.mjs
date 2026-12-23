@@ -1,6 +1,6 @@
 // Grace at its exact limit, and an employee erased in the tick of an act, on both storages.
 import assert from 'node:assert/strict';
-import { Bench, rooms, seen, until } from './harness.mjs';
+import { back, Bench, rooms, seen, until } from './harness.mjs';
 import { each } from './story.mjs';
 
 const why = (heard) => heard.find((m) => m.type === 'refused')?.why;
@@ -21,7 +21,7 @@ each('A. a place is held 449 ticks and gone at 450, in one stalled pass, in batc
     for (const k of passes.slice(0, -1)) b.pass(k);
     ann.open('resume'); const out = b.pass(passes.at(-1)); ann.hear(out);
     const where = `lost in a pass of ${loss}, back after ${n} in passes of ${size}`;
-    if (n < 450) { assert.equal(ann.heard[0].type, 'welcome', where); assert.equal(ann.heard[0].conv, ann.conv, where); }
+    if (n < 450) { assert.equal(ann.heard[0].type, 'welcome', where); assert.equal(back(ann), ann.conv, where); }
     else {
       assert.deepEqual(ann.heard.map((m) => m.type), ['gone'], where); assert.equal(seen(b, 'doris').busy, false, where);
       assert.ok(!b.world.view('lobby').actors.some((a) => a.kind === 'human'), where);

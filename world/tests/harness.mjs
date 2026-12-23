@@ -75,14 +75,17 @@ export class Person {
     this.heard = out.private.filter((p) => p.conn === this.conn).map((p) => p.message);
     for (const m of this.heard) {
       if (m.type === 'placed') Object.assign(this, { room: m.room, visit: m.visit, self: m.self, x: m.x, y: m.y });
-      if (m.type === 'talk.grant') this.conv = m.conv;
+      if (m.type === 'talk.grant') { this.conv = m.conv; this.turn = 0; }
+      if (['talk.resumed', 'talk.reply', 'talk.stalled'].includes(m.type)) this.turn = m.turn;
+      if (m.type === 'talk.offer') this.offer = m.offer;
     }
     return this;
   }
   /** Send a message. Left out, a room-bound one gets this visit and a talk a fresh act name. */
   post(message) {
     const m = { seq: ++this.seq, ...message };
-    if (['approach', 'talk.request', 'bell'].includes(m.type) && !('visit' in m)) m.visit = this.visit;
+    if (m.type === 'talk.say' && !('turn' in m)) m.turn = (this.turn ?? 0) + 1;
+    if (['approach', 'talk.request', 'talk.leave', 'bell'].includes(m.type) && !('visit' in m)) m.visit = this.visit;
     if ((m.type === 'talk.say' || (m.type === 'talk.request' && m.npc !== 'doris')) && !('act' in m)) m.act = `${this.conn}-${m.seq}`;
     this.bench.world.send({ type: 'message', conn: this.conn, message: m }); return this;
   }
@@ -101,6 +104,8 @@ export class Person {
     }
   }
 }
+/** The conversation someone was told they are back in. */
+export const back = (p) => p.heard.find((m) => m.type === 'talk.resumed')?.conv;
 /** Staff as a room sees them. */
 export const seen = (bench, id) => { for (const r of Object.keys(rooms.ROOMS)) { const a = bench.world.view(r).actors.find((x) => x.id === id); if (a) return { room: r, ...a }; } };
 /** Wait until something is true, a tick at a time. */

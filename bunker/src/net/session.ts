@@ -1,3 +1,4 @@
+import { Talk } from './talk';
 import { CLOSED, PROTOCOL, type Dir, type FromBrowser, type FromServer, type FrameActor, type Look, type Npc, type RoomMessage, type StaffId } from '../../../world/protocol';
 
 // This page's line to the shared bunker: getting in, what it sends, what it believes, and
@@ -35,6 +36,8 @@ export type Options = {
   phase?(p: Phase): void;
   /** A new name for one act, never used before by anybody. */
   act?(): string;
+  /** With Doris: something in `doris` is different, or she says something, to him alone. */
+  doris?: { changed?(): void; said?(line: string): void };
   /** Aloud in this room, once, as it starts. */
   said?(id: Npc, line: string): void;
   emoted?(id: string, emote: Emote): void;
@@ -100,7 +103,18 @@ export class Session {
   #settled = 0;           // refusals up to here came from before he was put right
   #fix?: Point;
 
-  constructor(private o: Options) {}
+  /** His time with Doris. */
+  readonly doris: Talk;
+  constructor(private o: Options) {
+    this.doris = new Talk({ now: o.now, act: () => o.act?.(), changed: () => o.doris?.changed?.(), said: (line) => o.doris?.said?.(line),
+      send: (m) => {
+        if (this.phase !== 'here' ? m.type !== 'talk.heard' && m.type !== 'talk.end' : m.type !== 'talk.heard' && this.silent) return undefined;
+        const seq = ++this.#seq;
+        if (m.type === 'talk.request') { if (!this.#open) return undefined; this.#upToDate(); this.#post({ ...m, seq: ++this.#seq, visit: this.#visit } as FromBrowser); return this.#seq; }
+        this.#post((m.type === 'talk.leave' ? { ...m, seq, visit: this.#visit } : { ...m, seq }) as FromBrowser);
+        return seq;
+      } });
+  }
 
   get silent() { return this.phase !== 'here' || this.o.now() - this.#frameAt > SILENT; }
   get frozen() { return this.silent || !!this.#trip || (!!this.#door && this.o.now() - this.#door.at > HELD); }
@@ -164,7 +178,7 @@ export class Session {
     // a page out of sight has its timers run late, by a minute or more.
     const counts = () => !!click?.holder && click.holder === holder && this.o.now() < click.until;
     // Another has it by now, or it was too long ago: that is a new question, as old as the answer it came with.
-    const ask = () => { this.#fresh = false; this.#click = undefined; this.#challenge = challenge; this.#askedAt = heard; this.#be('taken'); };
+    const ask = () => { this.#fresh = false; this.#click = undefined; this.#challenge = challenge; this.#askedAt = heard; this.doris.stop(); /* it is with that tab, and the question to him must not be under hers */ this.#be('taken'); };
     const answer = () => { if (counts()) this.#confirm(challenge); else ask(); };
     // Refused a moment ago, on this very line: that tab is just coming back, so the world is given time to let it.
     if (this.#asking && counts()) this.o.later(() => { if (turn === this.#turn && this.#click === click) answer(); }, AGAIN[0]);
@@ -186,13 +200,13 @@ export class Session {
     if (this.#ask?.seq !== undefined) { this.#ask.seq = undefined; this.#ask.until = this.o.now() + GRACE; }
   }
   #drop(why: string) { const ask = this.#ask; this.#ask = undefined; ask?.no(new Error(why)); }
-  #stop(p: Phase) { this.#fresh = false; this.#hangUp(); this.#drop('lost'); this.#challenge = this.#click = undefined; this.#be(p); }
+  #stop(p: Phase) { this.doris.stop(); this.#fresh = false; this.#hangUp(); this.#drop('lost'); this.#challenge = this.#click = undefined; this.#be(p); }
   #lose() {
     // A click that reached nobody is tried once more, and not kept for later than that.
     const click = this.#click;
     if (click && !click.sent) { if (click.failed) this.#click = undefined; else click.failed = true; }
     if (this.phase === 'here' && this.o.now() - this.#since > 5000) this.#tries = 0;
-    this.#hangUp(); this.#challenge = undefined;
+    this.#hangUp(); this.#challenge = undefined; this.doris.down();
     this.#be('down');
     const turn = this.#turn, wait = AGAIN[Math.min(this.#tries++, AGAIN.length - 1)];
     this.o.later(() => { if (turn === this.#turn) void this.#dial(); }, wait * (0.85 + 0.3 * this.o.random()));
@@ -214,6 +228,8 @@ export class Session {
 
   #hear(m: FromServer) {
     switch (m.type) {
+      case 'talk.place': case 'talk.offer': case 'talk.grant': case 'talk.reply': case 'talk.stalled': case 'talk.resumed': case 'talk.closed':
+        if (m.visit === this.#visit) this.doris.hear(m); return;
       case 'session': this.o.secret.set(m.resume); this.#fresh ||= m.fresh; this.#post({ type: 'ready' }); return;
       case 'version': this.#stop('version'); return;
       case 'taken': this.#taken(m); return;
@@ -242,6 +258,7 @@ export class Session {
     if (!byDoor) this.#now = undefined;
     if (byTrip) { this.#trip = undefined; this.#rested = now + REST; } else if (!byDoor) this.#fix = { ...at };
     const back = !byTrip && !byDoor;
+    if (back) this.doris.back();
     this.o.placed?.({ back, fresh: back && this.#been && this.#fresh });
     if (byTrip) trip!.ok({ room: m.room, at });
     // Only the same person, in the same stay, asks again.
@@ -266,6 +283,7 @@ export class Session {
       }
       for (const id of m.gone) this.actors.delete(id);
     }
+    if (m.rev > 1) this.doris.seen(); // (the first is sent with his place, ahead of anything said to him)
     this.#rev = m.rev; this.pose = m.pose; this.#frameAt = this.o.now();
     // A move was refused, and no later one has been taken since: he goes back to where the world has him.
     if (this.#refused && m.ack >= this.#refused) {
@@ -279,6 +297,7 @@ export class Session {
   }
 
   #no(m: Extract<FromServer, { type: 'refused' }>) {
+    if (this.doris.refused(m.seq, m.why)) return;
     if (this.#ask?.seq === m.seq) { this.#drop(m.why); return; }
     const ring = this.#ring;
     if (ring?.seq === m.seq) { this.#ring = undefined; ring.no(new Error(m.why)); return; }
@@ -302,6 +321,7 @@ export class Session {
   tick() {
     const now = this.o.now(), trip = this.#trip;
     if (this.phase === 'here' && now - this.#frameAt > DEAD) { this.#lose(); return; }
+    this.doris.tick();
     if (this.#ask && now > this.#ask.until) this.#drop('late');
     if (this.#ring && now > this.#ring.until) { const { no } = this.#ring; this.#ring = undefined; no(new Error('late')); }
     if (!trip) return;
@@ -369,7 +389,7 @@ export class Session {
     this.#post({ type: 'talk.request', seq: ask.seq, visit: this.#visit, npc: ask.npc, act: ask.act });
   }
   /** Walking up to a colleague, who waits a moment. Null: gone somewhere else after all. */
-  approach(npc: StaffId | null) {
+  approach(npc: Npc | null) {
     if (!this.#open) return;
     if (npc) this.#upToDate();
     this.#post({ type: 'approach', seq: ++this.#seq, visit: this.#visit, npc });

@@ -27,25 +27,26 @@ const SHAPES: Record<string, Shape[]> = {
   move: [{ seq: whole, visit: whole, x: finite, y: finite, facing: one(...DIRS), moving: flag }],
   door: [{ seq: whole, visit: whole, to: name, after: from0 }],
   travel: [{ seq: whole, visit: whole, to: name, by: maybe(one('lift')) }],
-  approach: [{ seq: whole, visit: whole, npc: (v) => v === null || staff(v) }],
-  'talk.request': [{ seq: whole, visit: whole, npc: staff, act }],
+  approach: [{ seq: whole, visit: whole, npc: (v) => v === null || v === 'doris' || staff(v) }],
+  'talk.request': [{ seq: whole, visit: whole, npc: staff, act }, { seq: whole, visit: whole, npc: one('doris') }],
+  'talk.leave': [{ seq: whole, visit: whole }],
+  'talk.accept': [{ seq: whole, offer: whole }], 'talk.pass': [{ seq: whole, offer: whole }],
+  'talk.say': [{ seq: whole, conv: whole, turn: whole, act, text: (v) => typeof v === 'string' && v.length <= 180, retry: maybe(whole) }],
+  'talk.heard': [{ seq: whole, conv: from0, turn: from0 }],
+  'talk.end': [{ seq: whole, conv: whole }],
   bell: [{ seq: whole, visit: whole }],
 };
 const fits = (m: Record<string, unknown>, shape: Shape) =>
   Object.keys(m).every((k) => k === 'type' || Object.prototype.hasOwnProperty.call(shape, k)) &&
   Object.entries(shape).every(([k, check]) => (Object.prototype.hasOwnProperty.call(m, k) ? check(m[k]) : check.maybe));
 
-export type Read = { message: FromBrowser } | { unavailable: number } | { version: true } | undefined;
-/** One text from a browser. Undefined: not a message. `unavailable`: the seq of something
- * agreed but not open yet, which goes no further. */
+export type Read = { message: FromBrowser } | { version: true } | undefined;
+/** One text from a browser. Undefined: not a message. */
 export function read(text: string): Read {
   let m: Record<string, unknown>;
   try { m = JSON.parse(text); } catch { return undefined; }
   if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.type !== 'string') return undefined;
-  const { type, seq } = m;
-  // Doris can't be talked to yet, nor held up as if she could.
-  if (type === 'talk.say' || type === 'talk.end' || ((type === 'talk.request' || type === 'approach') && m.npc === 'doris'))
-    return whole(seq) ? { unavailable: seq as number } : undefined;
+  const { type } = m;
   if (!Object.prototype.hasOwnProperty.call(SHAPES, type)) return undefined;
   if (SHAPES[type].some((s) => fits(m, s))) return { message: m as FromBrowser };
   // Another version may have another way in: it is told so, not called broken.
@@ -53,23 +54,31 @@ export function read(text: string): Read {
 }
 
 const CLOCK = ['utc', 'day', 'cycle', 'phase'];
+/** Doris's words to one person. They leave only if they were made for one connection (see `write`). */
+const PRIVATE: Record<string, readonly string[]> = {
+  'talk.place': ['place', 'line'], 'talk.offer': ['offer', 'kind', 'ms'], 'talk.grant': ['seq', 'conv', 'line'],
+  'talk.reply': ['conv', 'turn', 'act', 'line'], 'talk.stalled': ['conv', 'turn'],
+  'talk.resumed': ['conv', 'turn', 'retry'], 'talk.closed': ['conv', 'why', 'line'],
+};
 /** What the world says that may leave, and with which fields. Anything not here stays. */
 const OUT: Record<string, readonly string[]> = {
   welcome: ['permanent', 'clock'], placed: ['room', 'visit', 'self', 'x', 'y', 'seq'],
   refused: ['seq', 'why', 'at'], answer: ['seq', 'act', 'npc', 'line'], bell: ['seq', 'called'],
   replaced: [], gone: [], stale: [],
+  ...PRIVATE,
   joined: ['room', 'id'], left: ['room', 'id'], emote: ['room', 'id', 'emote'], line: ['room', 'id', 'line'],
   clock: CLOCK,
 };
-const STAMPED = new Set(['refused', 'answer', 'bell', 'joined', 'left', 'emote', 'line']);
+const STAMPED = new Set(['refused', 'answer', 'bell', 'joined', 'left', 'emote', 'line', ...Object.keys(PRIVATE)]);
 const pick = (from: object, names: readonly string[]) => {
   const out: Record<string, unknown> = {};
   for (const n of names) { const v = (from as Record<string, unknown>)[n]; if (v !== undefined) out[n] = v; }
   return out;
 };
-export function write({ message, visit }: Delivery): FromServer | undefined {
+export function write({ message, visit, only }: Delivery): FromServer | undefined {
   const names = Object.prototype.hasOwnProperty.call(OUT, message.type) ? OUT[message.type] : undefined;
   if (!names) return undefined;
+  if (!only && Object.prototype.hasOwnProperty.call(PRIVATE, message.type)) return undefined;
   const out: Record<string, unknown> = { type: message.type, ...pick(message, names) };
   if (STAMPED.has(message.type)) out.visit = visit;
   if (message.type === 'welcome') out.clock = pick(message.clock, CLOCK);

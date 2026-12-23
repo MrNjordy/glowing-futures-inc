@@ -9,10 +9,8 @@
 // Those are the world's own words. What really travels is at the end of this file:
 // FromBrowser and FromServer, with the way in, the frames, and the visit on everything
 // that belongs to one.
-//
-// Marked "later": agreed, but the server doesn't answer it yet.
 
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 
 export type Dir = 'S' | 'W' | 'E' | 'N' | 'SW' | 'NW' | 'SE' | 'NE';
 export type StaffId = 'bea' | 'len' | 'kit';
@@ -35,10 +33,19 @@ export type ClientMessage =
   | { type: 'approach'; seq: number; visit: number; npc: Npc | null } // walking up to someone; null: changed my mind
   | { type: 'talk.request'; seq: number; visit: number; npc: 'doris' }
   | { type: 'talk.request'; seq: number; visit: number; npc: StaffId; act: string }
-  | { type: 'talk.say'; seq: number; conv: number; text: string; act: string } // one short line a turn
+  /** Out of the line for Doris. */
+  | { type: 'talk.leave'; seq: number; visit: number }
+  /** Yes or no to `talk.offer`, by its number. */
+  | { type: 'talk.accept' | 'talk.pass'; seq: number; offer: number }
+  /** One short line a turn. `turn` counts them, from 1 in each conversation. `retry`: the turn this
+   * one is instead of, which stalled or was cut off. If that one was answered after all, the same
+   * answer comes again and nothing is done twice. */
+  | { type: 'talk.say'; seq: number; conv: number; turn: number; text: string; act: string; retry?: number }
+  /** That answer is on the screen. `turn: 0`: that the conversation is over. Until then it's kept, and
+   * said again to the same person if their line is lost. */
+  | { type: 'talk.heard'; seq: number; conv: number; turn: number }
   | { type: 'talk.end'; seq: number; conv: number }
   | { type: 'bell'; seq: number; visit: number };
-  // later: emote{seq, id}, phrase{seq, id}, and a place in Doris's queue
 
 export type Refusal =
   | 'repeated'    // that seq has been used, or that act is already done
@@ -46,23 +53,34 @@ export type Refusal =
   | 'elsewhere'   // sent from an earlier visit, or for a room or person that isn't here
   | 'too-fast' | 'out-of-bounds' | 'too-far'
   | 'closed'      // no way through: not built, or not on the map
-  | 'busy'        // neutral: never says with whom, or why
-  | 'unavailable'; // agreed, but not open yet: talking to Doris
+  | 'busy';       // neutral: never says with whom, or why
 
 export type Clock = { utc: number; day: string; cycle: number; phase: number };
 
 export type PrivateMessage =
   /** Here you are. `self` is your own actor in this room; it changes with every visit. */
-  | { type: 'welcome'; permanent: boolean; clock: Clock; conv?: number }
+  | { type: 'welcome'; permanent: boolean; clock: Clock }
   /** `seq`: the door or journey this answers. None on coming in. */
   | { type: 'placed'; room: string; visit: number; self: string; x: number; y: number; seq?: number }
   /** After a refused move, stand at `at`. */
   | { type: 'refused'; seq: number; why: Refusal; at?: { x: number; y: number } }
   /** A colleague's answer to you alone. */
   | { type: 'answer'; seq: number; act: string; npc: StaffId; line: string }
-  | { type: 'talk.grant'; seq: number; conv: number }
-  | { type: 'talk.reply'; conv: number; act: string; line: string }
-  | { type: 'talk.closed'; conv: number; why: 'done' | 'idle' | 'elsewhere' }
+  /** All of Doris's from here on is for one connection. In the line: your own position, and nothing about
+   * anybody else's. `line`: if she says something about it. */
+  | { type: 'talk.place'; place: number; line?: string }
+  /** She has time for you: `accept` or `pass` within `ms`. `back`: she'd like a word herself. */
+  | { type: 'talk.offer'; offer: number; kind: 'turn' | 'back'; ms: number }
+  /** `seq`: what this answers, if she could at once. */
+  | { type: 'talk.grant'; seq?: number; conv: number; line: string }
+  | { type: 'talk.reply'; conv: number; turn: number; act: string; line: string }
+  /** No answer in time. She hasn't refused: ask again, or leave it. */
+  | { type: 'talk.stalled'; conv: number; turn: number }
+  /** Back in the same conversation, after `turn` turns. `retry`: the last was cut off, or stalled. */
+  | { type: 'talk.resumed'; conv: number; turn: number; retry?: number }
+  /** Over. `conv: 0`: a place in the line, or an offer. `later`: she's needed elsewhere. `no`: she'd rather
+   * not. `turn`: somebody else's. `line`: her last word, if she has one. */
+  | { type: 'talk.closed'; conv: number; why: 'done' | 'idle' | 'elsewhere' | 'expired' | 'later' | 'no' | 'turn'; line?: string }
   | { type: 'bell'; seq: number; called: boolean }
   /** This employee is already here, on another connection: take it over by resuming. */
   | { type: 'taken' }
@@ -128,7 +146,7 @@ export type FrameMessage =
   | ({ type: 'delta'; base: number; changed: ActorChange[]; gone: string[] } & Frame);
 
 type OfVisit<T> = T extends unknown ? T & { visit: number } : never;
-type NoVisit = 'welcome' | 'placed' | 'taken' | 'replaced' | 'gone' | 'stale' | 'talk.grant' | 'talk.reply' | 'talk.closed';
+type NoVisit = 'welcome' | 'placed' | 'taken' | 'replaced' | 'gone' | 'stale';
 export type FromServer =
   /** You're in. Keep this secret for this tab only: the one before stops working.
    * `fresh`: a new start, and no tab is known to have heard of it yet. Said again if the answer was
