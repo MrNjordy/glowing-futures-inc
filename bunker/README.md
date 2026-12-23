@@ -247,7 +247,7 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     Name, or the short address), how many minutes they've held it (counting), the jackpot
     pot and what the shift costs now. The price falls all the time: the flaps follow it every
     30 seconds, the full-size view as it goes. A flap turns only when its
-    letter changes, rippling left to right, with a soft clatter if the sound is on (off by
+    letter changes, rippling left to right, with a soft clatter if the sound is on (on by
     default; the switch is in the HUD's status panel). When a new worker takes the shift
     the flaps ripple, the lamp on top turns for a few seconds, and Doris has a line ready
     about it. E or a click opens it full size, with a "Report for your shift" link to
@@ -296,8 +296,8 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     and a standing lamp in the corner beside the sofa, the one warm pool of light in the
     room. It stays clear of the walk from the left doorway to the rug and of the door's
     track. All of it is drawn in code.
-  - *Sound in solo play.* Switch SOUND ON in the readings panel to reveal Music
-    and Environment. All three settings persist. Sound starts off for new players.
+  - *Sound in solo play.* On from the start, and it remembers being switched off. The readings panel has Music
+    and Environment. All three settings persist.
     Music has finer control at low volumes across all rooms so footsteps and machinery stay audible.
     The shared solo output boosts ordinary levels by 9.54 dB and softens loud peaks. Master-only
     effects also pass through this output. The classic website has its own volume settings.

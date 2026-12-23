@@ -179,7 +179,7 @@
     root.hidden = !at; document.documentElement.classList.toggle("in-bunker", !!at);
     document.body.toggleAttribute("data-bunker", !!at);
     if (!at) { closeDesk(); showService(null); if (seen) { post({ type: "rest", on: true }); seen = false; } return; }
-    document.body.dataset.view = "bunker";
+    document.body.dataset.view = "bunker"; $("radio").pause();   // the bunker has its own radio
     load(at.room);
     if (!seen) { seen = true; post({ type: "rest", on: false }); }
     reveal();
@@ -521,12 +521,12 @@
     ["Hydroponics", [{ label: "Hazard Pay", note: "The mixing tank: zap in, stake LP, claim, withdraw", go: () => openService("farm") }]],
     ["Vault", [{ label: "The Treasury", note: "The treasury desk: holdings, auctions, operations", go: () => openService("vault") }]],
     ["Reactor Room", [{ label: "Reactor bonds", note: "The reactor controls: bond, redeem, your notes", go: () => openService("bonds") }]],
-    ["Lobby", [{ label: "Company radio", note: "Off", id: "dk-radio", go: () => $("radio-btn").click() },
-      { label: "CAPS contract address", note: "Copy it", id: "dk-ca", go: () => { $("ca-addr").click(); $("dk-ca").querySelector("small").textContent = "Copied"; } },
+    ["Lobby", [{ label: "CAPS contract address", note: "Copy it", id: "dk-ca", go: () => { $("ca-addr").click(); $("dk-ca").querySelector("small").textContent = "Copied"; } },
       old("Prospectus", "The company, its accounts and its plans", "#company"), old("Public information films", "Three on file", "#home"),
       { label: "Company Bulletin", note: "Opens in a new tab", href: "/bulletin", out: true }, { label: "Whitepaper", note: "Opens in a new tab", href: "/whitepaper", out: true },
       { label: "X", note: "@GlowingFutures", href: "https://x.com/GlowingFutures", out: true },
-      { label: "Break room", note: "On Telegram", href: "https://t.me/GlowingFuturesBreakRoom", out: true }]],
+      { label: "Break room", note: "On Telegram", href: "https://t.me/GlowingFuturesBreakRoom", out: true },
+      { label: "Discord", note: "The other break room", href: "https://discord.gg/d4H5AxTJT7", out: true }]],
   ];
   for (const [name, items] of DESK) {
     const g = document.createElement("section"), h = document.createElement("h3"), ul = document.createElement("div");
@@ -539,8 +539,6 @@
       ul.append(b);
     }
   }
-  $("radio").addEventListener("play", () => { $("dk-radio").querySelector("small").textContent = "On"; });
-  $("radio").addEventListener("pause", () => { $("dk-radio").querySelector("small").textContent = "Off"; });
   function openDesk() { closeService(); $("dk").hidden = false; $("bk-desk-btn").setAttribute("aria-expanded", "true"); cover(); $("dk").focus({ preventScroll: true }); }
   function closeDesk() { if ($("dk").hidden) return; $("dk").hidden = true; $("bk-desk-btn").setAttribute("aria-expanded", "false"); cover(); focusGame(); }
   $("bk-desk-btn").addEventListener("click", () => $("dk").hidden ? openDesk() : closeDesk());

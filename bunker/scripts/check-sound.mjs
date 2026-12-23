@@ -80,8 +80,8 @@ test('one broadcast across rooms, independent levels, hidden page and Lobby, Wes
   fire(window,'pointerdown');
   assert.equal(contexts.length,0);
   while(frames.length) frames.shift()();
-  assert.equal(s.audio(),null);
-  fire(elements.sound,'click');
+  assert.equal(contexts.length,1);   // on from the start, once the room is up
+  assert.ok(s.audio());
   const a=contexts[0], w=workers[0];
   const curve=s.masterOutput(a).curve;
   assert.equal(curve[2048],0);
@@ -91,7 +91,7 @@ test('one broadcast across rooms, independent levels, hidden page and Lobby, Wes
     assert.equal(curve[i]+curve[curve.length-1-i],0);
     if (i) assert.ok(curve[i]>=curve[i-1]);
   }
-  assert.equal(saved.get('bunker-sound'),'on');
+  assert.equal(saved.get('bunker-sound'),undefined);
   assert.equal(downloads,0);
   w.deliver(); await settle();
   assert.equal(downloads,1);
@@ -216,7 +216,7 @@ test('one broadcast across rooms, independent levels, hidden page and Lobby, Wes
   assert.equal(a.state,'running');
   s.restSound(true); assert.equal(a.state,'suspended');
   s.restSound(false); assert.equal(a.state,'running');
-  fire(elements.sound,'click'); assert.equal(s.audio(),null);
+  fire(elements.sound,'click'); assert.equal(s.audio(),null); assert.equal(saved.get('bunker-sound'),'off');
   fire(elements.sound,'click'); assert.equal(s.audio(),a);
   s.enterSound('vault',life);
   const sit=(seconds,seated=true)=>{

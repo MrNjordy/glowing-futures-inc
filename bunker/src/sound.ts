@@ -11,8 +11,8 @@ import { corridorAudio } from './corridorAudio';
 import { lobbyAudio } from './lobbyAudio';
 
 const btn = () => document.getElementById('sound') as HTMLButtonElement | null;
-let on = false, solo = false, ready = false, resting = false;
-try { on = localStorage.getItem('bunker-sound') === 'on'; } catch { /* private mode */ }
+let on = false, chosen: string | null = null, solo = false, ready = false, resting = false;
+try { chosen = localStorage.getItem('bunker-sound'); on = chosen === 'on'; } catch { /* private mode */ }
 let ctx: AudioContext | null = null;
 let effects: GainNode, music: GainNode;
 let master: WaveShaperNode | undefined;
@@ -91,7 +91,7 @@ export function enterSound(id:string, life:AbortSignal) {
   room = id;
   next = 0;
   hall?.leave(); west?.leave(); office?.leave(); vault?.leave(); farm?.leave(); shaft?.leave(); reactor?.leave(); tunnel?.leave();
-  if (!ready) requestAnimationFrame(()=>requestAnimationFrame(()=>{ ready = true; }));
+  if (!ready) requestAnimationFrame(()=>requestAnimationFrame(()=>{ ready = true; wake(); }));   // the click on the way in counts; otherwise it starts at his first tap or key
 }
 
 export function leaveSound(life:AbortSignal) {
@@ -172,13 +172,14 @@ function sync() {
     next=0;
     void ctx?.suspend().catch(()=>{});
   }
-  else if (ctx) wake();
+  else if (ctx || solo) wake();
 }
 
 export function restSound(value:boolean) { resting=value; sync(); }
 
 export function setupSound(singlePlayer=false) {
   solo = singlePlayer;
+  if (solo) on = chosen !== 'off';   // on from the start, unless he has switched it off
   show();
   for (const key of ['music','environment'] as const) {
     const input = document.getElementById(key) as HTMLInputElement | null;
