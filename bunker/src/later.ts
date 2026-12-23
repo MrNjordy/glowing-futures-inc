@@ -4,7 +4,8 @@ import { preloadCrew } from './lobbyCrew';
 import { readyCrew } from './ready';
 import { walkKey } from './dorisView';
 import { useEmployee } from './polish';
-import { KEEP } from './draw';
+import { KEEP, canvas } from './draw';
+import { letGo, repainted } from './spare';
 
 // What a room can do without for its first moments. It shows as soon as the player's own
 // sheet is there; the staff and the cat walk in once theirs are, and Doris's walk is put in
@@ -26,7 +27,9 @@ const W = 104, H = 184, COLUMNS = 19, ROWS = 11, FILE = walkKey + '-file';
  */
 export function blankDoris(scene: Phaser.Scene) {
   if (!useEmployee || new URLSearchParams(location.search).has('quiet') || scene.textures.exists(walkKey)) return;
-  const tex = scene.textures.createCanvas(walkKey, W * COLUMNS, H * ROWS)!;
+  const { c } = canvas(W * COLUMNS, H * ROWS);
+  repainted.add(c);
+  const tex = scene.textures.addCanvas(walkKey, c)!;
   for (let i = 0; i < 200; i++) tex.add(i, 0, (i % COLUMNS) * W, Math.floor(i / COLUMNS) * H, W, H);
   KEEP.add(walkKey);
 }
@@ -40,6 +43,7 @@ function fillDoris(scene: Phaser.Scene) {
     tex.context.drawImage(scene.textures.get(FILE).getSourceImage() as HTMLImageElement, 0, 0);
     tex.refresh();
     scene.textures.remove(FILE);
+    letGo(tex);
   });
   return true;
 }

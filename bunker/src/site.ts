@@ -32,6 +32,9 @@ export const tellRoom = (id: string) => tell({ type: 'room', id });
 /** Who the visitor is playing: the employee they made, if any. The page offers that name for the shift log. */
 export const tellEmployee = (name?: string) => tell({ type: 'employee', name: name ?? '' });
 
+/** The phone took the game's graphics away (src/relight.ts): it starts again, or, if that keeps happening (`stuck`), it doesn't. */
+export const tellDark = (stuck = false) => tell({ type: 'dark', stuck });
+
 /** Bring back the employee the player's wallet keeps (the page asked them first if this browser had another), and start again as them. */
 function bringBack(kept: unknown) {
   try { const e = validate(kept); updateRoster(localStorage, e.id, e); location.reload(); }

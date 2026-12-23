@@ -5,10 +5,12 @@ import { BunkerScene } from './BunkerScene';
 import { setupScreen } from './screen';
 import { setupShaders, setupSharpness } from './sharp';
 import { setupSound } from './sound';
+import { setupSpare } from './spare';
 import { setupSpeed } from './speed';
 import { setupTouch } from './touch';
 import { setupMapButton } from './map';
 import { setupSite, tellEmployee } from './site';
+import { setupRelight } from './relight';
 import { startWorld, summon } from './world';
 
 async function boot() {
@@ -29,7 +31,9 @@ async function boot() {
   });
   // The rooms come and go as scenes (src/world.ts), the page stays.
   game.events.once(Phaser.Core.Events.READY, () => {
+    setupSpare(game);
     setupSharpness(game);
+    setupRelight(game);
     setupSpeed(game);
     startWorld(game, (key) => new BunkerScene(key));
     setupMapButton();

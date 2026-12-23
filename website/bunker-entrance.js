@@ -30,6 +30,11 @@
   </div>
   <button type="button" id="bk-desk-btn" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a8 8 0 0 1 16 0zM2.500 20.500h19M12 9V6M9.500 5.500h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="long">Service Desk</span><span class="short">Desk</span></button>
   <div class="bk-away" id="bk-away" hidden></div>
+  <dialog class="bk-leave" id="bk-leave" aria-labelledby="bk-leave-t">
+    <b id="bk-leave-t">Leaving the bunker?</b>
+    <p>The surface remains the surface.</p>
+    <div><button type="button" id="bk-stay" autofocus>Stay</button><button type="button" id="bk-go">Back to the surface</button></div>
+  </dialog>
 
   <section class="dk" id="dk" role="dialog" aria-label="Service Desk" tabindex="-1" hidden>
     <header><b>Service Desk</b><span>Every department, no walking</span><button type="button" class="bk-x" data-close aria-label="Close">Close</button></header>
@@ -128,8 +133,8 @@
   const post = m => { if (ready && frame) frame.contentWindow.postMessage({ gf: "page", ...m }, location.origin); };
   const canDraw = () => { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; } };
 
-  function trouble(title, words) {
-    $("bk-load").hidden = false; $("bk-load-t").textContent = title; $("bk-load-s").textContent = words; $("bk-load-x").hidden = false;
+  function trouble(title, words, waiting) {
+    $("bk-load").hidden = false; $("bk-load-t").textContent = title; $("bk-load-s").textContent = words; $("bk-load-x").hidden = !!waiting;
   }
   // The game's own files, fetched ahead: all of them while he's still on the landing, and his uniform at the same time as
   // the scripts when the frame opens first (the frame asks for those itself). Only what the first room needs: the player's
@@ -162,20 +167,50 @@
     frame.addEventListener("load", () => {   // the employee creator is a page of its own, without rooms or services
       const creating = /\/creator(\.html)?$/.test(frame.contentWindow.location.pathname);   // (Cloudflare drops the .html)
       root.classList.toggle("creating", creating); root.classList.remove("reading"); if (creating) ready = false; atCreator = creating;
+      for (const what of ["pointerup", "keydown"]) frame.contentWindow.addEventListener(what, lay, { capture: true });
     });
-    slow = setTimeout(() => { if (!ready) trouble("Still going down", "The lift is slow today. You can wait, or use the classic site."); }, 20000);
+    tooSlow();
+  }
+  function tooSlow() { clearTimeout(slow); slow = setTimeout(() => { if (!ready) trouble("Still going down", "The lift is slow today. You can wait, or use the classic site."); }, 20000); }
+  /** The phone took the game's graphics away: it's starting again in the same room (bunker/src/relight.ts), or has given up (`stuck`). A screen that's open stays in view. */
+  function dark(stuck) {
+    ready = false; room = null; root.classList.remove("reading");
+    if (stuck) { clearTimeout(slow); trouble("The lights keep going out", "This device may be short of memory. Close other tabs or apps and open the bunker again, or use the classic site."); return; }
+    if (!open && $("dk").hidden) trouble("The lights went out", "Doris is putting them back on.", true);
+    tooSlow();
   }
 
   // Which address means what
   const parse = () => { const p = location.hash.slice(1).split("/"); return p[0] === "bunker" ? { room: p[1] || null, service: p[2] || null } : null; };
   const address = (r, s) => "#bunker" + (r || s ? "/" + (r || "lobby") : "") + (s ? "/" + s : "");
-  const put = (hash, push) => { if (location.hash !== hash) history[push ? "pushState" : "replaceState"](null, "", hash); };
+  const put = (hash, push) => { if (location.hash !== hash) history[push ? "pushState" : "replaceState"](push ? (laid ? { gf: "in" } : null) : history.state, "", hash); };
+
+  // Back, out of the bunker. From his first room it would put him out on the landing, or off the site, and on a phone a
+  // thumb dragged in from the edge of the screen means "back". So there's a doorstep under that first room: back comes to it,
+  // still in the bunker, and asks. Back once more goes. It's laid at his first tap or key, as browsers pass over a step
+  // that a page added by itself.
+  let laid = false;
+  const step = () => (history.state && history.state.gf) || "", leaving = $("bk-leave");
+  function lay() {
+    if (laid || !parse() || leaving.open) return;
+    laid = true;
+    if (step() === "in") return;   // (the page was opened again: it's there already)
+    history.replaceState({ gf: "door" }, "", location.href); history.pushState({ gf: "in" }, "", location.href);
+  }
+  root.addEventListener("pointerup", lay, true); root.addEventListener("keydown", lay, true);
+  window.addEventListener("popstate", () => { if (seen && parse() && step() === "door" && !leaving.open) leaving.showModal(); });   // (before sync() hears of it)
+  function stay() { if (leaving.open) leaving.close(); laid = true; history.pushState({ gf: "in" }, "", address(room, open)); focusGame(); }
+  leaving.addEventListener("cancel", e => { e.preventDefault(); stay(); });
+  leaving.addEventListener("click", e => { if (e.target === leaving || e.target.id === "bk-stay") stay(); });   // (beside it counts as staying)
+  $("bk-go").addEventListener("click", () => { leaving.close(); location.replace("#"); });
 
   function reveal() { if (room && !$("bk-load").hidden) { $("bk-load").hidden = true; focusGame(); cover(); } }
 
   /** Make what is shown match the address. */
   function sync() {
     const at = parse();
+    if (leaving.open) { if (at) return; leaving.close(); }   // he's being asked: nothing moves
+    if (!at) laid = false;
     root.hidden = !at; document.documentElement.classList.toggle("in-bunker", !!at);
     document.body.toggleAttribute("data-bunker", !!at);
     if (!at) { closeDesk(); showService(null); if (seen) { post({ type: "rest", on: true }); seen = false; } return; }
@@ -194,6 +229,7 @@
     if (m.type === "ready") { ready = true; clearTimeout(slow); if (open || !$("dk").hidden) cover(); }
     else if (m.type === "reading") root.classList.toggle("reading", !!m.on);
     else if (m.type === "figures") figures();
+    else if (m.type === "dark") dark(!!m.stuck);
     else if (m.type === "employee") { employee = String(m.name || "").trim().slice(0, 30); nameplate(); readBook(); who(); }
     else if (m.type === "service") openService(m.id);
     else if (m.type === "creator") { atCreator = true; tellCreator(); }
@@ -212,6 +248,7 @@
         const keep = at.service && SERVICES[at.service] && (SERVICES[at.service].room === room || had) ? at.service : null;
         put(address(room, keep)); if (!keep) showService(null);
       }
+      if (navigator.userActivation && navigator.userActivation.isActive) lay();   // he has only just pressed Enter
     }
   });
   const focusGame = () => { if (frame && !open && $("dk").hidden) frame.contentWindow.focus(); };

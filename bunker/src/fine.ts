@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { phone } from './sharp';
+import { repainted } from './spare';
 
 // Lettering is small in the rooms, and one dot to a px goes soft as soon as the camera or the
 // screen makes it any bigger. A fine canvas holds more dots than it says: its size, everything
@@ -9,7 +10,7 @@ import { phone } from './sharp';
 /** Dots to each px, along each side. (On a phone the rooms are drawn smaller: more would only shimmer.) */
 export const FINE = phone ? 1.5 : 2;
 
-type Fine = HTMLCanvasElement & { fine?: { kx: number; ky: number; w: number; h: number } };
+export type Fine = HTMLCanvasElement & { fine?: { kx: number; ky: number; w: number; h: number; again(): { c: HTMLCanvasElement; ctx: CanvasRenderingContext2D } } };
 const proto = CanvasRenderingContext2D.prototype;
 const prop = (name: string) => Object.getOwnPropertyDescriptor(proto, name)!;
 
@@ -23,11 +24,14 @@ proto.drawImage = function (this: CanvasRenderingContext2D, img: CanvasImageSour
   return drawImage.call(this, img, a[0] * f.kx, a[1] * f.ky, a[2] * f.kx, a[3] * f.ky, a[4], a[5], a[6], a[7]);
 } as typeof proto.drawImage;
 
-export function fineCanvas(width: number, height: number) {
+/** Another of the same size. (Outside `fineCanvas`: made in there, it would hold on to the first one, and src/spare.ts could never let that go.) */
+function again(this: { w: number; h: number }) { return fineCanvas(this.w, this.h); }
+
+export function fineCanvas(width: number, height: number): { c: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const w = Math.max(1, Math.ceil(width)), h = Math.max(1, Math.ceil(height)), c = document.createElement('canvas') as Fine;
   c.width = Math.round(w * FINE); c.height = Math.round(h * FINE);
   const kx = c.width / w, ky = c.height / h, ctx = c.getContext('2d')!;
-  c.fine = { kx, ky, w, h };
+  c.fine = { kx, ky, w, h, again };
   Object.defineProperty(c, 'width', { get: () => w }); Object.defineProperty(c, 'height', { get: () => h });
   ctx.scale(kx, ky);
   // What a canvas counts in its own dots, whatever its scale: placing from scratch, shadows, blur.
@@ -43,4 +47,8 @@ export function fineCanvas(width: number, height: number) {
 }
 
 /** A picture that's painted again as it changes, as fine as the rest. */
-export function fineTexture(scene: Phaser.Scene, key: string, w: number, h: number) { return scene.textures.addCanvas(key, fineCanvas(w, h).c)!; }
+export function fineTexture(scene: Phaser.Scene, key: string, w: number, h: number) {
+  const { c } = fineCanvas(w, h);
+  repainted.add(c);
+  return scene.textures.addCanvas(key, c)!;
+}

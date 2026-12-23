@@ -636,6 +636,20 @@ picture and is remembered on the device.
 **Closer and further** (`src/touch.ts`): two fingers put down together pinch the view, from 0.6 to 1.7
 times the usual, remembered on the device (`bunker-zoom`). The usual view upright is 6.1 tiles across.
 
+**Edges and back:** a drag that starts within 24 px of either side of the screen doesn't walk him, because a phone's
+browser takes it for "back" (`EDGE` in `src/touch.ts`). Inside the website, back from the first room asks before he leaves
+the bunker, and back once more leaves (`lay` in `website/bunker-entrance.js`).
+
+**Pictures are held once** (`src/spare.ts`): once the graphics card has a big picture (1 MB and up), the canvas it was
+painted on is let go, and the array of its dots that Phaser makes of every canvas is never made. If something asks for a
+picture that's gone, it's read back from the card. A canvas that will be painted again goes in `repainted`, or is made with
+`fineTexture`. To undo all of it: `LET_GO = false`, then build again. `?spare=1` does it for one visit. The shared bunker
+(`src/net/boot.ts`) doesn't use it yet.
+
+**When the graphics are lost** (`src/relight.ts`): a phone can take the graphics card away from a page and give it back
+empty. The game then starts again in the same room, and the page round it stays, with any screen that's open. After three
+times in 90 seconds it stops, and the page says so.
+
 **Sharp and fluid** (`src/sharp.ts`; phones only, everything else is drawn as it always was):
 - The picture is drawn with up to two dots to each page px. Only the renderer knows: the
   camera, taps, tags and speech bubbles still count in page px.

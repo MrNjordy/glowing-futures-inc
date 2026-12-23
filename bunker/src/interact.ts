@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { isTouch } from './screen';
+import { pieceOf } from './spare';
 import { timed } from './timing';
 
 // One rule for everything you can use, in every room:
@@ -231,18 +232,18 @@ export class Interact {
 
   /** The shape's current frame, alone on a canvas with `pad` px round it. */
   private silhouette(s: Shape, pad: number) {
-    const f = s.frame, src = f.source.image as CanvasImageSource;
+    const f = s.frame, piece = pieceOf(f), src = piece ?? f.source.image as CanvasImageSource, x = piece ? 0 : f.cutX, y = piece ? 0 : f.cutY;
     const c = document.createElement('canvas');
     c.width = f.cutWidth + pad * 2; c.height = f.cutHeight + pad * 2;
     const ctx = c.getContext('2d', { willReadFrequently: true })!;
-    if (this.sparing) {
+    if (this.sparing && !piece) {
       // On a phone the picture may live on the graphics card, and drawing from it here would
       // fetch all of it (every step of a colleague's walk): cut out just this piece there first.
       const cut = document.createElement('canvas'); cut.width = c.width; cut.height = c.height;
       const cx = cut.getContext('2d')!;
       cx.drawImage(src, f.cutX, f.cutY, f.cutWidth, f.cutHeight, pad, pad, f.cutWidth, f.cutHeight);
       ctx.putImageData(cx.getImageData(0, 0, c.width, c.height), 0, 0);
-    } else ctx.drawImage(src, f.cutX, f.cutY, f.cutWidth, f.cutHeight, pad, pad, f.cutWidth, f.cutHeight);
+    } else ctx.drawImage(src, x, y, f.cutWidth, f.cutHeight, pad, pad, f.cutWidth, f.cutHeight);
     // Only what's solid: a faint shadow drawn on the floor round it isn't its outline.
     const d = ctx.getImageData(0, 0, c.width, c.height), a = d.data;
     for (let i = 3; i < a.length; i += 4) a[i] = a[i] > 140 ? 255 : 0;

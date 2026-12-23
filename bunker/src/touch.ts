@@ -11,12 +11,13 @@ import { isNoticeOpen } from './posters';
 const DEAD = 10;         // px a finger may wander and still be a tap
 const REACH = 56;        // px from the middle to full speed (the ring's edge)
 const TAP = 400;         // ms: longer than this is not a tap
+const EDGE = 24;         // px at either side of the screen where a drag doesn't walk him: to a phone's browser it means "back"
 const SLOW = 0.35, FAST = 1.2; // of his usual speed, at the smallest and the biggest drag
 
 /** The way the thumb points, on the screen (length 1), and how fast he goes (0: not walking). */
 export const stick = { x: 0, y: 0, pace: 0 };
 
-let id: number | undefined, at = { x: 0, y: 0 }, last = at, since = 0, dragging = false;
+let id: number | undefined, at = { x: 0, y: 0 }, last = at, since = 0, dragging = false, edge = false;
 let tapped: (x: number, y: number) => void = () => {};
 /** Who hears of taps (page px): the room he's in. */
 export function onTap(f: (x: number, y: number) => void) { tapped = f; }
@@ -56,6 +57,7 @@ export function setupTouch() {
     }
     last = { x: e.clientX, y: e.clientY };
     id = e.pointerId; at = { x: e.clientX, y: e.clientY }; since = e.timeStamp; dragging = false;
+    edge = e.clientX < EDGE || e.clientX > innerWidth - EDGE;
   });
   window.addEventListener('pointermove', (e) => {
     if (pinch?.fingers.has(e.pointerId)) {
@@ -66,7 +68,7 @@ export function setupTouch() {
     if (e.pointerId !== id) return;
     last = { x: e.clientX, y: e.clientY };
     let dx = e.clientX - at.x, dy = e.clientY - at.y, d = Math.hypot(dx, dy);
-    if (!dragging) { if (d < DEAD) return; dragging = true; ring.classList.add('on'); }
+    if (!dragging) { if (d < DEAD) return; if (edge) { dropStick(); return; } dragging = true; ring.classList.add('on'); }
     // Dragged past the edge, the ring comes along, so turning back is always a short way.
     if (d > REACH) { at.x += dx * (1 - REACH / d); at.y += dy * (1 - REACH / d); dx *= REACH / d; dy *= REACH / d; d = REACH; }
     ring.style.transform = `translate(${at.x}px, ${at.y}px)`; knob.style.transform = `translate(${dx}px, ${dy}px)`;

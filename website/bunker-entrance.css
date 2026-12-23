@@ -592,6 +592,11 @@
 @media (max-height: 520px) and (min-width: 600px) { #rc { top: 0; bottom: 0; right: 0; left: auto; transform: none; width: 66vw; height: 100%; padding: 10px 14px; gap: 8px; border-radius: 0; } #rc .rc-title span { display: none; } }
 
 /* ---------- a message slip, on any page ---------- */
+.bk-leave { width: min(400px, calc(100vw - 36px)); box-sizing: border-box; margin: auto; padding: 22px 22px 20px; text-align: center; color: #efe6cf; background: #12302c; border: 3px solid #f0a83a; border-radius: 0; box-shadow: 0 0 0 3px #12302c, 0 20px 60px rgba(0,0,0,.6); font: 18px/1.4 "Pixelify Sans", monospace; }
+.bk-leave::backdrop { background: rgba(6,11,10,.72); }
+.bk-leave b { font: 400 34px/1 var(--display); letter-spacing: .04em; color: #f0a83a; } .bk-leave p { margin: 8px 0 18px; }
+.bk-leave div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; } .bk-leave button { flex: 1 1 130px; min-height: 48px; padding: 10px 14px 7px; font: 400 21px/1 var(--display); letter-spacing: .04em; cursor: pointer; color: #efe6cf; background: none; border: 2px solid #efe6cf; touch-action: manipulation; }
+.bk-leave #bk-stay { color: #12302c; background: #f0a83a; border-color: #f0a83a; } .bk-leave button:focus-visible { outline: 3px solid #c8ff7a; outline-offset: 2px; }
 .slip { position: fixed; z-index: 90; left: 50%; top: 14px; transform: translateX(-50%); width: min(440px, calc(100vw - 28px)); box-sizing: border-box; padding: 14px 18px 14px; color: #2a2620; background: #f7f0dc; border: 2px solid #2a2620; border-top: 10px solid #f0a83a; box-shadow: 0 10px 40px rgba(0,0,0,.6); font: 17px/1.4 "Courier Prime", monospace; }
 .slip[hidden] { display: none; } .slip[data-kind="good"] { border-top-color: #6fae3a; } .slip[data-kind="bad"] { border-top-color: #c8432b; }
 .slip b { font: 400 23px/1 var(--display); letter-spacing: .04em; } .slip p { margin: 6px 0 10px; }
