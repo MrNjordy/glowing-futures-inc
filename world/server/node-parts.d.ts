@@ -3,20 +3,31 @@ declare const performance: { now(): number };
 declare function setInterval(work: () => void, ms: number): number;
 declare function clearInterval(timer: number): void;
 declare function setTimeout(work: () => void, ms: number): { unref(): void };
+declare class TextDecoder { constructor(as: 'utf-8', o: { fatal: true }); decode(bytes: Uint8Array): string }
 
 declare module 'node:crypto' {
   export function randomBytes(n: number): { toString(as: 'base64url'): string };
   export function randomUUID(): string;
+  export function createHmac(kind: 'sha256', secret: string): { update(text: string): { digest(as: 'base64url'): string } };
   export function createHash(kind: 'sha256'): { update(text: string): { digest(as: 'base64url'): string } };
 }
 declare module 'node:fs' {
+  export function existsSync(path: string): boolean;
+  export function readdirSync(path: string): string[];
   export function mkdirSync(path: string, o: { recursive: boolean }): void;
   export function readFileSync(path: string): Uint8Array;
   export function realpathSync(path: string): string;
-  export function statSync(path: string): { isDirectory(): boolean; isFile(): boolean };
+  export function statSync(path: string): { isDirectory(): boolean; isFile(): boolean; ino: number; size: number; mtimeMs: number; ctimeMs: number };
+  export function openSync(path: string, flags: 'r'): number;
+  export function fsyncSync(file: number): void;
+  export function closeSync(file: number): void;
+  export function linkSync(from: string, to: string): void;
+  export function renameSync(from: string, to: string): void;
+  export function rmSync(path: string, o: { force: boolean }): void;
 }
 declare module 'node:path' {
   export const sep: string;
+  export function basename(path: string): string;
   export function dirname(path: string): string;
   export function extname(path: string): string;
   export function join(...parts: string[]): string;

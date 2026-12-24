@@ -8,7 +8,7 @@ const near = (a, b, reach) => a && Math.hypot(a.x - b.x, a.y - b.y) < reach;
 
 export class Regular extends Person {
   confirmed = { staff: 0, doris: 0 };
-  n = 0; next = 0;
+  n = 0; next = 0; text = 'news';
   dropped() { this.here = this.conn = this.waiting = undefined; this.talking = false; }
   act() {
     const { bench: b } = this, t = b.ticks;
@@ -24,7 +24,7 @@ export class Regular extends Person {
     if (!this.todo) { if (t < this.next) return; this.todo = { kind: ++this.n % 2 ? 'doris' : 'staff', act: this.key + '-' + this.n }; }
     const { kind, act } = this.todo;
     if (kind === 'staff') { const bea = here(b, 'bea'); if (near(bea, this, 1.8) && !bea.busy) this.send({ type: 'talk.request', npc: 'bea', act }); }
-    else if (this.talking) this.send({ type: 'talk.say', conv: this.conv, text: 'news', act });
+    else if (this.talking) this.send({ type: 'talk.say', conv: this.conv, text: this.text, act });
     else { const d = here(b, 'doris'); if (near(d, this, 2.9) && !d.busy) this.send({ type: 'talk.request', npc: 'doris' }); }
   }
   send(m) { this.post(m); this.waiting = this.seq; if (m.act) this.todo.sent = true; }

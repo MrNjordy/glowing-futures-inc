@@ -252,6 +252,12 @@ export class Simulation {
     return { visits: this.community.social.recognition(key), ...this.#memory.recall(key) };
   }
 
+  // For the core alone: what Doris overheard, and what one of her own replies left behind.
+  overheard() { return this.#memory.heard(); }
+  remember(key: string, changes: BondChanges, told?: { id: number; about: readonly Staff[] }) {
+    this.#memory.remember(key, changes, told);
+  }
+
   prepare(key: string, input: string, changes?: BondChanges) {
     if (this.#listener === key) return this.#memory.prepare(key, input, changes);
   }

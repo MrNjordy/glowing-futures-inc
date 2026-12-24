@@ -8,9 +8,10 @@ import { storages } from './storages.mjs';
 /** One test on each storage. */
 export const each = (name, work) => { for (const s of storages) test(`${name} (${s.name})`, { skip: s.skip }, () => { const store = s.make(); try { work(store, s); } finally { try { store.drop(); } catch { /* reopened since */ } } }); };
 
-/** A few lively minutes: a permanent and a session employee, exchanges, talks, Doris, a deletion. */
-export function story(store, { ticks = 15_000, fault, stops = [] } = {}) {
-  const b = new Bench(store), ann = new Regular(b, 'ann', true), bob = new Regular(b, 'bob', false), zoe = b.person('zoe');
+/** A few lively minutes: a permanent and a session employee, exchanges, talks, Doris, a deletion. `rules`: hers, and what is said to her. */
+export function story(store, { ticks = 15_000, fault, stops = [], rules, text = 'news' } = {}) {
+  const b = new Bench(store, { ...(rules && { rules }) }), ann = new Regular(b, 'ann', true), bob = new Regular(b, 'bob', false), zoe = b.person('zoe');
+  ann.text = bob.text = text;
   const told = []; let erased = false, erasing = false, zoeKnown = false, stales = 0;
   b.store.fuse.arm(...(fault ?? [0]));
   while (b.ticks < ticks) {
@@ -41,23 +42,25 @@ export function check({ b, ann, told, erased }, what) {
   const now = b.world.recall('ann', true);
   assert.equal(now.visits.bea, ann.confirmed.staff + ann.unsure('staff', now.visits.bea), `${what}: talks`);
   assert.equal(now.bond.familiarity, ann.confirmed.doris + ann.unsure('doris', now.bond.familiarity), `${what}: Doris`);
+  // And so does what each turn left her with.
+  if (b.options.rules) assert.equal(now.notes.reduce((n, x) => n + x.times, 0), now.bond.familiarity, `${what}: notes`);
   assert.ok(erased, what);
   const text = JSON.stringify([b.store.load(), list]);
   assert.ok(!/bob|zoe|s:/.test(text), what);
 }
 
-export const everyWrite = (kind) => test(`a stop inside every write, before and after each step: nothing repeated, nothing lost (${kind.name})`, { skip: kind.skip }, () => {
+export const everyWrite = (kind, o = {}) => test(`a stop inside every write${o.rules ? ', with notes' : ''}, before and after each step: nothing repeated, nothing lost (${kind.name})`, { skip: kind.skip }, () => {
   const store = kind.make();
-  const calm = story(store), names = [...calm.b.store.fuse.writes]; check(calm, 'calm');
+  const calm = story(store, o), names = [...calm.b.store.fuse.writes]; check(calm, 'calm');
   const talked = calm.ann.confirmed;
   assert.ok(talked.staff >= 3 && talked.doris >= 3 && calm.told.length >= 2, JSON.stringify([talked, calm.told.length]));
   assert.equal(calm.stales, 0);
   store.drop();
   // Every step of every write in the first run.
   let runs = 0, landed = 0;
-  for (let at = 1; at <= names.length; at++) for (const when of ['before', 'after']) for (const dead of [false, true]) {
+  for (let at = 1; at <= names.length; at++) for (const when of ['before', 'after']) for (const dead of o.rules ? [at % 2 > 0] : [false, true]) {
     const s = kind.make();
-    const r = story(s, { fault: [at, when, dead] });
+    const r = story(s, { ...o, fault: [at, when, dead] });
     assert.ok(r.stales >= 1, `${at} ${when}`); check(r, `step ${at} (${names[at - 1]}), ${when}, ${dead ? 'process gone' : 'write failed'}`);
     if (r.b.log.some((e) => e.type === 'reloaded' && e.landed)) landed++;
     r.b.store.drop(); runs++;

@@ -13,11 +13,16 @@ It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor p
 | `protocol.ts` | what a browser and the world say to each other: types only |
 | `core/world.ts` | the world: who comes and goes, what they ask, one pass of the loop, saving and reloading |
 | `core/desk.ts` | Doris's time: who has it, who waits, one offer, one question under way. What she may say is `Rules`, handed in |
+| `core/notes.ts` | what Doris has noted about each person: counting, fading, corrections, how much there is room for |
+| `core/news.ts` | what she may pass on of what the staff said in front of her |
 | `core/clock.ts` | elapsed time to ticks (30 a second), the UTC calendar, the activity cycle |
 | `core/presence.ts` | who is here and on which connection, 15 s of grace, movement and doors |
 | `core/view.ts` | what a room may see, written out field by field |
 | `core/store.ts` | what is stored, the checks on loading it, and storage in memory |
 | `server/sqlite.ts` | the same storage on SQLite |
+| `server/erased.ts` | who was erased: a list beside the world, and what an older copy still has to do |
+| `server/lines.ts` | her private lines, from a file that isn't in Git |
+| `character/words.ts` | every word she can note, whom it can be about, and which staff news may be repeated |
 | `server/gateway.ts` | connections: the way in, one tab at a time, limits, who gets what, frames. No socket or timer of its own |
 | `server/wire.ts` | exactly which fields may come in and go out |
 | `server/tickets.ts` | pretend sign-in: Alice and Bob (remembered), Carol, Dave and nameless visitors (not) |
@@ -72,12 +77,34 @@ what that room sees now, `frame(room)` the same with whether Doris is in her sea
   names the turn it replaces, so it counts once. An answer is sent again after a cut only if the page never said
   `talk.heard`, and only if she may still say it.
 - **Who she is comes from outside:** `World.open(store, { rules })`, the `Rules` in `core/desk.ts`. Without them she has the
-  solo game's simple replies. With `ask` something else picks one of her written options and sends its number back as
+  solo game's simple replies. `server/node.ts` gives her own rules no way to the world: what they know of anyone is the `Listener`
+  the desk hands them, about the person in front of her. It holds `notes`, `bond`, `news`, `day` and `alone`, all copies.
+- **A memory is part of a reply.** An option can carry `leaves`: notes, moves of the bond, the story it told. They are stored in
+  the same write as that turn, before the reply is sent, for the employee and the visit the turn belongs to. Closed, late, stalled or
+  repeated: nothing, or once. A reply that would leave something that can't be stored isn't said (`unfit` in the log). `ask` never sees them.
+- **A note is a word from `character/words.ts`** with days and counts, never what was said. Six kinds: trifles, manners, promises (and
+  whose), boundaries, claims, corrections. A trifle is gone 14 days after its last mention, and a habit after three visits on three days.
+  A correction takes the wrong version out and says what it was. 32 a person: 12 at most are trifles, claims and settled promises,
+  so what has to stay always fits. Never rename or take out a word: a stored one that isn't there stops the start.
+- **She repeats staff news only if she heard it herself**, its kind is in `SHAREABLE`, and every step back to the event is on record
+  between staff. Anything else, or anything more about an event than she knows how to judge, stays with her. `from` says who told it.
+  By way of two people it is still one story (`original`). What a player claims is never in it. With `ask` something else picks one of her written options and sends its number back as
   `{ type: 'written', conv, turn, pick }`. Nothing asks for one yet.
 - **One room a pass.** A second door or journey in the same pass is refused as `too-fast`.
 - **A door names the step that led to it** (`after`): if that step was refused, so is the door.
 - **A look** keeps only the creator's own traits, each within its choices.
 - **Storage it can't trust is refused**, never repaired or overwritten.
+- **An older world is brought up to date the first time it is opened.** Schema 1 had no notes. All of it is checked, a copy is set
+  aside (`<file>.schema-1.revision-<n>`), and only then the schema number changes: nobody's row does. Older code refuses it from then on.
+  The copy has everyone in it, so erasing somebody goes through it as well.
+- **Erased is erased, also from an older copy put back.** `erase` takes out a person's row (notes, bond, visits), receipts and name on
+  events. What the staff did stays: no player is in it. With `SqliteStore(db, path, list)` they are first put on a list beside the
+  world (`server/erased.ts`). Every copy of a world says how far down that list it has got, so `load` does what is missing before anybody
+  reads it, whatever stopped halfway. Somebody who came back since is a new employee, and is left alone. Each time it is done the file's
+  revision goes up, also in a copy set aside, so a server that has it open can't write from memory what is gone.
+- **Erased by somebody else while it runs** (the command), a world asks its store for it before every tick (`erased`) and forgets them
+  itself. Whoever it is gets `gone`; nobody else notices anything. If it lands in the very moment of a write, that write is refused:
+  everybody gets `stale` and comes in again, and nothing counts twice.
 - `core/store.ts` is the only file that knows how the simulation's checkpoint is laid out
   (version 2).
 
@@ -85,7 +112,8 @@ what that room sees now, `frame(room)` the same with whether Doris is in her sea
 
 ```
 npm install --prefix world                         # once: `ws`, the only package
-node world/run.mjs --mock                          # Node 22 or later; --port, --data, --site
+node world/run.mjs --mock                          # Node 22 or later; --port, --data, --site, --lines
+node world/run.mjs --mock --erase alice            # forget Alice or Bob, for good; --data for another file
 ```
 
 It listens on 127.0.0.1:8092 and nowhere else, keeps its world in `.runtime/world/` and stops
@@ -94,6 +122,17 @@ for trying things out, never for the internet. It opens only worlds it made itse
 its own page (Host and Origin are both checked), and with `--site` serves that folder and nothing
 outside it.
 
+- **Erasing** works with the server running or stopped. A running one goes on, and so does whoever else is talking to Doris. It goes through the world, the copies an upgrade set aside, and any older file put back **in that folder**.
+- **`erased.sqlite` is the list. Never put an older one back, never delete it.** A world that had more of it than is there doesn't open.
+  Each line is sealed with all before it: with one missing or changed, or the file empty, no world opens and nothing is added. The first
+  one is made under another name and put there whole, so an empty file never comes from a command that was cut short. What nobody can see
+  is a list that is gone altogether, or an older one, beside a world that never had what is missing from it, so put a backup back **with the latest list beside it**.
+  It holds no names, only codes made with a secret in that same file: whoever has the file can test a name they guess.
+  What it can't do: reach a backup kept somewhere else until that is put back here, or notice when the world and the list are
+  *both* replaced by older ones. A world opened in another folder needs the list beside it.
+- **Doris's private lines** are in `private/doris.json` if they are on this machine: `{ "version": 1, "lines": { "<name>": "…" } }`, with
+  the names in `character/words.ts`. Keep `/private/` in `.git/info/exclude`. Without the file she has her ordinary lines. With anything wrong
+  in it, it is refused whole, and the log says `refused` and nothing else.
 - **The way in:** `POST /ticket` gives a ticket, good once and for a minute. `hello` with it opens
   the socket and answers with a secret that gives this place back after a cut. The secret changes
   every time; the one before works again only if the new one never arrived. Either opens that
@@ -209,6 +248,15 @@ pair of pages with nothing beside it, and what the server's passes cost.
 else gets a word or a clue: the same shift twice with only the words changed, marked words looked for on every other line, in the log and
 in what is stored, and 40 storms (`STORMS`, `SEED`). Each has a leak put in on purpose that it must catch. `talk.test.mjs` is
 the page's side without a browser, and `talk-pages.test.mjs` the panel in real pages.
+
+`memory.test.mjs` is what she notes, for how long, and that it counts once, with days that go by at will, and older worlds.
+`writes-notes*.test.mjs` stop inside every write. `known.test.mjs` is that nobody else gets any of it: her rules there say aloud
+everything they were handed, and all Bob receives must be the same to the letter whatever is between Alice and her (`remembers.mjs`).
+`erase.test.mjs` is erasing and older copies put back, stopped at every step, with the server running (on the
+world or on a copy set aside), with a damaged list, without one, and with Bob in the middle of his turn.
+`replies.test.mjs` is Bob after Alice again, with Doris's real replies and the private lines on this Mac if there are any
+(`shifts.mjs`): only checksums of what he gets are compared, so a failure never prints one.
+`private-lines.test.mjs` is the file, and that no line of it is in the code.
 
 `cast-pages.test.mjs` is the staff, Doris and the cat in two pages, run the same way. Its worlds are
 wound forward first to just before what it wants to see. `SHOTS=<folder>` keeps pictures. Run a few

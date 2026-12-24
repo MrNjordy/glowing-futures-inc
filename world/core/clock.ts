@@ -28,6 +28,9 @@ export class Ticker {
   }
 }
 
+/** The world's days, counted: they go by whether or not it is running. */
+export const dayOf = (utc: number) => Math.floor(utc / 86_400_000);
+
 export type Cycle = { minutes: number; phases: number };
 
 /** One real calendar in UTC, and the activity cycle inside it. The cycle is counted from

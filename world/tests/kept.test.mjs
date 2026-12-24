@@ -75,7 +75,7 @@ each('either half of a memory can be missing, and rows are joined by name', (sto
   const rows = people(b.store); assert.deepEqual(Object.keys(rows['p:visits-only']), ['visits']); assert.deepEqual(Object.keys(rows['p:doris-only']), ['doris']);
   const was = [b.world.recall('visits-only', true), b.world.recall('doris-only', true)]; assert.equal(was[1].bond.affection, 1);
   b.store = b.store.reopen(); b.open(); assert.deepEqual([b.world.recall('visits-only', true), b.world.recall('doris-only', true)], was);
-  const checkpoint = stored.join(b.store.load()); assert.ok(Simulation.restore(checkpoint).movementReset === undefined);
+  const { checkpoint } = stored.join(b.store.load()); assert.ok(Simulation.restore(checkpoint).movementReset === undefined);
 });
 
 each('damaged or foreign storage is refused, and left exactly as it was', (store, kind) => {
@@ -83,7 +83,7 @@ each('damaged or foreign storage is refused, and left exactly as it was', (store
   b.world.close(); const good = b.store.load(); const row = good.people[0], blob = JSON.parse(good.world.data), person = JSON.parse(row.data);
   const edit = (f) => { const d = structuredClone(good); f(d); return d; }, world = (f) => edit((d) => { const w = structuredClone(blob); f(w); d.world.data = JSON.stringify(w); }), one = (f) => edit((d) => { const p = structuredClone(person); f(p); d.people[0].data = JSON.stringify(p); });
   const bad = {
-    'another schema': edit((d) => { d.world.schema = 2; }), 'another layout': world((w) => { w.version = 1; }), 'a later layout': world((w) => { w.version = 3; }),
+    'another schema': edit((d) => { d.world.schema = stored.SCHEMA + 1; }), 'another layout': world((w) => { w.version = 1; }), 'a later layout': world((w) => { w.version = 3; }),
     'cut short': edit((d) => { d.world.data = d.world.data.slice(0, 99); }), 'a newer person': edit((d) => { d.people[0].revision = d.world.revision + 1; }),
     'a person from elsewhere': edit((d) => { d.people[0].world = 'other'; }), 'the same person twice': edit((d) => { d.people.push(d.people[0]); }),
     'people in the world': world((w) => { w.social.visits.push(['p:x', { bea: 1, len: 0, kit: 0 }]); }), 'an event missing': edit((d) => { d.events.count--; }), 'an event too many': edit((d) => { d.events.count++; d.events.last++; }),

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { Case, DESK, inside, PHONE, SITE, sleep } from './browsers.mjs';
-import { count, out, sqlite, store, UTC, World } from './harness-more.mjs';
+import { count, load, out, sqlite, store, UTC, World } from './harness-more.mjs';
 
 const only = process.env.ONLY, SOLO = process.env.WORLD_SOLO, PANEL = 'dialog.morale:not(.desk-note)', SLIP = 'dialog.desk-note';
 const shot = (p, name) => (process.env.SHOTS ? p.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined);
@@ -114,6 +114,28 @@ describe('talking to Doris, two people', { concurrency: 2, skip: !SITE && 'set W
     await ask(a2, 'thanks'); await done(a2); await slip(b2, 'Doris is free'); await press(b2, 'Talk now'); await b2.waitForSelector(PANEL); assert.equal((await log(b2)).length, 1); assert.match(await ask(b2, 'What did Alice say?'), /ask them/); await check('after his own turn'); await done(b2);
     // What is kept, and the server's own log, before and after it starts again.
     const kept = () => { const all = readdirSync(c.dir).filter((f) => f.startsWith('world.sqlite')).map((f) => readFileSync(join(c.dir, f))).join('\n') + JSON.stringify(c.log); for (const x of secret) assert.ok(!all.includes(x), `kept: ${x}`); }; kept(); const { port, data } = c; await c.kill('SIGTERM'); kept(); await c.start({ data, port }); await wait(b2, () => window.__world.session.phase === 'here', undefined, 20_000); await sleep(1000); kept(); await check('after a restart'); assert.ok(said.length); clean(a, a2, b, b2, d);
+  });
+
+  /** Private lines nobody could have made up, in a file beside the world. */
+  const own = (c) => { const { LINES } = load('world/character/words.js'), lines = join(c.dir, 'lines.json'); writeFileSync(lines, JSON.stringify({ version: 1, lines: Object.fromEntries(LINES.map((id) => [id, `Quite between us, ${id}.`])) })); return { lines }; };
+  case_('two profiles: she remembers Alice on another one after a restart, Bob finds no trace of it, and once erased she is a stranger, whatever is put back', async (c) => {
+    const SUPPER = 'I’m having supper on my own', NOTES = /supper-alone|hearsay|resentment|familiarity|Quite between us|mock-/, BOBS = ['What did Alice say?', 'Do you know Alice?', 'Hello', SUPPER, 'Yes please'];
+    const all = async (p) => p.wire.join('\n') + p.sent.join('\n') + (await p.evaluate(async () => document.documentElement.outerHTML + JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage), document.cookie, await indexedDB.databases(), await caches.keys()])));
+    const bob = async () => { const b = await open(c, 'bob', { size: PHONE }); await near(b, 5.6, 9.2); await start(b); const got = [(await log(b))[0][1]]; for (const w of BOBS) got.push(await ask(b, w)); await done(b); assert.ok(!NOTES.test(await all(b)), 'a trace of her'); assert.equal(await saves(b), b.kept); clean(b); await b.browser.close(); return got; };
+    // Bob before anybody ever spoke to her.
+    const before = join(c.dir, 'fresh'); await c.kill('SIGTERM'); cpSync(c.data, before); const again = async () => { const { port, data } = c; await c.start({ port, data }); }; await again(); const fresh = await bob(); await c.kill('SIGTERM'); cpSync(before, c.data); await again();
+    const a = await open(c, 'alice'); await near(a, 4.9, 9.3); await start(a); assert.equal(await ask(a, SUPPER), 'Would you like company?'); assert.match(await ask(a, 'Yes please'), /tray/); await ask(a, 'Idiot'); await done(a); clean(a); await a.browser.close(); await c.kill('SIGTERM'); const backup = join(c.dir, 'backup'); cpSync(c.data, backup); await again();
+    const a2 = await open(c, 'alice'); await near(a2, 4.9, 9.3); await start(a2); assert.equal(await ask(a2, 'Hello'), 'Yes? What do you need?'); assert.equal(await ask(a2, 'Are you still bringing your tray?'), 'Yes, I remember our arrangement.'); await done(a2); assert.equal(await saves(a2), a2.kept); await shot(a2, 'remembered');
+    assert.deepEqual(await bob(), fresh, 'Bob, with her still in the room'); clean(a2); await a2.browser.close();
+    await c.kill('SIGTERM'); assert.equal(await c.erase('alice'), 0); cpSync(backup, c.data); await again();
+    const a3 = await open(c, 'alice'); await near(a3, 4.9, 9.3); await start(a3); assert.match(await ask(a3, 'Hello'), /window/); assert.match(await ask(a3, 'Are you still bringing your tray?'), /haven’t got us down for supper/); await done(a3); clean(a3); await a3.browser.close(); assert.deepEqual(await bob(), fresh, 'and once she is erased');
+    assert.ok(!/Quite between us|mock-|supper/.test(JSON.stringify(c.log)));
+  }, own);
+
+  case_('Alice erased by the command while Bob talks to Doris: his panel stays, and his next word is answered', async (c) => {
+    const a = await open(c, 'alice'); await near(a, 4.9, 9.3); await start(a); await ask(a, 'Idiot'); await done(a); const b = await open(c, 'bob'); await near(b, 5.6, 9.2); await start(b); await ask(b, 'Hello'); await b.click(PANEL + ' input'); await b.keyboard.type('Tha');
+    assert.equal(await c.erase('alice'), 0); await wait(b, () => window.__world && true); await sleep(600); assert.equal(await b.inputValue(PANEL + ' input'), 'Tha', 'what he was typing'); await b.keyboard.type('nks'); await b.keyboard.press('Enter'); await answered(b, 5); assert.equal((await log(b)).at(-1)[1], 'You’re very welcome.'); await none(b, SLIP);
+    assert.ok(!b.wire.some((t) => /"type":"(stale|gone|resumed|session)"/.test(t) && !t.includes('"session"'))); assert.equal(b.wire.filter((t) => t.includes('"type":"session"')).length, 1, 'one line all along'); await done(b); assert.ok(a.wire.some((t) => t.includes('"type":"gone"'))); assert.ok(!c.log.some((e) => ['tick-failed', 'reloaded'].includes(e.type))); clean(b); await shot(a, 'erased');
   });
 
   case_('five minutes with somebody waiting: her line, then the next one', async (c) => {

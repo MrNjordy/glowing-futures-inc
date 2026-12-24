@@ -21,6 +21,9 @@ const MOCKS: Record<string, Omit<Identity, 'key'>> = {
   carol: { permanent: false, look: look({ skin: 2, hair: 4, colour: 6, fabric: 4, trim: 4, glasses: 3, hat: 2 }) },
   dave: { permanent: false, look: look({ skin: 0, hair: 6, colour: 5, fabric: 5, trim: 3, glasses: 2, hat: 1, age: 2 }) },
 };
+const keyOf = (as: string) => 'mock-' + as;
+/** The key of a made-up employee who is remembered. Undefined: there is no such one, or nothing of theirs is kept. */
+export const remembered = (as: string) => (Object.prototype.hasOwnProperty.call(MOCKS, as) && MOCKS[as].permanent ? keyOf(as) : undefined);
 const LASTS = 60_000, MOST = 32;
 
 export class MockTickets implements Tickets {
@@ -34,7 +37,7 @@ export class MockTickets implements Tickets {
     if (as !== undefined && !Object.prototype.hasOwnProperty.call(MOCKS, as)) return undefined;
     // Without a name: a visitor nobody has met, and nobody will meet again.
     const mock = as === undefined ? { permanent: false, look: look({ fabric: 6 }) } : MOCKS[as];
-    const who: Identity = { ...mock, key: as === undefined ? 'visitor-' + this.secrets.make() : 'mock-' + as }, ticket = this.secrets.make();
+    const who: Identity = { ...mock, key: as === undefined ? 'visitor-' + this.secrets.make() : keyOf(as) }, ticket = this.secrets.make();
     this.#out.set(this.secrets.hash(ticket), { who, until: now + LASTS });
     return { ticket, permanent: who.permanent, look: { ...who.look } };
   }

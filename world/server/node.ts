@@ -2,14 +2,16 @@
 // trying things out only. It answers to this machine alone, and signs anyone in as a
 // made-up employee.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer, type Request, type Response } from 'node:http';
-import { dirname, extname, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { rules } from '../character/doris';
-import { World, type LogEntry } from '../core/world';
+import { internal, World, type LogEntry } from '../core/world';
+import { Erased } from './erased';
 import { Gateway, type Entry, type Wire } from './gateway';
+import { ownLines } from './lines';
 import { openFile, SqliteStore } from './sqlite';
-import { MockTickets, type Secrets } from './tickets';
+import { MockTickets, remembered, type Secrets } from './tickets';
 
 const HOST = '127.0.0.1';                  // not a setting
 const EVERY = 100;                         // ms between passes
@@ -39,19 +41,22 @@ export type Settings = {
   data: string;
   /** The built page, if there is one. Nothing outside it is ever served. */
   site?: string;
-  log?: (entry: Entry | LogEntry | { type: 'started' | 'stopped'; [more: string]: unknown }) => void;
+  /** The file with Doris's private lines. It needn't be there. */
+  lines?: string;
+  log?: (entry: Entry | LogEntry | { type: 'started' | 'stopped' | 'private-lines'; [more: string]: unknown }) => void;
 };
 
 const secrets: Secrets = { make: () => randomBytes(32).toString('base64url'), hash: (s) => createHash('sha256').update(s).digest('base64url') };
 const steady = () => performance.now();
 const within = (dir: string, path: string) => path === dir || path.startsWith(dir + sep);
 
-export async function start({ Sockets, mock, port, data, site, log }: Settings) {
+export async function start({ Sockets, mock, port, data, site, lines, log }: Settings) {
   if (mock !== true) throw new Error('This server signs anyone in as a made-up employee: say so with --mock');
   mkdirSync(dirname(resolve(data)), { recursive: true });
-  const file = join(realpathSync(dirname(resolve(data))), resolve(data).slice(dirname(resolve(data)).length + 1));
+  const file = kept(data);
   const root = site === undefined ? undefined : realpathSync(resolve(site));
   if (root && within(root, file)) throw new Error('The world can\'t be kept inside the folder that is served');
+  if (root && lines !== undefined && within(root, real(lines))) throw new Error('Private lines can\'t be kept inside the folder that is served');
 
   const tickets = new MockTickets(secrets, steady);
   let gateway: Gateway | undefined, own: string[] = [];
@@ -123,11 +128,14 @@ export async function start({ Sockets, mock, port, data, site, log }: Settings) 
   let db: ReturnType<typeof openFile> | undefined;
   try {
     db = openFile(file);
-    const store = new SqliteStore(db), saved = store.load();
-    if (saved && !saved.world.id.startsWith(MARK)) throw new Error('That file holds a world this server didn\'t make');
+    const store = new SqliteStore(db, file, listed(file)), saved = store.load();
+    if (saved) made(saved.world.id);
     let first = !saved;
     const ids = () => { const id = randomUUID(); if (!first) return id; first = false; return MARK + id; };
-    gateway = new Gateway(World.open(store, { ids, log, rules }), { tickets, secrets, now: steady, utc: () => Date.now(), log });
+    const hers = ownLines(lines);
+    log?.({ type: 'private-lines', state: hers.state });
+    // Not even the world is handed on to her rules: what they know of anyone comes from the desk, one person at a time.
+    gateway = new Gateway(World.open(store, { ids, log, rules: () => rules(hers.lines) }), { tickets, secrets, now: steady, utc: () => Date.now(), log });
   } catch (e) { server.close(); db?.close(); throw e; }
 
   const timer = setInterval(() => gateway!.pass(), EVERY);
@@ -149,6 +157,36 @@ export async function start({ Sockets, mock, port, data, site, log }: Settings) 
     })(),
   };
 }
+
+/** Erase a made-up employee: from the world in this file, from the copies beside it, and from any older one put back
+ * later. The server may be running: it finds the store has moved on, and reads it again before it tells anyone anything. */
+export function erase({ mock, data, who }: { mock?: boolean; data: string; who: string }) {
+  if (mock !== true) throw new Error('Only made-up employees can be erased here: say so with --mock');
+  const key = remembered(who);
+  if (key === undefined) throw new Error('Nothing is kept of anyone by that name');
+  if (!existsSync(data)) throw new Error('There is no world in that file');
+  const file = kept(data), list = listed(file), db = openFile(file);
+  try {
+    const store = new SqliteStore(db, file, list), saved = store.load();
+    if (!saved) throw new Error('There is no world in that file');
+    made(saved.world.id);
+    list.add(saved.world.id, [internal(key, true)]);
+    try { store.load(); } catch (e) { throw new Error(`Not finished. The server won't start before it is: ${e instanceof Error ? e.message : e}`); }
+  } finally { db.close(); }
+}
+
+/** The file a world is kept in, by its real name. */
+const kept = (data: string) => join(realpathSync(dirname(resolve(data))), basename(resolve(data)));
+/** One list for every world in a folder, so a copy put back under another name there is covered too. */
+function listed(file: string) {
+  const path = join(dirname(file), 'erased.sqlite');
+  if (path === file) throw new Error('That is the list of erased employees, not a world');
+  return new Erased(path);
+}
+function made(id: string) { if (!id.startsWith(MARK)) throw new Error('That file holds a world this server didn\'t make'); }
+
+/** Where a file really is, or would be. */
+function real(path: string) { try { return realpathSync(resolve(path)); } catch { return resolve(path); } }
 
 /** The file for a path, if it is really inside the folder: no way out by dots or by links. */
 function served(root: string, path: string) {

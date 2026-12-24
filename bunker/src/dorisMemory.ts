@@ -36,6 +36,20 @@ export class DorisMemory {
     this.#people = new Map(state.people.map(({ key, bond, last }) => [key, { bond, last: new Map(last) }]));
   }
 
+  // The last thing heard about each of the staff, each report once.
+  heard(): Report[] { return [...new Map(this.#reports.saveState().map(([, r]) => [r.id, { ...r }])).values()]; }
+
+  // A reply written elsewhere (world/character) was given: what it changed in her, each part by
+  // itself, and the story it told. The core has checked the lease, the turn and the changes.
+  remember(listener: string, changes: BondChanges, told?: { id: number; about: readonly Staff[] }) {
+    const { bond, last } = this.recall(listener);
+    for (const name of Object.keys(bond) as (keyof Bond)[]) bond[name] += changes[name] ?? 0;
+    bond.resentment = Math.max(0, bond.resentment);
+    if (!Object.values(bond).every(Number.isSafeInteger)) throw new RangeError('Invalid bond change');
+    if (told) for (const who of [...told.about, 'staff'] as const) last[who] = told.id;
+    this.#people.set(listener, { bond, last: new Map(Object.entries(last) as [Staff | 'staff', number][]) });
+  }
+
   recall(listener: string) {
     const history = this.#people.get(listener);
     return {

@@ -38,6 +38,7 @@ export class Bench {
     this.options = { ids: this.ids, log: (e) => this.log.push(e), ...options };
     this.store = store;
     this.ticks = 0; this.seen = [];
+    this.ahead = 0; // ms the calendar is ahead of the ticks: days go by at once
     this.open();
   }
   open() { this.world = World.open(this.store, this.options); this.first = true; this.pass(0); return this.world; }
@@ -45,7 +46,7 @@ export class Bench {
   pass(n) {
     this.ticks += n;
     const ms = (this.ticks * 1000) / 30;
-    const out = this.world.pass(this.first ? ms : ms + 0.5, UTC + ms);
+    const out = this.world.pass(this.first ? ms : ms + 0.5, UTC + ms + this.ahead);
     this.first = false;
     this.seen.push(out);
     return out;

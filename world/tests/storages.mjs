@@ -7,7 +7,7 @@ import { sqlite, store } from './harness.mjs';
 
 /** Counts the steps of writes, and breaks at one of them: before it, or once it's done.
  * `dead`: the process has gone, so nothing works again until the storage is reopened. */
-class Fuse {
+export class Fuse {
   steps = 0; writes = []; broken = false;
   arm(at, when, dead = false) { Object.assign(this, { at, when, dead, steps: 0, writes: [], broken: false }); }
   step(name, work) {
@@ -48,7 +48,7 @@ export function fused(db, fuse) {
 function onDisk() {
   const { openFile, SqliteStore } = sqlite(), dir = mkdtempSync(join(tmpdir(), 'world-db-')), path = join(dir, 'world.db');
   const open = () => {
-    const db = openFile(path), fuse = new Fuse(), s = new SqliteStore(fused(db, fuse));
+    const db = openFile(path), fuse = new Fuse(), s = new SqliteStore(fused(db, fuse), path);
     return Object.assign(s, { fuse, reopen: () => { db.close(); return open(); }, drop: () => { db.close(); rmSync(dir, { recursive: true, force: true }); },
       text: () => readFileSync(path, 'latin1') });
   };

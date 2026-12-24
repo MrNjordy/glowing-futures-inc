@@ -11,12 +11,14 @@ import { Simulation, type Visitor } from '../../bunker/src/simulation';
 import { EMOTES, DIRS } from '../../bunker/src/actorTypes';
 import { choices } from '../../bunker/src/employeeData';
 import type { ClientMessage, ClockMessage, FrameActor, Look, Npc, PrivateMessage, Refusal, RoomMessage, RoomView, StaffId } from '../protocol';
-import { calendar, seconds, Ticker, type Cycle } from './clock';
+import { calendar, dayOf, seconds, Ticker, type Cycle } from './clock';
+import { Grapevine } from './news';
+import { Book, writable, type Note } from './notes';
 import { byLift, GRACE, onTheMap, Presence, REST_BETWEEN_JOURNEYS, through, type Person } from './presence';
 import { inRoom } from './spots';
-import { Damaged, join, SCHEMA, split, type EventRow, type Receipt, type Store } from './store';
+import { Damaged, join, SCHEMA, split, upgrade, type EventRow, type Receipt, type Saved, type Store } from './store';
 import { framed, roomView, spoken } from './view';
-import { Desk, plain, REACH as ASKING, type Question, type Rules, type Tell } from './desk';
+import { Desk, plain, REACH as ASKING, type Leaves, type Question, type Rules, type Tell } from './desk';
 
 const SAVE_EVERY = seconds(60);
 const APPROACH = seconds(1);                   // as long as the simulation lets anyone hold a colleague
@@ -63,6 +65,8 @@ export type Output = {
 /** For the server's log. Never a key, a line or a message. */
 export type LogEntry =
   | { type: 'created' | 'loaded'; world: string; revision: number }
+  | { type: 'upgraded'; from: number; copy: string } // a copy of it as it was is under that name
+  | { type: 'unfit' }                         // a written reply would leave something that can't be stored: not said
   | { type: 'movement-reset'; why: string }
   | { type: 'ticks-dropped'; ticks: number }
   | { type: 'tick-failed'; error: string }    // most likely a write
@@ -78,7 +82,8 @@ export type Options = {
   cycle?: Cycle;
   /** Ticks before Doris answers, standing in for whoever writes her replies. */
   replyTicks?: number;
-  /** Who Doris is: her own rules, one set for each time the world is loaded. */
+  /** Who Doris is: her own rules, one set for each time the world is loaded. The simulation is for the solo game's
+   * replies: her own rules never get it (server/node.ts), so all they know of anyone is what the desk hands them. */
   rules?: (sim: Simulation) => Rules;
   /** Somebody else picks her answers: called with each question, answered by a `written` input. Never logged. */
   ask?: (q: Question) => void;
@@ -95,6 +100,10 @@ type Live = {
   /** Acts done in this tick, stored with it. */
   receipts: Receipt[];
   desk: Desk;
+  /** What Doris has noted, session employees included. Those are never stored, and go when they do. */
+  book: Book;
+  /** The world's day, by this tick's own time. */
+  day: number;
   /** Employees this tick changed, for `Desk`. */
   changed: Set<string>;
   rest: Map<Npc, number>;
@@ -105,8 +114,10 @@ type Live = {
 const empty = (): Output => ({ private: [], room: [], all: [], deliver: [], events: [], erased: [] });
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 // Two families of key, so nothing kept can ever come from a session, whatever the server passes.
-const internal = (key: string, permanent: boolean) => (permanent ? 'p:' : 's:') + key;
+export const internal = (key: string, permanent: boolean) => (permanent ? 'p:' : 's:') + key;
 const kept = (key: string) => key.startsWith('p:');
+/** What a reply can move, and by how much. */
+const MOVES = ['familiarity', 'affection', 'trust', 'respect', 'gratitude', 'resentment', 'curiosity'], AT_ONCE = 3;
 const near = (a: { x: number; y: number }, b: { x: number; y: number }, reach: number) => Math.hypot(a.x - b.x, a.y - b.y) <= reach;
 
 /** A number for a conversation or an offer: as good as its name, and nothing to be read from it. Counting them
@@ -127,6 +138,13 @@ export function safeLook(look: unknown): Look {
     if (Number.isInteger(n) && (n as number) >= 0 && (n as number) < options.length) out[trait] = n as number;
   }
   return out;
+}
+
+/** Only what a reply may leave, each part whole and right. */
+function fits(leaves: Leaves, known: (told: number) => boolean) {
+  const { notes = [], bond = {}, told, ...more } = leaves;
+  return !Object.keys(more).length && writable(notes) && (told === undefined || known(told)) &&
+    Object.entries(bond).every(([part, by]) => MOVES.includes(part) && Number.isSafeInteger(by) && Math.abs(by) <= AT_ONCE);
 }
 
 export class World {
@@ -151,12 +169,12 @@ export class World {
    * storage it can't trust. */
   static open(store: Store, options: Options) {
     const world = new World(store, options), saved = store.load();
-    if (saved) world.#load(saved, options.expect);
+    if (saved) world.#load(world.#today(saved), options.expect);
     else {
       if (options.expect !== undefined) throw new Damaged('That world is not in this storage');
       const sim = new Simulation(), row = { id: options.ids(), schema: SCHEMA, revision: 1, data: split(sim.save(kept)).world };
       store.commit({ after: 0, world: row, people: [], receipts: [], erase: [] });
-      world.#start(sim, row.id, 1);
+      world.#start(sim, new Book(), row.id, 1);
       options.log?.({ type: 'created', world: row.id, revision: 1 });
     }
     return world;
@@ -233,8 +251,11 @@ export class World {
     return roomView(live.sim, live.here.in(room), { held: live.desk.held, asking }, room);
   }
 
-  /** What the staff and Doris remember of one employee. For the character rules, never a client. */
-  recall(key: string, permanent: boolean) { return this.#live?.sim.recall(internal(key, permanent)); }
+  /** What the staff and Doris remember of one employee. For tests and tools, never a client. */
+  recall(key: string, permanent: boolean): (ReturnType<Simulation['recall']> & { notes: readonly Note[] }) | undefined {
+    const live = this.#live, name = internal(key, permanent);
+    return live && { ...live.sim.recall(name), notes: live.book.of(name, live.day) };
+  }
 
   /** Save and stop. False if the last write failed: the previous one still holds. */
   close() {
@@ -242,6 +263,7 @@ export class World {
     this.#closed = true;
     try {
       if (!this.#live) return false;
+      this.#outside(this.#live, empty(), new Set());
       this.#commit(this.#live, new Set(), new Set());
       return true;
     } catch (e) {
@@ -252,16 +274,43 @@ export class World {
 
   // ---------- loading and storing ----------
 
-  #start(sim: Simulation, id: string, revision: number) {
+  #start(sim: Simulation, book: Book, id: string, revision: number) {
     this.#id = id;
     this.#ticker = new Ticker(); // resumes where it stopped: nothing to catch up
-    this.#live = { sim, here: new Presence(), revision, savedAt: sim.tick, acts: new Map(), receipts: [], desk: this.#desk(sim), changed: new Set(), rest: new Map(), asking: new Map(),
+    this.#live = { sim, here: new Presence(), revision, savedAt: sim.tick, acts: new Map(), receipts: [], desk: this.#desk(sim, book), book, day: 0, changed: new Set(), rest: new Map(), asking: new Map(),
       said: new Map(spoken(sim).map(({ id, line }) => [id, line])) };
   }
 
-  #desk(sim: Simulation): Desk {
-    const live = () => this.#live!;
+  /** An older world, in today's layout. All of it is checked, and a copy set aside, before anything is written. */
+  #today(saved: Saved): Saved {
+    const write = upgrade(saved), from = saved.world.schema;
+    if (!write) return saved;
+    Simulation.restore(join(saved, this.options.expect, from).checkpoint);
+    const copy = `schema-${from}.revision-${saved.world.revision}`;
+    this.store.aside(copy);
+    this.store.commit(write);
+    this.options.log?.({ type: 'upgraded', from, copy });
+    return this.store.load()!;
+  }
+
+  #desk(sim: Simulation, book: Book): Desk {
+    const live = () => this.#live!, vine = new Grapevine((sequence) => this.store.event(sequence));
     return new Desk({
+      about: ({ key }) => {
+        const { bond, last } = sim.recall(key), { day } = live();
+        return { day, notes: book.of(key, day), bond: Object.freeze(bond), news: vine.of(sim.overheard(), last) };
+      },
+      fits: (leaves) => {
+        const ok = !leaves || fits(leaves, (told) => !!vine.story(told));
+        if (!ok) this.options.log?.({ type: 'unfit' });
+        return ok;
+      },
+      // The turn itself makes this person's row one to store (`did`), in the same write.
+      keep: (p, { notes, bond, told }) => {
+        const story = told === undefined ? undefined : vine.story(told);
+        if (notes?.length) book.write(p.key, p.occupation, live().day, notes);
+        if (bond || story) sim.remember(p.key, bond ?? {}, story && { id: story.original, about: [story.first, story.second] });
+      },
       sim, rules: (this.options.rules ?? plain)(sim), next: () => numbered(this.options.ids()), alone: (p) => this.#alone(live(), p),
       free: (p, act) => { live().acts.get(p.key)?.delete(act); },
       did: (p, act) => this.#did(live(), p, live().changed, act, 'doris'),
@@ -269,9 +318,9 @@ export class World {
     });
   }
 
-  #load(saved: NonNullable<ReturnType<Store['load']>>, expected?: string) {
-    const sim = Simulation.restore(join(saved, expected));
-    this.#start(sim, saved.world.id, saved.world.revision);
+  #load(saved: Saved, expected?: string) {
+    const { checkpoint, notes } = join(saved, expected), sim = Simulation.restore(checkpoint);
+    this.#start(sim, new Book(notes), saved.world.id, saved.world.revision);
     this.options.log?.({ type: 'loaded', world: saved.world.id, revision: saved.world.revision });
     if (sim.movementReset) this.options.log?.({ type: 'movement-reset', why: sim.movementReset });
   }
@@ -297,7 +346,7 @@ export class World {
 
   #commit(live: Live, changed: Set<string>, erase: Set<string>, event?: EventRow) {
     const { sim } = live, revision = live.revision + 1, id = this.#id, receipts = live.receipts;
-    const rows = split(sim.save((key) => changed.has(key)));
+    const mine = (key: string) => changed.has(key), rows = split(sim.save(mine), live.book.save(mine));
     this.store.commit({
       after: live.revision, world: { id, schema: SCHEMA, revision, data: rows.world },
       people: [...rows.people].map(([key, data]) => ({ key, world: id, revision, data })),
@@ -349,6 +398,8 @@ export class World {
   #tick(live: Live, inputs: readonly { input: Input; at?: number }[], at: number): Output {
     const { sim, here } = live, mine = empty(), changed = live.changed = new Set<string>(), erase = new Set<string>();
     here.tick();
+    live.day = dayOf(at);
+    this.#outside(live, mine, changed);
     // Grace is kept on the steady clock, from arrival to arrival, however long either waited
     // for this pass: before each thing that came in, whoever had run out of time by then leaves.
     for (const { input, at: heard = this.#now } of inputs) {
@@ -381,6 +432,18 @@ export class World {
 
     if (event || changed.size || erase.size || sim.tick - live.savedAt >= SAVE_EVERY) this.#commit(live, changed, erase, event);
     return mine;
+  }
+
+  /** Whoever was erased from the storage by somebody else, before anything else happens: forgotten here as well, and
+   * for everybody else the world goes on. */
+  #outside(live: Live, out: Output, changed: Set<string>) {
+    const erased = this.store.erased();
+    if (!erased) return;
+    const { social, memory } = live.sim.save(kept);
+    const known = new Set([...social.visits.map(([key]) => key), ...memory.people.map(({ key }) => key), ...live.book.save(kept).map(([key]) => key),
+      ...live.acts.keys(), ...[...live.here.all].map(({ key }) => key)]);
+    for (const key of known) if (kept(key) && erased.has(key)) this.#forget(live, out, key, changed);
+    live.revision = erased.revision;
   }
 
   /** Approaches and conversations that have run out, or been walked away from, and whose turn it is with Doris. */
@@ -439,14 +502,9 @@ export class World {
   #apply(live: Live, out: Output, input: Input, changed: Set<string>, erase: Set<string>, utc: number, heard: number) {
     const { here, sim } = live;
     if (input.type === 'erase') {
-      const key = internal(input.key, true), p = here.get(key);
-      if (p) { this.#tell(out, p, { type: 'gone' }); this.#remove(live, out, p); }
-      sim.forget(key);
-      live.acts.delete(key);
-      changed.delete(key);
-      live.receipts = live.receipts.filter((r) => r.person !== key); // acts done earlier in this tick
+      const key = internal(input.key, true);
+      this.#forget(live, out, key, changed);
       erase.add(key);
-      out.erased.push(input.key);
       return;
     }
     if (input.type === 'written') { live.desk.written(input.conv, input.turn, input.pick); return; }
@@ -475,13 +533,26 @@ export class World {
     else this.#message(live, out, on, input.message, changed, erase);
   }
 
+  /** As if they had never been here: whoever is erased. */
+  #forget(live: Live, out: Output, key: string, changed: Set<string>) {
+    const p = live.here.get(key);
+    if (p) { this.#tell(out, p, { type: 'gone' }); this.#remove(live, out, p); }
+    live.sim.forget(key);
+    live.book.forget(key);
+    live.acts.delete(key);
+    changed.delete(key);
+    live.receipts = live.receipts.filter((r) => r.person !== key); // acts done earlier in this tick
+    out.erased.push(key.slice(2)); // by the name the server has for them
+  }
+
   /** Gone for good. A session employee is forgotten here; a permanent one is kept. */
   #remove(live: Live, out: Output, p: Person) {
     live.desk.gone(this.#teller(out), p, live.sim.tick, true);
     this.#leaveBe(live, p);
     live.here.remove(p);
     this.#tellRoom(live, out, { type: 'left', room: p.room, id: p.id });
-    if (!p.permanent) { live.sim.forget(p.key); live.acts.delete(p.key); }
+    live.book.left(p.key);
+    if (!p.permanent) { live.sim.forget(p.key); live.book.forget(p.key); live.acts.delete(p.key); }
   }
 
   /** Nobody else, staff included, within three tiles of Doris or of them. */

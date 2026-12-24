@@ -48,13 +48,15 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGPIPE']) process.on(sign
 
 export class Case {
   things = [];
-  async start({ data, port = 0, site = SITE, build = this.build ?? out } = {}) {
-    this.build = build;
+  async start({ data, port = 0, site = SITE, build = this.build ?? out, lines = this.lines ?? '/nowhere/lines.json' } = {}) {
+    this.build = build; this.lines = lines;
     this.dir ??= mkdtempSync(join(tmpdir(), 'world-page-')); this.data = data ?? join(this.dir, 'world.sqlite');
-    const child = this.child = spawn(process.execPath, [run, '--mock', '--port', String(port), '--data', this.data, '--site', site], { env: { ...process.env, WORLD_BUILD: build } }), log = this.log = []; servers.add(child); child.once('exit', () => servers.delete(child)); let text = '';
+    const child = this.child = spawn(process.execPath, [run, '--mock', '--port', String(port), '--data', this.data, '--site', site, '--lines', lines], { env: { ...process.env, WORLD_BUILD: build } }), log = this.log = []; servers.add(child); child.once('exit', () => servers.delete(child)); let text = '';
     this.port = await new Promise((ok, no) => { child.stdout.on('data', (d) => { text += d; const l = text.split('\n'); text = l.pop(); for (const x of l) { const e = JSON.parse(x); log.push(e); if (e.type === 'started') ok(e.port); } }); child.on('exit', (c) => no(new Error('server ended ' + c))); });
     return this;
   }
+  /** The command a person types to have somebody forgotten. */
+  async erase(who) { const c = spawn(process.execPath, [run, '--mock', '--erase', who, '--data', this.data], { env: { ...process.env, WORLD_BUILD: this.build } }); return new Promise((ok) => c.once('exit', ok)); }
   async kill(signal) { const ended = new Promise((ok) => this.child.once('exit', ok)); this.child.kill(signal); await ended; }
   /** A browser of its own, with its own line to the server. `block`: pictures that never load. */
   async open(as, { heard, size = DESK, line = {}, path = '', init, browser, context, block } = {}) {

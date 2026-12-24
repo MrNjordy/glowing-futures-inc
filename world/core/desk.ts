@@ -7,6 +7,8 @@ import type { PreparedReply } from '../../bunker/src/dorisMemory';
 import type { Simulation } from '../../bunker/src/simulation';
 import type { PrivateMessage, Refusal } from '../protocol';
 import { seconds } from './clock';
+import type { News } from './news';
+import type { Entry, Note } from './notes';
 import { GRACE, type Person } from './presence';
 
 export const IDLE = seconds(90);          // a conversation nobody is having
@@ -18,11 +20,29 @@ const STAY = 3.5;                         // and to go on, or keep a place
 const UNREAD = seconds(30);               // how long a last word is kept for a line that was lost
 const ENOUGH = 'I’ve rather enjoyed having you to myself. I’d better give somebody else a turn.';
 
+type Bond = Readonly<ReturnType<Simulation['recall']>['bond']>;
+/** What she goes by with one person. All of it is a copy, and there is no asking for anybody else's. */
+export type About = {
+  /** Today, in world days: what `first` and `last` in a note count in. */
+  readonly day: number;
+  readonly notes: readonly Note[];
+  readonly bond: Bond;
+  /** What she may pass on about the staff. The same for everyone, but for `told`. */
+  readonly news: readonly News[];
+};
 /** Whoever she's dealing with, as the character rules know them. `alone`: no other player or
  * staff within three tiles of either. */
-export type Listener = { readonly key: string; readonly permanent: boolean; readonly alone: boolean };
+export type Listener = { readonly key: string; readonly permanent: boolean; readonly alone: boolean } & About;
+/** What a reply leaves behind, once: stored in one go with that turn before anyone hears it. Not said, nothing left. */
+export type Leaves = {
+  readonly notes?: readonly Entry[];
+  /** By how much, 3 at most, each part by itself. Not attraction, nor how discreet they are: nothing here can show either yet. */
+  readonly bond?: Readonly<Partial<Record<Exclude<keyof Bond, 'attraction' | 'discretion'>, number>>>;
+  /** The `original` of the story it told, out of the `news` it was handed. */
+  readonly told?: number;
+};
 /** One complete written line. `last`: the conversation is over with it. */
-export type Option = { readonly act: string; readonly line: string; readonly last?: true };
+export type Option = { readonly act: string; readonly line: string; readonly last?: true; readonly leaves?: Leaves };
 export type Willing = { readonly how: 'yes' | 'later' | 'no'; readonly line: string };
 
 /** Who Doris is: world/character has the say. Nothing in here may change anything but `complete`. */
@@ -33,7 +53,7 @@ export interface Rules {
   duty(): boolean;
   /** What she may answer. Undefined: not yet. `fallback`: when the choice isn't one of them, or no longer allowed. */
   prepare(who: Listener, text: string): { options: readonly Option[]; fallback: Option } | undefined;
-  /** Looked at again as it is said, or said again. */
+  /** Looked at again as it is said, or said again, by who is near her then. */
   allowed(who: Listener, option: Option): boolean;
   /** It is being said: remember it, once. False: it can't be, so it isn't. */
   complete(who: Listener, option: Option): boolean;
@@ -60,14 +80,19 @@ export const plain = (sim: Simulation): Rules => {
   };
 };
 
-/** A question on its way to whoever picks the answer. Never logged, never kept. */
-export type Question = { conv: number; turn: number; text: string; options: readonly Option[] };
+/** A question on its way to whoever picks the answer. Never logged, never kept. What a line would leave isn't theirs to see. */
+export type Question = { conv: number; turn: number; text: string; options: readonly Omit<Option, 'leaves'>[] };
 export type Tell = (p: Person, message: PrivateMessage) => void;
 export type Around = {
   sim: Simulation; rules: Rules;
   /** A number never used before, for a conversation or an offer. Whoever gets it can't tell how many there were. */
   next(): number;
   alone(p: Person): boolean;
+  about(p: Person): About;
+  /** It can be stored as it is. */
+  fits(leaves?: Leaves): boolean;
+  /** With this very turn, for this very person. */
+  keep(p: Person, leaves: Leaves): void;
   /** The name of an act: free to be used again, or done and to be stored. */
   free(p: Person, act: string): void;
   did(p: Person, act: string): void;
@@ -257,14 +282,14 @@ export class Desk {
     const t = this.#talk, turn = t?.turn, { rules } = this.o;
     if (!t || turn?.state !== 'open' || t.person.conn === undefined) return;
     if (!turn.prepared && (turn.prepared = rules.prepare(this.#who(t.person), turn.text!))) {
-      if (this.o.ask) this.o.ask({ conv: t.conv, turn: turn.n, text: turn.text!, options: turn.prepared.options });
+      if (this.o.ask) this.o.ask({ conv: t.conv, turn: turn.n, text: turn.text!, options: turn.prepared.options.map(({ act, line, last }) => ({ act, line, ...(last && { last }) })) });
       else turn.due = tick + this.o.replyTicks;
       turn.text = undefined;
     }
     if (turn.due !== undefined && tick >= turn.due) turn.pick ??= 0;
     if (turn.pick === undefined) return;
     const who = this.#who(t.person), { options, fallback } = turn.prepared!, picked = options[turn.pick];
-    const option = [picked, fallback].find((x) => x && rules.allowed(who, x));
+    const option = [picked, fallback].find((x) => x && this.o.fits(x.leaves) && rules.allowed(who, x));
     turn.pick = turn.due = undefined;
     // Nothing she may say now: as good as no answer, and never a refusal.
     if (!option || !rules.complete(who, option)) { this.#giveUp(t); tell(t.person, { type: 'talk.stalled', conv: t.conv, turn: turn.n }); return; }
@@ -272,6 +297,7 @@ export class Desk {
     turn.prepared = undefined;
     t.activeAt = tick;
     t.answer = { turn: turn.n, act: turn.act, option, heard: false };
+    if (option.leaves) this.o.keep(t.person, option.leaves);
     this.o.did(t.person, turn.act);
     this.#reply(tell, t.person, t.conv, t.answer);
     if (option.last) this.#close(tell, 'no', tick);
@@ -283,7 +309,7 @@ export class Desk {
 
   // ---------- inside ----------
 
-  #who(p: Person): Listener { return { key: p.key, permanent: p.permanent, alone: this.o.alone(p) }; }
+  #who(p: Person): Listener { return { key: p.key, permanent: p.permanent, alone: this.o.alone(p), ...this.o.about(p) }; }
   #near(p: Person, reach: number) { const { position: d } = this.o.sim.doris; return d.room === p.room && gap(d, p) <= reach; }
   #beside(p: Person) { return !!this.#at && this.#at.room === p.room && gap(this.#at, p) <= STAY; }
   /** She's where she left them. */
