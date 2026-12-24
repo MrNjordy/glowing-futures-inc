@@ -35,6 +35,7 @@ const SHAPES: Record<string, Shape[]> = {
   'talk.heard': [{ seq: whole, conv: from0, turn: from0 }],
   'talk.end': [{ seq: whole, conv: whole }],
   bell: [{ seq: whole, visit: whole }],
+  surface: [{ seq: whole, visit: whole, open: flag }],
 };
 const fits = (m: Record<string, unknown>, shape: Shape) =>
   Object.keys(m).every((k) => k === 'type' || Object.prototype.hasOwnProperty.call(shape, k)) &&

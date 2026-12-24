@@ -1,13 +1,14 @@
 import Phaser from 'phaser';
 import type { Look, Npc, StaffId } from '../../../world/protocol';
 import type { BunkerScene } from '../BunkerScene';
-import { buildCast, DORIS, TURNS } from '../cast';
+import { buildCast, compose, DORIS, outline, PITCH, TURNS } from '../cast';
 import { canvas, KEEP } from '../draw';
 import { DIRS, type Dweller } from '../dweller';
 import { paceOf } from '../employee';
 import { iso } from '../iso';
 import { placeSpeech } from '../screen';
 import { shift } from '../shift';
+import { renderBy } from '../toon';
 import type { Outfit, Wardrobe } from './crew';
 import type { Layers } from './layers';
 import type { Desk } from './seam';
@@ -195,23 +196,46 @@ export class Colleague {
   destroy() { this.wardrobe.leave(this.outfit); }
 }
 
-const SHEET = 'shared-doris', W = 104, H = 184, COLUMNS = 19, ROWS = 11, FRAMES = 25;
-/** Doris's walk. If its picture never comes, she's put together from the ones she has at her desk. */
+const SHEET = 'shared-doris', STAND = 'shared-doris-stand', W = 104, H = 184, COLUMNS = 19, ROWS = 11, FRAMES = 25;
+const SOON = 1500;      // ms for her picture to come, before one is made here
+const BACK = { N: Math.PI, NE: 0.75 * Math.PI, NW: -0.75 * Math.PI } as Partial<Record<(typeof DIRS)[number], number>>;
+/** Doris's walk. Until its picture comes, if it ever does, she's put together here from what
+ * she's made of at her desk: a line that stalls must not make her invisible. */
 export class DorisSheet {
   private asked?: BunkerScene;
+  private from?: number;
   private failed = false;
+  private came?: number;
   private work?: Generator<void, void>;
+  constructor(private now: () => number = () => performance.now()) {}
+
+  /** The one to draw her with. */
+  key = SHEET;
 
   ready(scene: BunkerScene) {
-    if (scene.textures.exists(SHEET)) return true;
-    if (this.failed) { this.work ??= this.stand(scene); if (!this.work.next().done) return false; this.work = undefined; return scene.textures.exists(SHEET); }
-    if (this.asked === scene) return false;
-    this.asked = scene;
-    KEEP.add(SHEET);
-    scene.load.on('loaderror', (f: { key: string }) => { if (f.key === SHEET) this.failed = true; });
-    scene.load.spritesheet(SHEET, 'sprites/doris-walk.webp', { frameWidth: W, frameHeight: H });
-    scene.load.start();
-    return false;
+    const { textures } = scene, now = this.now();
+    if (textures.exists(SHEET)) {
+      this.key = SHEET; this.work = undefined;
+      // The one made here has done its work. (Not at once: something may still be drawn with it.)
+      if (textures.exists(STAND) && now - (this.came ??= now) > 1000) { KEEP.delete(STAND); textures.remove(STAND); }
+      return true;
+    }
+    if (this.asked !== scene && !this.failed) {
+      this.asked = scene; this.from ??= now;
+      KEEP.add(SHEET);
+      scene.load.on('loaderror', (f: { key: string }) => { if (f.key === SHEET) this.failed = true; });
+      scene.load.spritesheet(SHEET, 'sprites/doris-walk.webp', { frameWidth: W, frameHeight: H });
+      scene.load.start();
+      return textures.exists(STAND);
+    }
+    if (textures.exists(STAND)) { this.key = STAND; return true; }
+    if (!this.failed && now - this.from! < SOON) return false;
+    this.work ??= this.stand(scene);
+    if (!this.work.next().done) return false;
+    this.work = undefined;
+    if (!textures.exists(STAND)) return false;
+    this.key = STAND;
+    return true;
   }
   /** Drawn out of sight, a direction at a time, whatever room he goes to meanwhile. It becomes a
    * picture of the game only once it's whole: `ready` goes by that. */
@@ -219,19 +243,37 @@ export class DorisSheet {
     const { textures } = scene, b = yield* buildCast(scene, DORIS), k = 0.5 * W / 76, x = W / 2, feet = H * 236 / 268;
     const { c, ctx } = canvas(W * COLUMNS, H * ROWS), picture = (key: string) => textures.getFrame(key, 0).source.image as CanvasImageSource;
     const body = picture(b.bodyKey), head = picture(`${b.name}-head`), all = DIRS.length * FRAMES;
+    // At her desk nobody sees her back: that's drawn here, down to the belt. Skirt and shoes are the same from behind.
+    const skirt = b.bodyKey === 'doris-desk', belt = 59; // dots above the floor
+    const bw = 128, bh = 240, feetY = 232, backs: Partial<Record<string, [CanvasImageSource, CanvasImageSource]>> = {};
+    const still = { arms: 'rest', blink: false } as const, pic = (px: Uint8ClampedArray, w: number, h: number) => { const p = canvas(w, h); p.ctx.putImageData(new ImageData(px, w, h), 0, 0); return p.c; };
+    for (const dir of DIRS) {
+      const yaw = BACK[dir];
+      if (yaw === undefined) continue;
+      let back = yield* renderBy(compose(DORIS, 'body', still).filter((s) => !skirt || s.c[1] !== 28), yaw, bw, bh, feetY, PITCH);
+      if (!skirt) back = outline(back, bw, bh);
+      else for (let i = 0; i < back.length; i++) if (i % 4 !== 3) back[i] *= 0.86; /* as dark as her picture */ else if (i >= (feetY - belt) * bw * 4) back[i] = 0;
+      yield;
+      backs[dir] = [pic(back, bw, bh), pic(yield* renderBy(compose(DORIS, 'head', still), yaw, b.hw, b.hh, b.neckY, PITCH), b.hw, b.hh)];
+      yield;
+    }
     for (let i = 0; i < all; i++) {
-      const cx = (i % COLUMNS) * W, cy = Math.floor(i / COLUMNS) * H, dir = DIRS[Math.floor(i / FRAMES)], step = i % FRAMES;
+      const cx = (i % COLUMNS) * W, cy = Math.floor(i / COLUMNS) * H, dir = DIRS[Math.floor(i / FRAMES)], step = i % FRAMES, back = backs[dir];
       const lift = step ? 2 * Math.abs(Math.sin((step / 24) * Math.PI * 2)) : 0;
       const turn = dir.includes('W') ? 0 : dir.includes('E') ? TURNS.length - 1 : 3;
       const put = (from: CanvasImageSource, n: number, w: number, h: number, left: number, top: number) => ctx.drawImage(from, n * w, 0, w, h, cx + left, cy + top - lift, w * k, h * k);
       ctx.save(); ctx.beginPath(); ctx.rect(cx, cy, W, H); ctx.clip();
-      put(body, 0, b.bw, b.bh, x - (b.bw / 2) * k, feet - b.feetY * k);
-      put(head, turn * 2, b.hw, b.hh, x + (b.neck.x - b.bw / 2 - b.hw / 2) * k, feet - (b.feetY - b.neck.y + b.neckY) * k);
+      if (back) {
+        if (skirt) { const from = b.feetY - belt - 2, h = b.bh - from; ctx.drawImage(body, 0, from, b.bw, h, cx + x - (b.bw / 2) * k, cy + feet - (b.feetY - from) * k - lift, b.bw * k, h * k); }
+        put(back[0], 0, bw, bh, x - (bw / 2) * k, feet - feetY * k);
+      } else put(body, 0, b.bw, b.bh, x - (b.bw / 2) * k, feet - b.feetY * k);
+      put(back ? back[1] : head, back ? 0 : turn * 2, b.hw, b.hh, x + (b.neck.x - b.bw / 2 - b.hw / 2) * k, feet - (b.feetY - b.neck.y + b.neckY) * k);
       ctx.restore();
       if (step === FRAMES - 1) yield;
     }
-    if (textures.exists(SHEET)) return;
-    const tex = textures.addCanvas(SHEET, c)!; // (and to the graphics card, all of it)
+    if (textures.exists(STAND) || textures.exists(SHEET)) return;
+    KEEP.add(STAND);
+    const tex = textures.addCanvas(STAND, c)!; // (and to the graphics card, all of it)
     for (let i = 0; i < all; i++) tex.add(i, 0, (i % COLUMNS) * W, Math.floor(i / COLUMNS) * H, W, H);
   }
 }
@@ -248,8 +290,8 @@ export class Walker {
   private wanted = 0;
   private readonly entry;
 
-  constructor(private scene: BunkerScene, private session: Session) {
-    const sprite = this.sprite = scene.add.sprite(0, 0, SHEET, 0).setOrigin(0.5, 236 / 268).setScale(76 / 104, 134 / 184).setPipeline('Light2D');
+  constructor(private scene: BunkerScene, private session: Session, key: string) {
+    const sprite = this.sprite = scene.add.sprite(0, 0, key, 0).setOrigin(0.5, 236 / 268).setScale(76 / 104, 134 / 184).setPipeline('Light2D');
     this.shadow = scene.add.image(0, 0, 'glow').setTint(0x100b08).setAlpha(0.72).setScale(0.22, 0.105).setDepth(-8400);
     scene.flat(this.sprite); scene.flat(this.shadow);
     this.bubble = new Bubble(scene);
@@ -290,13 +332,14 @@ export class Walker {
   }
   hide() { this.at = undefined; this.going = undefined; this.wanted = 0; this.sprite.setVisible(false); this.shadow.setVisible(false); this.bubble.hide(); }
 
-  show(w: Shown, line: string, me: Point) {
+  show(w: Shown, line: string, me: Point, layers: Layers, key: string) {
     const { scene } = this, s = iso(w.x, w.y);
     this.far = w.moving ? this.far + (this.at ? Math.hypot(w.x - this.at.x, w.y - this.at.y) : 0) : 0;
     this.at = { x: w.x, y: w.y };
     // Behind the desk, as far as src/doris.ts has it, she's drawn behind all of it.
     const behind = scene.room.id === 'lobby' && w.x > 1.8 && w.x < 3.6 && w.y > 6.6;
-    this.sprite.setVisible(true).setPosition(s.x, s.y).setDepth(behind ? 10.5 : w.x + w.y)
+    if (this.sprite.texture.key !== key) this.sprite.setTexture(key, 0); // (the real one has come)
+    this.sprite.setVisible(true).setPosition(s.x, s.y).setDepth(layers.take(behind ? 10.5 : w.x + w.y))
       .setFrame(DIRS.indexOf(w.facing) * FRAMES + (w.moving ? 1 + (Math.floor(this.far * 16) % 24) : 0));
     this.shadow.setVisible(true).setPosition(s.x, s.y);
     this.meet(me);

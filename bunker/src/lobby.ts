@@ -734,6 +734,12 @@ export class LobbyDoor {
   }
 
   toggle() { this.opening = !this.opening; }
+  private told = false;
+  /** In the shared bunker: as the world has it. Coming in, it's found as it is. */
+  follow(open: boolean | undefined) {
+    if (open !== undefined) { this.opening = open; if (!this.told) this.open = open ? 1 : 0; }
+    this.told = open !== undefined;
+  }
   get moving() { return this.opening ? this.open < 1 : this.open > 0; }
   /** Where along the wall its centre is now (eased: it gathers speed, then settles). */
   get gx() { const t = this.open; return DOOR.x + DOOR.travel * t * t * (3 - 2 * t); }
@@ -790,7 +796,8 @@ export class Lobby implements RoomContent {
 
   static preload(scene: Phaser.Scene) {
     preloadDoris(scene);
-    if (useEmployee && !new URLSearchParams(location.search).has('quiet') && !scene.textures.exists(walkKey)) {
+    // (In the shared bunker src/net/cast.ts asks for it, and no room waits for it.)
+    if (!shared && useEmployee && !new URLSearchParams(location.search).has('quiet') && !scene.textures.exists(walkKey)) {
       scene.load.spritesheet(walkKey, 'sprites/doris-walk.webp', { frameWidth: 104, frameHeight: 184, endFrame: 199 });
     }
     scene.load.image('lobbyLogo', logoUrl);
@@ -999,7 +1006,7 @@ export class Lobby implements RoomContent {
       name: 'Surface door', kind: 'object', shapes: [door.img], reach: 1.9,
       spot: () => ({ x: door.gx, y: 1.3 }),
       prompt: () => (door.opening ? 'E · Close door' : 'E · Open door'),
-      use: () => door.toggle(),
+      use: () => (shared ? shared.openSurface(!door.opening) : door.toggle()),
       version: () => Math.round(door.gx * 6),
     });
   }
@@ -1134,6 +1141,7 @@ export class Lobby implements RoomContent {
   }
 
   update(dt: number, time: number, me: { x: number; y: number }) {
+    if (shared) this.door.follow(shared.surface);
     this.scene.crew.surfaceOpen = this.door.opening;
     if (this.tree) {
       const p = iso(me.x, me.y), tree = this.tree;

@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 import { Case, DESK, inside, PHONE, SITE, sleep, state, watch } from './browsers.mjs';
 import { load } from './harness-more.mjs';
 
-const spots = load('world/core/spots.js'), { ONLY: only, SHOTS } = process.env;
+const spots = load('world/core/spots.js'), { FURNITURE } = load('world/core/furniture.js'), { ONLY: only, SHOTS } = process.env;
 const until = async (f, what, ms = 12_000) => { for (const end = Date.now() + ms; ;) { const v = await f(); if (v) return v; assert.ok(Date.now() < end, 'never: ' + what); await sleep(50); } };
 const map = async (p, name) => { await p.click('#map-btn'); await p.click(`#map-view button.place:has-text("${name}")`); };
 const ride = async (p, n) => { await p.evaluate(() => window.__bunker.interact.list.find((e) => e.name === 'Elevator').use()); await p.waitForSelector('#lift:not([hidden])'); await p.evaluate((n) => [...document.querySelectorAll('#lift .btn')].find((b) => b.querySelector('i').textContent === n).click(), n); };
@@ -30,21 +30,23 @@ describe('two people, not one', { concurrency: 3, skip: !SITE && 'set WORLD_SITE
     await Promise.all([ride(a, '1'), ride(b, '1')]); await apart(a, b, 'mine', name + '-lift'); for (const p of [a, b]) assert.deepEqual(p.errors, []);
   });
 
-  about('on the very same spot: one whole person in front of the other, and I am in front of whoever is on mine', async (c) => {
+  about('on the very same spot: two whole people beside each other on both screens, though the world has them on it', async (c) => {
     const [a, b] = await Promise.all([c.open('alice'), c.open('bob')]); await Promise.all([inside(a), inside(b)]); await Promise.all([go(a, 12, 8), go(b, 12, 8)]); await sleep(500);
     for (const p of [a, b]) await p.evaluate(() => window.__bunker.place({ x: 12, y: 8 })); await sleep(900); const [s, t] = [await state(a), await state(b)]; assert.ok(Math.hypot(s.at.x - t.at.x, s.at.y - t.at.y) < 0.001, JSON.stringify([s.at, t.at]));
-    for (const p of [a, b]) for (let i = 0; i < 20; i++) { const { me, them } = await whole(p); assert.ok(them[0][1] < me[0], JSON.stringify([me, them])); await sleep(30); }
+    for (const p of [a, b]) for (let i = 0; i < 20; i++) { await whole(p); const far = await p.evaluate(() => { const s = window.__bunker, [g] = s.crew.guests.values(); return [Math.hypot(g.drawn.x - s.here.x, g.drawn.y - s.here.y), Math.hypot(g.at.x - s.here.x, g.at.y - s.here.y)]; }); assert.ok(far[0] > 0.65 && far[1] < 0.01, JSON.stringify(far)); await sleep(30); }
     if (SHOTS) for (const [p, n] of [[a, 'a'], [b, 'b']]) await p.screenshot({ path: `${SHOTS}/spots-same-${n}.png` });
     // Past each other, very close, for a while: at no moment one between the body and the head of the other.
     const bad = (p) => p.evaluate(() => new Promise((ok) => { const g = window.__world.game, s = window.__bunker; let n = 0, wrong = 0; const look = () => { const m = s.roomDweller.sprites.map((q) => q.depth), o = [...s.crew.guests.values()][0]?.actor?.sprites.map((q) => q.depth); if (o && !(Math.min(...m) > Math.max(...o) || Math.min(...o) > Math.max(...m))) wrong++; if (++n === 240) { g.events.off('postrender', look); ok(wrong); } }; g.events.on('postrender', look); }));
     const walks = async () => { for (const [x, y] of [[13, 7], [12, 8], [11, 9], [12, 8]]) { await a.evaluate(([x, y]) => window.__bunker.walkTo({ x, y }), [x, y]); await sleep(900); } }; const [m, n] = await Promise.all([bad(a), bad(b), walks()]); assert.deepEqual([m, n], [0, 0]); for (const p of [a, b]) assert.deepEqual(p.errors, []);
   });
 
-  about('every spot of every room: clear of the furniture, out of the doorways, and a way to walk from it', async (c) => {
-    const a = await c.open('alice'); await inside(a); const wrong = [];
+  about('every spot of every room: clear of the furniture, out of the doorways, and a way to walk from it; and the furniture is what the world thinks it is', async (c) => {
+    const a = await c.open('alice'); await inside(a); const wrong = [], moved = [];
     for (const id of Object.keys(spots.SPOTS).sort((x) => (x === 'lobby' ? -1 : 0))) {
       if ((await state(a)).room !== id) { await sleep(2100); await a.evaluate((id) => { history.replaceState({ room: id }, '', id === 'lobby' ? location.pathname : '?room=' + id); window.dispatchEvent(new PopStateEvent('popstate', { state: { room: id } })); }, id); await inside(a, id, 15_000); await sleep(500); }
+      const real = await a.evaluate(() => { const s = window.__bunker, d = s.content?.door?.solid, r = (v) => Math.round(v * 1000) / 1000; return s.solids.filter((q) => q !== d).map((q) => [r(q.x0), r(q.y0), r(q.x1), r(q.y1)]); });
+      if (JSON.stringify(real) !== JSON.stringify(FURNITURE[id])) moved.push(`${id}: ${JSON.stringify(real)}`);
       for (const [what, l] of [['spot', spots.SPOTS[id]], ['out of the elevator', spots.OUT[id]]]) if (l) wrong.push(...(await a.evaluate((l) => { const s = window.__bunker; return l.filter(([x, y]) => s.doorway(x, y) || s.collides(x, y) || !s.segmentFree(l[0][0], l[0][1], x, y)); }, l)).map((p) => `${id}, ${what} ${p}`));
-    } assert.deepEqual(wrong, [], 'something stands there now: change world/core/spots.ts'); assert.deepEqual(a.errors, []);
+    } assert.deepEqual(moved, [], 'the furniture has moved: this is how world/core/furniture.ts should have it'); assert.deepEqual(wrong, [], 'something stands there now: change world/core/spots.ts'); assert.deepEqual(a.errors, []);
   });
 });

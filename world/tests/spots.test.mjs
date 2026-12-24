@@ -46,6 +46,12 @@ test('a place is kept for somebody whose line has gone, and he comes back to it'
   const bob = b.person('bob').join(); apart([ann, bob], 'while he is away'); ann.resume(); assert.deepEqual(at(ann), was); apart([ann, bob], 'when he is back');
 });
 
+test('sixteen all round the usual spot, each a little off the listed ones: the next still has room', () => {
+  const b = bench(), all = crowd(b, MOST - 1), taken = spots.SPOTS.lobby; b.run(200);
+  all.forEach((p, i) => { p.walk(taken[i][0] + 0.3, taken[i][1] + 0.12); }); const last = b.person('last').join(), far = Math.min(...all.map((p) => Math.hypot(p.x - last.x, p.y - last.y)));
+  assert.ok(far >= NEAR, `${far}`); assert.ok(presence.standable('lobby', last)); assert.ok(Math.hypot(last.x - 10, last.y - 9.1) < 5, 'not at the other end of the room');
+});
+
 test('through a doorway nothing has changed: he goes on from where he was', () => {
   const b = bench(), link = rooms.linksOf('lobby').find((l) => l.to === 'west'), stand = rooms.atDoor(ROOMS.lobby, link.door, -0.4), out = rooms.atDoor(ROOMS.lobby, link.door, 0.2), all = crowd(b, 2), seen = [];
   for (const p of all) { p.walk(stand.x, stand.y); p.walk(out.x, out.y); p.ask({ type: 'door', to: 'west', visit: p.visit }); assert.equal(p.room, 'west'); seen.push(at(p)); }
@@ -55,7 +61,8 @@ test('through a doorway nothing has changed: he goes on from where he was', () =
 test('the list: one for everybody, the usual one first, on the floor and apart; more people than that still get in', () => {
   for (const id of Object.keys(ROOMS).filter((r) => presence.onTheMap(r))) { const l = spots.SPOTS[id]; assert.ok(l, `${id} is on the map, but has no spots in world/core/spots.ts`); assert.deepEqual(l[0], [ROOMS[id].spawn.x, ROOMS[id].spawn.y], `${id}: its spawn has moved: look the spots up again`); assert.equal(l.length, MOST); apart(l.map(([x, y]) => ({ room: id, x, y })), id); }
   for (const id of Object.keys(ROOMS).filter((r) => ROOMS[r].elevator)) { const l = spots.OUT[id]; assert.deepEqual(l[0], [ROOMS[id].elevator.at, 1.15]); assert.equal(l.length, MOST); apart(l.map(([x, y]) => ({ room: id, x, y })), id); }
-  const full = spots.SPOTS.lobby.map(([x, y]) => ({ x, y })), next = spots.inRoom('lobby', full); assert.ok(full.some((p) => p.x === next.x && p.y === next.y));
+  // All sixteen spots taken, and more people than that: beside them, on the floor, and nobody on anybody.
+  for (const id of Object.keys(ROOMS).filter((r) => presence.onTheMap(r))) { const full = spots.SPOTS[id].map(([x, y]) => ({ room: id, x, y })); for (let i = 0; i < 4; i++) full.push({ room: id, ...spots.inRoom(id, full) }); apart(full, id + ', full'); }
 });
 
 // ---------- one in front of the other (bunker/src/net/layers.ts) ----------

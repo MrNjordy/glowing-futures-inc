@@ -45,6 +45,9 @@ export interface Shared {
   /** Which line they are on, never the same again once it has gone; 0 while there is none. */
   readonly line: number;
   readonly desk: Desk;
+  /** The Lobby's door to the surface, the same for everybody. Undefined: the world hasn't said. */
+  readonly surface: boolean | undefined;
+  openSurface(open: boolean): void;
   /** This player's time with Doris: the one there is, on the server. Never src/dorisConversation.ts. */
   readonly doris: Talk;
   /** The conversation just granted, for the panel (src/dorisChat.ts). Undefined: there is none. */

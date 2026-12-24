@@ -71,25 +71,34 @@ describe('on the tick of a frame', () => {
 });
 
 describe('Doris\'s walk without its picture', () => {
+  const STAND = 'shared-doris-stand';
   const req = createRequire(new URL('../../bunker/package.json', import.meta.url)), { buildSync } = createRequire(req.resolve('vite'))('esbuild'), src = fileURLToPath(new URL('../../bunker/src/net', import.meta.url));
   const [out] = buildSync({ stdin: { contents: "export { DorisSheet } from './cast'; export { KEEP } from '../draw';", resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'neutral', external: ['phaser'], define: { __LOCAL_PACK__: 'false' }, logLevel: 'silent' }).outputFiles;
   const ctx = () => new Proxy({ drawn: [] }, { get: (t, k) => (k === 'drawn' ? t.drawn : k === 'drawImage' ? (...a) => t.drawn.push(a) : () => ({ addColorStop() {} })), set: () => true });
   const deep = new Proxy(class {}, { get: (t, k) => (k === 'prototype' ? t.prototype : k === Symbol.toPrimitive ? () => 0 : deep) }); // Phaser, for the files that only name it
   const document = { createElement: () => { const c = ctx(); return { getContext: () => c, width: 0, height: 0 }; } };
-  const load = () => { const m = { exports: {} }; new Function('module', 'exports', 'require', 'document', 'location', 'window', 'localStorage', 'innerWidth', 'devicePixelRatio', 'CanvasRenderingContext2D', 'navigator', 'matchMedia', out.text)(m, m.exports, () => deep, document, { search: '', pathname: '/' }, {}, { getItem: () => null }, 1280, 1, class {}, {}, () => ({ matches: false, addEventListener() {} })); return m.exports; };
+  const load = () => { const m = { exports: {} }; new Function('module', 'exports', 'require', 'document', 'location', 'window', 'localStorage', 'innerWidth', 'devicePixelRatio', 'CanvasRenderingContext2D', 'navigator', 'matchMedia', 'ImageData', out.text)(m, m.exports, () => deep, document, { search: '', pathname: '/' }, {}, { getItem: () => null }, 1280, 1, class {}, {}, () => ({ matches: false, addEventListener() {} }), class {}); return m.exports; };
   /** The game's pictures, kept from the moment they're added, as Phaser does. */
-  const pictures = () => { const list = new Map([['doris-desk', {}], ['doris-head', {}]]), t = { list, exists: (k) => list.has(k), getFrame: (k) => ({ source: { image: k } }),
+  const pictures = () => { const list = new Map([['doris-desk', {}], ['doris-head', {}]]), t = { list, exists: (k) => list.has(k), remove: (k) => list.delete(k), getFrame: (k) => ({ source: { image: k } }),
     addCanvas: (k, c) => { assert.ok(!list.has(k)); const x = { canvas: c, context: c.getContext(), refresh() {}, frames: new Map(), atOnce: c.getContext().drawn.length, add: (n, _s, x0, y0, w, h) => x.frames.set(n, [x0, y0, w, h]) }; list.set(k, x); return x; } }; t.createCanvas = (k, w, h) => { const c = Object.assign(document.createElement(), { width: w, height: h }); return t.addCanvas(k, c); }; return t; };
   const room = (textures) => { const heard = {}; return { textures, heard, load: { on: (e, f) => { heard[e] = f; }, spritesheet() {}, start() {} } }; };
 
   test('ready only once all 200 pictures are drawn and named, though he changes room on the way', () => {
-    const { DorisSheet, KEEP } = load(), t = pictures(), rooms = [room(t), room(t)], s = new DorisSheet(); assert.equal(s.ready(rooms[0]), false); rooms[0].heard.loaderror({ key: 'something-else' }); assert.equal(s.ready(rooms[0]), false); assert.equal(s.ready(rooms[0]), false);
-    rooms[0].heard.loaderror({ key: 'shared-doris' }); let polls = 0; while (!s.ready(rooms[polls > 2 ? 1 : 0])) { assert.ok(!t.exists('shared-doris'), 'nobody sees it half done'); assert.ok(++polls < 100); }
-    const x = t.list.get('shared-doris'); assert.ok(polls >= 5, 'a little at a time'); assert.equal(x.frames.size, 200); assert.equal(x.atOnce, 400, 'body and head, all drawn before the game has it'); assert.equal(new Set([...x.frames.values()].map(String)).size, 200); assert.deepEqual(x.frames.get(199), [199 % 19 * 104, 10 * 184, 104, 184]); assert.ok(KEEP.has('shared-doris'), 'kept when a room goes');
-    assert.equal(s.ready(rooms[1]), true); assert.equal(t.list.get('shared-doris'), x, 'made once');
+    const { DorisSheet, KEEP } = load(), t = pictures(), rooms = [room(t), room(t)], s = new DorisSheet(() => 0); assert.equal(s.ready(rooms[0]), false); rooms[0].heard.loaderror({ key: 'something-else' }); assert.equal(s.ready(rooms[0]), false); assert.equal(s.ready(rooms[0]), false);
+    rooms[0].heard.loaderror({ key: 'shared-doris' }); let polls = 0; while (!s.ready(rooms[polls > 2 ? 1 : 0])) { assert.ok(!t.exists(STAND), 'nobody sees it half done'); assert.ok(++polls < 100); }
+    const x = t.list.get(STAND); assert.equal(s.key, STAND); assert.ok(polls >= 5, 'a little at a time'); assert.equal(x.frames.size, 200); assert.equal(x.atOnce, 475, 'body and head, and a skirt for the back, all drawn before the game has it'); assert.equal(new Set([...x.frames.values()].map(String)).size, 200); assert.deepEqual(x.frames.get(199), [199 % 19 * 104, 10 * 184, 104, 184]); assert.ok(KEEP.has(STAND), 'kept when a room goes');
+    assert.equal(s.ready(rooms[1]), true); assert.equal(t.list.get(STAND), x, 'made once');
   });
 
   test('a picture that does come is used as it is; a room left before it came asks again', () => {
-    const { DorisSheet } = load(), t = pictures(), [a, b] = [room(t), room(t)], s = new DorisSheet(); s.ready(a); s.ready(b); assert.ok(b.heard.loaderror); t.list.set('shared-doris', { its: 'own' }); assert.equal(s.ready(b), true); assert.deepEqual(t.list.get('shared-doris'), { its: 'own' });
+    const { DorisSheet } = load(), t = pictures(), [a, b] = [room(t), room(t)], s = new DorisSheet(() => 0); s.ready(a); s.ready(b); assert.ok(b.heard.loaderror); t.list.set('shared-doris', { its: 'own' }); assert.equal(s.ready(b), true); assert.equal(s.key, 'shared-doris'); assert.deepEqual(t.list.get('shared-doris'), { its: 'own' }); assert.ok(!t.exists(STAND));
+  });
+
+  test('a picture that stalls: she is made here soon after, a little each picture, and the real one takes over when it comes', () => {
+    const { DorisSheet, KEEP } = load(), t = pictures(), a = room(t); let now = 0; const s = new DorisSheet(() => now);
+    while (!s.ready(a)) { now += 16; assert.ok(now < 5000, 'unseen for too long'); } assert.ok(now > 1400, 'the real one gets a moment first'); assert.equal(s.key, STAND);
+    t.list.set('shared-doris', {}); assert.equal(s.ready(a), true); assert.equal(s.key, 'shared-doris'); assert.ok(t.exists(STAND), 'not gone from under anything still drawn'); now += 1100; s.ready(a); assert.ok(!t.exists(STAND)); assert.ok(!KEEP.has(STAND));
+    // It comes halfway through the making: nothing is made.
+    const u = pictures(), r = room(u); now = 0; const q = new DorisSheet(() => now); q.ready(r); now = 1600; for (let i = 0; i < 4; i++) q.ready(r); u.list.set('shared-doris', {}); for (let i = 0; i < 60; i++) { now += 16; assert.equal(q.ready(r), true); } assert.ok(!u.exists(STAND));
   });
 });

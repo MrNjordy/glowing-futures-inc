@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { count, load, LOOK, rooms, UTC, World } from './harness-more.mjs';
+import { route } from './route.mjs';
 
 export const { Gateway, LIMITS } = load('world/server/gateway.js');
 export const { MockTickets } = load('world/server/tickets.js');
@@ -67,7 +68,8 @@ export class Tab extends Picture {
   post(m) { return this.raw({ seq: ++this.seq, visit: this.visit, ...m }); }
   ask(m) { this.post(m); this.hall.pass(); return this.answer(this.seq); }
   move(x, y, moving = false) { this.x = x; this.y = y; return this.post({ type: 'move', x, y, facing: 'S', moving }); }
-  walk(x, y) { for (;;) { const dx = x - this.x, dy = y - this.y, d = Math.hypot(dx, dy); if (d < 1e-9) return this; const s = Math.min(d, 0.65); this.move(this.x + dx * s / d, this.y + dy * s / d, s < d); this.hall.run(200); assert.notEqual(this.answer(this.seq)?.type, 'refused'); } }
+  walk(x, y) { for (const c of route(this.room, { x: this.x, y: this.y }, { x, y })) this.straight(c.x, c.y); return this; }
+  straight(x, y) { for (;;) { const dx = x - this.x, dy = y - this.y, d = Math.hypot(dx, dy); if (d < 1e-9) return this; const s = Math.min(d, 0.65); this.move(this.x + dx * s / d, this.y + dy * s / d, s < d); this.hall.run(200); assert.notEqual(this.answer(this.seq)?.type, 'refused'); } }
   drop() { this.line.lost(); this.wire = undefined; return this; }
   /** The picture is exactly what the world shows. */
   matches() {

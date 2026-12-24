@@ -24,6 +24,7 @@ const SAVE_EVERY = seconds(60);
 const APPROACH = seconds(1);                   // as long as the simulation lets anyone hold a colleague
 const REST = seconds(5);                       // and then they are left to get on
 const REACH = { staff: 1.85, doris: ASKING, approach: 3, bell: 1.85 }; // tiles, half a tile more than on screen
+const DOOR = { from: 10, to: 13.35, y: 1.3, reach: 2.4, rest: seconds(1) }; // to the surface: where it rolls (bunker/src/lobby.ts), and as long between two turns of it
 const BELL = { x: 4.9, y: 9.15 };              // on the reception desk (bunker/src/reception.ts)
 const TRY_AGAIN = 1000;                        // ms between tries while storage is unreachable
 const LONGEST = 180;                           // characters in one turn with Doris
@@ -107,6 +108,8 @@ type Live = {
   /** Employees this tick changed, for `Desk`. */
   changed: Set<string>;
   rest: Map<Npc, number>;
+  /** The door to the surface. Not stored: a restart finds it shut. */
+  surface: { open: boolean; at: number };
   asking: Map<Npc, Person>;
   said: Map<Npc, string>;
 };
@@ -232,9 +235,9 @@ export class World {
   }
 
   /** The same, as frames show it. */
-  frame(room: string): { tick: number; actors: FrameActor[] } | undefined {
+  frame(room: string): { tick: number; actors: FrameActor[]; surface: boolean } | undefined {
     const live = this.#live;
-    return live && { tick: live.sim.tick, actors: framed(live.sim, this.#view(live, room)) };
+    return live && { tick: live.sim.tick, actors: framed(live.sim, this.#view(live, room)), surface: room === 'lobby' && live.surface.open };
   }
 
   /** Where a connection's employee is, and how far the world has got with what they sent. */
@@ -277,7 +280,7 @@ export class World {
   #start(sim: Simulation, book: Book, id: string, revision: number) {
     this.#id = id;
     this.#ticker = new Ticker(); // resumes where it stopped: nothing to catch up
-    this.#live = { sim, here: new Presence(), revision, savedAt: sim.tick, acts: new Map(), receipts: [], desk: this.#desk(sim, book), book, day: 0, changed: new Set(), rest: new Map(), asking: new Map(),
+    this.#live = { sim, here: new Presence(), revision, savedAt: sim.tick, acts: new Map(), receipts: [], desk: this.#desk(sim, book), book, day: 0, changed: new Set(), rest: new Map(), surface: { open: false, at: -Infinity }, asking: new Map(),
       said: new Map(spoken(sim).map(({ id, line }) => [id, line])) };
   }
 
@@ -412,7 +415,7 @@ export class World {
 
     const visitors: Visitor[] = [...here.all].map(({ key, room, x, y, approach, conn }) =>
       ({ key, room, x, y, approaching: approach?.npc, away: conn === undefined ? true : undefined }));
-    const result = sim.step({ visitors, listener: live.desk.listener?.key });
+    const result = sim.step({ visitors, listener: live.desk.listener?.key, surfaceOpen: live.surface.open });
 
     // Collected after every tick: an emote lasts one, and a pass runs several.
     for (const r of sim.community.residents) if (r.emote && !r.route.riding && EMOTES.includes(r.emote))
@@ -451,6 +454,7 @@ export class World {
     const { sim, here } = live;
     for (const p of here.all) if (p.approach && (sim.tick >= p.approach.until || !this.#within(live, p, p.approach.npc, REACH.approach + 1)))
       this.#leaveBe(live, p);
+    if (live.surface.open && !here.in('lobby').length) live.surface = { open: false, at: sim.tick }; // nobody left to shut it
     live.desk.upkeep(this.#teller(out), sim.tick);
   }
 
@@ -574,11 +578,11 @@ export class World {
   }
 
   /** Into another room, by a door or from the map. What was going on in this one is over. */
-  #go(live: Live, out: Output, p: Person, room: Person['room'], at: { x: number; y: number }, seq: number) {
+  #go(live: Live, out: Output, p: Person, room: Person['room'], at: { x: number; y: number }, seq: number, walking = false) {
     live.desk.gone(this.#teller(out), p, live.sim.tick, false);
     this.#leaveBe(live, p);
     this.#tellRoom(live, out, { type: 'left', room: p.room, id: p.id }, p);
-    live.here.arrive(p, this.options.ids(), room, at);
+    live.here.arrive(p, this.options.ids(), room, at, walking);
     this.#tellRoom(live, out, { type: 'joined', room, id: p.id }, p);
     this.#place(out, p, seq);
   }
@@ -600,7 +604,7 @@ export class World {
     const act = 'act' in m ? m.act : undefined;
     if (act !== undefined && (typeof act !== 'string' || !ACT.test(act))) return 'invalid';
     // Everything that happens in a room is for this visit only.
-    if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'talk.leave' || m.type === 'bell') && m.visit !== p.visit) return 'elsewhere';
+    if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'talk.leave' || m.type === 'bell' || m.type === 'surface') && m.visit !== p.visit) return 'elsewhere';
     switch (m.type) {
       case 'move':
         if (m.visit !== p.visit) return 'elsewhere';
@@ -616,10 +620,9 @@ export class World {
         if (p.placedIn === this.#passes) return 'too-fast';
         // The step that led to this door wasn't accepted, so neither is the door.
         if (m.after !== undefined && m.after !== p.moved) return 'too-far';
-        const way = through(p.room, m.to, p), { moving } = p;
+        const way = through(p.room, m.to, p);
         if (typeof way === 'string') return way;
-        this.#go(live, out, p, way.room, way.at, m.seq);
-        p.moving = moving; // still walking
+        this.#go(live, out, p, way.room, way.at, m.seq, true);
         return;
       }
       case 'travel': {
@@ -683,6 +686,14 @@ export class World {
         const rung = desk.held ? 'busy' : sim.ring();
         if (rung === 'busy') return 'busy';
         this.#tell(out, p, { type: 'bell', seq: m.seq, called: rung === 'called' });
+        return;
+      }
+      case 'surface': {
+        if (typeof m.open !== 'boolean') return 'invalid';
+        if (p.room !== 'lobby' || !near(p, { x: Math.max(DOOR.from, Math.min(DOOR.to, p.x)), y: DOOR.y }, DOOR.reach)) return 'too-far';
+        if (m.open === live.surface.open) return; // two at once, both for the same: it's done
+        if (sim.tick - live.surface.at < DOOR.rest) return 'busy';
+        live.surface = { open: m.open, at: sim.tick };
         return;
       }
       default: return 'invalid';

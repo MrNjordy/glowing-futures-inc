@@ -8,6 +8,7 @@ import { ROOMS, roomFromUrl, type RoomId } from '../rooms';
 import { setupScreen } from '../screen';
 import { setupShaders, setupSharpness } from '../sharp';
 import { setupSound } from '../sound';
+import { setupSpare } from '../spare';
 import { setupSpeed } from '../speed';
 import { setupTouch } from '../touch';
 import { startWorld } from '../world';
@@ -16,6 +17,7 @@ import { SharedCrew, Wardrobe, employee } from './crew';
 import { share, type Place } from './seam';
 import { Session, type Wire } from './session';
 import { setupSign } from './sign';
+import { firstOf } from './ticket';
 import { Timeline } from './timeline';
 
 // The shared bunker's page: like src/main.ts, but the world on the server says who is where.
@@ -44,11 +46,11 @@ async function thisTab(): Promise<Kept> {
   return { tab };
 }
 
-async function ticket() {
-  const r = await fetch('/ticket', { method: 'POST', body: JSON.stringify(as ? { as } : {}), signal: AbortSignal.timeout(5000) });
+const ticket = () => firstOf(async (signal) => {
+  const r = await fetch('/ticket', { method: 'POST', body: JSON.stringify(as ? { as } : {}), signal });
   if (!r.ok) throw new Error(`No ticket: ${r.status}`);
   return ((await r.json()) as { ticket: string }).ticket;
-}
+}, (f, ms) => setTimeout(f, ms));
 
 /** A picture that never comes doesn't hold a room shut: after this long, it opens without it. */
 const PATIENCE = 20_000; // ms
@@ -122,6 +124,8 @@ async function boot() {
     get between() { return session.between; },
     get line() { return session.line; },
     desk,
+    get surface() { return session.room === 'lobby' ? session.surface : undefined; },
+    openSurface: (open) => session.openSurface(open),
     doris: session.doris,
     chat: (over) => session.doris.chat(over),
     crew: () => new SharedCrew(session, timeline, wardrobe, air, desk, sheet),
@@ -145,6 +149,7 @@ async function boot() {
   });
   game.events.on(Phaser.Core.Events.PRE_STEP, () => { if (!session.silent) timeline.advance(performance.now()); });
   game.events.once(Phaser.Core.Events.READY, () => {
+    setupSpare(game);
     setupSharpness(game);
     setupSpeed(game);
     startWorld(game, (key) => new Room(key));

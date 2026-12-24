@@ -45,9 +45,11 @@ export type Options = {
 
 export const WALK = 100;       // ms between positions while walking
 const TURN = 70;        // and at least this between any two: the server takes 20 messages a second
-const SILENT = 1500;    // ms without a frame: everyone stands still
+const SILENT = 1500;    // ms without a frame, or without an answer to his steps: everyone stands still
 const DEAD = 3000;      // and then this line is given up
 const JOIN = 6000;      // ms to get in
+const STOOD = 500;      // ms between two looks at the clock: more, and it was this page that stood still, not the line
+const LATE = 100;       // and by how much a timer is late then
 const HELD = 500;       // ms he may walk on in the next room before the world has let him in
 const FRESH = 3000;     // ms a line with a question on it is trusted: nothing is heard on it meanwhile
 const CLICK = 20_000;   // ms a click on "Continue here" counts for, if its answer is lost
@@ -71,6 +73,7 @@ export class Session {
   /** Whether `actors` is a whole picture of this room. */
   whole = false;
   pose: Point = { x: 0, y: 0 };
+  #surface = false;
 
   #turn = 0;              // which line this is: anything heard from an earlier one is dropped
   #step = 0;              // which attempt to get in on it: by itself, then by a click
@@ -101,6 +104,9 @@ export class Session {
   #still = false;         // out of sight: he should be standing, as soon as the world can be told
   #refused = 0;           // the last move refused, not yet settled
   #settled = 0;           // refusals up to here came from before he was put right
+  #steps: { seq: number; at: number }[] = []; // sent, and not yet dealt with as far as is known
+  #looked?: number;       // when this page last looked at the clock
+  #excused = false;       // it has been given that time once, and nothing was heard since
   #fix?: Point;
 
   /** His time with Doris. */
@@ -116,8 +122,10 @@ export class Session {
       } });
   }
 
-  get silent() { return this.phase !== 'here' || this.o.now() - this.#frameAt > SILENT; }
+  get silent() { return this.phase !== 'here' || this.o.now() - Math.min(this.#frameAt, this.#steps[0]?.at ?? Infinity) > SILENT; }
   get frozen() { return this.silent || !!this.#trip || (!!this.#door && this.o.now() - this.#door.at > HELD); }
+  /** Whether the door to the surface is open. Undefined: the world hasn't shown him this room yet. */
+  get surface() { return this.whole && !this.between ? this.#surface : undefined; }
   get between() { return !!this.#door || !!this.#trip; }
   /** Which line he is on, never the same again once it has gone; 0 while there is none. */
   get line() { return this.silent ? 0 : this.#turn; }
@@ -136,6 +144,7 @@ export class Session {
       let ticket: string;
       try { ticket = await this.o.ticket(); } catch { if (mine()) this.#lose(); return; }
       if (!mine()) return;
+      this.#inTime(); // (the ticket took its own time: the line gets all of its)
       hello = { type: 'hello', v: PROTOCOL, ticket, claim: this.o.claim, ...(this.o.look && { look: this.o.look }) };
     }
     let wire: Wire;
@@ -149,7 +158,9 @@ export class Session {
   /** In within a while from now, or this line is given up. */
   #inTime(ms = JOIN) {
     const turn = this.#turn, step = ++this.#step;
-    this.o.later(() => { if (turn === this.#turn && step === this.#step && this.phase !== 'here' && this.phase !== 'taken') this.#lose(); }, ms);
+    const waiting = () => turn === this.#turn && step === this.#step && this.phase !== 'here' && this.phase !== 'taken', due = this.o.now() + ms;
+    // Late: this page stood still, and what it waits for may be here already, not read yet. Once, it gets more time.
+    this.o.later(() => { if (!waiting()) return; if (this.o.now() - due > LATE) this.o.later(() => { if (waiting()) this.#lose(); }, DEAD); else this.#lose(); }, ms);
   }
 
   /** Someone asked for it on this page: only ever by a click, and only instead of the tab he was told about. */
@@ -191,7 +202,7 @@ export class Session {
   #hangUp() {
     this.#turn++;
     const wire = this.#wire; this.#wire = undefined;
-    this.whole = false; this.#door = undefined; this.#sent = undefined; this.#refused = 0;
+    this.whole = false; this.#door = undefined; this.#sent = undefined; this.#refused = 0; this.#steps.length = 0;
     const trip = this.#trip; this.#trip = undefined;
     try { wire?.close(); } catch { /* it never opened */ }
     trip?.no(new Error('lost'));
@@ -249,14 +260,17 @@ export class Session {
   }
 
   #placed(m: Extract<FromServer, { type: 'placed' }>) {
-    const now = this.o.now(), trip = this.#trip, door = this.#door, at = { x: m.x, y: m.y };
+    const now = this.o.now(), trip = this.#trip, door = this.#door, at = { x: m.x, y: m.y }, same = m.self === this.self && m.room === this.room;
     this.room = m.room; this.self = m.self; this.#visit = m.visit; this.pose = at;
     this.actors.clear(); this.whole = false; this.#rev = 0; this.#asked = false; this.#click = this.#holder = undefined;
     this.#sent = undefined; this.#refused = this.#settled = 0; this.#fix = undefined;
     const byTrip = trip?.seq !== undefined && m.seq === trip.seq, byDoor = !!door && m.seq === door.seq;
     this.#door = undefined;
+    // Back in the same stay, and still on this screen: he had walked on before he knew the line was gone. That is said
+    // again, and he stays where he stands unless the world says it is further than he could have come.
+    const on = !byTrip && !byDoor && same ? this.#now : undefined;
     if (!byDoor) this.#now = undefined;
-    if (byTrip) { this.#trip = undefined; this.#rested = now + REST; } else if (!byDoor) this.#fix = { ...at };
+    if (byTrip) { this.#trip = undefined; this.#rested = now + REST; } else if (on) this.#move(this.#now = { ...on, moving: false }); else if (!byDoor) this.#fix = { ...at };
     const back = !byTrip && !byDoor;
     if (back) this.doris.back();
     this.o.placed?.({ back, fresh: back && this.#been && this.#fresh });
@@ -284,7 +298,9 @@ export class Session {
       for (const id of m.gone) this.actors.delete(id);
     }
     if (m.rev > 1) this.doris.seen(); // (the first is sent with his place, ahead of anything said to him)
-    this.#rev = m.rev; this.pose = m.pose; this.#frameAt = this.o.now();
+    this.#surface = !!m.surface;
+    this.#rev = m.rev; this.pose = m.pose; this.#frameAt = this.o.now(); this.#excused = false;
+    while (this.#steps.length && this.#steps[0].seq <= m.ack) this.#steps.shift();
     // A move was refused, and no later one has been taken since: he goes back to where the world has him.
     if (this.#refused && m.ack >= this.#refused) {
       if (m.moved < this.#refused) { this.#fix = { ...m.pose }; this.#settled = this.#seq; }
@@ -314,12 +330,17 @@ export class Session {
   #post(m: FromBrowser) { try { this.#wire?.send(JSON.stringify(m)); } catch { /* closing: `onclose` says so */ } }
   #move(w: Pose) {
     this.#sent = { ...w, at: this.o.now() };
+    this.#steps.push({ seq: this.#seq + 1, at: this.o.now() });
     this.#post({ type: 'move', seq: ++this.#seq, visit: this.#visit, x: w.x, y: w.y, facing: w.facing, moving: w.moving });
   }
 
   /** Now and then even if nothing is drawn: a silent line, a journey waiting its turn. */
   tick() {
-    const now = this.o.now(), trip = this.#trip;
+    const now = this.o.now(), trip = this.#trip, stood = now - (this.#looked ?? now);
+    this.#looked = now;
+    // This page stood still (drawing a room): what came meanwhile hasn't been read, so nobody was silent. Once, until
+    // something is heard: out of sight its timers are always slow, and a line that is gone has to be found out there too.
+    if (stood > STOOD && !this.#excused) { this.#excused = true; this.#frameAt = Math.min(now, this.#frameAt + stood); for (const s of this.#steps) s.at = Math.min(now, s.at + stood); }
     if (this.phase === 'here' && now - this.#frameAt > DEAD) { this.#lose(); return; }
     this.doris.tick();
     if (this.#ask && now > this.#ask.until) this.#drop('late');
@@ -412,6 +433,13 @@ export class Session {
       this.#ring = { seq: ++this.#seq, until: this.o.now() + ANSWER, ok, no };
       this.#post({ type: 'bell', seq: this.#seq, visit: this.#visit });
     });
+  }
+
+  /** Open or shut the door to the surface, for everybody. What becomes of it is in the frames. */
+  openSurface(open: boolean) {
+    if (!this.#open) return;
+    this.#upToDate();
+    this.#post({ type: 'surface', seq: ++this.#seq, visit: this.#visit, open });
   }
 
   correction(here: string): Place | undefined {

@@ -125,8 +125,8 @@ describe('a page and the world', { concurrency: 4 }, () => {
   });
 
   test('a full house: it keeps knocking, gently, and gets in when there is room', async () => {
-    const [s, ...eight] = await street(Array(8).fill(undefined)), ninth = new Page(s, 'bob'); await go(s, 30_000); assert.notEqual(last(ninth), 'here'); assert.ok(ninth.opened <= 11, `${ninth.opened}`); assert.ok(eight.every((p) => last(p) === 'here'));
-    eight[0].down = true; eight[0].wire.cut(); await go(s, 7000); assert.equal(last(ninth), 'here');
+    const [s, ...all] = await street(Array(16).fill(undefined)), late = new Page(s, 'bob'); await go(s, 30_000); assert.notEqual(last(late), 'here'); assert.ok(late.opened <= 11, `${late.opened}`); assert.ok(all.every((p) => last(p) === 'here'));
+    all[0].down = true; all[0].wire.cut(); await go(s, 5000); assert.notEqual(last(late), 'here', 'kept for who lost the line'); await go(s, 25_000); assert.equal(last(late), 'here');
   });
 
   test('the server stops and starts: back in the Lobby by itself, told why', async () => {

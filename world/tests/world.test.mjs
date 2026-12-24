@@ -197,15 +197,17 @@ test('refused: duplicate joins, old connections, repeated and malformed messages
 test('refused: walls, jumps and running; a held-up connection may catch up', () => {
   const b = bench(), ann = b.person('ann').join(), move = (x, y) => why(ann.ask({ type: 'move', visit: ann.visit, x, y, facing: 'S', moving: true }));
   b.run(60);
-  assert.equal(move(10, 12.5), 'out-of-bounds'); assert.equal(move(-3, 6), 'out-of-bounds'); assert.equal(move(4, 9), 'too-fast');
+  assert.equal(move(10, 12.5), 'out-of-bounds'); assert.equal(move(-3, 6), 'out-of-bounds'); assert.equal(move(18, 10.5), 'too-fast');
   assert.deepEqual(ann.heard.at(-1).at, { x: 10, y: 9.1 });
-  // Running: a tenth faster than the game allows, for thirty seconds.
+  // Running: a tenth faster than a thumb at the edge of its pad, for thirty seconds.
   let x = 10, y = 9.1, refused = 0, dir = -1;
-  for (let i = 0; i < 300; i++) { x += dir * 0.374; if (x < 4 || x > 16) dir = -dir; ann.post({ type: 'move', visit: ann.visit, x, y, facing: 'S', moving: true }).after(3); const r = ann.heard.find((m) => m.type === 'refused'); if (r) { refused++; x = r.at.x; } }
+  for (let i = 0; i < 300; i++) { x += dir * 0.47; if (x < 5 || x > 16) dir = -dir; ann.post({ type: 'move', visit: ann.visit, x, y, facing: 'S', moving: true }).after(3); const r = ann.heard.find((m) => m.type === 'refused'); if (r) { refused++; x = r.at.x; } }
   assert.ok(refused > 0, 'running is noticed');
   // Walking: never refused, updates evenly spaced or three at once.
-  const bob = b.person('bob').join(); assert.equal(bob.walk(4, 9.1).filter((m) => m.type === 'refused').length, 0);
+  const bob = b.person('bob').join(); assert.equal(bob.walk(5, 9.1).filter((m) => m.type === 'refused').length, 0);
   for (let i = 0; i < 12; i++) { bob.after(17); for (let k = 0; k < 3; k++) bob.step(bob.x + (i % 2 ? -0.68 : 0.68), 9.1); bob.after(1); assert.equal(why(bob.heard), undefined); }
+  // In the middle of the reception desk, however slowly; beside it is fine.
+  const cat = b.person('cat').join(); cat.walk(5, 9.1); b.run(90); for (const x of [4.4, 4, 3.4]) assert.equal(why(cat.ask({ type: 'move', visit: cat.visit, x, y: 8.4, facing: 'S', moving: true })), 'out-of-bounds'); assert.deepEqual([cat.x, cat.y], [5, 9.1]); assert.equal(why(cat.ask({ type: 'move', visit: cat.visit, x: 4.65, y: 8.4, facing: 'S', moving: true })), undefined);
   // The mine's floor isn't a rectangle.
   assert.ok(presence.standable('mine', { x: 9, y: 6 }) && !presence.standable('mine', { x: 0.5, y: 12.8 }));
 });

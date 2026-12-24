@@ -99,7 +99,7 @@ export async function start({ Sockets, mock, port, data, site, lines, log }: Set
     r.end(q.method === 'HEAD' ? undefined : readFileSync(found));
   });
   server.headersTimeout = server.requestTimeout = 5000;
-  server.maxConnections = 64;
+  server.maxConnections = 256; // (a page takes up to six to load, and one for its line)
 
   const sockets = new Sockets({ noServer: true, maxPayload: MESSAGE, perMessageDeflate: false });
   server.on('upgrade', (q, socket, head) => {

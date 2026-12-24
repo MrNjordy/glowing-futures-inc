@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { load, out } from './harness-more.mjs';
+import { route } from './route.mjs';
 
 const major = +process.versions.node.split('.')[0], { WebSocket } = createRequire(new URL('../package.json', import.meta.url))('ws');
 const { Picture, PROTOCOL, CLOSED } = await import('./lines.mjs'), run = fileURLToPath(new URL('../run.mjs', import.meta.url));
@@ -24,7 +25,7 @@ async function serve({ data = join(folder(), 'world.sqlite'), port = 0, args = [
   const child = spawn(process.execPath, [run, '--mock', '--port', String(port), '--data', data, ...(args.includes('--lines') ? [] : ['--lines', join(tmpdir(), 'no-such-lines.json')]), ...args], { env: { ...process.env, WORLD_BUILD: out } }), log = []; servers.add(child);
   let text = '', err = ''; child.stdout.on('data', (d) => { text += d; const lines = text.split('\n'); text = lines.pop(); log.push(...lines.map((l) => JSON.parse(l))); }); child.stderr.on('data', (d) => { err += d; });
   const ended = once(child, 'exit').then(([code, signal]) => { servers.delete(child); return { code, signal, err }; });
-  await Promise.race([until(() => log.find((e) => e.type === 'started'), 'started', 15_000), ended]);
+  await Promise.race([until(() => log.find((e) => e.type === 'started'), 'started', 15_000), ended]); await sleep(50); // (it says so just before it listens for being stopped)
   return { data, log, child, ended, port: log.find((e) => e.type === 'started')?.port, stop: (signal = 'SIGTERM') => { child.kill(signal); return ended; } };
 }
 const ask = (port, path, { method = 'GET', headers = {}, body } = {}) => new Promise((ok, no) => {
@@ -46,7 +47,7 @@ class Client extends Picture {
   async resume(secret = this.secret) { this.pose = undefined; await this.open(); this.send({ type: 'hello', v: PROTOCOL, resume: secret }); await until(() => this.pose || this.closed, 'back'); return this; }
   post(m) { return this.send({ seq: ++this.seq, visit: this.visit, ...m }); }
   async ask(m) { this.post(m); const { seq } = this; return until(() => this.answer(seq), JSON.stringify(m)); }
-  async walk(x, y) { let { x: px, y: py } = this.pose; for (;;) { const dx = x - px, dy = y - py, d = Math.hypot(dx, dy); if (d < 1e-9) break; const s = Math.min(d, 0.64); px += dx * s / d; py += dy * s / d; await sleep(200); this.post({ type: 'move', x: px, y: py, facing: 'S', moving: s < d }); } const { seq } = this; await until(() => this.moved === seq, 'walked'); return this; }
+  async walk(x, y) { let { x: px, y: py } = this.pose; for (const c of route(this.room, { x: px, y: py }, { x, y })) { x = c.x; y = c.y; for (;;) { const dx = x - px, dy = y - py, d = Math.hypot(dx, dy); if (d < 1e-9) break; const s = Math.min(d, 0.64); px += dx * s / d; py += dy * s / d; await sleep(200); this.post({ type: 'move', x: px, y: py, facing: 'S', moving: s < d }); } } const { seq } = this; await until(() => this.moved === seq, 'walked'); return this; }
   /** Follows whoever is nearest until one of them answers: fails if nobody does. */
   async chat(prefix, ms = 45_000) {
     for (let act = 0, end = performance.now() + ms; performance.now() < end; await sleep(220)) {
@@ -109,7 +110,7 @@ describe('the server on this machine', { concurrency: 8, skip: major < 22 && 'ne
   test('broken and oversized messages close that line only', async () => {
     const s = await serve(), b = await new Client(s, 'bob').join(); for (const [m, code] of [['nonsense', CLOSED.invalid], ['x'.repeat(3000), 1009], [Buffer.from([1, 2]), CLOSED.invalid], [{ type: 'erase', key: 'mock-bob' }, CLOSED.invalid]]) { const a = await new Client(s).join(); Buffer.isBuffer(m) ? a.ws.send(m) : a.send(m); await until(() => a.closed, 'closed'); assert.equal(a.closed, code); }
     const v = await new Client(s).open(); v.send({ type: 'hello', v: 1, ticket: 'x'.repeat(43) }); await until(() => v.closed, 'version'); assert.deepEqual([v.closed, v.last], [CLOSED.version, { type: 'version', need: PROTOCOL }]);
-    const rev = b.rev; await sleep(500); assert.ok(b.rev > rev); const many = []; for (let i = 0; i < 12; i++) many.push(await new Client(s).open()); assert.equal(many.filter((m) => m.status === 503).length, 5); await until(() => many.every((m) => m.closed || m.status), 'waited', 8000); assert.equal(b.closed, undefined); await s.stop();
+    const rev = b.rev; await sleep(500); assert.ok(b.rev > rev); const many = []; for (let i = 0; i < 52; i++) many.push(await new Client(s).open()); assert.equal(many.filter((m) => m.status === 503).length, 5); await until(() => many.every((m) => m.closed || m.status), 'waited', 8000); assert.equal(b.closed, undefined); await s.stop();
   });
 
   test('the line is cut for 5 seconds: the same place; for 16: a new start, and Bob saw one goodbye', async () => {

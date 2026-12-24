@@ -5,7 +5,7 @@ import type { Look } from '../protocol';
 
 export type Identity = { key: string; permanent: boolean; look: Look };
 export interface Tickets {
-  /** Undefined: no such employee, or too many tickets waiting. */
+  /** Undefined: no such employee. */
   issue(as?: string): { ticket: string; permanent: boolean; look: Look } | undefined;
   /** Once. */
   redeem(ticket: string): Identity | undefined;
@@ -24,23 +24,32 @@ const MOCKS: Record<string, Omit<Identity, 'key'>> = {
 const keyOf = (as: string) => 'mock-' + as;
 /** The key of a made-up employee who is remembered. Undefined: there is no such one, or nothing of theirs is kept. */
 export const remembered = (as: string) => (Object.prototype.hasOwnProperty.call(MOCKS, as) && MOCKS[as].permanent ? keyOf(as) : undefined);
-const LASTS = 60_000, MOST = 32;
+const LASTS = 60_000;
+// Unused tickets are kept for a minute, and nobody's take up another's room: each employee has their latest few (a
+// request sent again doesn't spoil the one before), and the visitors, who can't be told apart, their latest many.
+// Past that the oldest goes. Nobody is ever refused one for how many others asked.
+
+const EACH = 4, VISITORS = 256, VISITOR = 'visitor-';
 
 export class MockTickets implements Tickets {
-  #out = new Map<string, { who: Identity; until: number }>();
+  #out = new Map<string, { who: Identity; until: number }>(); // the oldest first
   constructor(private secrets: Secrets, private now: () => number) {}
 
   issue(as?: string) {
     const now = this.now();
     for (const [hash, t] of this.#out) if (now >= t.until) this.#out.delete(hash);
-    if (this.#out.size >= MOST) return undefined;
     if (as !== undefined && !Object.prototype.hasOwnProperty.call(MOCKS, as)) return undefined;
     // Without a name: a visitor nobody has met, and nobody will meet again.
     const mock = as === undefined ? { permanent: false, look: look({ fabric: 6 }) } : MOCKS[as];
-    const who: Identity = { ...mock, key: as === undefined ? 'visitor-' + this.secrets.make() : keyOf(as) }, ticket = this.secrets.make();
+    const who: Identity = { ...mock, key: as === undefined ? VISITOR + this.secrets.make() : keyOf(as) }, ticket = this.secrets.make();
+    const rivals = [...this.#out].filter(([, t]) => (as === undefined ? t.who.key.startsWith(VISITOR) : t.who.key === who.key));
+    for (const [hash] of rivals.slice(0, Math.max(0, rivals.length + 1 - (as === undefined ? VISITORS : EACH)))) this.#out.delete(hash);
     this.#out.set(this.secrets.hash(ticket), { who, until: now + LASTS });
     return { ticket, permanent: who.permanent, look: { ...who.look } };
   }
+
+  /** How many are out. */
+  get waiting() { return this.#out.size; }
 
   redeem(ticket: string) {
     const hash = this.secrets.hash(ticket), t = this.#out.get(hash);

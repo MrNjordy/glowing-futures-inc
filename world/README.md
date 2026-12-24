@@ -17,6 +17,8 @@ It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor p
 | `core/news.ts` | what she may pass on of what the staff said in front of her |
 | `core/clock.ts` | elapsed time to ticks (30 a second), the UTC calendar, the activity cycle |
 | `core/presence.ts` | who is here and on which connection, 15 s of grace, movement and doors |
+| `core/spots.ts` | where people are put, so that nobody is put on somebody |
+| `core/furniture.ts` | what stands in each room, copied from the real rooms: nobody stands in it |
 | `core/view.ts` | what a room may see, written out field by field |
 | `core/store.ts` | what is stored, the checks on loading it, and storage in memory |
 | `server/sqlite.ts` | the same storage on SQLite |
@@ -161,7 +163,15 @@ outside it.
 - **Frames** go out five times a second: the whole room first, then what changed. A look comes
   with the whole room and when someone first appears. `resync` asks for the whole room again.
 - **Too much closes that line, never drops a message quietly:** 2 KB each, 20 a second (40 at
-  once), 40 waiting for a pass, 8 connections. Its place is kept as after any cut.
+  once), 40 waiting for a pass, 48 connections (each of the 16 may have a second tab and a line that is gone but not
+  known to be). One employee can have four tabs with the question on them; past that the oldest line is closed, and its page keeps the question.
+  Its place is kept as after any cut.
+- **Tickets:** the latest four of each named employee and the latest 256 of nameless visitors count, so nobody can use up anybody else's.
+  The page asks again after 1.2 and 2.4 seconds without an answer, takes the first that comes, and gives up after 5 (`net/ticket.ts`).
+- **A line that was held up may catch up:** somebody can have 1.8 seconds of walking in hand, 0.6 through a door. Nobody can stand in
+  furniture. A step in it is refused (`out-of-bounds`), 0.02 tiles short of where the game stops you.
+- **The door to the surface** is one door for everybody (`surface`): from beside it, at most once a second. Frames of the Lobby carry
+  `surface: true` while it's open. It shuts when nobody is left there, and a restart finds it shut.
 - **Room for 16 employees**, here, on their way in, or within their 15 seconds; and 16 logins waiting
   for a pass, whoever hung up included. Past either: `full` (4007). Coming back or taking over needs
   no new place, so it is never refused for that. News of a lost line is never refused either.
@@ -186,6 +196,8 @@ website's build has none of this in it.
   with the doors shut. Back always works as the map does.
 - **The others** are drawn a quarter of a second ago, between two known places, never guessed
   ahead. Someone who leaves the room goes at once.
+- **A short stall costs nothing:** he walks on for up to a second and a half, and what he walked counts once the line is back, also if it had
+  to be a new line. If the page itself stood still, as when a slow machine draws a room, that isn't taken for silence, once.
 - **No news for a second and a half** and everything stands still under a sign: nobody walks on in
   a world that isn't there. The map can still be read. It tries again by itself, more and more
   slowly, and carries on where it was within 15 seconds, or in the Lobby after that, and says so once
@@ -204,16 +216,17 @@ website's build has none of this in it.
   come. Between two, whoever has moved is walking from the first instant after the one to the tick
   of the other. Doris is away from her desk from that instant and back on the tick that says so; the
   desk, the bell and her walk all go by that one answer.
-- **If Doris's walk picture won't load**, one is put together from the pictures of her at the desk,
-  out of sight and a little at a time. The game has it only once all 200 pictures are in it.
+- **If Doris's walk picture hasn't come after a second and a half**, one is put together from the pictures of her at the desk, with a back
+  of its own, out of sight and a little at a time. The game has it only once all 200 pictures are in it. The real one takes over when it comes.
+  No room waits for it.
 - **Asking a colleague something** is between the two of you: the answer comes down your line only,
   and others just see them busy. A question lost with the line is asked again under the same number,
   so it is answered once, and never after a door or a new login.
 - **The bell** is there when Doris isn't. The ringer is told she is on her way; it is never rung
   twice by itself.
 - **Nobody is put on top of anybody.** Coming in, from the map and out of the elevator, he gets the usual
-  spot, or the free one next to it (`core/spots.ts`, one for each of the 16). Two who walk onto one
-  spot are drawn one in front of the other, each whole (`bunker/src/net/layers.ts`).
+  spot, or the free one next to it (`core/spots.ts`, one for each of the 16), or if those are taken the nearest place with 0.7 tiles round it. Two who walk onto one
+  spot, together or through one doorway are drawn beside each other (`bunker/src/net/apart.ts`), and each whole (`net/layers.ts`). Where they are doesn't change.
 - **Talking to Doris** goes by her rules in `world/character/`, which `server/node.ts` hands to the world. `net/talk.ts` is the page's side of it: what
   is so is in `now` and `held`, and what he can do is `request`, `leave`, `accept`, `pass`, `say`, `retry` and `end`. The panel
   (`src/dorisChat.ts`) opens once she is his, on her first words, and again after a reload. The game's own Doris never answers here.
@@ -242,7 +255,10 @@ ordinary game asks the server for nothing. About two and a half minutes. `measur
 pair of pages with nothing beside it, and what the server's passes cost.
 
 `spots.test.mjs` and, in real pages, `spots-pages.test.mjs` are where people are put. The second also tries every spot in
-`core/spots.ts` in the real rooms: run it after moving furniture.
+`core/spots.ts` in the real rooms, and compares `core/furniture.ts` with them: run it after moving furniture. It prints the list as it should be.
+
+`held-up.test.mjs` is stalls, hanging tickets and pages that stand still. `crowd.test.mjs` is 16 people with extra tabs, all coming back at once.
+`surface.test.mjs` is the door to the surface, `apart.test.mjs` stepping aside, and `faults-pages.test.mjs` all of these in real pages.
 
 `desk.test.mjs` is Doris's line, offers, refusals, lost lines and late answers, with pretend rules. `private.test.mjs` is that nobody
 else gets a word or a clue: the same shift twice with only the words changed, marked words looked for on every other line, in the log and

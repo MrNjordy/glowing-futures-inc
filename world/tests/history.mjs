@@ -33,7 +33,7 @@ export const record = (p) => p.evaluate(() => { window.__drew = []; const { time
   for (const [id, g] of k.guests) if (g.here && w.timeline.where(id)) o[id] = ['human', g.at.x, g.at.y];
   for (const [id, m] of k.staff) if (m.at && m.ready && w.timeline.where(id)) o[id] = ['staff', m.at.x, m.at.y, m.actor.facing, m.actor.walking, m.busy];
   if (k.walker?.at && w.timeline.where('doris')) o.doris = ['doris', k.walker.at.x, k.walker.at.y, +k.walker.sprite.frame.name]; if (k.cat?.visible && w.timeline.where('isotope')) o.isotope = ['pet', (k.cat.x / 55.25 + k.cat.y / 39.25) / 2, (k.cat.y / 39.25 - k.cat.x / 55.25) / 2, +k.cat.frame.name, k.cat.flipX] /* (src/iso.ts) */;
-  const t = w.timeline.tick, bare = [...[...k.guests].filter(([, g]) => !g.ready), ...[...k.staff].filter(([, m]) => !m.ready)].map(([id]) => id); if (!w.game.textures.exists('shared-doris')) bare.push('doris'); if (!k.cat) bare.push('isotope');
+  const t = w.timeline.tick, bare = [...[...k.guests].filter(([, g]) => !g.ready), ...[...k.staff].filter(([, m]) => !m.ready)].map(([id]) => id); if (!w.game.textures.exists('shared-doris') && !w.game.textures.exists('shared-doris-stand')) bare.push('doris'); if (!k.cat) bare.push('isotope');
   window.__drew.push([performance.timeOrigin + performance.now(), w.timeline.tick, s.room.id, o, s.content?.reception ? s.content.reception.doris.body.visible : undefined, w.timeline.tick > w.timeline.newest, first === undefined || w.timeline.tick < first, frames.findLast((f) => f <= t), frames.find((f) => f > t), n.self, bare]); }); });
 export const drew = (p) => p.evaluate(() => window.__drew);
 

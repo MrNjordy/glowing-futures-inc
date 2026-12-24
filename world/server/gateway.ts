@@ -20,8 +20,9 @@ export interface Wire {
 export interface Connection { text(data: string): void; pong(): void; lost(): void }
 
 export const LIMITS = {
-  connections: 8,
+  connections: 48,                  // one for each place, and as many again twice over: second tabs, and lines that are gone but not yet known to be
   places: 16,                       // employees here or on their way in, the ones who lost their line included
+  asking: 4,                        // tabs of one employee with "Continue here" on them: past that, the oldest line is closed. (Its page keeps the question)
   joining: 16,                      // logins waiting for a pass, whoever hung up included
   hello: 5_000,                     // ms to say who you are
   challenge: 60_000,                // ms to choose "Continue here"
@@ -259,6 +260,8 @@ export class Gateway {
 
   /** Already here: offer to continue on this connection instead, if they say so. */
   #ask(line: Line, seat: Seat | undefined, now: number) {
+    const id = seatOf(line.who!), others = [...this.#lines.values()].filter((l) => l !== line && l.state === 'asked' && seatOf(l.who!) === id);
+    for (const l of others.slice(0, Math.max(0, others.length + 1 - LIMITS.asking))) this.#close(l, 'waited', now);
     const challenge = this.o.secrets.make();
     line.state = 'asked';
     line.until = now + LIMITS.challenge;
@@ -344,7 +347,7 @@ export class Gateway {
       const before = shown.actors.get(a.id);
       if (before === undefined) changed.push(actor); else if (before !== text) changed.push(rest as ActorChange);
     }
-    const common = { visit: shown.visit, rev: base + 1, tick: now.tick, ack: at.seq, moved: at.moved, pose: { x: round(at.x), y: round(at.y) } };
+    const common = { visit: shown.visit, rev: base + 1, tick: now.tick, ack: at.seq, moved: at.moved, pose: { x: round(at.x), y: round(at.y) }, ...(now.surface && { surface: true as const }) };
     this.#say(line, shown.whole ? { type: 'snapshot', ...common, actors: all }
       : { type: 'delta', base, ...common, changed, gone: [...shown.actors.keys()].filter((id) => !actors.has(id)) });
     Object.assign(shown, { rev: base + 1, whole: false, actors });

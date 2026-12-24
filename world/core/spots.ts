@@ -1,12 +1,12 @@
 // Where people stand when they come into a room other than on foot: its usual spot, and if somebody
 // is there already the nearest other that is free, so that no two are ever drawn as one.
 //
-// The world doesn't know the furniture, so each spot below was looked up in the game itself: on the
-// floor, clear of everything, out of the doorways, and with a straight way to the usual one. One for
+// Each spot below was looked up in the game itself: on the floor, clear of everything, out of the doorways, and with a straight way to the usual one. One for
 // each of the 16 the bunker holds. world/tests/spots-pages.test.mjs tries them all in the real rooms:
 // move the furniture onto one, and it says so.
 // After the usual spot come the ones right beside it on the screen, then the nearest first.
 import { ROOMS, type BuiltId } from '../../bunker/src/roomData';
+import { nearby } from './furniture';
 
 type Point = { x: number; y: number };
 type Spots = readonly (readonly [number, number])[];
@@ -65,12 +65,13 @@ export const OUT: Partial<Record<BuiltId, Spots>> = {
   ],
 };
 
-/** The first with nobody on it. If they have all been taken, the one with the most room. */
-export function free(spots: Spots, others: Iterable<Point>): Point {
+/** The first with nobody on it. If they are all taken, the nearest place there is; if there's none, the one with the most room. */
+export function free(id: BuiltId, spots: Spots, others: Iterable<Point>): Point {
   const taken = [...others], gap = ([x, y]: readonly [number, number]) => Math.min(Infinity, ...taken.map((p) => Math.hypot(p.x - x, p.y - y)));
-  const [x, y] = spots.find((s) => gap(s) >= ROOM) ?? spots.reduce((a, b) => (gap(b) > gap(a) ? b : a));
-  return { x, y };
+  const spot = spots.find((s) => gap(s) >= ROOM), at = (s: readonly [number, number]) => ({ x: s[0], y: s[1] });
+  if (spot) return at(spot);
+  return nearby(id, at(spots[0]), (p) => gap([p.x, p.y]) >= ROOM) ?? at(spots.reduce((a, b) => (gap(b) > gap(a) ? b : a)));
 }
 
 /** The usual spot in a room, or the next. */
-export const inRoom = (id: BuiltId, others: Iterable<Point>) => free(SPOTS[id] ?? [[ROOMS[id].spawn.x, ROOMS[id].spawn.y]], others);
+export const inRoom = (id: BuiltId, others: Iterable<Point>) => free(id, SPOTS[id] ?? [[ROOMS[id].spawn.x, ROOMS[id].spawn.y]], others);

@@ -33,7 +33,7 @@ export type CastSpec = {
 };
 
 const RES = 2;            // rendered at twice the size and shown at half, for clean edges
-const PITCH = 0.42;       // seen from as high up as the player's head
+export const PITCH = 0.42;       // seen from as high up as the player's head
 const ARMS: Arms[] = ['rest', 'lift', 'tap'];
 /** The head's turns, from looking screen-left to screen-right. */
 export const TURNS = [-0.75, -0.5, -0.25, 0, 0.22, 0.44, 0.66, 0.88, 1.1];
@@ -51,7 +51,7 @@ export function compose(spec: CastSpec, part: Part, pose: Pose): Shape[] {
 }
 
 /** A soft dark edge round the body, like the outline on the player's kit body. */
-function outline(px: Uint8ClampedArray, w: number, h: number) {
+export function outline(px: Uint8ClampedArray, w: number, h: number) {
   const a = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : px[(y * w + x) * 4 + 3]);
   const out = new Uint8ClampedArray(px);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {

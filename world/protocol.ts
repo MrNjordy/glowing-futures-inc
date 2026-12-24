@@ -10,7 +10,7 @@
 // FromBrowser and FromServer, with the way in, the frames, and the visit on everything
 // that belongs to one.
 
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 
 export type Dir = 'S' | 'W' | 'E' | 'N' | 'SW' | 'NW' | 'SE' | 'NE';
 export type StaffId = 'bea' | 'len' | 'kit';
@@ -45,7 +45,9 @@ export type ClientMessage =
    * said again to the same person if their line is lost. */
   | { type: 'talk.heard'; seq: number; conv: number; turn: number }
   | { type: 'talk.end'; seq: number; conv: number }
-  | { type: 'bell'; seq: number; visit: number };
+  | { type: 'bell'; seq: number; visit: number }
+  /** The big door in the Lobby, from beside it. The same door for everybody. */
+  | { type: 'surface'; seq: number; visit: number; open: boolean };
 
 export type Refusal =
   | 'repeated'    // that seq has been used, or that act is already done
@@ -138,8 +140,9 @@ export type ActorChange = FrameActor | Omit<Extract<Actor, { kind: 'human' }>, '
 /** `rev` goes up by one with every frame sent, and starts again with every visit.
  * `ack`: the last seq the world dealt with, accepted or not.
  * `moved`: the last move accepted on this visit (0: none), and `pose` is where it left you.
- * After a refused move, go back to `pose` unless a later move has been accepted. */
-type Frame = { visit: number; rev: number; tick: number; ack: number; moved: number; pose: { x: number; y: number } };
+ * After a refused move, go back to `pose` unless a later move has been accepted.
+ * `surface`: the door to the surface is open, in the room it's in. Left out: it's shut. */
+type Frame = { visit: number; rev: number; tick: number; ack: number; moved: number; pose: { x: number; y: number }; surface?: true };
 export type FrameMessage =
   | ({ type: 'snapshot'; actors: FrameActor[] } & Frame)
   /** What changed since `base`. If that isn't the frame you have, ask to `resync`. */

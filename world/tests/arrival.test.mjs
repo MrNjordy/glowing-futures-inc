@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { chance, count, LOOK, presence, rooms, UTC, World } from './harness.mjs';
+import { route } from './route.mjs';
 import { each } from './story.mjs';
 
 const { ROOMS, linksOf, atDoor } = rooms;
@@ -26,7 +27,8 @@ class Visitor {
   post(m, at) { this.live.send({ type: 'message', conn: this.conn, message: { seq: ++this.seq, visit: this.visit, ...m } }, at); return this; }
   ask(m) { return this.post(m).hear(this.live.pass()).heard; }
   move(x, y, moving = false, at) { this.x = x; this.y = y; return this.post({ type: 'move', x, y, facing: 'S', moving }, at); }
-  walk(x, y) { for (;;) { const dx = x - this.x, dy = y - this.y, d = Math.hypot(dx, dy); if (d < 1e-9) return this; const s = Math.min(d, 0.33); this.move(this.x + dx * s / d, this.y + dy * s / d, s < d).hear(this.live.pass()); assert.ok(!this.heard.some((m) => m.type === 'refused'), JSON.stringify(this.heard)); } }
+  walk(x, y) { for (const c of route(this.room, { x: this.x, y: this.y }, { x, y })) this.straight(c.x, c.y); return this; }
+  straight(x, y) { for (;;) { const dx = x - this.x, dy = y - this.y, d = Math.hypot(dx, dy); if (d < 1e-9) return this; const s = Math.min(d, 0.33); this.move(this.x + dx * s / d, this.y + dy * s / d, s < d).hear(this.live.pass()); assert.ok(!this.heard.some((m) => m.type === 'refused'), JSON.stringify(this.heard)); } }
   get where() { return this.live.world.where(this.conn); }
 }
 const types = (heard) => heard.map((m) => m.type), why = (heard) => heard.find((m) => m.type === 'refused')?.why;

@@ -985,7 +985,7 @@ export class BunkerScene extends Phaser.Scene {
       const step = (SPEED * dt) / len;
       const px = this.pos.x, py = this.pos.y;
       const nx = this.pos.x + mx * step, ny = this.pos.y + my * step;
-      if (thumb) { const pace = shared ? Math.min(1, stick.pace) : stick.pace; this.slide(mx * step * pace, my * step * pace); } // (the shared world allows no more than a walk)
+      if (thumb) this.slide(mx * step * stick.pace, my * step * stick.pace); // (the shared world allows for the fastest: world/core/presence.ts)
       else {
         if (!this.collides(nx, this.pos.y)) this.pos.x = nx;
         if (!this.collides(this.pos.x, ny)) this.pos.y = ny;

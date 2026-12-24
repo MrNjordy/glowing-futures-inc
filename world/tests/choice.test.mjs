@@ -90,9 +90,9 @@ describe('timers that run late', { concurrency: 4 }, () => {
     const { s, a, b, asked, run } = await waiting(); if (late > 300) await go(s, late - 400); run(late); assert.equal(asked(), 2); await go(s, 3000); assert.deepEqual(all(a, b), ['replaced', 'here']);
   });
 
-  for (const late of [20_000, 20_001, 21_800, 50_000]) for (const turned of [false, true]) test(`the second try ${late} ms after the click${turned ? ', the line given up first' : ''}: too late, he is asked again`, async () => {
+  for (const late of [20_000, 20_001, 21_800, 50_000]) for (const turned of [false, true]) test(`the second try ${late} ms after the click${turned ? ', the timers the other way round' : ''}: too late, he is asked again`, async () => {
     const { s, a, b, asked, run } = await waiting(); await go(s, late - 400); const { self } = a.session, n = b.opened; run(late, turned); assert.equal(asked(), 1); if (!turned) assert.equal(last(b), 'taken', 'at once');
-    await go(s, 10_000); assert.deepEqual(all(a, b), ['here', 'taken']); assert.equal(asked(), 1); assert.equal(b.opened, n + (turned ? 1 : 0), 'and nothing is tried'); assert.equal(a.session.self, self);
+    await go(s, 10_000); assert.deepEqual(all(a, b), ['here', 'taken']); assert.equal(asked(), 1); assert.equal(b.opened, n, 'and nothing is tried'); assert.equal(a.session.self, self);
     // And a new click is enough.
     const from = s.t; b.session.continueHere(); await go(s, 4000); assert.deepEqual(all(a, b), ['replaced', 'here']); assert.equal(taken(b, from), 0);
   });

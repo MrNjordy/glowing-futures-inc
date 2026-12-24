@@ -3,15 +3,19 @@
 import { FLOORS, ROOMS, PLACES, atDoor, linksOf, pastDoor, type BuiltId } from '../../bunker/src/roomData';
 import type { Dir, Look, Npc, Refusal } from '../protocol';
 import { seconds } from './clock';
+import { blocked, inside } from './furniture';
 import { OUT, free, inRoom } from './spots';
 
 type Point = { x: number; y: number };
 
 export const GRACE = 15_000;               // ms of the steady clock a lost connection keeps its place
-const SPEED = 3.4;                         // tiles a second, as the game walks
+const SPEED = 3.4 * 1.2;                   // tiles a second: as the game walks, with a thumb at the pad's edge (bunker/src/touch.ts)
 const PER_TICK = (SPEED * 1.05) / seconds(1);
 const SLACK = 0.35;                        // rounding, and a first step on arrival
-const SAVED_UP = SPEED * 0.6 + SLACK;      // most he can have in hand: updates held up for 0.6 s
+// The most he can have in hand. A page walks on for a second and a half after the last it heard (SILENT in
+// bunker/src/net/session.ts), and what it sent then may come all at once, or when he is back.
+const SAVED_UP = SPEED * 1.8 + SLACK;
+const NEXT_DOOR = SPEED * 0.6 + SLACK;     // and through a door: he walks on in the next room while the world is asked
 const PASSAGE = 0.8;                       // past the middle of a passage: one update late
 export const REST_BETWEEN_JOURNEYS = seconds(2);
 // The lift: where the game walks him in from, and where it leaves him (bunker/src/elevator.ts).
@@ -51,23 +55,14 @@ export function byLift(from: BuiltId, to: string, p: Point, others: (room: Built
   const { elevator: here } = ROOMS[from], { elevator: there } = ROOMS[to];
   if (!here || !there) return 'closed';
   if (Math.hypot(p.x - here.at, p.y - LIFT.in) > LIFT.reach) return 'too-far';
-  return { room: to, at: free(OUT[to] ?? [[there.at, LIFT.out]], others(to)) };
+  return { room: to, at: free(to, OUT[to] ?? [[there.at, LIFT.out]], others(to)) };
 }
 
-function inside(outline: readonly (readonly [number, number])[], { x, y }: Point) {
-  let odd = false;
-  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
-    const [ax, ay] = outline[i], [bx, by] = outline[j];
-    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) odd = !odd;
-  }
-  return odd;
-}
-
-/** On the room's floor, or in the way through one of its open doors. Furniture isn't checked. */
+/** On the room's floor and not in its furniture, or in the way through one of its open doors. */
 export function standable(id: BuiltId, p: Point) {
   const room = ROOMS[id];
   if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
-  if (p.x >= 0 && p.x <= room.w && p.y >= 0 && p.y <= room.h && (!room.outline || inside(room.outline, p))) return true;
+  if (p.x >= 0 && p.x <= room.w && p.y >= 0 && p.y <= room.h && (!room.outline || inside(room.outline, p)) && !blocked(id, p)) return true;
   return linksOf(id).some((l) => {
     const { out, along } = pastDoor(room, l.door, p);
     return Math.abs(along) <= Math.min(l.door.half, l.back.half) && out > -1 && out <= l.gap / 2 + PASSAGE;
@@ -104,9 +99,9 @@ export class Presence {
     return p;
   }
 
-  /** Put someone in a room: a new visit under a new name, and the speed check starts again there. */
-  arrive(p: Person, id: string, room: BuiltId, at: Point) {
-    Object.assign(p, { id, room, x: at.x, y: at.y, moving: false, allowance: SLACK, approach: undefined, moved: 0 });
+  /** Put someone in a room: a new visit under a new name. The speed check starts again there, unless he came on foot (`walking`). */
+  arrive(p: Person, id: string, room: BuiltId, at: Point, walking: boolean) {
+    Object.assign(p, { id, room, x: at.x, y: at.y, moving: walking && p.moving, allowance: walking ? Math.min(p.allowance, NEXT_DOOR) : SLACK, approach: undefined, moved: 0 });
     p.visit++;
   }
 

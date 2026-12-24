@@ -16,7 +16,7 @@ const HZ = 30;              // ticks a second
 export const DELAY = 0.25;  // s behind the newest frame
 const APART = 0.5;          // s between two frames, or behind: too far to glide over
 const WINDOW = 15;          // frames the clock is judged by
-const JUMP = 2.5;           // tiles between two frames: more than a held-up line can bring at once
+const JUMP = 8;             // tiles between two frames: more than a held-up line can bring at once (SAVED_UP in world/core/presence.ts)
 
 /** What only some of them have: staff and Doris `busy`, Doris at her desk (`home`), the cat's picture. */
 type More = { busy?: boolean; home?: boolean; left?: boolean; frame?: number };

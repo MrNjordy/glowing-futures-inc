@@ -57,7 +57,7 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
 
   about('what the world refuses: a jump, a door, the elevator, the map', async (c) => {
     const a = await c.open('alice', { line: { delay: 80 } }); await inside(a); await watch(a); await sleep(800); const was = (await state(a)).at;
-    await a.evaluate(() => window.__bunker.place({ x: 15, y: 9 })); await until(() => fixes(a), 'put right'); await sleep(500); near((await sound(a, 'lobby')).at, was);
+    await a.evaluate(() => window.__bunker.place({ x: 17, y: 2.5 })); await until(() => fixes(a), 'put right'); await sleep(500); near((await sound(a, 'lobby')).at, was);
     // On screen he's in the doorway; the world knows he never got there.
     await a.waitForFunction(() => window.__bunker.beside.some((b) => b.id === 'west'), undefined, { timeout: 15_000 });
     await a.evaluate(() => { const s = window.__bunker, d = s.doors.find((q) => q.link.to === 'west'), l = d.link; d.clear; window.__was = s; const { at } = l.door; s.place({ x: -(l.gap / 2 + 0.2), y: at }); }); await until(async () => (await state(a)).world === 'lobby' && await a.evaluate(() => window.__bunker !== window.__was), 'the room changed'); await inside(a, 'lobby', 15_000); await sleep(600); near((await sound(a, 'lobby')).at, was);
@@ -102,7 +102,7 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
   // Those are counted apart: never more than there are pictures of the staff, in each room that is open.
   const things = (p) => p.evaluate(() => { window.__things = () => { const s = window.__bunker, k = s.crew, lit = (x) => x.startsWith('glow:'), keys = s.textures.getTextureKeys(), rooms = window.__world.game.scene.scenes.length, sheets = new Set([...k.staff.values()].filter((c) => c.ready).flatMap((c) => [c.actor.body, c.actor.head].map((o) => o.texture.key)));
     const of = [...new Set(keys.filter(lit).map((x) => x.split(':')[2]))].filter((x) => /^(crew|head)-/.test(x)), pictures = [...new Set([...sheets, ...of])].reduce((n, x) => n + (s.textures.exists(x) ? s.textures.get(x).frameTotal : 0), 0);
-    return { textures: keys.filter((x) => !lit(x) && x !== 'shared-doris').length, objects: s.children.list.filter((o) => !lit(o.texture?.key ?? '')).length - (k.walker ? 2 : 0) - (k.cat ? 1 : 0), outlines: keys.filter((x) => lit(x) && /^(crew|head)-/.test(x.split(':')[2])).length, room: rooms * pictures,
+    return { textures: keys.filter((x) => !lit(x) && !x.startsWith('shared-doris')).length, objects: s.children.list.filter((o) => !lit(o.texture?.key ?? '')).length - (k.walker ? 2 : 0) - (k.cat ? 1 : 0), outlines: keys.filter((x) => lit(x) && /^(crew|head)-/.test(x.split(':')[2])).length, room: rooms * pictures,
       // Anything lit in a room that is gone, and rooms beyond the one he's in, those beside it and one on the way.
       strays: keys.filter((x) => lit(x) && !window.__world.game.scene.scenes.some((r) => r.sys.settings.key === x.split(':')[1])).length, spare: Math.max(0, rooms - 2 - s.doors.length) }; }; });
   about('fifty strangers in one long-lived room: nothing piles up', async (c) => {
@@ -139,11 +139,12 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
   });
 
   about('a full building, and a page older than the server', async (c) => {
-    const own = `127.0.0.1:${c.port}`, full = await Promise.all(Array.from({ length: 8 }, async () => { const { ticket } = await (await fetch(`http://${own}/ticket`, { method: 'POST', headers: { origin: `http://${own}` }, body: '{}' })).json(), ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}` } }); await new Promise((ok) => ws.on('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ticket, look: { skin: 1, fabric: 1, trim: 1, outfit: 1, boots: 1, hair: 1, face: 1 } })); await new Promise((ok) => ws.once('message', ok)); return ws; }));
+    const own = `127.0.0.1:${c.port}`, full = await Promise.all(Array.from({ length: 16 }, async () => { const { ticket } = await (await fetch(`http://${own}/ticket`, { method: 'POST', headers: { origin: `http://${own}` }, body: '{}' })).json(), ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}` } }); await new Promise((ok) => ws.on('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ticket, look: { skin: 1, fabric: 1, trim: 1, outfit: 1, boots: 1, hair: 1, face: 1 } })); await new Promise((ok) => ws.once('message', ok)); return ws; }));
     const a = await c.open('alice'); let tries = 0; a.on('websocket', () => tries++); await until(() => tries >= 3, 'tries again', 12_000); assert.ok(tries < 8, 'not in a rush'); assert.equal(await a.evaluate(() => !!window.__bunker), false); assert.match(await a.evaluate(() => document.getElementById('line').innerText), /Please hold/);
-    for (const ws of full) ws.close(); await inside(a, 'lobby', 15_000); clean(a);
+    for (const ws of full) ws.close(); await inside(a, 'lobby', 30_000); // (their places are kept a while)
+    clean(a);
     const old = await c.open('bob', { init: `const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { send.call(this, String(d).replace(/"v":\\d+/, '"v":1')); };` }); let more = 0;
-    await until(async () => /has updated this page\. Please reload\./.test(await old.evaluate(() => document.getElementById('line')?.innerText ?? '')), 'told to reload'); old.on('websocket', () => more++); await sleep(6000); assert.equal(more, 0, 'and leaves it there'); assert.equal(c.log.filter((e) => e.type === 'in').length, 9, 'never let in'); clean(old);
+    await until(async () => /has updated this page\. Please reload\./.test(await old.evaluate(() => document.getElementById('line')?.innerText ?? '')), 'told to reload'); old.on('websocket', () => more++); await sleep(6000); assert.equal(more, 0, 'and leaves it there'); assert.equal(c.log.filter((e) => e.type === 'in').length, 17, 'never let in'); clean(old);
   });
 
   about('out of sight in a doorway: others see him stop', async (c) => {

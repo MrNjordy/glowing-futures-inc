@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { route } from './route.mjs';
+
 const root = fileURLToPath(new URL('../..', import.meta.url));
 // A test that starts other processes shares its build with them.
 export const out = process.env.WORLD_BUILD ?? mkdtempSync(join(tmpdir(), 'world-'));
@@ -86,7 +88,7 @@ export class Person {
   post(message) {
     const m = { seq: ++this.seq, ...message };
     if (m.type === 'talk.say' && !('turn' in m)) m.turn = (this.turn ?? 0) + 1;
-    if (['approach', 'talk.request', 'talk.leave', 'bell'].includes(m.type) && !('visit' in m)) m.visit = this.visit;
+    if (['approach', 'talk.request', 'talk.leave', 'bell', 'surface'].includes(m.type) && !('visit' in m)) m.visit = this.visit;
     if ((m.type === 'talk.say' || (m.type === 'talk.request' && m.npc !== 'doris')) && !('act' in m)) m.act = `${this.conn}-${m.seq}`;
     this.bench.world.send({ type: 'message', conn: this.conn, message: m }); return this;
   }
@@ -94,7 +96,8 @@ export class Person {
   ask(message) { this.post(message).after(1); return this.heard; }
   step(x, y, moving = true) { this.x = x; this.y = y; return this.post({ type: 'move', visit: this.visit, x, y, facing: 'S', moving }); }
   /** Walk in a straight line at the game's own pace, five updates a second. */
-  walk(x, y) {
+  walk(x, y) { return route(this.room, { x: this.x, y: this.y }, { x, y }).flatMap((c) => this.straight(c.x, c.y)); }
+  straight(x, y) {
     const all = [];
     for (;;) {
       const dx = x - this.x, dy = y - this.y, d = Math.hypot(dx, dy), step = Math.min(d, 3.4 / 5);

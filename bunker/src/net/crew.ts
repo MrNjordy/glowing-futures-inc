@@ -9,6 +9,7 @@ import { iso } from '../iso';
 import { desk as DORIS_AT } from '../doris';
 import { openChat } from '../dorisChat';
 import { catKey, makeCat, placeCat, preloadCat } from '../isotope';
+import { Aside } from './apart';
 import { type Air, Colleague, DorisSheet, type SharedDesk, STAFF, Walker } from './cast';
 import { Layers } from './layers';
 import type { Crew } from './seam';
@@ -93,7 +94,9 @@ export class Wardrobe {
 }
 
 class Guest {
-  at: Point = { x: 0, y: 0 };
+  at: Point = { x: 0, y: 0 };       // as the world has them
+  drawn: Point = { x: 0, y: 0 };    // and a step aside from anybody on the same spot
+  private aside = new Aside();
   private outfit: Outfit;
   private actor?: Dweller;
   private shown = 0;
@@ -113,7 +116,7 @@ class Guest {
   /** They've left the room: a last step the way they were heading, and out of sight. */
   leave(to: Point) { this.going = { t: 0, to }; }
 
-  update(dt: number, timeline: Timeline, id: string, layers: Layers) {
+  update(dt: number, timeline: Timeline, id: string, layers: Layers, others: Iterable<readonly [string, Point]>, free: (p: Point) => boolean) {
     const { actor: d, going } = this, w = timeline.where(id);
     if (going) {
       going.t += dt;
@@ -123,10 +126,11 @@ class Guest {
       this.at = { x: w.x, y: w.y };
       if (d) { d.facing = w.facing; d.walking = w.moving; d.pace = w.speed ? Phaser.Math.Clamp(w.speed / 3.4, 0.35, 1.2) : 1; }
     }
+    this.drawn = this.aside.step(dt, this.at, others, free);
     if (!d) return;
     this.shown = Phaser.Math.Clamp(this.shown + (going ? -dt : dt) / FADE, 0, 1);
-    const s = iso(this.at.x, this.at.y);
-    d.place(s.x, s.y, layers.take(this.at.x + this.at.y));
+    const s = iso(this.drawn.x, this.drawn.y);
+    d.place(s.x, s.y, layers.take(this.drawn.x + this.drawn.y));
     d.update(dt);
     for (const o of d.sprites) o.setAlpha(this.shown);
     d.shadow.setAlpha(0.81 * this.shown);
@@ -194,8 +198,11 @@ export class SharedCrew implements Crew {
       if (!g) this.guests.set(a.id, g = new Guest(scene, this.wardrobe, a.look));
       if (!g.ready && !dressing) { dressing = true; g.dress(); }
     }
-    for (const [id, g] of this.guests) {
-      g.update(dt, timeline, id, this.layers);
+    // In the same order every time, so two of them don't both make way: each does for the player and whoever is before them.
+    const there: [string, Point][] = [['me', me]], free = (p: Point) => !scene['collides'](p.x, p.y);
+    for (const [id, g] of [...this.guests].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      g.update(dt, timeline, id, this.layers, there, free);
+      if (g.here) there.push([id, g.drawn]);
       if (g.gone) { g.destroy(); this.guests.delete(id); }
     }
     for (const id of STAFF) {
@@ -208,7 +215,7 @@ export class SharedCrew implements Crew {
     // At her desk she's src/reception.ts's to draw; anywhere else, here. Never both.
     const d = timeline.where('doris'), lobby = scene.room.id === 'lobby', ready = this.sheet.ready(scene);
     if (lobby) { this.desk.people = () => [...this.guests.values()].filter((g) => g.here).map((g) => g.at); this.desk.see(!!d?.home); }
-    if (d && !d.home && ready) (this.walker ??= new Walker(scene, session)).show(d, this.air.line('doris'), me); else this.walker?.hide();
+    if (d && !d.home && ready) (this.walker ??= new Walker(scene, session, this.sheet.key)).show(d, this.air.line('doris'), me, this.layers, this.sheet.key); else this.walker?.hide();
     // He has her time and no panel yet: just granted, or here again after a reload or from another tab.
     if (d && session.doris.bare) openChat(scene, session.doris.first, d.home ? DORIS_AT : { x: d.x, y: d.y });
     const cat = timeline.where('isotope');
