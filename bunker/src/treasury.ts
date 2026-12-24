@@ -143,7 +143,7 @@ export class TreasuryDesk {
 
   update(dt: number, time: number) {
     // Opened from the Service Desk, or from an address: he's put in front of it.
-    if (panel.service === 'vault' && !this.scene.hold && this.scene.distanceTo(TREASURY.spot) > 1.8) this.scene.place(TREASURY.spot, 'NE');
+    if (panel.service === 'vault' && !this.scene.hold && this.scene.distanceTo(TREASURY.spot) > 1.8) this.scene.stepUp(TREASURY.spot, 'NE', 'vault');
     if (this.t >= 0 && (this.t += dt) > 5) this.t = -1;
     const t = this.t, tip = t < 0 ? 0 : 0.95 * Math.exp(-t * 0.9) * Math.sin(t * 5), a = tip + 0.12 * Math.sin(time / 1700);
     this.balance.setTexture('vaultBal' + Math.round((Phaser.Math.Clamp(a, -1, 1) + 1) / 2 * (TILTS - 1)));

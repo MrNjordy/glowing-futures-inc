@@ -230,6 +230,9 @@
     else if (m.type === "reading") root.classList.toggle("reading", !!m.on);
     else if (m.type === "figures") figures();
     else if (m.type === "dark") dark(!!m.stuck);
+    else if (m.type === "shared") sharedGame();
+    else if (m.type === "asking") { clearTimeout(slow); $("bk-load").hidden = true; }   // a question of the shared game's, with no room behind it yet
+    else if (m.type === "notice") showNotice(m.notice);
     else if (m.type === "employee") { employee = String(m.name || "").trim().slice(0, 30); nameplate(); readBook(); who(); }
     else if (m.type === "service") openService(m.id);
     else if (m.type === "creator") { atCreator = true; tellCreator(); }
@@ -251,6 +254,28 @@
       if (navigator.userActivation && navigator.userActivation.isActive) lay();   // he has only just pressed Enter
     }
   });
+
+  // ---------- the shared bunker, if that is what's in the frame ----------
+  // The game people play never says "shared", so none of this happens there. The shared one (bunker/src/net/page.ts) gives a
+  // place to somebody else when nobody is there: it can't see clicks out here, in a terminal, nor that something waits in the
+  // wallet, so it is told. What it has to say about his place is shown out here, over any terminal.
+  let together = false, toldAt = 0, looking = 0;
+  const pending = new Set();   // requests the wallet or the chain still has to answer
+  const toShared = m => { if (together && frame) frame.contentWindow.postMessage({ gf: "page", ...m }, location.origin); };
+  const tellBusy = () => toShared({ type: "busy", on: pending.size > 0 || looking > 0 });
+  const notice = make('<div id="bk-place" role="status" hidden><span></span><div></div></div>');
+  root.append(notice);
+  function sharedGame() {
+    if (!together) for (const what of ["pointerdown", "keydown", "touchstart"]) window.addEventListener(what, () => { if (Date.now() - toldAt > 1000) { toldAt = Date.now(); toShared({ type: "active" }); } }, { capture: true, passive: true });
+    together = true; showNotice(null); tellBusy();
+  }
+  function showNotice(n) {
+    if (!together) return;
+    notice.hidden = !n; notice.classList.toggle("small", !!(n && n.small));
+    notice.firstChild.textContent = n ? String(n.text) : "";
+    notice.lastChild.replaceChildren(...(n ? n.buttons : []).map(({ id, text }) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.addEventListener("click", () => toShared({ type: "pressed", id })); return b; }));
+  }
+
   const focusGame = () => { if (frame && !open && $("dk").hidden) frame.contentWindow.focus(); };
 
   /** What the page has read of the company, for the shift board and the console's own little screen. */
@@ -648,7 +673,7 @@
     w.send = tx => {
       const from = w.address(), note = { id: Date.now() + "-" + Math.random().toString(36).slice(2, 7), at: Date.now(), kind: kindOf(tx),
         to: tx.to, from, epoch: LIVE.epoch, spender: tx.data && tx.data.slice(10, 74), amount: tx.data && tx.data.slice(74, 138) };
-      waiting.set(note.id, note);
+      waiting.set(note.id, note); pending.add(note.id); tellBusy();
       if (from) {
         file.set(note);
         // How far the account and the chain had got, to tell a request that never arrived from one that failed. Not waited for.
@@ -656,7 +681,7 @@
           note.nonce = n; note.block = b; const f = file.get(); if (f && f.id === note.id) file.set(note);
         });
       }
-      const over = () => { waiting.delete(note.id); const f = file.get(); if (f && f.id === note.id) file.set(null); if (telling === note.id) hush(); };
+      const over = () => { waiting.delete(note.id); pending.delete(note.id); tellBusy(); const f = file.get(); if (f && f.id === note.id) file.set(null); if (telling === note.id) hush(); };
       return send(tx).then(h => { over(); if (counter(note.kind)) counter(note.kind).done(note.kind); return h; }, e => { over(); throw e; });
     };
   }
@@ -720,6 +745,8 @@
   $("slip-ok").addEventListener("click", () => { hush(); });
   $("slip-reset").addEventListener("click", () => location.reload());
 
+  /** The same, and the shared game knows it's being looked into. */
+  const look = (n, here) => { looking++; tellBusy(); return lookUp(n, here).finally(() => { looking--; tellBusy(); }); };
   /** Find out what became of a request. `here`: this page still waits for its answer too, so it only speaks up with news. */
   async function lookUp(n, here) {
     if (telling === n.id) return;
@@ -731,7 +758,7 @@
       if (mine !== turn) return;
       if (r !== null) {
         if (here) { await wait(6000); if (mine !== turn || !waiting.has(n.id)) return; }   // its own answer may be a moment behind
-        file.set(null);
+        file.set(null); pending.delete(n.id);
         tell(r ? SAID[n.kind] : n.kind === "take" ? "Your request reached the mine but did not go through. Somebody may have taken the shift first. Check the price and try again."
           : "Your request reached the chain but did not go through.", { kind: r ? "good" : "bad", reset: here, about: n.kind });
         if (r && counter(n.kind) && n.kind !== "vault-run") counter(n.kind).done(n.kind);   // a maintenance run leaves no name behind, so nobody can say it was his
@@ -747,9 +774,9 @@
     tell("No sign of your last request on the chain. If your wallet shows no transaction, nothing was sent. If it is still waiting there, confirm or reject it first.", { kind: "bad", about: n.kind });
   }
   const left = file.get();
-  if (left && left.from && Date.now() - left.at < HOUR) lookUp(left, false); else if (left) file.set(null);
+  if (left && left.from && Date.now() - left.at < HOUR) look(left, false); else if (left) file.set(null);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) setTimeout(() => { const n = [...waiting.values()].pop(); if (n && n.from && !document.hidden) lookUp(n, true); }, 8000);
+    if (!document.hidden) setTimeout(() => { const n = [...waiting.values()].pop(); if (n && n.from && !document.hidden) look(n, true); }, 8000);
   });
 
   sync();

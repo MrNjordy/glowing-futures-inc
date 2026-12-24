@@ -9,7 +9,7 @@ const req = createRequire(new URL('../../bunker/package.json', import.meta.url))
 const src = (f) => fileURLToPath(new URL('../../bunker/src/net/' + f, import.meta.url));
 /** `change`: try it with another number in it. */
 export function bundle(change = (t) => t) {
-  const [out] = buildSync({ stdin: { contents: "export * from './session'; export * from './ticket'; export * from './timeline'; export * from '../roomData';", resolveDir: src('.'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'neutral' }).outputFiles, m = { exports: {} };
+  const [out] = buildSync({ stdin: { contents: "export * from './session'; export * from './ticket'; export * from './idle'; export { Queue } from './queue'; export * from './timeline'; export * from '../roomData';", resolveDir: src('.'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'neutral' }).outputFiles, m = { exports: {} };
   new Function('module', 'exports', change(out.text))(m, m.exports); return m.exports;
 }
 export const net = bundle();
@@ -48,6 +48,7 @@ export class Page {
       open: () => this.open(), now: () => street.t, later: (f, ms) => this.timer(f, ms), random: rnd,
       ticket: async () => { if (this.down) throw new Error('down'); return street.tickets.issue(this.as).ticket; },
       secret: { get: () => this.kept, set: (s) => { this.kept = s; } },
+      wait: this.wait ??= { get: () => this.spot, set: (s) => { this.spot = s; } }, away: () => this.away?.() ?? false,
       claim: this.claim ??= `tab-${street.pages.indexOf(this)}-of-its-own-name`, act: () => street.names(), said: (id, line) => this.said.push([id, line]), doris: { said: (line) => this.hers.push(line), changed: () => this.nows.push({ ...this.session.doris.now, held: this.session.doris.held }) }, emoted: (id, emote) => this.emoted.push([id, emote]),
       placed: (p) => { this.placed.push(p); if (p.back) this.news = p.fresh; this.timeline.clear(); if (p.back) this.timeline.snap(); },
       frame: (tick, actors) => { this.timeline.frame(tick, street.t, [...actors].filter((a) => a.id !== this.session.self)); },
@@ -70,7 +71,7 @@ export class Page {
     const toPage = this.way((kind, x) => { if (quiet() || (wire.deaf && kind === 'onmessage')) return; if (kind === 'onmessage' && page.wire === wire && !wire.left) page.got = JSON.parse(x.data); wire[kind]?.(x); }, () => Math.max(this.downTill ?? 0, (this.busyTill ?? 0) + 0.01)), toWorld = this.way((f) => { if (!quiet()) f(); }, () => this.upTill ?? 0);
     wire.end = (code) => { if (ended) return; ended = true; toPage('onclose', { code }); };
     wire.cut = () => { toWorld(() => line?.lost()); wire.end(1006); };
-    wire.send = (text) => { page.sent.push({ ...JSON.parse(text), t: street.t }); toWorld(() => { if (!ended) line?.text(text); }); };
+    wire.send = (text) => { page.sent.push({ ...JSON.parse(text), t: street.t }); toWorld(() => { if (!ended || wire.left) line?.text(text); }); }; // (what was sent before he closed it still arrives)
     wire.close = () => { ended = wire.left = true; toWorld(() => line?.lost()); };
     this.wires.push(wire); this.wire = wire;
     if (this.down || street.gate.full) { wire.end(1006); return wire; }

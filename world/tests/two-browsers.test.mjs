@@ -140,11 +140,14 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
 
   about('a full building, and a page older than the server', async (c) => {
     const own = `127.0.0.1:${c.port}`, full = await Promise.all(Array.from({ length: 16 }, async () => { const { ticket } = await (await fetch(`http://${own}/ticket`, { method: 'POST', headers: { origin: `http://${own}` }, body: '{}' })).json(), ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}` } }); await new Promise((ok) => ws.on('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ticket, look: { skin: 1, fabric: 1, trim: 1, outfit: 1, boots: 1, hair: 1, face: 1 } })); await new Promise((ok) => ws.once('message', ok)); return ws; }));
-    const a = await c.open('alice'); let tries = 0; a.on('websocket', () => tries++); await until(() => tries >= 3, 'tries again', 12_000); assert.ok(tries < 8, 'not in a rush'); assert.equal(await a.evaluate(() => !!window.__bunker), false); assert.match(await a.evaluate(() => document.getElementById('line').innerText), /Please hold/);
-    for (const ws of full) ws.close(); await inside(a, 'lobby', 30_000); // (their places are kept a while)
+    // Full: his own bunker, his number, and one line for it. A place that opens is offered, and only his click takes him in.
+    const place = (p) => p.evaluate(() => { const n = document.getElementById('place'); return !n || n.hidden ? '' : n.innerText; });
+    const a = await c.open('alice'); let tries = 0; a.on('websocket', () => tries++); await until(async () => /The shared bunker is full\.[^]*You are number 1 in the queue/.test(await place(a)), 'told so', 30_000); await until(() => a.evaluate(() => !!window.__bunker && !window.__world && !window.__bunker.entering), 'his own bunker', 30_000); const had = tries; await sleep(6000); assert.equal(tries, had, 'keeps the line he has'); assert.ok(had <= 2, `one to ask, one to wait: ${had}`);
+    for (const ws of full) ws.close(); await until(async () => /A place has opened/.test(await place(a)), 'offered', 45_000); // (their places are kept a while)
+    await sleep(1500); assert.equal(await a.evaluate(() => !!window.__world), false, 'not by itself'); await a.locator('#place button', { hasText: 'Join the others' }).click(); await inside(a, 'lobby', 30_000); assert.equal(await place(a), '');
     clean(a);
     const old = await c.open('bob', { init: `const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { send.call(this, String(d).replace(/"v":\\d+/, '"v":1')); };` }); let more = 0;
-    await until(async () => /has updated this page\. Please reload\./.test(await old.evaluate(() => document.getElementById('line')?.innerText ?? '')), 'told to reload'); old.on('websocket', () => more++); await sleep(6000); assert.equal(more, 0, 'and leaves it there'); assert.equal(c.log.filter((e) => e.type === 'in').length, 17, 'never let in'); clean(old);
+    await until(async () => /has updated this page\. Please reload\./.test(await place(old)), 'told to reload', 30_000); await until(() => old.evaluate(() => !!window.__bunker && !window.__world), 'his own bunker meanwhile', 30_000); old.on('websocket', () => more++); await sleep(6000); assert.equal(more, 0, 'and leaves it there'); assert.equal(c.log.filter((e) => e.type === 'in').length, 17, 'never let in'); clean(old);
   });
 
   about('out of sight in a doorway: others see him stop', async (c) => {

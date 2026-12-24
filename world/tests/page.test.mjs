@@ -124,9 +124,9 @@ describe('a page and the world', { concurrency: 4 }, () => {
     const [s, a] = await street(['alice']), b = new Page(s, 'alice'); await go(s, 70_000); b.down = true; b.session.continueHere(); await go(s, 1000); assert.equal(last(b), 'down'); b.down = false; await go(s, 6000); assert.equal(last(b), 'taken'); assert.equal(last(a), 'here');
   });
 
-  test('a full house: it keeps knocking, gently, and gets in when there is room', async () => {
-    const [s, ...all] = await street(Array(16).fill(undefined)), late = new Page(s, 'bob'); await go(s, 30_000); assert.notEqual(last(late), 'here'); assert.ok(late.opened <= 11, `${late.opened}`); assert.ok(all.every((p) => last(p) === 'here'));
-    all[0].down = true; all[0].wire.cut(); await go(s, 5000); assert.notEqual(last(late), 'here', 'kept for who lost the line'); await go(s, 25_000); assert.equal(last(late), 'here');
+  test('a full house: told so, with a spot in the line, and it takes no place by itself', async () => {
+    const [s, ...all] = await street(Array(16).fill(undefined)), late = new Page(s, 'bob'); await go(s, 2000); assert.equal(last(late), 'full'); assert.ok(late.spot); assert.equal(late.opened, 1); assert.ok(all.every((p) => last(p) === 'here'));
+    all[0].down = true; all[0].wire.cut(); await go(s, 30_000); assert.equal(last(late), 'full'); assert.equal(late.opened, 1);
   });
 
   test('the server stops and starts: back in the Lobby by itself, told why', async () => {

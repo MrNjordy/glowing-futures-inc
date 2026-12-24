@@ -26,6 +26,7 @@ It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor p
 | `server/lines.ts` | her private lines, from a file that isn't in Git |
 | `character/words.ts` | every word she can note, whom it can be about, and which staff news may be repeated |
 | `server/gateway.ts` | connections: the way in, one tab at a time, limits, who gets what, frames. No socket or timer of its own |
+| `server/queue.ts` | who waits for a place, whose turn it is, offers. No sockets or timers of its own |
 | `server/wire.ts` | exactly which fields may come in and go out |
 | `server/tickets.ts` | pretend sign-in: Alice and Bob (remembered), Carol, Dave and nameless visitors (not) |
 | `server/node.ts` | all that on Node: one local address for the page, the tickets and the socket |
@@ -173,8 +174,17 @@ outside it.
 - **The door to the surface** is one door for everybody (`surface`): from beside it, at most once a second. Frames of the Lobby carry
   `surface: true` while it's open. It shuts when nobody is left there, and a restart finds it shut.
 - **Room for 16 employees**, here, on their way in, or within their 15 seconds; and 16 logins waiting
-  for a pass, whoever hung up included. Past either: `full` (4007). Coming back or taking over needs
-  no new place, so it is never refused for that. News of a lost line is never refused either.
+  for a pass, whoever hung up included. Past either: a place in the queue for a `hello` that says `queue`, else `full` (4007).
+  Coming back or taking over needs no new place, so it is never refused for that. News of a lost line is never refused either.
+- **The queue** (`server/queue.ts`) holds 64, past that `full`. `hello` with `queue: 'full'` takes a place if there is one and nobody
+  is before him; `'always'` waits for an offer in any case. The answer is `waiting` with a secret (`wait`) that keeps his spot, then
+  `queue { place }`: his own number and nothing about anybody else. One spot for each employee, whatever tab.
+- **An offer** (`offer { ms }`) lasts 60 seconds. `take` holds the place for 45 more, while his page starts again, and
+  `hello { wait, take }` goes in with it. `quit`, or no answer (`missed`, 4009), and it goes to the next. The place is held for whoever it was
+  offered to: nobody else gets it meanwhile. `hold` says something still waits in his wallet, and never what: he keeps his
+  number and those after him are offered first. A lost line keeps the spot for 2 minutes. A restart of the server forgets the queue.
+- **Nobody there:** 16 minutes without `active` and the server frees the place itself (`idle`, 4008). The page says `active` when somebody does
+  something, at most every 30 seconds, and goes by itself at 15 (`leave`). That is for a page that sleeps or no longer runs.
 
 ## The game in it
 
@@ -182,6 +192,9 @@ outside it.
 cd bunker && npx vite build -c vite.world.config.ts      # into .runtime/world-build
 cd .. && node world/run.mjs --mock --site .runtime/world-build
 ```
+
+With the website round it, terminals and all: `node world/tests/website.mjs .runtime/world-build <folder>` puts the two together in a folder
+of its own, for `--site`. Then `/?who=alice#bunker`. No transaction can be tried there: use no wallet with money in it.
 
 Then http://127.0.0.1:8092/?who=alice in one window and `?who=bob` in another (carol and dave too;
 without `?who=`, a new visitor each time). `?room=mine` asks to be taken to a room.
@@ -203,6 +216,17 @@ website's build has none of this in it.
   slowly, and carries on where it was within 15 seconds, or in the Lobby after that, and says so once
   the page is looked at. Whatever was open over the room he was in (the map, a poster) is closed if he
   is moved to another, and a room asked for before the line went is forgotten, drawn or not meanwhile.
+- **His own bunker** is the ordinary game, in the same page (`net/boot.ts`, `alone`), with nothing from the server but his number in the queue.
+  He gets it when the shared one is full, when the line doesn't come within 10 seconds at the door or is gone for 30, when the page is older than the
+  server, and after 15 minutes without a click, key or touch, with a warning in the last (`net/idle.ts`, on the clock on the wall, so sleep counts).
+  Only the game's frame starts again: the website round it keeps the wallet, the open terminal and what was typed.
+  Never while something waits in the wallet or on the chain, and out of sight not before he looks (his place is given up in time all the same).
+- **Back is always his own click:** "Join the others" (`net/queue.ts`). Straight in if there is a place, else in the queue. An offer never takes him by itself.
+- **What he's told** is in `net/notice.ts`. The words are approved: change none without asking. The website shows it (`#bk-place` in `website/bunker-entrance.js`),
+  beside or above an open terminal; without the website the page does.
+- **The website and the shared game** talk as with the ordinary one, and more once the game has said `shared` (`net/page.ts`): `active`, `busy` (a transaction is
+  waiting: only that, never which) and `pressed` go in, `notice` and `asking` come out. The ordinary game never says `shared`, so none of it happens there.
+- **A terminal opened from the Service Desk or an address:** he is taken to the room, and walks to it (`BunkerScene.stepUp`). Nobody is put anywhere.
 - **One tab.** A second asks first; the first then stops for good, until somebody presses its button.
   The press is for the tab he was told about. If that one still has the place it is enough, however long
   the question has stood there and even if the answer is lost (for 20 seconds, looked at as it is sent,
@@ -259,6 +283,10 @@ pair of pages with nothing beside it, and what the server's passes cost.
 
 `held-up.test.mjs` is stalls, hanging tickets and pages that stand still. `crowd.test.mjs` is 16 people with extra tabs, all coming back at once.
 `surface.test.mjs` is the door to the surface, `apart.test.mjs` stepping aside, and `faults-pages.test.mjs` all of these in real pages.
+
+`queue.test.mjs` is the queue on the server: order, leaving, offers that run out, lost lines, a wallet that is waiting, idling. `waiting.test.mjs` is the page's side
+of it without a browser. `private-pages.test.mjs` is all of it in real pages, in the website, with a clock that is put on and a pretend wallet that sends nothing
+(`WORLD_SOLO=<ordinary build>` adds the ordinary game in the website, which must hear and ask nothing new).
 
 `desk.test.mjs` is Doris's line, offers, refusals, lost lines and late answers, with pretend rules. `private.test.mjs` is that nobody
 else gets a word or a clue: the same shift twice with only the words changed, marked words looked for on every other line, in the log and

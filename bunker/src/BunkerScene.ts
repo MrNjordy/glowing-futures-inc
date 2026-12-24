@@ -377,6 +377,14 @@ export class BunkerScene extends Phaser.Scene {
     this.pos.x = p.x; this.pos.y = p.y; this.path = [];
     if (face) this.face = face;
   }
+  /** In front of a terminal opened from elsewhere (tiles). In the shared bunker nobody is put anywhere: he walks, once. */
+  stepUp(p: { x: number; y: number }, face: Facing, service: string) {
+    if (!shared) { this.place(p, face); return; }
+    if (shared.frozen || this.called_ === service) return;
+    this.called_ = service; this.path = this.findPath(p.x, p.y); this.led = this.path.length > 0;
+  }
+  private called_ = '';
+  private led = false;
   /** The shared world has him somewhere else: eased there if it's close, else simply there. */
   pull(p: { x: number; y: number }) {
     const x = p.x - this.pos.x, y = p.y - this.pos.y;
@@ -964,15 +972,17 @@ export class BunkerScene extends Phaser.Scene {
     const k = this.keys;
     let mx = 0, my = 0;
     const still = isNoticeOpen() || this.hold || !!shared?.frozen;
+    if (shared && (!panel.open || shared.frozen)) { this.called_ = ''; this.led = false; }
+    this.led &&= !this.hold && this.path.length > 0; // (on his way to a terminal that is open already)
     if (still && stick.pace) dropStick();
     const thumb = !still && stick.pace > 0;
-    if (still) this.path = [];
+    if (still) { if (!this.led) this.path = []; }
     else if (k.W.isDown || k.UP.isDown) { mx -= 1; my -= 1; }
     if (k.S.isDown || k.DOWN.isDown) { mx += 1; my += 1; }
     if (k.A.isDown || k.LEFT.isDown) { mx -= 1; my += 1; }
     if (k.D.isDown || k.RIGHT.isDown) { mx += 1; my -= 1; }
-    if (still) { mx = my = 0; /* reading, or riding: the keys do nothing */ }
-    else if (thumb || mx || my) { this.path = []; this.onward = undefined; this.interact.cancel(); }
+    if (still) mx = my = 0; // reading, or riding: the keys do nothing
+    if (!still && (thumb || mx || my)) { this.path = []; this.onward = undefined; this.interact.cancel(); }
     else if (this.path.length) {
       const t = this.path[0], dx = t.x - this.pos.x, dy = t.y - this.pos.y, d = Math.hypot(dx, dy);
       if (d < 0.06) this.path.shift(); else { mx = dx / d; my = dy / d; }

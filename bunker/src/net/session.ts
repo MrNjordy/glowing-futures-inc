@@ -10,8 +10,9 @@ type Emote = Extract<RoomMessage, { type: 'emote' }>['emote'];
 type Pose = Point & { facing: Dir; moving: boolean };
 type Place = { room: string; at: Point };
 
-/** joining: on the way in. down: the line went, trying again. The last three wait for the player. */
-export type Phase = 'joining' | 'here' | 'down' | 'taken' | 'replaced' | 'version';
+/** joining: on the way in. down: the line went, trying again. The next three wait for the player. The last two are over:
+ * no place for him (`full`: he may be in the line for one), or nobody was there for too long (`idle`). */
+export type Phase = 'joining' | 'here' | 'down' | 'taken' | 'replaced' | 'version' | 'full' | 'idle';
 
 /** What is used of a WebSocket. */
 export type Wire = {
@@ -26,6 +27,10 @@ export type Options = {
   secret: { get(): string | undefined; set(secret: string | undefined): void };
   /** What this tab calls itself to the world, and tells nobody else: the same on every line. */
   claim: string;
+  /** His secret for the line for a place, if he waits in it or one is held for him (net/queue.ts). */
+  wait?: { get(): string | undefined; set(secret: string | undefined): void };
+  /** Whether nobody has been here for too long: then it doesn't take a place again by itself. */
+  away?(): boolean;
   now(): number;
   later(f: () => void, ms: number): unknown;
   random(): number;
@@ -135,17 +140,19 @@ export class Session {
   start() { void this.#dial(); }
 
   async #dial() {
-    const turn = ++this.#turn, mine = () => turn === this.#turn, resume = this.o.secret.get();
+    const turn = ++this.#turn, mine = () => turn === this.#turn, resume = this.o.secret.get(), wait = this.o.wait?.get();
+    if (this.#been && this.o.away?.()) { this.o.secret.set(undefined); this.#stop('idle'); return; }
     let hello: FromBrowser;
     this.#asking = false;
     this.#inTime();
-    if (resume) hello = { type: 'hello', v: PROTOCOL, resume, claim: this.o.claim };
+    if (wait) hello = { type: 'hello', v: PROTOCOL, wait, take: true, claim: this.o.claim, ...(this.o.look && { look: this.o.look }) };
+    else if (resume) hello = { type: 'hello', v: PROTOCOL, resume, claim: this.o.claim };
     else {
       let ticket: string;
       try { ticket = await this.o.ticket(); } catch { if (mine()) this.#lose(); return; }
       if (!mine()) return;
       this.#inTime(); // (the ticket took its own time: the line gets all of its)
-      hello = { type: 'hello', v: PROTOCOL, ticket, claim: this.o.claim, ...(this.o.look && { look: this.o.look }) };
+      hello = { type: 'hello', v: PROTOCOL, ticket, queue: 'full', claim: this.o.claim, ...(this.o.look && { look: this.o.look }) };
     }
     let wire: Wire;
     try { wire = this.#wire = this.o.open(); } catch { this.#lose(); return; }
@@ -225,6 +232,8 @@ export class Session {
   #closed(code: number) {
     if (code === CLOSED.replaced) { this.o.secret.set(undefined); this.#stop('replaced'); }
     else if (code === CLOSED.version) this.#stop('version');
+    else if (code === CLOSED.full) { this.o.wait?.set(undefined); this.#none('full'); }
+    else if (code === CLOSED.idle) this.#none('idle');
     // Nobody chose in time: the question stays up, and nothing is tried without an answer.
     else if (this.phase === 'taken') { this.#hangUp(); this.#challenge = undefined; }
     else if (code === CLOSED.gone) this.#over();
@@ -232,8 +241,16 @@ export class Session {
   }
   /** That place is nobody's any more, or another tab's. The world did answer, so there's no need to wait long: in again, afresh. */
   #over() {
-    this.o.secret.set(undefined); this.#drop('lost'); this.#tries = 0; this.#lose();
+    this.o.secret.set(undefined); this.o.wait?.set(undefined); this.#drop('lost'); this.#tries = 0; this.#lose();
   }
+
+  /** No place, and none asked for again from here. */
+  #none(p: 'full' | 'idle') { this.o.secret.set(undefined); this.#stop(p); }
+
+  /** Somebody is here. False: it can't be said just now. */
+  active() { if (this.phase !== 'here') return false; this.#post({ type: 'active' }); return true; }
+  /** Out of the bunker, and his place is free at once. */
+  leave() { if (this.phase === 'here') this.#post({ type: 'leave' }); this.#none('idle'); }
 
   // ---------- what the world says ----------
 
@@ -241,7 +258,10 @@ export class Session {
     switch (m.type) {
       case 'talk.place': case 'talk.offer': case 'talk.grant': case 'talk.reply': case 'talk.stalled': case 'talk.resumed': case 'talk.closed':
         if (m.visit === this.#visit) this.doris.hear(m); return;
-      case 'session': this.o.secret.set(m.resume); this.#fresh ||= m.fresh; this.#post({ type: 'ready' }); return;
+      case 'waiting': this.o.wait?.set(m.wait); this.#none('full'); return;
+      case 'queue': case 'offer': this.#none('full'); return; // (still in the line, after all)
+      case 'idle': this.#none('idle'); return;
+      case 'session': this.o.secret.set(m.resume); this.o.wait?.set(undefined); this.#fresh ||= m.fresh; this.#post({ type: 'ready' }); return;
       case 'version': this.#stop('version'); return;
       case 'taken': this.#taken(m); return;
       case 'replaced': this.#holder = m.holder; this.o.secret.set(undefined); this.#stop('replaced'); return;

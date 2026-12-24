@@ -146,7 +146,7 @@ export class Controls {
 
   update(dt: number, time: number) {
     // Opened from the Service Desk, or from an address: he's put in front of it.
-    if (panel.service === 'bonds' && !this.scene.hold && this.scene.distanceTo(CONTROLS.spot) > 1) this.scene.place(CONTROLS.spot, 'NW');
+    if (panel.service === 'bonds' && !this.scene.hold && this.scene.distanceTo(CONTROLS.spot) > 1) this.scene.stepUp(CONTROLS.spot, 'NW', 'bonds');
     if (this.t >= 0 && (this.t += dt) > 5) this.t = -1;
     const up = this.t < 0 ? 0 : Math.min(1, this.t / 0.5) * Math.min(1, (5 - this.t) / 2); // 0: humming, 1: at full output
     if (up) { this.turned += dt * 22 * up; this.wheel.setTexture('reactorWheel' + (Math.floor(this.turned) % TURNS)); }

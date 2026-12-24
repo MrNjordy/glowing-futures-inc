@@ -241,6 +241,8 @@ export const roomHere = () => roomNow;
 export function summon(id: string) {
   if (!(id in ROOMS) || isHidden(id)) return true; // no such room: nothing to wait for
   if (busy || !live || live.hold) return false;
+  // Shared: the world is asked, and may say no, or not just now. So it isn't done until he's there.
+  if (shared) { if (id === roomNow) return true; if (shared.frozen) return false; shut(); goTo(id as RoomId, { kind: 'jump' }); return false; }
   shut();
   if (id !== roomNow) goTo(id, { kind: 'jump' });
   return true;

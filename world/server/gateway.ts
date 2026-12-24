@@ -1,8 +1,9 @@
 // Between the world and its connections: the way in, limits, who gets what, and frames. It
 // knows a connection only as a Wire, and has no socket, file or timer of its own, so any
 // server can carry it.
-import { PROTOCOL, CLOSED, type ActorChange, type FrameActor, type FromServer, type Opening } from '../protocol';
+import { PROTOCOL, CLOSED, type ActorChange, type FrameActor, type FromBrowser, type FromServer, type Opening } from '../protocol';
 import { safeLook, type Delivery, type Input, type World } from '../core/world';
+import { LOADING, Queue, type Waiting } from './queue';
 import type { Identity, Secrets, Tickets } from './tickets';
 import { read, write } from './wire';
 
@@ -23,6 +24,8 @@ export const LIMITS = {
   connections: 48,                  // one for each place, and as many again twice over: second tabs, and lines that are gone but not yet known to be
   places: 16,                       // employees here or on their way in, the ones who lost their line included
   asking: 4,                        // tabs of one employee with "Continue here" on them: past that, the oldest line is closed. (Its page keeps the question)
+  queue: 64,                        // waiting for a place. Their lines are counted apart from everybody else's
+  idle: 16 * 60_000,                // ms without a sign of anybody at that page. (It goes by itself after 15 minutes: this is for one that can't)
   joining: 16,                      // logins waiting for a pass, whoever hung up included
   hello: 5_000,                     // ms to say who you are
   challenge: 60_000,                // ms to choose "Continue here"
@@ -62,11 +65,13 @@ type Seat = {
   /** Came with a ticket, and nothing was heard since: perhaps no tab ever got its secret, or knows
    * that this is a new start. */
   unproven?: boolean;
+  /** When there was last a sign of anybody at it. Losing the line and finding it isn't one. */
+  activeAt: number;
 };
 type Shown = { visit: number; rev: number; whole: boolean; actors: Map<string, string> };
 type Line = {
   n: number; conn: string; wire: Wire;
-  state: 'new' | 'coming' | 'asked' | 'in' | 'closed';
+  state: 'new' | 'coming' | 'asked' | 'waiting' | 'in' | 'closed';
   heardAt: number; pingedAt: number; until: number;
   tokens: number; filledAt: number; waiting: number;
   who?: Identity;
@@ -88,6 +93,8 @@ export class Gateway {
   #seats = new Map<string, Seat>();
   /** On their way in, by connection, until the world has answered: even if they hung up since. */
   #coming = new Map<string, Line>();
+  /** Waiting for a place. */
+  #queue = new Queue<Line>();
   #turns = 0;
   #n = 0;
   #passes = 0;
@@ -95,7 +102,7 @@ export class Gateway {
   #stopped = false;
   constructor(private world: World, private o: Options) {}
 
-  get full() { return this.#stopped || this.#lines.size >= LIMITS.connections; }
+  get full() { return this.#stopped || this.#lines.size - this.#queue.all.filter((w) => w.line).length >= LIMITS.connections; }
 
   /** A new connection. Check `full` first. */
   open(wire: Wire): Connection {
@@ -116,6 +123,13 @@ export class Gateway {
     const now = this.o.now(), gap = now - (this.#passedAt ?? now);
     this.#passedAt = now;
     for (const line of [...this.#lines.values()]) this.#watch(line, now, gap);
+    for (const seat of this.#seats.values()) {
+      if (gap > STALL) seat.activeAt += gap;
+      const { holder } = seat;
+      if (holder?.state !== 'in' || now - seat.activeAt < LIMITS.idle) continue;
+      this.#say(holder, { type: 'idle' });
+      this.#leave(holder, 'idle', now);
+    }
     const { deliver } = this.world.pass(now, this.o.utc()), frames = new Map<string, ReturnType<World['frame']>>();
     const frame = (room: string) => { if (!frames.has(room)) frames.set(room, this.world.frame(room)); return frames.get(room); };
     for (const d of deliver) {
@@ -143,6 +157,8 @@ export class Gateway {
     }
     // A place nobody has any more can't be come back to.
     for (const [id, seat] of this.#seats) if (!seat.coming && this.world.occupation(seat.who.key, seat.who.permanent) !== seat.occupation) this.#seats.delete(id);
+    if (gap > STALL) this.#queue.later(gap);
+    this.#attend(now);
   }
 
   /** Save, then close everyone. False if the save failed: the one before holds. */
@@ -180,9 +196,22 @@ export class Gateway {
       const who = this.o.tickets.redeem(m.ticket);
       if (!who) return this.#refuse(line, now);
       line.who = { ...who, look: { ...who.look, ...safeLook(m.look) } };
-      if (!this.#room(seatOf(who))) return this.#close(line, 'full', now);
-      line.joining = true;
-      return this.#send(line, { type: 'join', conn: line.conn, ...line.who }, now);
+      const id = seatOf(who), room = this.#room(id);
+      if (m.queue && (!room || m.queue === 'always')) return this.#line(line, id, now);
+      if (!room) return this.#close(line, 'full', now);
+      const before = this.#queue.of(id); // they were waiting in another tab
+      if (before) this.#outOf(before, now);
+      return this.#join(line, now);
+    }
+    if ('wait' in m) {
+      const w = this.#queue.by(this.o.secrets.hash(m.wait));
+      if (!w) return this.#refuse(line, now);
+      const old = w.line;
+      w.line = undefined;
+      if (old) this.#close(old, 'waited', now); // the same tab's, from before
+      line.who = { ...w.who, look: { ...w.who.look, ...safeLook(m.look) } };
+      if (m.take && w.until !== undefined) { this.#queue.remove(w); return this.#join(line, now); }
+      return this.#wait(line, w);
     }
     const hash = this.o.secrets.hash(m.resume);
     const seat = [...this.#seats.values()].find((s) => s.secret === hash || s.before === hash);
@@ -196,6 +225,57 @@ export class Gateway {
     return this.#back(line, seat, now);
   }
 
+  #join(line: Line, now: number) {
+    line.joining = true;
+    this.#send(line, { type: 'join', conn: line.conn, ...line.who! }, now);
+  }
+
+  // ---------- the line for a place ----------
+
+  /** Into it, at the end; or to the spot this employee has already, from another tab. */
+  #line(line: Line, id: string, now: number) {
+    const wait = this.o.secrets.make(), secret = this.o.secrets.hash(wait), before = this.#queue.of(id);
+    if (!before && this.#queue.size >= LIMITS.queue) return this.#close(line, 'full', now);
+    if (before?.line) { const old = before.line; before.line = undefined; this.#say(old, { type: 'replaced', holder: '' }); this.#close(old, 'replaced', now); }
+    const w = before ?? this.#queue.add({ id, who: line.who!, secret });
+    w.secret = secret; w.hold = undefined;
+    this.#wait(line, w);
+    this.#say(line, { type: 'waiting', wait });
+  }
+  #wait(line: Line, w: Waiting<Line>) {
+    line.state = 'waiting';
+    line.until = Infinity;
+    w.line = line; w.lostAt = w.told = undefined; // (what is so is said at the end of this pass)
+  }
+  /** Out of it: another tab has come in. */
+  #outOf(w: Waiting<Line>, now: number) {
+    this.#queue.remove(w);
+    if (w.line) { this.#say(w.line, { type: 'replaced', holder: '' }); this.#close(w.line, 'replaced', now); }
+  }
+
+  /** Free places to the first in line, and everybody their number, when it changes. */
+  #attend(now: number) {
+    const queue = this.#queue;
+    if (!queue.size) return;
+    for (const { line } of queue.expire(now)) if (line) { this.#say(line, { type: 'missed' }); this.#close(line, 'missed', now); }
+    queue.offer(LIMITS.places - this.#held().size, now, (id) => this.#seats.has(id));
+    for (const w of queue.all) if (w.line && w.until !== undefined && w.told !== 'offer') { w.told = 'offer'; this.#say(w.line, { type: 'offer', ms: Math.max(0, Math.round(w.until - now)) }); }
+    for (const [w, place] of queue.numbers()) if (w.line && w.told !== place) { w.told = place; this.#say(w.line, { type: 'queue', place }); }
+  }
+
+  /** From somebody in it. */
+  #fromLine(line: Line, m: FromBrowser, now: number) {
+    const w = this.#queue.all.find((x) => x.line === line);
+    if (!w) return this.#close(line, 'gone', now);
+    if (m.type === 'quit') { this.#queue.remove(w); this.#close(line, 'gone', now); }
+    else if (m.type === 'hold') { w.hold = m.on; if (m.on && !w.taking) w.until = undefined; }
+    else if (m.type === 'take') {
+      if (w.until === undefined) return; // (it had just run out, or was given up: what is so is on its way)
+      if (!w.taking) { w.taking = true; w.until = now + LOADING; }
+      this.#say(line, { type: 'held' });
+    } else this.#close(line, 'invalid', now);
+  }
+
   /** The place was last given to this very tab, and it hasn't been heard since. */
   #own(line: Line, seat: Seat) { return !!line.claim && seat.claim === line.claim && !seat.coming; }
 
@@ -203,10 +283,13 @@ export class Gateway {
    * too soon. It opens nothing: he keeps what he has and tries again. */
   #twin(line: Line, seat: Seat) { return !!line.claim && seat.coming?.claim === line.claim; }
 
-  /** Whether one more can log in. Someone who has a place, or is getting one, needs no other. */
+  get #joining() { return [...this.#coming.values()].filter((l) => l.joining); }
+  /** Every place that is somebody's: here, on their way in, or held for them. */
+  #held() { return new Set([...this.#seats.keys(), ...this.#joining.map((l) => seatOf(l.who!)), ...this.#queue.held]); }
+  /** Whether one more can log in. Someone who has a place, or is getting one, needs no other. Nobody passes those who wait. */
   #room(id: string) {
-    const joining = [...this.#coming.values()].filter((l) => l.joining), taken = new Set([...this.#seats.keys(), ...joining.map((l) => seatOf(l.who!))]);
-    return joining.length < LIMITS.joining && (taken.has(id) || taken.size < LIMITS.places);
+    const taken = this.#held();
+    return this.#joining.length < LIMITS.joining && (taken.has(id) || (taken.size < LIMITS.places && !this.#queue.eager));
   }
 
   /** Back to that occupation and no other: the world has the last word on whether it is over.
@@ -233,7 +316,7 @@ export class Gateway {
     let seat = this.#seats.get(id);
     if (seat?.coming === mover) seat.coming = undefined;
     if (how === 'welcome') {
-      if (!seat || seat.occupation !== occupation) this.#seats.set(id, seat = { who: mover.who!, occupation: occupation!, turn: ++this.#turns, name: this.o.secrets.make(), unproven: true });
+      if (!seat || seat.occupation !== occupation) this.#seats.set(id, seat = { who: mover.who!, occupation: occupation!, turn: ++this.#turns, name: this.o.secrets.make(), unproven: true, activeAt: now });
       const next = this.o.secrets.make();
       seat.secret = this.o.secrets.hash(next);
       seat.before = mover.proof; // good again if this connection goes before the new one is known to have arrived
@@ -288,12 +371,16 @@ export class Gateway {
     if (!got) return this.#close(line, 'invalid', now);
     if ('version' in got) return line.state === 'new' ? this.#version(line, now) : this.#close(line, 'invalid', now);
     if ('message' in got && (got.message.type === 'hello' || got.message.type === 'takeover')) return this.#open(line, got.message, now);
+    if (line.state === 'waiting' && 'message' in got) return this.#fromLine(line, got.message, now);
     if (line.state !== 'in') return this.#close(line, 'invalid', now);
     // Anything said after `session` shows it arrived.
     const seat = this.#seats.get(seatOf(line.who!));
     if (seat?.holder === line) { seat.before = seat.claim = undefined; seat.unproven = false; }
     const { message } = got;
     if (message.type === 'ready') return;
+    if (message.type === 'active') { if (seat?.holder === line) seat.activeAt = now; return; }
+    if (message.type === 'leave') return this.#leave(line, 'gone', now);
+    if (message.type === 'take' || message.type === 'quit' || message.type === 'hold') return this.#close(line, 'invalid', now);
     if (message.type === 'resync') { if (message.visit === line.shown?.visit) line.shown.whole = true; return; }
     this.world.send({ type: 'message', conn: line.conn, message }, now);
   }
@@ -316,6 +403,12 @@ export class Gateway {
     this.#end(line, now);
   }
 
+  /** Out of the bunker, not only off the line: nothing is kept for them. */
+  #leave(line: Line, why: 'gone' | 'idle', now: number) {
+    this.world.send({ type: 'leave', conn: line.conn }, now);
+    this.#close(line, why, now);
+  }
+
   /** Over, once: whatever else its socket does is no news. The world hears of it if it ever
    * heard of them. */
   #end(line: Line, now: number) {
@@ -325,6 +418,8 @@ export class Gateway {
     this.#lines.delete(line.conn);
     const seat = line.who && this.#seats.get(seatOf(line.who));
     if (seat?.holder === line) seat.holder = undefined;
+    const spot = this.#queue.all.find((w) => w.line === line);
+    if (spot) { spot.line = undefined; spot.lostAt = now; }
     if (known) this.world.send({ type: 'lost', conn: line.conn }, now);
   }
 

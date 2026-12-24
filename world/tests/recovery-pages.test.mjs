@@ -132,6 +132,7 @@ describe('getting back, in pages', { concurrency: 3, skip: !SITE && 'set WORLD_S
   for (const [late, wins] of [[500, true], [21_000, false]]) about(`the page's timers held for ${late / 1000} s after a click that had to be tried twice: ${wins ? 'he is in' : 'he is asked again'}`, async (c) => {
     await c.start(); const a = await c.open('alice'); await inside(a);
     const init = () => { const { send } = WebSocket.prototype, real = window.setTimeout; window.__sent = []; WebSocket.prototype.send = function (t) { window.__sent.push(JSON.parse(t).type); send.call(this, t); };
+      const every = window.setInterval; window.setInterval = (f, ms, ...q) => every(() => { if (!window.__held) f(...q); }, ms); // (a page that is held stands still altogether)
       window.setTimeout = (f, ms = 0, ...q) => (window.__held ? window.__held.push([performance.now() + ms, () => f(...q), ms]) : real(f, ms, ...q)); window.__free = () => { const held = window.__held.sort((x, y) => x[0] - y[0]); window.__held = undefined; for (const [, f] of held) f(); }; };
     const b = await asks(c, a, { init }), asked = () => b.evaluate(() => window.__sent.filter((t) => t === 'takeover').length);
     lose(a); await phase(a, 'down'); find(a); await phase(a, 'here', 3000); // back, so what he was offered is out of date

@@ -137,7 +137,7 @@ export class SavingsCounter {
 
   update(dt: number) {
     // Opened from the Service Desk, or from an address: he's put in front of it.
-    if (panel.service === 'pension' && !this.scene.hold && this.scene.distanceTo(COUNTER.spot) > 1.8) this.scene.place(COUNTER.spot, 'NW');
+    if (panel.service === 'pension' && !this.scene.hold && this.scene.distanceTo(COUNTER.spot) > 1.8) this.scene.stepUp(COUNTER.spot, 'NW', 'pension');
     if (this.t < 0) return;
     this.t += dt;
     // Up and over to the page (0.45 s), down hard, a moment there, and home.

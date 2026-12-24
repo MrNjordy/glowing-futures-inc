@@ -20,9 +20,10 @@ const maybe = (check: Check): Check & { maybe?: true } => Object.assign((v: unkn
 type Shape = Record<string, Check & { maybe?: true }>;
 const staff = one('bea', 'len', 'kit');
 const SHAPES: Record<string, Shape[]> = {
-  hello: [{ v: from0, ticket: secret, look: maybe(look), claim: maybe(secret) }, { v: from0, resume: secret, claim: maybe(secret) }],
+  hello: [{ v: from0, ticket: secret, look: maybe(look), claim: maybe(secret), queue: maybe(one('full', 'always')) }, { v: from0, resume: secret, claim: maybe(secret) },
+    { v: from0, wait: secret, look: maybe(look), claim: maybe(secret), take: maybe(one(true)) }],
   takeover: [{ challenge: secret }],
-  ready: [{}],
+  ready: [{}], active: [{}], leave: [{}], take: [{}], quit: [{}], hold: [{ on: flag }],
   resync: [{ visit: whole }],
   move: [{ seq: whole, visit: whole, x: finite, y: finite, facing: one(...DIRS), moving: flag }],
   door: [{ seq: whole, visit: whole, to: name, after: from0 }],

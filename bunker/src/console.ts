@@ -179,7 +179,7 @@ export class ShiftConsole {
     this.blink += dt;
     this.draw();
     // Opened from the Service Desk, or from an address: he's put in front of it.
-    if (panel.service === 'shift' && !this.scene.hold && this.scene.distanceTo(CONSOLE.spot) > 2) this.scene.place(CONSOLE.spot, 'NW');
+    if (panel.service === 'shift' && !this.scene.hold && this.scene.distanceTo(CONSOLE.spot) > 2) this.scene.stepUp(CONSOLE.spot, 'NW', 'shift');
     this.spin = Math.max(0, this.spin - dt);
     const on = Math.min(1, this.spin), a = this.blink * 7;
     this.beacon[0].setRotation(a).setAlpha(0.7 * on); this.beacon[1].setAlpha(on * (0.6 + 0.4 * Math.abs(Math.sin(a))));

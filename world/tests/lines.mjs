@@ -16,6 +16,8 @@ export class Picture {
     this.heard.push(m);
     if (m.type === 'session') this.secret = m.resume;
     if (m.type === 'taken') this.challenge = m.challenge;
+    if (m.type === 'waiting') this.wait = m.wait;
+    if (m.type === 'queue') this.place = m.place;
     if (m.type === 'placed') { Object.assign(this, { room: m.room, visit: m.visit, self: m.self, x: m.x, y: m.y, rev: 0, fresh: true }); this.actors.clear(); this.looks.clear(); }
     if (m.visit !== undefined && m.type !== 'placed') assert.equal(m.visit, this.visit, `${m.type} from another stay`);
     if (m.type === 'snapshot') { assert.equal(m.rev > this.rev, true); this.actors = new Map(); this.looks.clear(); for (const a of m.actors) this.see(a, true); this.frame(m); this.fresh = false; }
@@ -63,6 +65,9 @@ export class Tab extends Picture {
   raw(m) { this.line.text(typeof m === 'string' ? m : JSON.stringify(m)); return this; }
   hello(more) { return this.connect().raw({ type: 'hello', v: PROTOCOL, ticket: this.hall.tickets.issue(this.as).ticket, ...more }); }
   resume(secret = this.secret) { return this.connect().raw({ type: 'hello', v: PROTOCOL, resume: secret }); }
+  /** In line for a place, or back in it; `take`: into the bunker on the place held for them. */
+  queue(how = 'full') { return this.hello({ queue: how }); }
+  again(more, wait = this.wait) { return this.connect().raw({ type: 'hello', v: PROTOCOL, wait, ...more }); }
   takeover(challenge = this.challenge) { return this.raw({ type: 'takeover', challenge }); }
   in() { this.hello(); this.hall.pass(); assert.equal(this.visit !== undefined, true); return this; }
   post(m) { return this.raw({ seq: ++this.seq, visit: this.visit, ...m }); }

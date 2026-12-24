@@ -134,7 +134,7 @@ export class MixingTank {
 
   update(dt: number, time: number) {
     // Opened from the Service Desk, or from an address: he's put in front of it.
-    if (panel.service === 'farm' && !this.scene.hold && this.scene.distanceTo(TANK.spot) > 1.8) this.scene.place(TANK.spot, 'NW');
+    if (panel.service === 'farm' && !this.scene.hold && this.scene.distanceTo(TANK.spot) > 1.8) this.scene.stepUp(TANK.spot, 'NW', 'farm');
     if (this.t >= 0 && (this.t += dt) > 4) this.t = -1;
     const up = this.t < 0 ? 0 : Math.min(1, this.t / 0.4) * Math.min(1, (4 - this.t) / 1.6); // 0: ticking over, 1: at the boil
     if (up) { this.turned += dt * 26 * up; this.wheel.setTexture('hydroWheel' + (Math.floor(this.turned) % TURNS)); }

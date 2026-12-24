@@ -197,6 +197,7 @@ test('what B hears in a busy hour: their own stay, nobody\'s secrets, answers or
       for (const m of o.heard) if (m.type === 'answer') { told.add(m.line); answers++; } o.heard = [o.heard.at(-1)].filter(Boolean);
     }
     const r = rand(); if (r < 0.002) { const next = h.tab('bob').resume(on.secret); h.pass(); mine.add(next.secret); swap(next); } else if (r < 0.006) on.raw({ type: 'resync', visit: on.visit }); else if (r < 0.01 && on.pose) { on.post({ type: 'travel', to: on.room === 'lobby' ? 'mine' : 'lobby' }); moves++; }
+    if (i % 3000 === 2999) on.raw({ type: 'active' }); // (somebody is there)
     h.pass(); if (i % 2) { on.matches(); checks++; }
   }
   all.push(...on.heard); assert.ok(answers > 5 && moves > 20 && checks > 8000, JSON.stringify([answers, moves, checks]));

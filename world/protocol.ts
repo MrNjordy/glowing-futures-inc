@@ -10,7 +10,7 @@
 // FromBrowser and FromServer, with the way in, the frames, and the visit on everything
 // that belongs to one.
 
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 
 export type Dir = 'S' | 'W' | 'E' | 'N' | 'SW' | 'NW' | 'SE' | 'NE';
 export type StaffId = 'bea' | 'len' | 'kit';
@@ -119,9 +119,14 @@ export type ClockMessage = { type: 'clock' } & Clock;
  * A ticket works once. `resume` is the secret from the last `session`, for the same place.
  * `claim` is a secret the tab made for itself, the same on every line it opens. If the place
  * was last given to that tab, and nothing was heard from it since, the tab never got its
- * answer: it is let in again, without asking anyone. */
+ * answer: it is let in again, without asking anyone.
+ * `queue`: what to do about a full bunker. `full`: in if there is room, else into the line for a place.
+ * `always`: into the line either way, so nobody comes in on this connection. Left out: it is closed.
+ * `wait` is the secret from `waiting`: back to that spot in the line. With `take`, on the place held for
+ * them, if one is. */
 export type Opening =
-  | { type: 'hello'; v: number; ticket: string; look?: Look; claim?: string }
+  | { type: 'hello'; v: number; ticket: string; look?: Look; claim?: string; queue?: 'full' | 'always' }
+  | { type: 'hello'; v: number; wait: string; look?: Look; claim?: string; take?: true }
   | { type: 'hello'; v: number; resume: string; claim?: string }
   /** "Continue here": only when someone asked for it, never by itself. */
   | { type: 'takeover'; challenge: string };
@@ -130,7 +135,18 @@ export type FromBrowser = Opening | ClientMessage
   /** The new secret is kept. Anything else sent after `session` says so too. */
   | { type: 'ready' }
   /** A frame was missed: one whole snapshot, please. */
-  | { type: 'resync'; visit: number };
+  | { type: 'resync'; visit: number }
+  /** Somebody is there: a click, a key or a touch lately, or something of theirs that mustn't be disturbed. Which, and
+   * what, isn't said. Nothing for a quarter of an hour, and the place goes to somebody else. */
+  | { type: 'active' }
+  /** Out of the bunker, for good and at once. */
+  | { type: 'leave' }
+  /** In the line. Yes to the place held for them: it is kept while their page starts again. */
+  | { type: 'take' }
+  /** Out of the line, offered a place or not. */
+  | { type: 'quit' }
+  /** Not just now: they keep their spot, and offers go to the next. */
+  | { type: 'hold'; on: boolean };
 
 /** An actor in a frame. Doris's says whether she is seated at her desk. */
 export type FrameActor = Exclude<Actor, { kind: 'doris' }> | (Extract<Actor, { kind: 'doris' }> & { home: boolean });
@@ -156,6 +172,17 @@ export type FromServer =
    * lost; never of a place that is only gone back to, or taken over from another tab. */
   | { type: 'session'; v: number; resume: string; fresh: boolean }
   | { type: 'version'; need: number }
+  /** Full: in the line for a place. `wait` gives this spot back after a cut, for two minutes. */
+  | { type: 'waiting'; wait: string }
+  /** In the line: their own number, and nothing about anybody else. */
+  | { type: 'queue'; place: number }
+  /** A place is held for them, for `ms`. `held`: longer, now they have said yes. */
+  | { type: 'offer'; ms: number }
+  | { type: 'held' }
+  /** That place went to somebody else, and they are out of the line. */
+  | { type: 'missed' }
+  /** Nobody was there for too long: their place is somebody else's now. */
+  | { type: 'idle' }
   /** Already here, somewhere else. `challenge` is for a `takeover` on this connection, once.
    * `holder` names whoever has the place: the same for as long as that tab has it, its line lost
    * and found included, and never the same for another. A click is for that one, and no other. */
@@ -168,4 +195,4 @@ export type FromServer =
   | OfVisit<RoomMessage> | ClockMessage | FrameMessage;
 
 /** Why the server closed a connection. */
-export const CLOSED = { invalid: 4000, replaced: 4001, version: 4002, gone: 4003, flooded: 4004, waited: 4005, slow: 4006, full: 4007, stale: 4010, stopping: 4011 } as const;
+export const CLOSED = { invalid: 4000, replaced: 4001, version: 4002, gone: 4003, flooded: 4004, waited: 4005, slow: 4006, full: 4007, idle: 4008, missed: 4009, stale: 4010, stopping: 4011 } as const;
