@@ -75,7 +75,7 @@ export class Page {
     wire.close = () => { ended = wire.left = true; toWorld(() => line?.lost()); };
     this.wires.push(wire); this.wire = wire;
     if (this.down || street.gate.full) { wire.end(1006); return wire; }
-    toWorld(() => { line = street.gate.open({ send: (text) => { page.heard.push(text); toPage('onmessage', { data: text }); }, ping: () => { if (!quiet()) line.pong(); }, close: (code) => wire.end(code), cut: () => wire.end(1006), buffered: 0 }); toPage('onopen'); });
+    toWorld(() => { line = street.gate.open({ send: (text) => { page.heard.push(text); toPage('onmessage', { data: text }); }, ping: () => { if (!quiet()) line.pong(); }, close: (code) => wire.end(code), cut: () => wire.end(1006), buffered: 0 }, page.pass); toPage('onopen'); }); // (`pass`: what this browser is signed in with)
     return wire;
   }
   /** What the game does each frame, in the room on screen. */

@@ -24,7 +24,7 @@ import { Queue } from './queue';
 import { share, type Place } from './seam';
 import { Session, type Phase, type Wire } from './session';
 import { setupSign } from './sign';
-import { firstOf } from './ticket';
+import { answers, firstOf } from './ticket';
 import { Timeline } from './timeline';
 
 // The shared bunker's page: like src/main.ts, but the world on the server says who is where.
@@ -48,6 +48,11 @@ const KEY = `gfi.world.${location.host}.${as ?? 'visitor'}`;
 type Kept = { tab: string; claim?: string; secret?: string; own?: Why; wait?: string;
   /** How he comes in here: as the employee this browser is signed in as, or as a visitor. None: he hasn't said. */
   kind?: 'own' | 'visitor';
+  /** Signed in: whose secrets these are, so they never open anything for whoever signs in here next. Only in this tab. */
+  who?: string;
+  /** Who he was here until his sign-in was over: back at the door. Only the same one goes straight in from there. Whoever else has
+   * signed in here meanwhile, in another tab, is asked first. */
+  was?: string;
   /** What to say at the door first. */
   said?: string };
 const read = (): Kept | undefined => { try { const k = JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); return k && typeof k.tab === 'string' ? k : undefined; } catch { return undefined; } };
@@ -59,9 +64,10 @@ async function thisTab(): Promise<Kept> {
   const kept = read();
   // (Reloading: the page before may take a moment to let go.)
   if (kept) for (let i = 0; i < 6; i++) { if (await hold(kept.tab)) return kept; await new Promise((ok) => setTimeout(ok, 50)); }
+  // A copy, or a browser without locks, which can't tell: nothing that opens a place goes with it. Only who was here, and what to say of it.
   const tab = crypto.randomUUID();
   await hold(tab);
-  return { tab };
+  return { tab, was: kept?.was, said: kept?.said };
 }
 
 /** Whether this server has made-up employees only: known once it has answered. */
@@ -69,12 +75,14 @@ let pretend = false;
 /** It couldn't be reached as this page opened: the website is told who he is as soon as it can be. */
 let untold = false;
 const tellPass = (pass: Pass) => { if (pass.is === 'in' || pass.is === 'out') tellPage({ type: 'pass', wallet: pass.is === 'in' ? pass.wallet : null }); };
+/** The website is told now, if it couldn't be before. */
+const tellLate = () => { if (untold) { untold = false; void passNow().then(tellPass); } };
 const ticket = (tab: Kept) => firstOf(async (signal) => {
   const r = await fetch('/ticket', { method: 'POST', body: JSON.stringify(pretend ? (as ? { as } : {}) : tab.kind === 'visitor' ? { visitor: true } : {}), signal });
   if (r.status === 401) throw new Nobody();
-  if (r.ok && untold) { untold = false; void passNow().then(tellPass); }
+  if (r.ok) tellLate();
   if (!r.ok) throw new Error(`No ticket: ${r.status}`);
-  return ((await r.json()) as { ticket: string }).ticket;
+  return (await r.json()) as { ticket: string; wallet?: string };
 }, (f, ms) => setTimeout(f, ms));
 
 /** A picture that never comes doesn't hold a room shut: after this long, it opens without it. */
@@ -103,9 +111,8 @@ let touched = () => {};
 let atDoor: ((s: Signing) => void) | undefined;
 /** Let go of the place, or the spot in the queue, he has as somebody else. */
 let depart = () => {};
-/** Whoever serves this page may be away as well: a page that can't come back isn't let go of. */
-const answers = () => fetch(location.href, { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false);
-/** Start this page again, but never while something waits in his wallet. */
+/** Start this page again, but never while something waits in his wallet. Whoever serves it may be away as well: a page
+ * that can't come back isn't let go of. */
 let restarting = false;
 const restart = () => {
   if (restarting) return;
@@ -115,7 +122,7 @@ const restart = () => {
     if (busy || trying) return;
     trying = true;
     await new Promise((ok) => setTimeout(ok, SENT));
-    const there = await answers();
+    const there = await answers(location.href);
     trying = false;
     if (!there) setTimeout(go, 3000); else if (!busy) location.reload();
   };
@@ -124,6 +131,8 @@ const restart = () => {
 
 /** Come in as another: signed in, or back at the door. */
 let become: (kind: Kept['kind'], text?: string) => void = () => {};
+/** Somebody else signed in here in another tab. Nothing more is asked for in this one: whoever sits here chooses. */
+const toTheDoor = (): never => { become(undefined); throw new Error('Somebody else by now'); };
 
 async function boot() {
   // Nothing to read, or to walk, until he's in.
@@ -144,13 +153,15 @@ async function boot() {
   const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(tab)); } catch { /* full, or not allowed: a reload comes in afresh */ } };
   save();
   /** Somebody else from here on: what this tab held was the other's. His own bunker stays his own if he's in it. */
-  const other = (kind: Kept['kind']) => { tab.kind = kind; tab.secret = tab.wait = undefined; if (tab.own) tab.own = 'quiet'; };
-  become = (kind, text) => { depart(); depart = () => {}; other(kind); if (!kind) { tab.own = undefined; tab.said = text; } save(); restart(); };
+  const other = (kind: Kept['kind']) => { tab.kind = kind; tab.who = tab.secret = tab.wait = undefined; if (tab.own) tab.own = 'quiet'; };
+  become = (kind, text) => { const was = tab.who ?? tab.was; depart(); depart = () => {}; other(kind); tab.was = kind ? undefined : was; if (!kind) { tab.own = undefined; tab.said = text; } save(); restart(); };
   const pass = await passNow();
   untold = pass.is === 'unknown'; pretend = pass.is === 'pretend' || (untold && !!as);
   if (pass.is === 'in' || pass.is === 'out') {
     tellPass(pass);
-    if (pass.is === 'in' && tab.kind !== 'own') other('own');
+    // (Another tab may have signed in as somebody else since: then what this one kept is not his.)
+    const stranger = pass.is === 'in' && !tab.kind && !!tab.was && tab.was !== pass.wallet; // (then he is asked at the door)
+    if (pass.is === 'in' && !stranger && (tab.kind !== 'own' || tab.who !== pass.wallet)) { other('own'); tab.who = pass.wallet; tab.was = undefined; }
     if (pass.is === 'out' && tab.kind === 'own') { other(undefined); tab.own = undefined; }
     if (!tab.kind) {
       if (!within) tab.kind = 'visitor'; // (no website, so no wallet)
@@ -159,7 +170,7 @@ async function boot() {
         tellPage({ type: 'asking' }); tellPage({ type: 'door', on: true });
         const kind = await door(show, { press: (f) => { press = f; }, signing: (f) => { atDoor = f; } }, tab.said);
         atDoor = undefined; press = () => {}; show(); tellPage({ type: 'door', on: false });
-        tab.kind = kind; tab.said = undefined;
+        tab.kind = kind; tab.said = tab.was = undefined;
       }
     }
     save();
@@ -168,9 +179,16 @@ async function boot() {
 }
 
 /** What both kinds of line to the server need. */
-const lines = (tab: Kept, save: () => void, nobody: () => void) => ({
+const lines = (tab: Kept, save: () => void, nobody: () => void, another: () => void) => ({
   open: () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/world`) as unknown as Wire,
-  ticket: () => ticket(tab).catch((why) => { if (why instanceof Nobody) nobody(); throw why; }),
+  ticket: async () => {
+    const got = await ticket(tab).catch((why) => { if (why instanceof Nobody) nobody(); throw why; }), { wallet } = got;
+    if (tab.kind !== 'visitor' && wallet && wallet !== tab.who) {
+      if (tab.who) another();
+      tab.kind = 'own'; tab.who = wallet; save(); tellPass({ is: 'in', wallet });
+    }
+    return got.ticket;
+  },
   look: player?.traits as Look | undefined,
   claim: tab.claim!,
   wait: { get: () => tab.wait, set: (s: string | undefined) => { tab.wait = s; save(); } },
@@ -188,8 +206,9 @@ async function alone(tab: Kept, save: () => void, why: Why) {
   let seen = 0, large = true;
   const draw = () => show(wordsFor(queue.now, why, large, performance.now()));
   const queue: Queue = new Queue({
-    // (Not signed in any more: he stays where he is, and is asked at the door when he wants to go back.)
-    ...lines(tab, save, () => { tab.kind = undefined; why = tab.own = 'quiet'; save(); queue.quit(); }),
+    // His sign-in was over while he waited: to the door, whoever else is signed in here by now. Found out only as he asks for a
+    // place: nobody any more, he stays where he is, and is asked at the door when he wants to go back; as another, he waits as that one.
+    ...lines(tab, save, () => { if (queue.ended) { become(undefined); return; } tab.kind = undefined; why = tab.own = 'quiet'; save(); queue.quit(); }, () => { if (queue.ended) toTheDoor(); }),
     changed: () => draw(),
     go: () => { tab.own = undefined; save(); location.reload(); },
   });
@@ -234,14 +253,14 @@ async function together(tab: Kept, save: () => void) {
     clearInterval(ticking); show();
     if (why === 'down' || !begun) session.leave();
     if (!begun) { came(false); return; }
-    if (why === 'full' && tab.wait) { spot = new Queue({ ...lines(tab, save, () => {}), changed: () => {}, go: () => {} }); spot.hold(busy); spot.start(); } // (his number is kept meanwhile)
+    if (why === 'full' && tab.wait) { spot = new Queue({ ...lines(tab, save, () => become(undefined), toTheDoor), changed: () => {}, go: () => {} }); spot.hold(busy); spot.start(); } // (his number is kept meanwhile)
     let trying = false;
     const swap = async () => {
       spot?.hold(busy);
       if (trying || busy || document.hidden) return;
       trying = true;
       await new Promise((ok) => setTimeout(ok, SENT));
-      const there = await answers();
+      const there = await answers(location.href);
       trying = false;
       if (!there) setTimeout(swap, 3000); else if (!busy && !document.hidden) { spot?.stop(); location.reload(); }
     };
@@ -256,15 +275,17 @@ async function together(tab: Kept, save: () => void) {
   /** How long there has been no line. This page standing still doesn't count. */
   let without = 0, looked = performance.now(), known = false;
   const phase = (p: Phase) => {
-    quiet = false; sign.phase(p);
-    if (p === 'here') { without = 0; if (!known) known = session.active(); came(true); }
+    quiet = false; sign.phase(p === 'idle' && going === 'quiet' && busy ? 'down' : p); // (on his way out, and held up by his wallet: nothing moves here till then)
+    if (p === 'here') { tellLate(); without = 0; if (!known) known = session.active(); came(true); }
     else if (p === 'full' || p === 'idle') home(p);
     else if (p === 'version' && !begun) home('version');
     else if (p === 'taken' && !begun) tellPage({ type: 'asking' });
   };
 
   const session: Session = new Session({
-    ...lines(tab, save, () => become(undefined)),
+    // As another since: the room, his look and what Doris said are the last one's, so the game starts again. He was in, or asked: at the
+    // door, as that was another tab's doing. Else this page has only just been opened: as that one.
+    ...lines(tab, save, () => become(undefined), () => { if (known || session.ended) toTheDoor(); become('own'); throw new Error('Somebody else by now'); }),
     secret: { get: () => tab.secret, set: (s) => { tab.secret = s; save(); } },
     away: () => idle.away(),
     act: () => crypto.randomUUID(),
@@ -290,7 +311,7 @@ async function together(tab: Kept, save: () => void) {
   const ticking = setInterval(tick, 100);
   // Out of sight, nothing is drawn: he stops, and on coming back everyone is where they are now.
   document.addEventListener('visibilitychange', () => { if (document.hidden) session.still(); else timeline.snap(); });
-  depart = () => { going ??= 'quiet'; clearInterval(ticking); session.leave(); };
+  depart = () => { going ??= 'quiet'; clearInterval(ticking); spot?.stop(); session.leave(); };
   session.start();
 
   const [came_] = await Promise.all([first, fonts]);

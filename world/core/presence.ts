@@ -38,6 +38,7 @@ export type Person = {
   moved: number;                           // seq of the last move accepted on this visit
   placedIn: number;                        // the pass that last put him in a room
   lostAt?: number;                         // when the server saw the connection go, in steady ms
+  morale?: import('../morale').Cooldown;
   travelledAt?: number;
   approach?: { npc: Npc; until: number };
 };

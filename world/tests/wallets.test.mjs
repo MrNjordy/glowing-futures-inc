@@ -10,8 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { load, out } from './harness-more.mjs';
-import { Picture, PROTOCOL } from './lines.mjs';
+import { count, load, out, store, World } from './harness-more.mjs';
+import { CLOSED, Gateway, Picture, PROTOCOL } from './lines.mjs';
 import { route } from './route.mjs';
 import { employee, keccak, outside, wallet } from './signer.mjs';
 
@@ -122,6 +122,55 @@ describe('the rules of signing in', () => {
   });
 });
 
+/** The same with a world behind it. A line carries what its browser was signed in with as it was opened (`on`). */
+function hall(o) {
+  const s = desk(o), secrets = { make: () => randomBytes(32).toString('base64url'), hash: (x) => createHash('sha256').update(x).digest('base64url') };
+  s.gate = new Gateway(World.open(new store.MemoryStore(), { ids: count('id') }), { tickets: s.tickets, secrets, now: () => s.t, utc: () => s.utc });
+  s.run = (ms = 100) => { for (const end = s.t + ms; s.t < end;) { s.t += 100; s.utc += 100; s.gate.pass(); } return s; }; s.run();
+  s.line = (on) => { const l = { heard: [], types: () => l.heard.map((m) => m.type), got: (type) => l.heard.findLast((m) => m.type === type), say: (m) => { l.at.text(JSON.stringify(m)); s.run(); return l; }, hello: (m) => l.say({ type: 'hello', v: PROTOCOL, ...m }) };
+    l.at = s.gate.open({ send: (x) => { assert.equal(l.closed, undefined, 'said after closing'); l.heard.push(JSON.parse(x)); }, ping: () => l.at.pong(), close: (c) => { l.closed = c; }, cut: () => { l.closed = 'cut'; }, buffered: 0 }, on); return l; };
+  s.comes = async (pass, more, on = pass) => s.line(on).hello({ ticket: (await s.tickets.issue(pass)).ticket, ...more });
+  return s;
+}
+
+describe('an open line is as good as the sign-in it came with, and no longer', () => {
+  const C = '0x' + 'c3'.repeat(20), D = '0x' + 'd4'.repeat(20); assert.equal(CLOSED.ended, 4012);
+  for (const how of ['signed out', 'in as another', 'his week over']) test(`${how}: in the room, with a question on it or in the queue, it goes within about a second; other browsers and visitors stay`, async () => {
+    const s = hall(), a = await s.signIn(A), c = await s.signIn(C); s.run(5000); const phone = await s.signIn(A), b = await s.signIn(B);
+    const room = await s.comes(a.pass), asked = await s.comes(a.pass), queue = await s.comes(c.pass, { queue: 'always' }), other = await s.comes(phone.pass), bob = await s.comes(b.pass), guest = await s.comes(undefined, {}, a.pass);
+    assert.deepEqual([room, asked, queue, other, bob, guest].map((l) => l.types().find((t) => ['welcome', 'taken', 'waiting'].includes(t))), ['welcome', 'taken', 'waiting', 'taken', 'welcome', 'welcome']);
+    s.run(5000); for (const l of [room, asked, queue, other, bob, guest]) assert.equal(l.closed, undefined, 'as long as he is signed in, nothing');
+    if (how === 'signed out') { s.tickets.signOut(a.pass); s.tickets.signOut(c.pass); } else if (how === 'in as another') { await s.signIn(D, a.pass); await s.signIn(D, c.pass); } else s.utc += PASS - 11_000; // (the later two have five seconds more)
+    s.run(1200); assert.deepEqual([room, asked, queue].map((l) => l.closed), [CLOSED.ended, CLOSED.ended, CLOSED.ended]); assert.deepEqual([other, bob, guest].map((l) => l.closed), [undefined, undefined, undefined]);
+    const secret = room.got('session').resume, wait = queue.got('waiting').wait; assert.equal(s.line(a.pass).hello({ resume: secret }).closed, CLOSED.gone, 'and it opens nothing any more'); assert.equal(s.line(c.pass).hello({ wait }).closed, CLOSED.gone);
+  });
+
+  test('only signed in again: the line goes, and its secret gives the same place, or the same spot in the queue, straight back', async () => {
+    const s = hall(), a = await s.signIn(A), c = await s.signIn(C), room = await s.comes(a.pass), all = []; for (let i = 0; i < 15; i++) all.push(await s.comes()); const queue = await s.comes(c.pass, { queue: 'full' }), behind = await s.comes(undefined, { queue: 'full' });
+    assert.deepEqual([queue.got('queue').place, behind.got('queue').place], [1, 2]); const a2 = await s.signIn(A, a.pass), c2 = await s.signIn(C, c.pass); s.run(1200); assert.deepEqual([room.closed, queue.closed, behind.closed], [CLOSED.ended, CLOSED.ended, undefined]);
+    const again = s.line(a2.pass).hello({ resume: room.got('session').resume }); assert.equal(again.closed, undefined); assert.equal(again.got('placed').self, room.got('placed').self, 'the same stay'); assert.equal(again.got('session').fresh, false);
+    const spot = s.line(c2.pass).hello({ wait: queue.got('waiting').wait }); assert.equal(spot.got('queue').place, 1); s.run(5000); assert.deepEqual([again.closed, spot.closed], [undefined, undefined]);
+  });
+
+  test("the storage can't say for a while who is signed in: nobody is sent away, and the world goes on", async () => {
+    const s = hall(), a = await s.signIn(A), line = await s.comes(a.pass), { still } = s.tickets; s.tickets.still = () => { throw new Error('database is locked'); }; const n = line.heard.length; s.run(5000); assert.equal(line.closed, undefined); assert.ok(line.heard.length > n);
+    s.tickets.still = still; s.tickets.signOut(a.pass); s.run(1200); assert.equal(line.closed, CLOSED.ended);
+  });
+
+  test('"Continue here" after signing out, or with another signed in: it opens nothing, and the tab that has the place keeps it', async () => {
+    for (const next of [undefined, B]) {
+      const s = hall(), a = await s.signIn(A), phone = await s.signIn(A), there = await s.comes(phone.pass), here = await s.comes(a.pass), { challenge } = here.got('taken'); if (next) await s.signIn(next, a.pass); else s.tickets.signOut(a.pass);
+      here.at.text(JSON.stringify({ type: 'takeover', challenge })); assert.equal(here.closed, CLOSED.gone, 'at once, not at the next look'); s.run(1500); assert.ok(!here.types().includes('welcome')); assert.equal(there.closed, undefined);
+      const mine = await s.comes(phone.pass); mine.say({ type: 'takeover', challenge: mine.got('taken').challenge }); s.run(); assert.ok(mine.types().includes('welcome'), 'whoever is still signed in can'); assert.equal(there.closed, CLOSED.replaced);
+    }
+  });
+
+  test("a ticket opens nothing on another browser's line, and is used up there", async () => {
+    const s = hall(), a = await s.signIn(A), b = await s.signIn(B); for (const on of [undefined, b.pass]) { const { ticket } = await s.tickets.issue(a.pass), l = s.line(on).hello({ ticket }); assert.equal(l.closed, CLOSED.gone); assert.deepEqual(l.types(), ['gone']); assert.equal(s.line(a.pass).hello({ ticket }).closed, CLOSED.gone, 'once'); }
+    const again = await s.signIn(A, a.pass), { ticket } = await s.tickets.issue(again.pass); assert.ok(s.line(again.pass).hello({ ticket }).types().includes('welcome')); assert.ok((await s.comes(undefined, {}, b.pass)).types().includes('welcome'), "a visitor's needs no pass");
+  });
+});
+
 // ---------- the real server ----------
 
 const run = fileURLToPath(new URL('../run.mjs', import.meta.url)), dirs = [], running = new Set(); let world;
@@ -142,7 +191,7 @@ class Browser extends Picture {
   post_(path, body = {}, headers = {}) { const own = `127.0.0.1:${this.server.port}`; return new Promise((ok, no) => { const q = http.request({ host: '127.0.0.1', port: this.server.port, path, method: 'POST', headers: { host: own, origin: `http://${own}`, ...(this.cookie && { cookie: 'other=1; ' + this.cookie }), ...headers } }, (r) => { let b = ''; r.on('data', (d) => { b += d; }); r.on('end', () => { const set = r.headers['set-cookie']?.[0]; if (set) { this.set = set; const v = set.split(';')[0]; this.cookie = v.endsWith('=') ? undefined : v; } let m; try { m = JSON.parse(b); } catch { m = b; } ok({ code: r.statusCode, m }); }); }); q.on('error', no); q.end(typeof body === 'string' ? body : JSON.stringify(body)); }); }
   async asked(purpose = 'in') { return (await this.post_('/challenge', { wallet: this.w.address, for: purpose })).m; }
   async sign(purpose = 'in', by = this.w) { const { token, text } = await this.asked(purpose); return this.post_(purpose === 'in' ? '/sign-in' : '/forget', { token, signature: by.sign(text) }); }
-  async join(body = {}, look) { const { code, m } = await this.post_('/ticket', body); if (code !== 200) return code; const own = `127.0.0.1:${this.server.port}`, ws = this.ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}` } }); this.closed = this.pose = undefined; this.seq = 0; ws.on('message', (d) => { this.raw.push(String(d)); this.hear(JSON.parse(d)); }); ws.on('close', (c) => { this.closed = c; }); await new Promise((ok) => ws.once('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ticket: m.ticket, ...(look && { look }) })); await until(() => (this.pose && this.rev) || this.challenge || this.closed, 'in'); return this; }
+  async join(body = {}, look) { const { code, m } = await this.post_('/ticket', body); if (code !== 200) return code; const own = `127.0.0.1:${this.server.port}`, ws = this.ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}`, ...(this.cookie && { cookie: this.cookie }) } }); this.closed = this.pose = undefined; this.seq = 0; ws.on('message', (d) => { this.raw.push(String(d)); this.hear(JSON.parse(d)); }); ws.on('close', (c) => { this.closed = c; }); await new Promise((ok) => ws.once('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ticket: m.ticket, ...(look && { look }) })); await until(() => (this.pose && this.rev) || this.challenge || this.closed, 'in'); return this; }
   send(m) { this.ws.send(JSON.stringify({ seq: ++this.seq, ...m })); }
   got(type, n = 1) { return until(() => this.heard.filter((m) => m.type === type)[n - 1], type, 15_000); }
   async toDoris() { let { x, y } = this.pose; for (const c of route(this.room, { x, y }, { x: 5, y: 9.1 })) for (;;) { const dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy); if (d < 1e-9) break; const s = Math.min(d, 0.64); x += dx * s / d; y += dy * s / d; await sleep(200); this.send({ type: 'move', visit: this.visit, x, y, facing: 'S', moving: s < d }); } }
@@ -158,7 +207,20 @@ describe('signing in on the real server', { concurrency: 4, skip: +process.versi
     assert.equal((await a.post_('/ticket')).code, 401, 'not without'); assert.deepEqual((await a.post_('/pass')).m, { in: false }); const r = await a.sign(); assert.deepEqual([r.code, r.m], [200, { wallet: w.address }]); assert.match(a.set, /; Path=\/; HttpOnly; SameSite=Strict; Max-Age=604800$/); assert.deepEqual((await a.post_('/pass')).m, { in: true, wallet: w.address });
     await a.join({}, { hat: 4, hair: 0 }); assert.equal(a.heard.find((m) => m.type === 'welcome').permanent, true); const seen = a.actors.get(a.self).look; assert.deepEqual([seen.hat, seen.hair], [1, 3], "not what the browser said");
     const b = await (async () => { const x = new Browser(s, w); await x.sign(); return x.join(); })(); assert.ok(b.challenge, 'the same employee is here already'); assert.equal(rows(s.data, 'SELECT id FROM accounts').length, 1);
-    assert.equal((await a.post_('/sign-out')).code, 200); assert.equal(a.cookie, undefined); assert.equal((await a.post_('/ticket')).code, 401); await s.stop();
+    assert.equal((await a.post_('/sign-out', { wallet: w.address })).code, 200); assert.ok(a.cookie); assert.equal((await a.post_('/ticket')).code, 401); await s.stop();
+  });
+
+  test('the secret for coming back is no pass: with another employee, or nobody, signed in on that browser it opens nothing; with the same one it does', async () => {
+    const [w, v] = [wallet(), wallet()], s = await serve(), own = `127.0.0.1:${s.port}`;
+    const back = (resume, cookie, more = {}) => new Promise((ok) => { const ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}`, ...(cookie && { cookie }) } }), heard = []; ws.on('open', () => ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ...more, ...(resume && { resume }) }))); ws.on('message', (d) => { const m = JSON.parse(d); heard.push(m.type); if (m.type === 'session' || m.type === 'waiting') { ok({ secret: m.resume ?? m.wait, ws }); } }); ws.on('close', () => ok({ heard })); });
+    const a = new Browser(s, w), t = await a.sign(); assert.equal(t.code, 200); const his = a.cookie, got = (await a.post_('/ticket')).m; assert.equal(got.wallet, w.address, 'whose ticket it is, to him'); assert.equal((await a.post_('/ticket', { visitor: true })).m.wallet, undefined);
+    let { secret, ws } = await back(undefined, his, { ticket: got.ticket }); assert.ok(secret); ws.terminate(); await sleep(150);
+    const b = new Browser(s, v); await b.sign(); assert.deepEqual((await back(secret, b.cookie)).heard, ['gone'], 'Bob'); assert.deepEqual((await back(secret)).heard, ['gone'], 'nobody');
+    const again = await back(secret, his); assert.ok(again.secret, 'Alice herself, still: a refusal costs her nothing'); again.ws.terminate(); await sleep(150);
+    await a.post_('/sign-out', { wallet: w.address }); assert.deepEqual((await back(again.secret, his)).heard, ['gone'], 'signed out');
+    // The same for a spot in the queue; a visitor needs no pass for his own.
+    const q = await back(undefined, b.cookie, { ticket: (await b.post_('/ticket')).m.ticket, queue: 'always' }); assert.ok(q.secret); q.ws.terminate(); await sleep(150);
+    assert.deepEqual((await back(undefined, his, { wait: q.secret })).heard, ['gone']); const mine = await back(undefined, b.cookie, { ticket: (await b.post_('/ticket', { visitor: true })).m.ticket }); mine.ws.terminate(); await sleep(150); assert.ok((await back(mine.secret)).secret, 'a visitor'); await s.stop();
   });
 
   test('forged, swapped, replayed, for something else, or from another page: refused, and nobody is made', async () => {
@@ -220,7 +282,7 @@ describe('signing in on the real server', { concurrency: 4, skip: +process.versi
   test('an older copy put back: whoever only signed in, was tidied away and then forgotten stays forgotten; a pass that was given up stays given up', async () => {
     const [w, v] = [wallet(), wallet()]; let s = await serve(); const a = new Browser(s, w), b = new Browser(s, v), c = new Browser(s, v), again = async (put) => { await s.stop(); if (put) copyFileSync(join(s.dir, put), s.data); s = await serve({ dir: s.dir }); a.server = b.server = c.server = s; }; await a.sign(); await b.sign(); await b.join(); await b.toDoris(); await b.talk('Thanks'); b.ws.close(); await c.sign(); await again(); // (Doris knows b: he is kept)
     const [mine] = rows(s.data, 'SELECT id FROM accounts WHERE id NOT IN (SELECT key FROM people)').map((r) => r.id), was = a.cookie; assert.ok(mine); assert.equal((await a.post_('/ticket')).code, 200, 'a restart alone signs nobody out'); await s.stop(); copyFileSync(s.data, join(s.dir, 'backup')); await again(); assert.equal((await c.post_('/ticket')).code, 200);
-    await a.post_('/sign-out'); const out = b.cookie; await b.post_('/sign-out'); await again(); assert.equal(rows(s.data, `SELECT id FROM accounts WHERE id = '${mine}'`).length, 0, 'tidied away'); assert.equal((await a.sign('forget')).code, 200); assert.equal((await c.post_('/ticket')).code, 200, 'the other device, through all that');
+    await a.post_('/sign-out', { wallet: w.address }); const out = b.cookie; await b.post_('/sign-out', { wallet: v.address }); await again(); assert.equal(rows(s.data, `SELECT id FROM accounts WHERE id = '${mine}'`).length, 0, 'tidied away'); assert.equal((await a.sign('forget')).code, 200); assert.equal((await c.post_('/ticket')).code, 200, 'the other device, through all that');
     await again('backup'); a.cookie = was; assert.equal((await a.post_('/ticket')).code, 401, 'forgotten: his old pass'); assert.equal(rows(s.data, `SELECT id FROM accounts WHERE id = '${mine}'`).length, 0, 'forgotten: his number'); b.cookie = out; assert.equal((await b.post_('/ticket')).code, 401, 'signed out: his old pass'); assert.equal(rows(s.data, 'SELECT id FROM accounts').length, 1, 'but he is still known');
     const id = rows(s.data, 'SELECT id FROM accounts')[0].id; assert.equal((await b.sign()).code, 200); assert.equal(rows(s.data, 'SELECT id FROM accounts')[0].id, id); await a.sign(); assert.ok(!rows(s.data, 'SELECT id FROM accounts').some((r) => r.id === mine)); await s.stop();
   });
@@ -233,7 +295,7 @@ describe('signing in on the real server', { concurrency: 4, skip: +process.versi
   });
 
   test('forgotten while in the line for a place, or never having come in; and asked for twice', async () => {
-    const s = await serve(), all = []; for (let i = 0; i < 16; i++) all.push(await new Browser(s).join({ visitor: true })); const w = wallet(), a = new Browser(s, w); await a.sign(); const { m } = await a.post_('/ticket'), own = `127.0.0.1:${s.port}`, ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}` } }), heard = []; let closed; ws.on('message', (d) => heard.push(JSON.parse(d))); ws.on('close', (c) => { closed = c; }); await new Promise((ok) => ws.once('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ticket: m.ticket, queue: 'full' })); await until(() => heard.some((x) => x.type === 'queue'), 'waiting');
+    const s = await serve(), all = []; for (let i = 0; i < 16; i++) all.push(await new Browser(s).join({ visitor: true })); const w = wallet(), a = new Browser(s, w); await a.sign(); const { m } = await a.post_('/ticket'), own = `127.0.0.1:${s.port}`, ws = new WebSocket(`ws://${own}/world`, { headers: { origin: `http://${own}`, cookie: a.cookie } }), heard = []; let closed; ws.on('message', (d) => heard.push(JSON.parse(d))); ws.on('close', (c) => { closed = c; }); await new Promise((ok) => ws.once('open', ok)); ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ticket: m.ticket, queue: 'full' })); await until(() => heard.some((x) => x.type === 'queue'), 'waiting');
     assert.equal((await a.sign('forget')).code, 200); await until(() => closed, 'out of the line'); assert.equal(heard.at(-1).type, 'gone'); all[0].ws.send('{"type":"leave"}'); await sleep(500); const next = await new Browser(s).join({ visitor: true }); assert.ok(next.pose, 'the place is free'); assert.equal((await a.sign('forget')).code, 200, 'nothing is kept of him'); assert.equal(rows(s.data, 'SELECT * FROM accounts').length, 0);
     const one = new Browser(s, wallet()); await one.sign(); const codes = (await Promise.all([one.sign('forget'), one.sign('forget')])).map((r) => r.code).sort(); assert.equal(codes[0], 200); assert.ok([409, 410, 503].includes(codes[1]), `${codes[1]}`); assert.equal(rows(s.data, 'SELECT * FROM accounts').length, 0); await s.stop();
   });

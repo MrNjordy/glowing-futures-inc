@@ -8,7 +8,7 @@ import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { rules } from '../character/doris';
 import { internal, World, type LogEntry } from '../core/world';
 import { Erased } from './erased';
-import { Gateway, type Entry, type Wire } from './gateway';
+import { Gateway, LIMITS, type Entry, type Wire } from './gateway';
 import { ownLines } from './lines';
 import { openFile, SqliteStore } from './sqlite';
 import { Accounts } from './accounts';
@@ -18,7 +18,6 @@ import { PASS, walletFrom, WalletTickets, type Options as Signing } from './wall
 const HOST = '127.0.0.1';                  // not a setting
 const EVERY = 100;                         // ms between passes
 const MARK = 'local-';                     // how a world made here is called, so no other is ever opened
-const MESSAGE = 2048;                      // bytes
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2' };
 
@@ -135,7 +134,7 @@ export async function start({ Sockets, mock, wallets, port, data, site, lines, l
   server.headersTimeout = server.requestTimeout = 5000;
   server.maxConnections = 256; // (a page takes up to six to load, and one for its line)
 
-  const sockets = new Sockets({ noServer: true, maxPayload: MESSAGE, perMessageDeflate: false });
+  const sockets = new Sockets({ noServer: true, maxPayload: LIMITS.message, perMessageDeflate: false }); // (the gateway has the last word: here a long one isn't even read)
   server.on('upgrade', (q, socket, head) => {
     const refuse = (what: string) => { socket.on('error', () => {}); socket.end(`HTTP/1.1 ${what}\r\nConnection: close\r\n\r\n`); };
     if (!expected(q, false) || (q.url ?? '') !== '/world') return refuse('403 Forbidden');
@@ -147,7 +146,7 @@ export async function start({ Sockets, mock, wallets, port, data, site, lines, l
         close: (code, why) => { ws.close(code, why); setTimeout(() => ws.terminate(), 2000).unref(); },
         get buffered() { return ws.bufferedAmount; },
       };
-      const line = gateway!.open(wire);
+      const line = gateway!.open(wire, cookie(q));
       ws.on('message', (text, binary) => line.text(binary ? '' : text.toString()));
       ws.on('pong', () => line.pong());
       ws.on('close', () => line.lost());
@@ -221,7 +220,7 @@ export function erase({ mock, data, who }: { mock?: boolean; data: string; who: 
 const MOST = 16_384;                       // bytes: a smart wallet's signature can be long
 const COOKIE = 'gfi-pass';                 // no script can read it, and no other site can send it
 /** What may be asked, and with exactly which words. `?`: may be left out. */
-const ASKS: Record<string, string> = { '/pass': 'clear?', '/challenge': 'wallet for', '/sign-in': 'token signature', '/sign-out': '', '/forget': 'token signature', '/ticket': 'visitor?' };
+const ASKS: Record<string, string> = { '/pass': 'clear?', '/challenge': 'wallet for', '/sign-in': 'token signature', '/sign-out': 'wallet', '/forget': 'token signature', '/ticket': 'visitor?' };
 
 function fields(body: string, names: string): Record<string, unknown> | undefined {
   try {
@@ -246,9 +245,16 @@ async function answer(tickets: WalletTickets, gateway: Gateway, path: string, m:
   if (path === '/ticket') {
     if (m.visitor !== undefined && m.visitor !== true) return [400, {}];
     const ticket = m.visitor ? await tickets.issue() : pass === undefined ? undefined : await tickets.issue(pass);
-    return ticket ? [200, ticket] : [401, { why: 'nobody' }];
+    // (Whose it is, to the browser that holds the pass: another tab may have changed it since the page last asked.)
+    return ticket ? [200, m.visitor ? ticket : { ...ticket, wallet: tickets.wallet(pass!) }] : [401, { why: 'nobody' }];
   }
-  if (path === '/sign-out') { if (pass !== undefined) tickets.signOut(pass); return [200, {}, '']; }
+  if (path === '/sign-out') {
+    const expected = walletFrom(m.wallet);
+    if (!expected) return [400, {}];
+    if (!pass || tickets.wallet(pass) !== expected) return [409, { why: 'other' }];
+    tickets.signOut(pass);
+    return [200, {}]; // Never overwrite a newer cookie in a late response.
+  }
   if (path === '/challenge') {
     const wallet = walletFrom(m.wallet);
     return wallet && (m.for === 'in' || m.for === 'forget') ? [200, tickets.challenge(wallet, m.for, site)] : [400, {}];

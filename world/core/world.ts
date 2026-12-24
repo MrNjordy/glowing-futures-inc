@@ -1,3 +1,4 @@
+import { Cooldown, isChoice } from '../morale';
 // One shared bunker: it runs, remembers and survives a restart. No network here. A server
 // hands in connections, messages and the time, and sends out what each pass returns.
 //
@@ -606,6 +607,15 @@ export class World {
     // Everything that happens in a room is for this visit only.
     if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'talk.leave' || m.type === 'bell' || m.type === 'surface') && m.visit !== p.visit) return 'elsewhere';
     switch (m.type) {
+      case 'morale': {
+        if (m.visit !== p.visit) return 'elsewhere';
+        if (!isChoice(m.code) || Object.keys(m).length !== 4) return 'invalid';
+        const limit = p.morale ??= new Cooldown();
+        if (limit.remaining(m.code, this.#now)) return 'too-fast';
+        limit.mark(m.code, this.#now);
+        this.#tellRoom(live, out, { type: 'morale', room: p.room, id: p.id, code: m.code });
+        return;
+      }
       case 'move':
         if (m.visit !== p.visit) return 'elsewhere';
         if (!DIRS.includes(m.facing) || typeof m.moving !== 'boolean') return 'invalid';

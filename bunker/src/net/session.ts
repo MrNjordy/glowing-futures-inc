@@ -1,3 +1,4 @@
+import { Cooldown, isChoice, type Choice } from '../../../world/morale';
 import { Talk } from './talk';
 import { CLOSED, PROTOCOL, type Dir, type FromBrowser, type FromServer, type FrameActor, type Look, type Npc, type RoomMessage, type StaffId } from '../../../world/protocol';
 
@@ -63,6 +64,7 @@ const TRIP = 9000;      // ms a journey may take in all
 const ANSWER = 5000;    // ms to wait for a colleague's answer, or the bell's
 const GRACE = 15_000;   // ms the world keeps his place, and so what he had asked
 const AGAIN = [250, 500, 1000, 2000, 5000];
+const ANEW = 1000;      // ms before trying again when his sign-in was over: this browser may be about to hear of a new one
 
 type Trip = { to: string; by?: 'lift'; ok(p: Place): void; no(why: Error): void; seq?: number; tries: number; until: number };
 /** Something asked of a colleague, not answered yet: done once, however often it has to be sent. */
@@ -79,6 +81,8 @@ export class Session {
   whole = false;
   pose: Point = { x: 0, y: 0 };
   #surface = false;
+  /** The last line went because what this browser was signed in with was over. Until he is in again. */
+  ended = false;
 
   #turn = 0;              // which line this is: anything heard from an earlier one is dropped
   #step = 0;              // which attempt to get in on it: by itself, then by a click
@@ -127,6 +131,12 @@ export class Session {
       } });
   }
 
+  readonly cooldown = new Cooldown();
+  onMorale?: (id: string, code: Choice) => void;
+  morale(code: Choice) {
+    if (!this.#open || !isChoice(code) || this.cooldown.remaining(code, this.o.now())) return;
+    this.#post({ type: 'morale', seq: ++this.#seq, visit: this.#visit, code });
+  }
   get silent() { return this.phase !== 'here' || this.o.now() - Math.min(this.#frameAt, this.#steps[0]?.at ?? Infinity) > SILENT; }
   get frozen() { return this.silent || !!this.#trip || (!!this.#door && this.o.now() - this.#door.at > HELD); }
   /** Whether the door to the surface is open. Undefined: the world hasn't shown him this room yet. */
@@ -219,14 +229,14 @@ export class Session {
   }
   #drop(why: string) { const ask = this.#ask; this.#ask = undefined; ask?.no(new Error(why)); }
   #stop(p: Phase) { this.doris.stop(); this.#fresh = false; this.#hangUp(); this.#drop('lost'); this.#challenge = this.#click = undefined; this.#be(p); }
-  #lose() {
+  #lose(after?: number) {
     // A click that reached nobody is tried once more, and not kept for later than that.
     const click = this.#click;
     if (click && !click.sent) { if (click.failed) this.#click = undefined; else click.failed = true; }
     if (this.phase === 'here' && this.o.now() - this.#since > 5000) this.#tries = 0;
     this.#hangUp(); this.#challenge = undefined; this.doris.down();
     this.#be('down');
-    const turn = this.#turn, wait = AGAIN[Math.min(this.#tries++, AGAIN.length - 1)];
+    const turn = this.#turn, wait = after ?? AGAIN[Math.min(this.#tries++, AGAIN.length - 1)];
     this.o.later(() => { if (turn === this.#turn) void this.#dial(); }, wait * (0.85 + 0.3 * this.o.random()));
   }
   #closed(code: number) {
@@ -234,6 +244,8 @@ export class Session {
     else if (code === CLOSED.version) this.#stop('version');
     else if (code === CLOSED.full) { this.o.wait?.set(undefined); this.#none('full'); }
     else if (code === CLOSED.idle) this.#none('idle');
+    // Signed out, in as another, or only signed in again: his secret says which. It opens his place for the same employee alone.
+    else if (code === CLOSED.ended) { this.ended = true; this.#lose(ANEW); }
     // Nobody chose in time: the question stays up, and nothing is tried without an answer.
     else if (this.phase === 'taken') { this.#hangUp(); this.#challenge = undefined; }
     else if (code === CLOSED.gone) this.#over();
@@ -273,6 +285,12 @@ export class Session {
       // At once, not a quarter of a second later like the rest of what they do.
       case 'left': if (m.visit === this.#visit) this.actors.delete(m.id); return;
       case 'line': if (m.visit === this.#visit) this.o.said?.(m.id, m.line); return;
+      case 'morale':
+        if (m.visit === this.#visit && m.room === this.room && isChoice(m.code) && this.#open && this.actors.get(m.id)?.kind === 'human') {
+          if (m.id === this.self) this.cooldown.mark(m.code, this.o.now());
+          this.onMorale?.(m.id, m.code);
+        }
+        return;
       case 'emote': if (m.visit === this.#visit) this.o.emoted?.(m.id, m.emote); return;
       case 'answer': { const ask = this.#ask; if (m.visit !== this.#visit || ask?.act !== m.act) return; this.#ask = undefined; ask.ok(m.line); return; }
       case 'bell': { const ring = this.#ring; if (m.visit !== this.#visit || ring?.seq !== m.seq) return; this.#ring = undefined; ring.ok(m.called); return; }
@@ -326,7 +344,7 @@ export class Session {
       if (m.moved < this.#refused) { this.#fix = { ...m.pose }; this.#settled = this.#seq; }
       this.#refused = 0;
     }
-    if (this.phase !== 'here') { this.#since = this.o.now(); this.#been = true; this.#fresh = false; this.#be('here'); }
+    if (this.phase !== 'here') { this.#since = this.o.now(); this.#been = true; this.#fresh = this.ended = false; this.#be('here'); }
     this.#stand(m);
     this.o.frame?.(m.tick, this.actors.values());
     this.tick();

@@ -800,6 +800,16 @@ export class BunkerScene extends Phaser.Scene {
   }
   private veer = 1; // the side he last slid to: kept to, so he doesn't shiver in a corner
 
+  stripHeight = 0;
+  get arriving() { return !!this.entering; }
+  get figure() { return this.roomDweller; }
+  releaseMovement() {
+    for (const key of Object.values(this.keys)) key.reset();
+    dropStick();
+    this.path = []; this.onward = undefined;
+    this.interact.cancel();
+  }
+
   private setupInput() {
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<string, Phaser.Input.Keyboard.Key>;
@@ -959,7 +969,7 @@ export class BunkerScene extends Phaser.Scene {
     const own = isSmall() && isUpright() && !WHOLE;
     const tx = own ? p.x : keep(p.x, f.cx, f.w + more, vw), ty = own ? p.y - 45 - vh * PHONE.low : keep(p.y - 60, f.cy, f.h + more * 0.5, vh);
     // A service's screen is open over part of the view (src/site.ts): he's kept in what's left of it.
-    const ox = panel.open ? p.x - tx + panel.right / 2 / z : 0, oy = panel.open ? p.y - 60 - ty + panel.bottom / 2 / z : 0;
+    const ox = panel.open ? p.x - tx + panel.right / 2 / z : 0, oy = panel.open ? p.y - 60 - ty + panel.bottom / 2 / z : this.stripHeight ? p.y - 60 - ty + this.stripHeight / 2 / z : 0;
     const k = dt && !instant ? 1 - Math.exp(-dt * 4) : 1;
     this.camAt.x += ((focus?.x ?? tx + ox) - this.camAt.x) * k;
     this.camAt.y += ((focus?.y ?? ty + oy) - this.camAt.y) * k;
@@ -971,7 +981,7 @@ export class BunkerScene extends Phaser.Scene {
     const dt = Math.min(dtMs, 50) / 1000;
     const k = this.keys;
     let mx = 0, my = 0;
-    const still = isNoticeOpen() || this.hold || !!shared?.frozen;
+    const still = !!this.stripHeight || isNoticeOpen() || this.hold || !!shared?.frozen;
     if (shared && (!panel.open || shared.frozen)) { this.called_ = ''; this.led = false; }
     this.led &&= !this.hold && this.path.length > 0; // (on his way to a terminal that is open already)
     if (still && stick.pace) dropStick();

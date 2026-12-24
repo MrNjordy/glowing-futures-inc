@@ -31,12 +31,14 @@ export const LIMITS = {
   challenge: 60_000,                // ms to choose "Continue here"
   ping: 5_000, silent: 10_000,      // ms between pings, and without a word before a line counts as lost
   rate: 20, burst: 40,              // messages a second, and saved up
+  message: 2048,                    // bytes in one of them. (Whatever carries the line may allow more, or stop sooner)
   waiting: 40,                      // messages one connection may have waiting for a pass
   skip: 64 * 1024, full: 256 * 1024, // bytes unsent: frames wait, then the line is cut
 };
 const ERASING = 30;                 // passes to wait for somebody to be erased
 const EVERY = 2;                    // a frame every other pass
 const STALL = 1_000;                // ms between passes past which the silence was ours, not theirs
+const SIGNED = 1_000;               // ms between two looks at who is still signed in
 
 export type Entry =
   | { type: 'opened' | 'in' | 'lost' | 'silent' | 'too-slow'; n: number }
@@ -76,6 +78,8 @@ type Line = {
   heardAt: number; pingedAt: number; until: number;
   tokens: number; filledAt: number; waiting: number;
   who?: Identity;
+  /** What this browser was signed in with as the line was opened. */
+  pass?: string;
   /** On their way to a new place, rather than back to one. */
   joining?: boolean;
   /** The secret they came with, hashed. None: they came with a ticket. */
@@ -90,6 +94,13 @@ const seatOf = (who: Identity) => (who.permanent ? 'p:' : 's:') + who.key;
 /** As the browser says they look, unless their wallet keeps it. */
 const dressed = (who: Identity, look: unknown): Identity => (who.kept ? who : { ...who, look: { ...who.look, ...safeLook(look) } });
 const round = (n: number) => Math.round(n * 1000) / 1000;
+/** Whether a text takes more bytes than that, as it is sent (UTF-8). A very long one isn't gone through. */
+function longer(text: string, most: number) {
+  let bytes = text.length;
+  if (bytes > most) return true;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); if (c > 0x7f) bytes += c > 0x7ff && (c < 0xd800 || c > 0xdfff) ? 2 : 1; } // (four for a pair of halves)
+  return bytes > most;
+}
 
 export class Gateway {
   #lines = new Map<string, Line>();
@@ -102,6 +113,7 @@ export class Gateway {
   #n = 0;
   #passes = 0;
   #passedAt?: number;
+  #lookedAt = -Infinity;
   #stopped = false;
   /** Being erased, and who is waiting to hear of it. */
   #erasing: { key: string; passes: number; done: (sure: boolean) => void }[] = [];
@@ -109,10 +121,10 @@ export class Gateway {
 
   get full() { return this.#stopped || this.#lines.size - this.#queue.all.filter((w) => w.line).length >= LIMITS.connections; }
 
-  /** A new connection. Check `full` first. */
-  open(wire: Wire): Connection {
+  /** A new connection. Check `full` first. `pass`: what its browser is signed in with. */
+  open(wire: Wire, pass?: string): Connection {
     const now = this.o.now(), n = ++this.#n;
-    const line: Line = { n, conn: 'c' + n, wire, state: 'new', heardAt: now, pingedAt: now, until: now + LIMITS.hello, tokens: LIMITS.burst, filledAt: now, waiting: 0 };
+    const line: Line = { n, conn: 'c' + n, wire, pass, state: 'new', heardAt: now, pingedAt: now, until: now + LIMITS.hello, tokens: LIMITS.burst, filledAt: now, waiting: 0 };
     if (this.full) { line.state = 'closed'; wire.close(CLOSED.full, 'full'); }
     else { this.#lines.set(line.conn, line); this.o.log?.({ type: 'opened', n }); }
     return {
@@ -164,7 +176,17 @@ export class Gateway {
     // A place nobody has any more can't be come back to.
     for (const [id, seat] of this.#seats) if (!seat.coming && this.world.occupation(seat.who.key, seat.who.permanent) !== seat.occupation) this.#seats.delete(id);
     if (gap > STALL) this.#queue.later(gap);
+    this.#signed(now);
     this.#attend(now);
+  }
+
+  /** A line is as good as the sign-in it came with: signed out since, in as another or the week over, it goes, whatever it was
+   * for. Nothing is lost by that: whoever is the same employee still, by a new sign-in, is back by the secret he has. */
+  #signed(now: number) {
+    if (now - this.#lookedAt < SIGNED) return;
+    this.#lookedAt = now;
+    // (The storage can't say just now: nobody is sent away for that, and it is asked again.)
+    try { for (const line of [...this.#lines.values()]) if (line.who && !this.#still(line, line.who)) this.#close(line, 'ended', now); } catch { /* next time */ }
   }
 
   /** Erase a permanent employee, here or not, for good: they hear `gone`, and their spot in the line goes too. False: it
@@ -193,6 +215,7 @@ export class Gateway {
       const { who, challenge } = line;
       if (line.state !== 'asked' || !who || !challenge || this.o.secrets.hash(m.challenge) !== challenge.hash) return this.#close(line, 'invalid', now);
       line.challenge = undefined;
+      if (!this.#still(line, who)) return this.#refuse(line, now);
       const seat = this.#seats.get(seatOf(who));
       // Nothing left to continue. Only a ticket opens a new place.
       if (!seat) return this.#refuse(line, now);
@@ -210,7 +233,7 @@ export class Gateway {
     line.claim = m.claim && this.o.secrets.hash(m.claim);
     if ('ticket' in m) {
       const who = this.o.tickets.redeem(m.ticket);
-      if (!who) return this.#refuse(line, now);
+      if (!who || !this.#still(line, who)) return this.#refuse(line, now); // (not on another browser's line)
       line.who = dressed(who, m.look);
       const id = seatOf(who), room = this.#room(id);
       if (m.queue && (!room || m.queue === 'always')) return this.#line(line, id, now);
@@ -221,7 +244,7 @@ export class Gateway {
     }
     if ('wait' in m) {
       const w = this.#queue.by(this.o.secrets.hash(m.wait));
-      if (!w) return this.#refuse(line, now);
+      if (!w || !this.#still(line, w.who)) return this.#refuse(line, now);
       const old = w.line;
       w.line = undefined;
       if (old) this.#close(old, 'waited', now); // the same tab's, from before
@@ -231,6 +254,7 @@ export class Gateway {
     }
     const hash = this.o.secrets.hash(m.resume);
     const seat = [...this.#seats.values()].find((s) => s.secret === hash || s.before === hash);
+    if (seat && !this.#still(line, seat.who)) return this.#refuse(line, now);
     if (seat && this.#twin(line, seat)) return this.#close(line, 'waited', now);
     // The one before counts once its holder has gone, or at once for the very tab that has the place.
     if (!seat || seat.coming || (seat.secret !== hash && seat.holder && !this.#own(line, seat))) return this.#refuse(line, now);
@@ -240,6 +264,9 @@ export class Gateway {
     line.proof = hash;
     return this.#back(line, seat, now);
   }
+
+  /** Whether the browser on that line is signed in as them, by what it opened the line with. A visitor needs nothing. */
+  #still(line: Line, who: Identity) { return this.o.tickets.still?.(who, line.pass) ?? true; }
 
   #join(line: Line, now: number) {
     line.joining = true;
@@ -381,6 +408,7 @@ export class Gateway {
     line.tokens = Math.min(LIMITS.burst, line.tokens + ((now - line.filledAt) * LIMITS.rate) / 1000);
     line.filledAt = now;
     // Nothing is dropped quietly: a stop could be in it. Too much, and the line is closed.
+    if (longer(data, LIMITS.message)) return this.#close(line, 'invalid', now);
     if (line.tokens < 1 || line.waiting >= LIMITS.waiting) return this.#close(line, 'flooded', now);
     line.tokens--;
     line.waiting++;

@@ -83,3 +83,37 @@ describe('nobody there', { concurrency: 4 }, () => {
   test('a page asleep loses its place, and on waking doesn\'t take one', async () => { const { s, all: [a] } = await full(2); a.session.leave = undefined; a.wire.cut(); a.down = true; await go(s, 20_000); a.away = () => true; a.down = false; const { opened } = a; await go(s, 20_000); assert.equal(last(a), 'idle'); assert.ok(a.opened <= opened + 1); assert.equal(a.kept, undefined); });
   test('the server lets go of a page that says nothing, and that page stops', async () => { const { s, all: [a, b] } = await full(2); const t = s.t; while (s.t - t < 16.2 * MIN) { b.session.active(); await go(s, 30_000); } assert.equal(last(a), 'idle'); assert.equal(last(b), 'here'); });
 });
+
+describe('his sign-in ends while a line is open', { concurrency: 4 }, () => {
+  /** Who each pass is, as the server would know it. A ticket is for whoever the browser is signed in as. */
+  const signed = (s, passes) => { s.tickets.still = (who, pass) => !who.permanent || (pass !== undefined && 'mock-' + passes.get(pass) === who.key); return passes; };
+  const tickets = (p, passes) => { p.lib = net; const { issue } = p.street.tickets; p.asked = []; return () => { const as = passes.get(p.pass); p.asked.push(as); if (!as) throw new Error('nobody'); return issue.call(p.street.tickets, as).ticket; }; };
+  /** A page signed in by `pass`. */
+  const inside = async (s, passes, pass) => { const p = new Page(s, passes.get(pass), { ...net, Session: class { start() {} tick() {} moved() {} } }); p.lib = net; p.pass = pass; p.load(); const ask = tickets(p, passes); p.session.o.ticket = async () => ask(); await go(s, 1500); assert.equal(last(p), 'here'); return p; };
+
+  test('in the room, only signed in again: a moment without a line, then the same place, asked nothing; also if the browser hears of it after the server', async () => {
+    // However it falls between two of the server's looks. The new cookie comes with an answer that may be slower than the line.
+    for (let wait = 0; wait < 1000; wait += 125) for (const late of [0, 700]) {
+      const s = new Street(new store.MemoryStore()), passes = signed(s, new Map([['one', 'alice']])), p = await inside(s, passes, 'one'), me = p.session.self, { opened } = p, n = p.asked.length; await go(s, 2000 + wait); assert.equal(p.opened, opened, 'nothing before');
+      passes.set('two', 'alice'); passes.delete('one'); await go(s, late); p.pass = 'two'; await go(s, 3500); const at = `${wait} ${late}`;
+      assert.equal(last(p), 'here', at); assert.equal(p.session.self, me); assert.equal(p.opened, opened + 1, at); assert.equal(p.asked.length, n, 'by his secret, not by a ticket: ' + at); assert.ok(!p.phases.some(([x]) => x === 'taken')); assert.equal(p.session.ended, false); assert.deepEqual(p.told, [], 'no new start');
+    }
+  });
+  test('in the room, signed out: he is somebody only by a new ticket, and there is none', async () => {
+    const s = new Street(new store.MemoryStore()), passes = signed(s, new Map([['one', 'alice']])), p = await inside(s, passes, 'one'), n = p.asked.length; passes.delete('one'); await go(s, 4000);
+    assert.equal(last(p), 'down'); assert.ok(p.asked.length > n); assert.equal(p.asked.at(-1), undefined); assert.equal(p.kept, undefined, 'the secret is let go of'); assert.equal(p.session.ended, true, 'and the page knows why');
+  });
+  test('with a question on the screen: it is not left standing there for somebody else', async () => {
+    const s = new Street(new store.MemoryStore()), passes = signed(s, new Map([['one', 'alice'], ['other', 'alice']])), there = await inside(s, passes, 'other'), p = new Page(s, 'alice'); p.pass = 'one'; const ask = tickets(p, passes); p.session.o.ticket = async () => ask(); await go(s, 1500); assert.equal(last(p), 'taken');
+    passes.delete('one'); await go(s, 4000); assert.equal(last(p), 'down'); assert.equal(p.asked.at(-1), undefined); assert.equal(last(there), 'here', 'the other tab is not touched');
+    passes.set('two', 'alice'); p.pass = 'two'; await go(s, 6000); assert.equal(last(p), 'taken', 'signed in again: asked again');
+  });
+  test('waiting in his own bunker: signed in again, the same number; signed out, nobody', async () => {
+    for (const again of [true, false]) {
+      const { s } = await full(), passes = signed(s, new Map([['one', 'alice']])), a = new Own(s, 'alice'), b = new Own(s); a.p.pass = 'one'; const ask = tickets(a.p, passes); a.q.o.ticket = async () => ask(); a.q.start(); await go(s, 300); b.q.start(); await go(s, 5000); assert.deepEqual([a.now.place, b.now.place, a.q.ended], [1, 2, false]); const n = a.p.asked.length;
+      passes.delete('one'); if (again) { passes.set('two', 'alice'); a.p.pass = 'two'; } await go(s, 6000);
+      if (again) { assert.deepEqual([a.now.at, a.now.place, a.q.ended], ['queue', 1, false]); assert.equal(a.p.asked.length, n); } else { assert.equal(a.q.ended, true); assert.equal(a.p.asked.at(-1), undefined); assert.equal(a.spot, undefined); }
+      assert.ok(!a.changes.some(([at]) => at === 'offer')); assert.equal(a.went, 0);
+    }
+  });
+});

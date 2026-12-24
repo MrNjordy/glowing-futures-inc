@@ -31,6 +31,8 @@ const HELD = 1500;         // ms to wait for the last word before going
 
 export class Queue {
   now: Now = { at: 'home' };
+  /** The last line went because what this browser was signed in with was over. Until the server knows him again. */
+  ended = false;
   #wire?: Wire; #turn = 0; #tries = 0; #heard = false; #hold = false; #lostAt?: number;
   #clicked = -Infinity; #going = false;
   constructor(private o: Options) {}
@@ -91,6 +93,8 @@ export class Queue {
     else {
       // That spot is over (the server started again, or he was away too long): a new one, at the end.
       if (code === CLOSED.gone && this.o.wait.get()) { this.o.wait.set(undefined); this.#tries = 0; }
+      // Signed out, in as another, or only signed in again: his secret says which.
+      if (code === CLOSED.ended) { this.ended = true; this.#tries = 0; }
       this.#lose();
     }
   }
@@ -106,7 +110,7 @@ export class Queue {
     }
     if (m.type === 'held') this.#go();
   }
-  #known() { if (!this.#heard) { this.#heard = true; if (this.#hold) this.#post({ type: 'hold', on: true }); } this.#lostAt = undefined; this.#tries = 0; }
+  #known() { this.ended = false; if (!this.#heard) { this.#heard = true; if (this.#hold) this.#post({ type: 'hold', on: true }); } this.#lostAt = undefined; this.#tries = 0; }
 
   #take() {
     this.#clicked = -Infinity;

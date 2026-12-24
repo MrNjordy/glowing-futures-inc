@@ -1,5 +1,6 @@
 // What may travel, field by field. Coming in: exactly these fields, of these kinds, or it
 // isn't a message. Going out: copied by name, so nothing the world keeps can ride along.
+import { isChoice } from '../morale';
 import { DIRS } from '../../bunker/src/actorTypes';
 import type { Delivery } from '../core/world';
 import type { FromBrowser, FromServer } from '../protocol';
@@ -35,6 +36,7 @@ const SHAPES: Record<string, Shape[]> = {
   'talk.say': [{ seq: whole, conv: whole, turn: whole, act, text: (v) => typeof v === 'string' && v.length <= 180, retry: maybe(whole) }],
   'talk.heard': [{ seq: whole, conv: from0, turn: from0 }],
   'talk.end': [{ seq: whole, conv: whole }],
+  morale: [{ seq: whole, visit: whole, code: isChoice }],
   bell: [{ seq: whole, visit: whole }],
   surface: [{ seq: whole, visit: whole, open: flag }],
 };
@@ -68,10 +70,11 @@ const OUT: Record<string, readonly string[]> = {
   refused: ['seq', 'why', 'at'], answer: ['seq', 'act', 'npc', 'line'], bell: ['seq', 'called'],
   replaced: [], gone: [], stale: [],
   ...PRIVATE,
+  morale: ['room', 'id', 'code'],
   joined: ['room', 'id'], left: ['room', 'id'], emote: ['room', 'id', 'emote'], line: ['room', 'id', 'line'],
   clock: CLOCK,
 };
-const STAMPED = new Set(['refused', 'answer', 'bell', 'joined', 'left', 'emote', 'line', ...Object.keys(PRIVATE)]);
+const STAMPED = new Set(['morale', 'refused', 'answer', 'bell', 'joined', 'left', 'emote', 'line', ...Object.keys(PRIVATE)]);
 const pick = (from: object, names: readonly string[]) => {
   const out: Record<string, unknown> = {};
   for (const n of names) { const v = (from as Record<string, unknown>)[n]; if (v !== undefined) out[n] = v; }

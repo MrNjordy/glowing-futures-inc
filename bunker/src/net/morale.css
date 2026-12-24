@@ -1,0 +1,26 @@
+.shift-words { position:fixed; inset:0; pointer-events:none; z-index:4; color:var(--cream); font:600 16px/1.15 "Pixelify Sans",monospace }
+.shift-words [hidden], .shift-words[hidden] { display:none }
+.shift-words button { pointer-events:auto; min-height:44px; min-width:44px; flex:none; padding:0 12px; cursor:pointer; color:var(--cream); background:linear-gradient(#265248,#12302c); border:2px solid #dca452; border-radius:6px; box-shadow:0 2px #180f08; font:inherit; white-space:nowrap }
+.shift-words button:focus-visible { outline:3px solid var(--glow); outline-offset:-5px }
+.shift-words button:active, .shift-words button[aria-pressed=true] { background:#804421 }
+.shift-words button:disabled { color:#bbb; filter:grayscale(1); cursor:default }
+.shift-call { position:absolute; bottom:16px; left:16px }
+.shift-call::before { content:""; display:inline-block; background:var(--cream); width:18px; height:15px; margin-right:7px; clip-path:polygon(0 0,100% 0,100% 76%,45% 76%,22% 100%,22% 76%,0 76%) }
+.small .shift-call { top:calc(48px + env(safe-area-inset-top)); bottom:auto; left:calc(10px + env(safe-area-inset-left)); font-size:14px }
+.shift-picker { position:absolute; inset:0; pointer-events:auto; background:transparent }
+.shift-strip { position:absolute; bottom:0; left:0; right:0; display:flex; align-items:center; background:#102d29f7; border-top:2px solid var(--gold); gap:6px; padding:6px max(6px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left)) }
+.shift-scroll { display:flex; gap:6px; overflow-x:auto; overscroll-behavior:contain; touch-action:pan-x; scrollbar-width:thin; padding-bottom:2px }
+.shift-scroll button { touch-action:pan-x }
+.shift-scroll img { height:30px; image-rendering:pixelated; vertical-align:middle; margin-right:6px; pointer-events:none }
+.shift-strip > button { margin-left:auto; background:#f0a83a; color:#12302c }
+.shift-note { position:absolute; width:max-content; max-width:148px; text-align:center; text-wrap:balance; color:#291c13; background:#fbf3e1; padding:5px 10px; border:2px solid #382519; border-radius:10px; box-shadow:0 2px #0006; pointer-events:none }
+.shift-note img { display:block; height:45px; width:45px; image-rendering:pixelated }
+.shift-note:has(img) { background:none; border:none; box-shadow:none; padding:0 }
+.shift-note:not(:has(img))::after { content:""; position:absolute; left:calc(50% - 4px); bottom:-6px; width:8px; height:8px; background:#fbf3e1; border:solid #382519; border-width:0 2px 2px 0; transform:rotate(45deg) }
+.shift-words .shift-speaker { position:absolute; width:44px; height:44px; padding:8px; border-radius:50%; z-index:1 }
+.shift-link { position:absolute; height:2px; background:#ffe8ae; box-shadow:0 0 0 1px #352119; transform-origin:left; pointer-events:none }
+dialog.shift-picker { position:fixed; margin:0; padding:0; width:100%; height:100%; max-width:none; max-height:none; border:0; color:inherit; overflow:hidden }
+.shift-picker::backdrop { background:transparent }
+/* The website's Service Desk button is over the strip here, and wider without its own font. */
+@media (min-width:761px) { .framed .shift-strip { padding-right:340px } }
+.shift-note, .shift-words .shift-speaker, .shift-link { left:0; top:0 }

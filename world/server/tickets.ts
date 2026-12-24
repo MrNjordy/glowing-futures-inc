@@ -11,6 +11,8 @@ export interface Tickets {
   issue(as?: string): Issued | undefined | Promise<Issued | undefined>;
   /** Once. */
   redeem(ticket: string): Identity | undefined;
+  /** Whether the browser with this pass may still go on as them, with a secret from before. Left out: always. */
+  still?(who: Identity, pass?: string): boolean;
 }
 /** Unguessable names, and what is kept of them. Handed in, so nothing here needs Node. */
 export type Secrets = { make(): string; hash(secret: string): string };

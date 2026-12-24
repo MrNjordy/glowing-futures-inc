@@ -65,4 +65,11 @@ describe('held up', { concurrency: 4 }, () => {
     // A line that did die meanwhile is still found out, soon after.
     const [s, a] = await street(['bob']); a.wire.quiet = true; a.block(4000); await go(s, 4000); await until(s, () => a.session.phase === 'down', 3500); await until(s, () => a.session.phase === 'here');
   });
+
+  test('whoever serves the page takes the question and never answers: given up after five seconds, as if it were away', async () => {
+    const real = globalThis.fetch, asked = [], hold = setInterval(() => {}, 1000); // (nothing else keeps this process waiting for the page's own clock)
+    globalThis.fetch = (page, o) => new Promise((ok, no) => { asked.push([page, o.method, o.cache]); if (page === '/there') ok({ ok: true }); if (page === '/not-found') ok({ ok: false }); if (page === '/away') no(new TypeError('no line')); o.signal.addEventListener('abort', () => no(o.signal.reason)); });
+    try { assert.deepEqual(await Promise.all(['/there', '/not-found', '/away'].map(net.answers)), [true, false, false]); const at = performance.now(), said = await Promise.race([net.answers('/hangs'), new Promise((ok) => setTimeout(ok, 8000, 'still waiting').unref())]), ms = performance.now() - at; assert.equal(said, false); assert.ok(ms > 4500 && ms < 6500, `${ms}`); assert.deepEqual(asked.at(-1), ['/hangs', 'HEAD', 'no-store']); }
+    finally { globalThis.fetch = real; clearInterval(hold); }
+  });
 });

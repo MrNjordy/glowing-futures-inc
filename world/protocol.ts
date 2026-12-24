@@ -45,6 +45,7 @@ export type ClientMessage =
    * said again to the same person if their line is lost. */
   | { type: 'talk.heard'; seq: number; conv: number; turn: number }
   | { type: 'talk.end'; seq: number; conv: number }
+  | { type: 'morale'; seq: number; visit: number; code: import('./morale').Choice }
   | { type: 'bell'; seq: number; visit: number }
   /** The big door in the Lobby, from beside it. The same door for everybody. */
   | { type: 'surface'; seq: number; visit: number; open: boolean };
@@ -103,6 +104,7 @@ export type Actor =
 export type RoomView = { room: string; tick: number; actors: Actor[] };
 
 export type RoomMessage =
+  | { type: 'morale'; room: string; id: string; code: import('./morale').Choice }
   | { type: 'joined'; room: string; id: string }
   | { type: 'left'; room: string; id: string }
   /** Staff emotes last one tick, so they are sent, not found in a view. */
@@ -194,5 +196,6 @@ export type FromServer =
   | OfVisit<Exclude<PrivateMessage, { type: NoVisit }>>
   | OfVisit<RoomMessage> | ClockMessage | FrameMessage;
 
-/** Why the server closed a connection. */
-export const CLOSED = { invalid: 4000, replaced: 4001, version: 4002, gone: 4003, flooded: 4004, waited: 4005, slow: 4006, full: 4007, idle: 4008, missed: 4009, stale: 4010, stopping: 4011 } as const;
+/** Why the server closed a connection. `ended`: what this browser was signed in with as it opened the line is over. Whether
+ * somebody is signed in there now, and who, the page has to find out: it comes back in the same place only as the same employee. */
+export const CLOSED = { invalid: 4000, replaced: 4001, version: 4002, gone: 4003, flooded: 4004, waited: 4005, slow: 4006, full: 4007, idle: 4008, missed: 4009, stale: 4010, stopping: 4011, ended: 4012 } as const;

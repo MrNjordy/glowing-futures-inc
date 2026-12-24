@@ -25,6 +25,7 @@
       <img src="assets/logo.webp" width="120" height="120" alt="">
       <p class="bk-load-t" id="bk-load-t">Going down</p>
       <p class="bk-load-s" id="bk-load-s">Doris is putting the lights on.</p>
+      <p class="bk-load-s" id="bk-load-d" role="status" hidden>The bunker is slow to answer. The Service Desk is open.</p>
       <p class="bk-load-x" id="bk-load-x" hidden><a href="#home">Use the classic site</a></p>
     </div>
   </div>
@@ -176,6 +177,7 @@
   function dark(stuck) {
     ready = false; room = null; root.classList.remove("reading");
     if (stuck) { clearTimeout(slow); trouble("The lights keep going out", "This device may be short of memory. Close other tabs or apps and open the bunker again, or use the classic site."); return; }
+    unhurried();
     if (!open && $("dk").hidden) trouble("The lights went out", "Doris is putting them back on.", true);
     tooSlow();
   }
@@ -204,7 +206,7 @@
   leaving.addEventListener("click", e => { if (e.target === leaving || e.target.id === "bk-stay") stay(); });   // (beside it counts as staying)
   $("bk-go").addEventListener("click", () => { leaving.close(); location.replace("#"); });
 
-  function reveal() { if (room && !$("bk-load").hidden) { $("bk-load").hidden = true; focusGame(); cover(); } }
+  function reveal() { if (room && !$("bk-load").hidden) { $("bk-load").hidden = true; unhurried(); focusGame(); cover(); } }
 
   /** Make what is shown match the address. */
   function sync() {
@@ -231,7 +233,7 @@
     else if (m.type === "figures") figures();
     else if (m.type === "dark") dark(!!m.stuck);
     else if (m.type === "shared") { if (atDoor) atTheDoor(false); sharedGame(); }   // (the game started again: it says so if he's still at the door)
-    else if (m.type === "asking") { clearTimeout(slow); $("bk-load").hidden = true; }   // a question of the shared game's, with no room behind it yet
+    else if (m.type === "asking") { clearTimeout(slow); $("bk-load").hidden = true; unhurried(); }   // a question of the shared game's, with no room behind it yet
     else if (m.type === "notice") showNotice(m.notice);
     else if (m.type === "pass") signedInAs(m.wallet);
     else if (m.type === "door") doorway(!!m.on);
@@ -246,7 +248,10 @@
       const had = going; room = m.id;
       if (going === room) going = null;
       const at = parse(); if (!at) { post({ type: "rest", on: true }); return; }   // quicker than the door: sync() shows it
+      const first = !$("bk-load").hidden;
       reveal();
+      // (The shared game's loading screen lets him at the Service Desk: what he opened meanwhile may be in another room.)
+      if (together && first && !going && at.service && SERVICES[at.service] && at.room !== room) { going = at.room; post({ type: "go", room: at.room }); return; }
       if (backTo) { const s = backTo; backTo = null; openService(s); return; }   // from the employee creator, back to the console he left
       if (!going) {
         // He walked, or went back, somewhere else: the address follows, and a console stays in its own room.
@@ -267,7 +272,11 @@
   const tellBusy = () => toShared({ type: "busy", on: pending.size > 0 || looking > 0 });
   const notice = make('<div id="bk-place" role="status" hidden><span></span><div></div></div>');
   root.append(notice);
+  /** Our server may be slow to answer, or not answer at all: the Service Desk stays within reach over the loading screen (#bunker.shared), and after a while that is said. */
+  let late = 0;
+  function unhurried() { clearTimeout(late); $("bk-load-d").hidden = true; }
   function sharedGame() {
+    root.classList.add("shared"); unhurried(); late = setTimeout(() => { $("bk-load-d").hidden = $("bk-load").hidden; }, 4000);
     if (!together) for (const what of ["pointerdown", "keydown", "touchstart"]) window.addEventListener(what, () => { if (Date.now() - toldAt > 1000) { toldAt = Date.now(); toShared({ type: "active" }); } }, { capture: true, passive: true });
     together = true; showNotice(null); tellBusy();
   }
@@ -275,7 +284,7 @@
     if (!together) return;
     notice.hidden = !n; notice.classList.toggle("small", !!(n && n.small));
     notice.firstChild.textContent = n ? String(n.text) : "";
-    notice.lastChild.replaceChildren(...(n ? n.buttons : []).map(({ id, text }) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.addEventListener("click", () => noticePressed(id)); return b; }));
+    notice.lastChild.replaceChildren(...(n ? n.buttons : []).map(({ id, text }) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (id === "look") { lookButton = b; b.disabled = posting; } b.addEventListener("click", () => noticePressed(id)); return b; }));
   }
 
   // ---------- signing in, for the shared bunker only ----------
@@ -287,6 +296,7 @@
     late: "That request is no longer valid. Please sign in again.", unsure: "Management couldn't check your signature just now. Please try again.",
     forged: "That signature doesn't belong to this wallet. Please try again.", failed: "We couldn't confirm that. Please try again.", forgotten: "You've been forgotten. You're welcome back as a new employee." };
   const HALF = "gf-signing", PERSONNEL = "Message from Personnel", LONGEST = 10 * 60e3, CONNECT = 2 * 60e3;
+  let posting = false, lookButton;
   let pass, atDoor = false, want = null, signing = 0, signed = 0, stayed = null;   // `pass`: the wallet he's signed in with, null for none
   const half = v => { try { if (v === undefined) return sessionStorage.getItem(HALF); if (v) sessionStorage.setItem(HALF, v); else sessionStorage.removeItem(HALF); } catch (e) { /* private mode */ } return null; };
   function signSays(state) {
@@ -294,7 +304,7 @@
     else tell(SIGN[state], { from: PERSONNEL, busy: state === "waiting", kind: state === "waiting" ? "" : "bad" });
   }
   /** Over, however it went. */
-  function signDone() { signing = 0; pending.delete("sign"); half(null); tellBusy(); }
+  function signDone() { posting = false; if (lookButton) lookButton.disabled = false; signing = 0; pending.delete("sign"); half(null); tellBusy(); }
   const askWorld = (path, m) => fetch(path, { method: "POST", body: JSON.stringify(m || {}), signal: AbortSignal.timeout(20000) }).then(async r => ({ ok: r.ok, m: await r.json().catch(() => ({})) }), () => ({ ok: false, m: {} }));
   /** Whatever may change the cookie, one tab at a time: an answer that comes late must not undo what another tab has done since. */
   const oneTab = f => navigator.locks ? navigator.locks.request("gf-pass", f) : f();
@@ -315,10 +325,14 @@
     catch (e) { if (mine === signing) bad(late ? "late" : "refused"); return; }
     if (mine !== signing) return;
     const r = await oneTab(async () => {
+      if (mine !== signing) return;
+      // From dispatch the cookie may already have changed. Finish before allowing a visitor choice.
+      posting = true;
+      if (lookButton) lookButton.disabled = true;
       const r = await askWorld(purpose === "in" ? "/sign-in" : "/forget", { token: c.m.token, signature });
       if (r.ok && purpose === "forget" && navigator.locks) await askWorld("/pass", { clear: true });   // (without locks it stays till its week is over: it opens nothing)
       return r;
-    }); if (mine !== signing) return;
+    }); if (!r || mine !== signing) return;
     if (!r.ok) {
       bad(String(r.m.why));
       if (r.m.why === "other") {   // another tab signed in as somebody else meanwhile, or out: the desk and the game both go by that
@@ -332,14 +346,22 @@
     else { signedInAs(null); toShared({ type: "left", text: SIGN.forgotten }); }
   }
   async function signOut() {
+    const wallet = pass;
     closeDesk();
-    if (!(await oneTab(() => askWorld("/sign-out"))).ok) { tell(SIGN.failed, { from: PERSONNEL, kind: "bad" }); return; }
-    signedInAs(null); toShared({ type: "left" });
+    let out;
+    const r = await oneTab(async () => {
+      out = await askWorld("/sign-out", { wallet });
+      if (!out.ok && out.m.why !== "other") return out;
+      return askWorld("/pass", navigator.locks ? { clear: true } : {});
+    });
+    if (!r.ok && !out.ok) { tell(SIGN.failed, { from: PERSONNEL, kind: "bad" }); return; }
+    signedInAs(r.m.wallet || null);   // (signed out, but no answer after it: out it is. The game looks again as it starts)
+    toShared({ type: pass ? "entered" : "left" });
   }
   function noticePressed(id) {
     if (id === "sign") { sign("in"); return; }
     if (id === "keep") { keepBox.showModal(); return; }
-    if (id === "look") { want = null; if (signing) signDone(); }   // whatever the wallet still answers is too late
+    if (id === "look") { if (posting) return; want = null; if (signing) signDone(); }   // whatever the wallet still answers is too late
     toShared({ type: "pressed", id });
   }
   /** What he stands in front of meanwhile, as no room is drawn yet: the vault door of the entrance. */
@@ -377,6 +399,7 @@
       <li>what Doris remembers: short notes with days, and how well you get on. Never your exact words</li>
       <li>your sign-in on this browser, for 7 days, with one cookie</li></ul>
     <p><strong>Other employees see</strong> your character, where you walk and when you're busy. Never your wallet, or what you say to Doris.</p>
+    <p>People in your room can see the bubbles you send. We don't keep them.</p>
     <p><strong>Visitors</strong> are forgotten when they leave.</p>
     <p><strong>Kept separately:</strong> the employee you saved with your wallet (name, occupation, looks) is public and belongs to the website. Anything on the blockchain stays there.</p></div>
     <div><button type="button" class="bk-main" id="bk-keep-x" autofocus>Close</button><button type="button" id="bk-keep-f">Forget me</button></div></dialog>`);

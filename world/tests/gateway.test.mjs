@@ -124,6 +124,14 @@ test('a line that goes silent counts as lost ten seconds after its last word, on
   c.answers = false; h.pass(60_000); assert.equal(c.closed, undefined); h.run(9000); assert.equal(c.closed, undefined); h.run(1500); assert.equal(c.closed, 'cut');
 });
 
+test('a message of 2,048 bytes is read, one byte more closes that line, whoever carries it and whatever it says', () => {
+  const h = hall(), b = h.tab('bob').in(), at = (m, n) => { const t = JSON.stringify(m); return t + ' '.repeat(n - Buffer.byteLength(t)); }, step = (x) => ({ type: 'move', seq: ++x.seq, visit: x.visit, x: x.x, y: x.y, facing: 'E', moving: false });
+  assert.equal(LIMITS.message, 2048); let a = h.tab('alice').in(); a.raw(at(step(a), 2048)); h.pass(); assert.equal(a.closed, undefined); assert.equal(a.actors.get(a.self).facing, 'E', 'read'); a.raw(at(step(a), 2049)); assert.equal(a.closed, CLOSED.invalid);
+  // Bytes, not letters: of two, three and four each. (Within a text that is allowed otherwise, so it is the size that counts.)
+  for (const [c, n] of [['é', 2], ['€', 3], ['😀', 4]]) for (const [more, code] of [[0, undefined], [1, CLOSED.invalid]]) { a = h.tab().in(); const m = { ...step(a), type: 'talk.say', conv: 1, turn: 1, act: 'x'.repeat(20), text: c.repeat(40) }; for (const k of ['x', 'y', 'facing', 'moving', 'visit']) delete m[k]; assert.equal(Buffer.byteLength(c), n); a.raw(at(m, 2048 + more)); assert.equal(a.closed, code, `${c} ${more}`); }
+  const first = h.tab().connect().raw(at({ type: 'hello', v: PROTOCOL, ticket: h.tickets.issue('alice').ticket }, 2049)); assert.equal(first.closed, CLOSED.invalid, 'before he is in as well'); h.tab().connect().raw('x'.repeat(5_000_000)); const n = b.rev; h.run(400); assert.equal(b.closed, undefined); assert.ok(b.rev > n);
+});
+
 test('limits: each closes that connection and leaves the other alone', () => {
   const h = hall(), b = h.tab('bob').in(), fine = () => { const n = b.rev; h.run(400); assert.equal(b.closed, undefined); assert.ok(b.rev > n); b.matches(); };
   const quiet = h.tab().connect(); h.run(4900); assert.equal(quiet.closed, undefined); h.run(100); assert.equal(quiet.closed, CLOSED.waited); fine();

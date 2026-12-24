@@ -119,6 +119,8 @@ export class WalletTickets implements Tickets {
     return key === undefined || this.#going.has(key) ? undefined : { key, wallet };
   }
   wallet(pass: string) { return this.#who(pass)?.wallet; }
+  /** A secret for a place, or for a spot in the queue, is no pass: signed out since, or in as another, it opens nothing. */
+  still(who: Identity, pass?: string) { return !who.permanent || (pass !== undefined && this.#who(pass)?.key === who.key); }
   signOut(pass: string) { this.o.book.end(this.o.secrets.hash(pass.split('.')[0])); }
 
   /** For good, by a signature for just that. `erase`: from the world and everything kept beside it. `pass`: this browser's. Whoever is

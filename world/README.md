@@ -167,7 +167,7 @@ outside it.
   not, also when he only hears of it on coming back. A journey refused, or never asked, changes nothing.
 - **Frames** go out five times a second: the whole room first, then what changed. A look comes
   with the whole room and when someone first appears. `resync` asks for the whole room again.
-- **Too much closes that line, never drops a message quietly:** 2 KB each, 20 a second (40 at
+- **Too much closes that line, never drops a message quietly:** 2,048 bytes each (counted by the gateway itself, so also behind a host that lets more through), 20 a second (40 at
   once), 40 waiting for a pass, 48 connections (each of the 16 may have a second tab and a line that is gone but not
   known to be). One employee can have four tabs with the question on them; past that the oldest line is closed, and its page keeps the question.
   Its place is kept as after any cut.
@@ -197,7 +197,7 @@ included): `run.mjs` loads a temporary copy of that file, as it exports nothing.
 saved employees it reads. Both are only ever read from: what the local page saves stays in memory.
 
 - **Asks, all `POST`, from its own page only:** `/challenge { wallet, for: 'in' | 'forget' }` gives a text and a token, `/sign-in` and `/forget`
-  take `{ token, signature }`, `/pass` says who is signed in, `/sign-out` ends it, `/ticket` gives a ticket to whoever has a pass and
+  take `{ token, signature }`, `/pass` says who is signed in, `/sign-out { wallet }` ends it only for the wallet shown, `/ticket` gives a ticket to whoever has a pass and
   `/ticket { visitor: true }` one for a visit. Refused: `forged` 401, `nobody` 401, `late` 410, `unsure` 503 (the chain didn't answer: never a yes), `other` 409
   (to be forgotten is only for whoever this browser is signed in as, not for another wallet that happens to be connected).
 - **The text** is the standard one (EIP-4361): this site, this wallet, what it is for, chain 4663, good for 10 minutes. The server keeps nothing
@@ -216,9 +216,23 @@ saved employees it reads. Both are only ever read from: what the local page save
   copy is in use, delete every newer one.
 - **No wallet goes to anybody else,** into a message, the log or the file. Rooms see a number made for that visit.
 - **The look** is the one the website keeps with the wallet. Without one, or without an answer, what the browser says.
-- **Two tabs share one cookie.** The page changes it one tab at a time (`navigator.locks`). The answer to `/forget` says nothing about the cookie, as another tab may have a
-  new one by then: the page has a dead one cleared with `/pass { clear: true }`, which leaves a good one alone. If the browser turns out to be signed in as
+- **Two tabs share one cookie.** The page changes it one tab at a time (`navigator.locks`). Neither `/forget` nor `/sign-out` sets a cookie, as another tab may have a
+  new one by then: the page has a dead one cleared with `/pass { clear: true }`, which leaves a good one alone. Without locks a revoked cookie expires on its own. If the browser turns out to be signed in as
   somebody else (`other`), the desk and the game both go on as that one, before anything can be asked again.
+- **What a tab kept is no pass.** The secret for coming back, or for a spot in the queue, opens nothing for a permanent employee unless the browser on that line is
+  signed in as the same one (`still` in `server/wallets.ts`, by the cookie the socket opens with): signed out since, or in as another, it is `gone`. A ticket says
+  whose it is, to the browser with the pass. The tab remembers who its secrets belong to (`who` in `net/boot.ts`) and lets go of them if `/pass` or a ticket
+  names another. The game then starts again as that one, and the desk follows.
+- **An open line is as good as the sign-in it came with, and no longer.** About once a second the gateway looks at that for every line of a permanent employee, in the
+  room, with the question on the screen or in the queue. Signed out, in as another, or the week over: closed with `ended` (4012). Visitors are left alone, and so is everybody
+  while the storage can't say. The page keeps its secret, waits a second and tries again, and the check above decides. Only signed in again as the same one: the same
+  place, asked nothing, the game not started again. Otherwise the door, whoever is signed in here by now: `was` in `net/boot.ts` keeps who it was, so nobody else goes
+  in from there by themselves. Only the game's frame starts again, so a terminal stays as it is, and never while something waits in the wallet: meanwhile he is out of
+  the room, but still sees it.
+- **Taking over and tickets go by the browser on the line too.** “Continue here” is refused once the sign-in is over, and a ticket opens nothing on another browser's line.
+- **The Service Desk waits for nobody.** Around the shared game the loading screen is under its button and the terminals (`#bunker.shared` in `website/bunker-entrance.css`), and after 4 seconds
+  it says so. A terminal opened before the first room is there stays open: the game goes on to its room.
+- **Before it starts again the page asks whoever serves it,** and gives up after 5 seconds without an answer (`answers` in `net/ticket.ts`). Then it tries again 3 seconds later.
 - **Forgetting is about whoever he was when he asked.** The employee's number is part of the text's seal (not readable in it). Somebody new on the same wallet since, or signed in
   as another in between: refused, and nothing is erased.
 - **Forgetting** needs a signature of its own. In one write the person goes from the world, with number and passes, and onto the list. Whoever is inside
@@ -302,6 +316,13 @@ website's build has none of this in it.
 - **The cat's picture is asked for again** a few seconds later if it didn't come, as when the server was just starting.
 - A picture that never arrives holds a room for 20 seconds at most; it opens without it.
 
+### Morale
+
+In a shared room choose **Morale** for a picture or a fixed phrase. Tab and Enter work too. On a phone swipe along the strip.
+**Quiet** puts a speaker above each visible colleague. Select one to silence or restore them for this visit, through a lost line too.
+The menu and limits are in `morale.ts`. The server checks the code and visit, supplies the room and actor and sends one live event to
+those present. Five seconds between choices, thirty for a repeat. No history or catch-up. Test with two different employees as above.
+
 ## Tests
 
 ```
@@ -326,16 +347,17 @@ pair of pages with nothing beside it, and what the server's passes cost.
 `spots.test.mjs` and, in real pages, `spots-pages.test.mjs` are where people are put. The second also tries every spot in
 `core/spots.ts` in the real rooms, and compares `core/furniture.ts` with them: run it after moving furniture. It prints the list as it should be.
 
-`held-up.test.mjs` is stalls, hanging tickets and pages that stand still. `crowd.test.mjs` is 16 people with extra tabs, all coming back at once.
+`held-up.test.mjs` is stalls, hanging tickets, a host that never answers and pages that stand still. `crowd.test.mjs` is 16 people with extra tabs, all coming back at once.
 `surface.test.mjs` is the door to the surface, `apart.test.mjs` stepping aside, and `faults-pages.test.mjs` all of these in real pages.
 
 `queue.test.mjs` is the queue on the server: order, leaving, offers that run out, lost lines, a wallet that is waiting, idling. `waiting.test.mjs` is the page's side
-of it without a browser. `private-pages.test.mjs` is all of it in real pages, in the website, with a clock that is put on and a pretend wallet that sends nothing
+of it without a browser, also when a sign-in ends while a line is open. `private-pages.test.mjs` is all of it in real pages, in the website, with a clock that is put on and a pretend wallet that sends nothing
 (`WORLD_SOLO=<ordinary build>` adds the ordinary game in the website, which must hear and ask nothing new).
 
 `wallets.test.mjs` is signing in and being forgotten: signatures used twice, too late, by somebody else, for something else or for another site, first by the rules with
 a clock at will, then on the real server. The wallets are made up, their signatures are real (`signer.mjs`, which also plays the chain).
-`wallet-pages.test.mjs` is the same in real pages, in the website.
+`wallet-pages.test.mjs` is the same in real pages, in the website, with two tabs (one of them simply left open) and with and without Web Locks. `pass-races.test.mjs` is the order of their answers without a browser.
+`morale.test.mjs` and `morale-ui.test.mjs` are Morale without a browser, `morale-pages.test.mjs` in real pages: keys, a finger, 16 in a doorway (`bots.mjs`).
 
 `desk.test.mjs` is Doris's line, offers, refusals, lost lines and late answers, with pretend rules. `private.test.mjs` is that nobody
 else gets a word or a clue: the same shift twice with only the words changed, marked words looked for on every other line, in the log and

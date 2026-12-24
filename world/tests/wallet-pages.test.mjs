@@ -51,9 +51,9 @@ describe('signing in, in real pages', { concurrency: 2, skip: !SITE && 'set WORL
   after(() => { world.close(); rmSync(dir, { recursive: true, force: true }); });
 
   about('the door: refused, then signed; straight in after a reload and after a restart of the server; a second tab asks first', async (c) => {
-    const w = wallet(), p = await open(c, [w]); world.employees.set(w.address, employee(Object.fromEntries('face skin hair colour eyes eyeColour brow nose age facial glasses hat build height outfit fabric trim boots walk idle mood'.split(' ').map((k) => [k, k === 'hat' ? 1 : 0]))));
+    const w = wallet(); world.employees.set(w.address, employee(Object.fromEntries('face skin hair colour eyes eyeColour brow nose age facial glasses hat build height outfit fabric trim boots walk idle mood'.split(' ').map((k) => [k, k === 'hat' ? 1 : 0])))); const p = await open(c, [w]); // (kept before the page asks)
     assert.equal(await says(p, /Welcome to the shared/), DOOR); assert.ok(await fits(p, '#bk-place button')); assert.ok(await p.evaluate(() => document.getElementById('bk-load').hidden)); assert.ok(await vault(p), 'the vault door, not a black screen'); await shot(p, 'door'); await sleep(1000); assert.deepEqual(await p.evaluate(() => window.__texts), [], 'nothing is asked by itself');
-    await press(p, 'What we keep'); await p.waitForSelector('#bk-keep[open]'); assert.match(await p.textContent('#bk-keep'), /a random employee number, and your wallet address as a code/); assert.ok(await fits(p, '#bk-keep button')); await shot(p, 'keep'); await p.click('#bk-keep-x');
+    await press(p, 'What we keep'); await p.waitForSelector('#bk-keep[open]'); assert.match(await p.textContent('#bk-keep'), /a random employee number, and your wallet address as a code/); assert.match(await p.textContent('#bk-keep'), /People in your room can see the bubbles you send\. We don't keep them\./); assert.ok(await fits(p, '#bk-keep button')); await shot(p, 'keep'); await p.click('#bk-keep-x');
     await p.evaluate(() => { window.__mode = 'no'; }); await press(p, 'Sign in'); assert.equal(await says(p, /Nothing was signed/), 'Nothing was signed. You can try again, or look around as a visitor. [Sign in] [Look around] [What we keep]'); assert.equal(rows(c).length, 0);
     await p.evaluate(() => { window.__mode = 'yes'; }); await press(p, 'Sign in'); const me = await together(p, 'lobby'); assert.deepEqual([me.kind, me.look.hat, await notice(p)], ['own', 1, '']); assert.equal(await vault(p), false, 'and out of the way'); assert.equal(rows(c).length, 1); assert.match((await p.evaluate(() => window.__texts)).at(-1), /^127\.0\.0\.1:\d+ wants you to sign in with your Ethereum account:\n0x/); await shot(p, 'in'); assert.equal(await says(p, /kept Pat/, slip), 'Welcome back. Your wallet kept Pat for you. [Understood]'); await sleep(500); await together(p); // (the website brings his employee to this browser, and the game starts again as them)
     await p.reload(); await p.evaluate(() => { location.hash = '#bunker'; }); await together(p); assert.deepEqual(await p.evaluate(() => window.__texts), []); const { port } = c; await c.kill('SIGTERM'); await c.start({ port, site: join(dir, 'site') }); await sleep(1500); assert.equal((await together(p)).kind, 'own'); assert.deepEqual(await p.evaluate(() => window.__texts), [], 'known without signing again'); assert.ok(await p.evaluate(() => !document.cookie.includes('gfi')));
@@ -91,6 +91,204 @@ describe('signing in, in real pages', { concurrency: 2, skip: !SITE && 'set WORL
   /** What another tab of this browser does: signs in as somebody else. */
   const elsewhere = async (p, w) => { const q = await p.ctx.newPage(); await q.goto(p.url_ + 'favicon.png'); await q.exposeFunction('__sign', (t) => w.sign(t)); const r = await q.evaluate(async (a) => { const ask = (path, m) => fetch(path, { method: 'POST', body: JSON.stringify(m) }), c = await (await ask('/challenge', { wallet: a, for: 'in' })).json(); return (await ask('/sign-in', { token: c.token, signature: await window.__sign(c.text) })).status; }, w.address); assert.equal(r, 200); await q.close(); };
   const whom = (p) => p.evaluate(() => fetch('/pass', { method: 'POST' }).then((r) => r.json())).then((m) => m.wallet);
+  // Use the exact same origin. A second relay would share cookies but have a different Web Lock.
+  async function sibling(p, wallet, locks = true) {
+    const q = await p.ctx.newPage();
+    if (!locks) await q.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+    q.errors = []; q.on('pageerror', e => q.errors.push(e.message));
+    await q.route(/assets\/wallet\/wallet\.js/, r => r.fulfill({ contentType: 'text/javascript', body: 'window.dispatchEvent(new Event("wallet-ready"));' }));
+    await q.addInitScript(`(${INIT})(${JSON.stringify(wallet.address)})`);
+    await q.exposeFunction('__sign', (_, text) => wallet.sign(text));
+    await q.goto(p.url_ + '#bunker');
+    return q;
+  }
+  about('two tabs: Look around is unavailable after dispatch', async c => {
+    const a = wallet(), b = wallet(), p = await open(c, [a]), q = await sibling(p, b);
+    await says(p, /Welcome/); await says(q, /Welcome/);
+    await press(q, 'Look around'); await together(q);
+    const held = Promise.withResolvers(), posted = Promise.withResolvers();
+    await p.route('**/sign-in', async r => { posted.resolve(); await held.promise; await r.continue(); });
+    await press(p, 'Sign in'); await posted.promise;
+    try {
+      const look = p.getByRole('button', { name: 'Look around' });
+      assert.ok(await look.isDisabled()); await look.evaluate(e => e.click());
+    } finally { held.resolve(); }
+    assert.equal((await together(p)).kind, 'own'); assert.equal(await whom(q), a.address);
+    assert.equal((await together(q)).kind, 'visitor'); clean(p, q);
+  });
+
+  about('Morale: keyboard, visitor on a phone, cancellation and Service Desk', async c => {
+    const p = await open(c,[wallet()]), q = await open(c,[],{size:PHONE});
+    await says(p,/Welcome/); await says(q,/Welcome/);
+    await press(p,'Sign in'); await press(q,'Look around'); await together(p); await together(q);
+    const deskGame = frame(p), phone = frame(q);
+    await deskGame.focus('.shift-call'); await p.keyboard.press('Enter');
+    await deskGame.waitForSelector('.shift-picker[open]');
+    await p.keyboard.press('Escape'); await deskGame.waitForSelector('.shift-picker[open]',{state:'hidden'});
+    for (const [width,height] of [[320,568],[568,320]]) {
+      await q.setViewportSize({width,height}); await phone.tap('.shift-call');
+      assert.ok(await phone.evaluate(() => [...document.querySelectorAll('.shift-picker button')].every(b => b.offsetWidth >= 44 && b.offsetHeight >= 44)));
+      await phone.evaluate(() => { document.querySelector('.shift-scroll').scrollLeft = 900; });
+      await phone.tap('.shift-close');
+    }
+    // Under nothing of the website's round it, at any size, and its strip neither.
+    const onTop = async (page, f, s) => { const r = await f.evaluate(s => { const e = document.querySelector(s), b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; return { x, y, mine: e.contains(document.elementFromPoint(x, y)), corners: [[b.left + 2, b.top + 2], [b.right - 2, b.top + 2], [b.left + 2, b.bottom - 2], [b.right - 2, b.bottom - 2]] }; }, s);
+      return r.mine && page.evaluate(({ corners }) => { const i = document.querySelector('#bunker iframe'), o = i.getBoundingClientRect(); return corners.every(([x, y]) => document.elementFromPoint(o.x + x, o.y + y) === i); }, r); };
+    for (const [page, f, sizes] of [[p, deskGame, [[1280, 800], [900, 700], [1920, 1080]]], [q, phone, [[320, 568], [568, 320], [844, 390], [390, 780]]]]) for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height }); await sleep(500); await shot(page, `morale-${width}`); assert.ok(await onTop(page, f, '.shift-call'), `the button at ${width}`);
+      await f.click('.shift-call'); await sleep(200); await shot(page, `morale-strip-${width}`); assert.ok(await onTop(page, f, '.shift-close'), `Close at ${width}`); assert.ok(await onTop(page, f, '.shift-choice'), `the first at ${width}`); await f.click('.shift-close');
+    }
+    await p.setViewportSize({ width: 1280, height: 800 });
+    await deskGame.click('.shift-call'); await desk(p);
+    await deskGame.waitForSelector('.shift-words',{state:'hidden'});
+    await p.click('#dk [data-close]'); await deskGame.focus('.shift-call'); await p.keyboard.press('Enter');
+    // (Somebody of the staff may stand so that one doesn't fit, which is then left out: the next one is tried.)
+    const seen = async (send, f, what) => { for (const [i, s] of what.entries()) { if (i) await sleep(5200); await send(i); if (await f.waitForSelector(s, {timeout:1500}).catch(() => null)) return; } throw new Error('never seen: ' + what); };
+    const key = async i => { if (i) { await deskGame.focus('.shift-call'); await p.keyboard.press('Enter'); } await deskGame.locator('.shift-choice').nth(i).focus(); await p.keyboard.press('Space'); };
+    await seen(key, phone, ['.shift-note img[alt="Glowing"]','.shift-note img[alt="Surprise"]','.shift-note img[alt="Lovely"]','.shift-note:text-is("Morning, shift!")']);
+    const words = ['Morning, shift!','Thanks, all.','Clocking off.','Still glowing.'];
+    await seen(async i => { await phone.tap('.shift-call'); await phone.getByText(words[i],{exact:true}).tap(); }, deskGame, words.map(w => `.shift-note:text-is("${w}")`));
+    await sleep(3200);
+    for (const f of [deskGame,phone]) assert.equal(await f.locator('.shift-note').count(),0);
+    clean(p,q);
+  });
+
+  for (const locks of [true, false]) about('two tabs in game: stale Sign out, Web Locks ' + locks, async c => {
+    const a = wallet(), b = wallet(), p = await open(c, [a]), q = await sibling(p, b);
+    for (const tab of [p, q]) {
+      await says(tab, /Welcome/);
+      if (!locks) await tab.evaluate(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+    }
+    // (It can't find out by itself yet, so its desk still says the first.)
+    await press(p, 'Sign in'); await together(p); await desk(p); await p.route('**/ticket', r => r.abort());
+    await press(q, 'Sign in'); await together(q); assert.ok((await p.textContent('#dk-sign')).toLowerCase().includes(a.address.slice(0, 6)));
+    await p.click('#dk-sign'); await p.unroute('**/ticket');
+    await until(async () => (await p.textContent('#dk-sign')).toLowerCase().includes(b.address.slice(0, 6)), 'desk follows second tab');
+    assert.equal(await whom(q), b.address); clean(p, q);
+  });
+  about('two tabs: Look around while waiting behind the other tab', async c => {
+    const a = wallet(), b = wallet(), p = await open(c, [a]), q = await sibling(p, b);
+    await says(p, /Welcome/); await says(q, /Welcome/);
+    await press(p, 'Sign in'); await together(p);
+    await p.evaluate(() => { navigator.locks.request('gf-pass', () => new Promise(ok => { window.release = ok; })); });
+    await until(() => p.evaluate(() => !!window.release), 'holding lock');
+    await press(q, 'Sign in');
+    await until(() => p.evaluate(async () => (await navigator.locks.query()).pending.some(l => l.name === 'gf-pass')), 'waiting');
+    await press(q, 'Look around'); await p.evaluate(() => window.release());
+    assert.equal((await together(q)).kind, 'visitor'); assert.equal(await whom(p), a.address); clean(p, q);
+  });
+  about('two tabs: late sign-out without Web Locks', async c => {
+    const a = wallet(), b = wallet(), p = await open(c, [a]), q = await sibling(p, b);
+    for (const tab of [p, q]) { await says(tab, /Welcome/); await tab.evaluate(() => Object.defineProperty(navigator, 'locks', { value: undefined })); }
+    await press(p, 'Sign in'); await together(p);
+    const hold = Promise.withResolvers(), reached = Promise.withResolvers();
+    await p.route('**/sign-out', async r => { const response = await r.fetch(); reached.resolve(); await hold.promise; await r.fulfill({ response }); });
+    await desk(p, 'dk-sign'); await reached.promise;
+    await press(q, 'Sign in'); await together(q); hold.resolve();
+    await says(p, /Another wallet/, slip); assert.equal(await whom(q), b.address); clean(p, q);
+  });
+
+  /** The website's desk, the browser's pass and the player in the room are one employee. Each wallet here has a look of its own. */
+  const LOOKS = 'face skin hair colour eyes eyeColour brow nose age facial glasses hat build height outfit fabric trim boots walk idle mood'.split(' ');
+  const dress = (w, hat) => world.employees.set(w.address, employee(Object.fromEntries(LOOKS.map((k) => [k, k === 'hat' ? hat : 0]))));
+  const asks = (p) => until(() => frame(p)?.evaluate(() => { const l = document.getElementById('line'); return !!l && !l.hidden && /already on shift in another tab/.test(l.innerText); }), 'asks whether to continue here', 20_000);
+  const wasOld = (p) => frame(p).evaluate(() => { window.__old = true; }), again = (p) => until(() => frame(p)?.evaluate(() => !window.__old), 'the game starts again');
+  async function allAs(p, w, hat) {
+    const at = await together(p); assert.deepEqual([at.kind, at.look.hat], ['own', hat], 'the game'); assert.equal(await whom(p), w.address, 'the pass');
+    await until(async () => (await p.textContent('#dk-sign')).toLowerCase().includes(w.address.slice(0, 6)), 'the desk');
+  }
+  /** The website has brought the employee his wallet kept, and the game has started again as him. */
+  const settled = async (p, there) => { await says(p, /kept Pat/, slip); await sleep(500); await there(p); if (await p.isVisible('#slip-ok')) await p.click('#slip-ok'); };
+  const noLocks = (tab) => tab.evaluate(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+  for (const locks of [true, false]) about('two tabs: signed in as another in the second, the first reloads at once, Web Locks ' + locks, async (c) => {
+    const a = wallet(), b = wallet(), p = await open(c, [a]); dress(a, 1); dress(b, 2);
+    if (!locks) await p.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+    await says(p, /Welcome/); if (!locks) await noLocks(p); await press(p, 'Sign in'); await allAs(p, a, 1); await elsewhere(p, b);
+    // Straight away: his place is still his for a while, and this tab has the secret to it.
+    await p.reload(); await p.evaluate(() => { location.hash = '#bunker'; }); await allAs(p, b, 2); await says(p, /Another wallet/, slip); clean(p);
+  });
+  about('two tabs: the second signs in as another, and the line of the first goes in the same moment: the door', async (c) => {
+    const a = wallet(), b = wallet(), p = await open(c, [a]); dress(a, 1); dress(b, 2);
+    await says(p, /Welcome/); await press(p, 'Sign in'); await allAs(p, a, 1); await elsewhere(p, b); await wasOld(p);
+    p.line.cut(); await again(p); assert.equal(await says(p, /Welcome/), DOOR); assert.equal(await whom(p), b.address); clean(p);
+  });
+
+  // ---------- a tab that is simply left open, when its sign-in is over ----------
+
+  /** At a terminal, with something typed in it, and a mark on the game behind it. */
+  const typing = async (p) => { await p.evaluate(() => { location.hash = '#bunker/mine/shift'; }); await inGame(p, () => { const s = window.__bunker; return !!s && s.room.id === 'mine' && !s.entering && !s.hold; }); const box = p.locator('#mc #m-msg'); await box.click(); await p.keyboard.type('caps'); await p.evaluate(() => { document.getElementById('mc').__same = true; }); await wasOld(p); };
+  const untouched = async (p) => assert.deepEqual(await p.evaluate(() => { const m = document.getElementById('mc'); return [m.hidden, m.__same, m.querySelector('#m-msg').value]; }), [false, true, 'caps'], 'the terminal and every word in it');
+  const sameGame = async (p) => assert.equal(await frame(p).evaluate(() => window.__old), true, 'the game was not started again');
+  const lineOf = (p) => frame(p).evaluate(() => window.__world.session.line);
+  const both = async (c, wallets, locks) => { const p = await open(c, [wallets[0]]); if (!locks) { await p.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined })); await p.reload(); await p.evaluate(() => { location.hash = '#bunker'; }); } const q = await sibling(p, wallets[1], locks); for (const x of [p, q]) { await says(x, /Welcome/); assert.deepEqual([await x.evaluate(() => !!navigator.locks), await frame(x).evaluate(() => !!navigator.locks)], [locks, locks]); } return [p, q]; };
+
+  for (const locks of [true, false]) about('two tabs left open: the same employee signs in again in the second, and the first is back by itself; signed out there, the first goes to the door, but not while its wallet waits. Web Locks ' + locks, async (c) => {
+    const a = wallet(), [p, q] = await both(c, [a, a], locks); await press(p, 'Sign in'); await together(p); await typing(p); const { self } = await together(p), was = await lineOf(p); assert.ok(was);
+    await press(q, 'Sign in'); await asks(q);
+    await until(async () => ![0, was].includes(await lineOf(p)), 'the first has a new line'); assert.equal((await together(p)).self, self, 'the same place'); await sameGame(p); await untouched(p); assert.equal(await notice(p), '');
+    await p.evaluate(() => { window.GFWallet.send({ to: '0x' + '1'.repeat(40), data: '0x' }).catch(() => {}); }); await desk(q, 'dk-sign'); assert.equal(await says(q, /Welcome/), DOOR);
+    await sleep(5000); await sameGame(p); await untouched(p); assert.equal(await notice(p), ''); assert.ok(await frame(p).evaluate(() => window.__world.session.phase !== 'here'), 'and nobody is Alice there any more');
+    await p.evaluate(() => window.__sent.ok('0x1')); assert.equal(await says(p, /Welcome/), DOOR); await untouched(p); assert.equal(await whom(p), undefined); assert.match(await p.textContent('#dk-sign'), /^Sign in/); await shot(p, 'ended-door'); clean(p, q);
+  });
+
+  for (const locks of [true, false]) about('two tabs left open: another signs in in the second, and the first goes to the door, in as neither; a reload changes nothing. Web Locks ' + locks, async (c) => {
+    const a = wallet(), b = wallet(), [p, q] = await both(c, [a, b], locks); await press(p, 'Sign in'); await together(p); await typing(p); await press(q, 'Sign in');
+    assert.equal(await says(p, /Welcome/), DOOR); await untouched(p); assert.equal((await together(q)).kind, 'own'); assert.equal(await whom(p), b.address); await until(async () => (await p.textContent('#dk-sign')).toLowerCase().includes(b.address.slice(0, 6)), 'the desk');
+    await p.reload(); await p.evaluate(() => { location.hash = '#bunker'; }); assert.equal(await says(p, /Welcome/), DOOR); await sleep(1500); assert.equal(await says(p, /Welcome/), DOOR, 'nothing by itself'); await press(p, 'Look around'); assert.equal((await together(p)).kind, 'visitor'); await sleep(2500); assert.equal((await together(p)).kind, 'visitor', 'a visitor is left alone'); assert.equal((await together(q)).kind, 'own'); assert.equal(await whom(q), b.address); clean(p, q);
+  });
+
+  about('two tabs left open: the week is over, in the room and with the question on the screen: both go to the door', async (c) => {
+    const a = wallet(), [p, q] = await both(c, [a, a], true); await press(p, 'Sign in'); await together(p); await q.reload(); await q.evaluate(() => { location.hash = '#bunker'; }); await asks(q); await wasOld(p); await sleep(2500); await sameGame(p);
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite'), db = new DatabaseSync(c.data); db.exec('PRAGMA busy_timeout = 3000; UPDATE passes SET until = 1'); db.close();
+    assert.equal(await says(p, /Welcome/), DOOR); assert.equal(await says(q, /Welcome/), DOOR); clean(p, q);
+  });
+
+  about('in his own bunker with a number: signed in again he keeps both; as another, or signed out, the door, and his terminal as it was', async (c) => {
+    await crowd(c, 16); const a = wallet(), b = wallet(), p = await open(c, [a]); await says(p, /Welcome/); await press(p, 'Sign in'); await alone(p); await says(p, /number 1/); await typing(p);
+    await elsewhere(p, a); await sleep(4500); await sameGame(p); await untouched(p); await says(p, /[Nn]umber 1/); assert.equal(await frame(p).evaluate(() => window.__own.queue.ended), false, 'known again');
+    await elsewhere(p, b); assert.equal(await says(p, /Welcome/), DOOR); await untouched(p); assert.equal(await whom(p), b.address);
+    await press(p, 'Sign in'); await alone(p); await says(p, /[Nn]umber 1/); await untouched(p); assert.equal(await whom(p), a.address); await p.evaluate((w) => fetch('/sign-out', { method: 'POST', body: JSON.stringify({ wallet: w }) }), a.address); assert.equal(await says(p, /Welcome/), DOOR); await untouched(p); clean(p);
+  });
+
+  for (const locks of [true, false]) about('two tabs left open: signed out while whoever serves the page takes the question and never answers: both get to the door once it does. Web Locks ' + locks, async (c) => {
+    const a = wallet(), [p, q] = await both(c, [a, a], locks); await press(p, 'Sign in'); await together(p); await typing(p); let hang = true; const heads = [0, 0]; for (const [i, x] of [p, q].entries()) await x.route(/\/bunker\//, (r) => { if (r.request().method() !== 'HEAD' || !hang) return r.continue(); heads[i]++; }); // (never answered)
+    await press(q, 'Sign in'); await asks(q); await desk(q, 'dk-sign'); await until(() => heads[0] > 1 && heads[1] > 1, 'given up, and asked again', 25_000); await sameGame(p); await untouched(p); hang = false; assert.equal(await says(p, /Welcome/), DOOR); assert.equal(await says(q, /Welcome/), DOOR); await untouched(p); clean(p, q);
+  });
+  about('two tabs: signed out in the second, the line of the first goes: the door, not back in', async (c) => {
+    const a = wallet(), p = await open(c, [a]); await says(p, /Welcome/); await press(p, 'Sign in'); await together(p);
+    await p.evaluate((w) => fetch('/sign-out', { method: 'POST', body: JSON.stringify({ wallet: w }) }), a.address);
+    p.line.cut(); assert.equal(await says(p, /Welcome/), DOOR); clean(p);
+  });
+  about('the server cannot say who is signed in as the page starts: still nobody but the one who is', async (c) => {
+    const a = wallet(), b = wallet(), p = await open(c, [a]); dress(a, 1); dress(b, 2);
+    await says(p, /Welcome/); await press(p, 'Sign in'); await allAs(p, a, 1); await elsewhere(p, b);
+    let n = 0; await p.route('**/pass', (r) => (n++ ? r.continue() : r.fulfill({ status: 503, body: '{}' })));
+    await p.reload(); await p.evaluate(() => { location.hash = '#bunker'; }); await allAs(p, b, 2); assert.ok(n > 1); clean(p);
+  });
+  about('queue: signed in as another in the second tab, a reload does not take the place that was waited for by the first', async (c) => {
+    const all = await crowd(c, 16), a = wallet(), b = wallet(), p = await open(c, [a]); dress(a, 1); dress(b, 2);
+    await says(p, /Welcome/); await press(p, 'Sign in'); await alone(p); await settled(p, alone); await says(p, /number 1/); await elsewhere(p, b);
+    await p.reload(); await p.evaluate(() => { location.hash = '#bunker'; }); await alone(p); await until(async () => (await p.textContent('#dk-sign')).toLowerCase().includes(b.address.slice(0, 6)), 'the desk');
+    for (const x of all.slice(0, 4)) x.send('{"type":"leave"}');
+    await says(p, /\[Join the others\]/); await press(p, 'Join the others'); await allAs(p, b, 2); clean(p);
+  });
+  about('queue: signed in as another in the second tab, his turn comes in the same moment: the place is offered to neither', async (c) => {
+    const all = await crowd(c, 16), a = wallet(), b = wallet(), p = await open(c, [a]); dress(a, 1); dress(b, 2);
+    await says(p, /Welcome/); await press(p, 'Sign in'); await alone(p); await settled(p, alone); await says(p, /number 1/); await elsewhere(p, b);
+    for (const x of all.slice(0, 4)) x.send('{"type":"leave"}');
+    assert.equal(await says(p, /Welcome/), DOOR); assert.equal(await whom(p), b.address); clean(p);
+  });
+  about('own bunker after idling: signed in as another in the second tab, "Join the others" is as that one', async (c) => {
+    const a = wallet(), b = wallet(), p = await open(c, [a]); dress(a, 1); dress(b, 2);
+    await says(p, /Welcome/); await press(p, 'Sign in'); await together(p); await settled(p, together); await p.evaluate((ms) => { window.__skew = ms; }, 16 * MIN); await alone(p); await says(p, /You were away/);
+    await elsewhere(p, b); await press(p, 'Join the others'); await allAs(p, b, 2); clean(p);
+  });
+  for (const locks of [true, false]) about('signed out, but the look at the pass after it fails: out all the same, Web Locks ' + locks, async (c) => {
+    const a = wallet(), p = await open(c, [a]); await says(p, /Welcome/); if (!locks) await noLocks(p); await press(p, 'Sign in'); await together(p);
+    let failed = 0; await p.route('**/sign-out', async (r) => { const response = await r.fetch(); await p.route('**/pass', (x) => (failed++ ? x.continue() : x.abort())); await r.fulfill({ response }); });
+    await desk(p, 'dk-sign'); assert.equal(await says(p, /Welcome/), DOOR); assert.equal(await slip(p), ''); assert.equal(await whom(p), undefined); assert.ok(failed); clean(p);
+  });
+
   about('two tabs: signed in as another in the second, "Forget me" in the first erases nobody, and game and desk both go on as the other', async (c) => {
     const [w, v] = [wallet(), wallet()], p = await open(c, [w, v]); await says(p, /Welcome/); await press(p, 'Sign in'); await together(p); await elsewhere(p, v); const both = rows(c).sort(); assert.equal(both.length, 2); await frame(p).evaluate(() => { window.__old = true; }); await desk(p, 'dk-forget'); await p.click('#bk-forget-y'); await says(p, /couldn't confirm/, slip); assert.deepEqual(rows(c).sort(), both);
     await until(() => frame(p).evaluate(() => !window.__old), 'the game starts again'); assert.equal((await together(p)).kind, 'own'); assert.equal(await whom(p), v.address); assert.match(await p.textContent('#dk-sign'), new RegExp('Sign out0x' + v.address.slice(2, 6), 'i')); await says(p, /Another wallet/, slip); assert.deepEqual(rows(c).sort(), both); clean(p);
@@ -98,7 +296,7 @@ describe('signing in, in real pages', { concurrency: 2, skip: !SITE && 'set WORL
 
   about('two tabs: "Forget me" is done, but its answer comes after the other tab has signed in: that sign-in stays', async (c) => {
     const [w, v] = [wallet(), wallet()], p = await open(c, [w, v]); await says(p, /Welcome/); await press(p, 'Sign in'); await together(p); let free, there; const held = new Promise((ok) => { free = ok; }), reached = new Promise((ok) => { there = ok; }); await p.route('**/forget', async (r) => { const got = await r.fetch(); there(); await held; await r.fulfill({ response: got }); });
-    await desk(p, 'dk-forget'); await p.click('#bk-forget-y'); await reached; await elsewhere(p, v); free(); await together(p); await sleep(500); assert.equal(await whom(p), v.address); assert.equal(rows(c).length, 1); assert.match(await p.textContent('#dk-sign'), /^Sign out/); clean(p);
+    await desk(p, 'dk-forget'); await p.click('#bk-forget-y'); await reached; await elsewhere(p, v); free(); await says(p, /been forgotten/); await sleep(500); assert.equal(await whom(p), v.address); assert.equal(rows(c).length, 1); assert.match(await p.textContent('#dk-sign'), /^Sign out/); clean(p);
   });
 
   about('on a phone: the page is dropped while the wallet asks; asked again only by a tap; everything can be read and reached', async (c) => {
@@ -118,6 +316,6 @@ describe('signing in, in real pages', { concurrency: 2, skip: !SITE && 'set WORL
   });
 
   about('from his own bunker: signed out by the clock, he keeps it, and "Join the others" is the door', async (c) => {
-    const w = wallet(), p = await open(c, [w]); await says(p, /Welcome/); await press(p, 'Sign in'); await together(p); await p.evaluate((ms) => { window.__skew = ms; }, 16 * MIN); await alone(p); await says(p, /You were away/); await p.evaluate(() => fetch('/sign-out', { method: 'POST' })); await press(p, 'Join the others'); await sleep(1500); await alone(p); await press(p, 'Join the others'); assert.equal(await says(p, /Welcome/), DOOR); await press(p, 'Sign in'); assert.equal((await together(p)).kind, 'own'); clean(p);
+    const w = wallet(), p = await open(c, [w]); await says(p, /Welcome/); await press(p, 'Sign in'); await together(p); await p.evaluate((ms) => { window.__skew = ms; }, 16 * MIN); await alone(p); await says(p, /You were away/); await p.evaluate(wallet => fetch('/sign-out', { method: 'POST', body: JSON.stringify({ wallet }) }), w.address); await press(p, 'Join the others'); await sleep(1500); await alone(p); await press(p, 'Join the others'); assert.equal(await says(p, /Welcome/), DOOR); await press(p, 'Sign in'); assert.equal((await together(p)).kind, 'own'); clean(p);
   });
 });

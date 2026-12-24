@@ -11,6 +11,7 @@ import { openChat } from '../dorisChat';
 import { catKey, makeCat, placeCat, preloadCat } from '../isotope';
 import { Aside } from './apart';
 import { type Air, Colleague, DorisSheet, type SharedDesk, STAFF, Walker } from './cast';
+import { Morale } from './morale';
 import { Layers } from './layers';
 import type { Crew } from './seam';
 import type { Session } from './session';
@@ -104,6 +105,7 @@ class Guest {
 
   constructor(private scene: BunkerScene, private wardrobe: Wardrobe, look: Look) { this.outfit = wardrobe.take(scene, look); }
 
+  get figure() { return this.actor; }
   get here() { return !this.going; }
   get gone() { return !!this.going && this.going.t >= FADE; }
   get ready() { return !!this.actor; }
@@ -155,10 +157,13 @@ export class SharedCrew implements Crew {
   private again = 0;
   private wired = false;
   private layers = new Layers();
+  private morale?: Morale;
+  private quiet = { self: '', ids: new Set<string>() };
 
   constructor(private session: Session, private timeline: Timeline, private wardrobe: Wardrobe, private air: Air, private desk: SharedDesk, private sheet: DorisSheet) {}
 
   hide() {
+    this.morale?.destroy(); this.morale = undefined;
     for (const g of this.guests.values()) g.destroy();
     this.guests.clear();
     for (const c of this.staff.values()) c.hide();
@@ -188,7 +193,7 @@ export class SharedCrew implements Crew {
     // The world has them in another room, or hasn't answered yet: nobody from the last one here.
     if (session.room !== scene.room.id || session.between) { this.hide(); return; }
     // The line is down, or has only just come back: everyone stands as they were.
-    if (session.silent || !session.whole) return;
+    if (session.silent || !session.whole) { this.morale?.destroy(); this.morale = undefined; return; }
     let dressing = false;
     this.layers.start(me.x + me.y);
     for (const [id, g] of this.guests) if (g.here && !session.actors.has(id)) g.leave(timeline.end(id) ?? g.at);
@@ -221,5 +226,7 @@ export class SharedCrew implements Crew {
     const cat = timeline.where('isotope');
     if (cat && scene.textures.exists(catKey)) placeCat(this.cat ??= makeCat(scene), { x: cat.x, y: cat.y, left: !!cat.left, frame: cat.frame ?? 0 });
     else this.cat?.setVisible(false);
+    if (this.quiet.self !== session.self) this.quiet = { self: session.self, ids: new Set() };
+    (this.morale ??= new Morale(scene, session, this.quiet.ids)).update(this.guests);
   }
 }

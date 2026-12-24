@@ -399,6 +399,7 @@ export class Dweller {
   private idleT = 0;
   private nextFidget = 2 + Math.random() * 2;
   private fidget: Fidget | null = null;
+  hatY = 0;
   private emoteT = 0;
   private hopT = -1;
   private bubbleScale = 1;
@@ -631,12 +632,12 @@ export class Dweller {
       headTop = this.head.y - this.headInfo!.above[v] * this.head.scaleY;
     }
 
+    this.hatY = headTop ?? this.body.y - (m.anchor.y - m.headTop[+frame]) * this.body.scaleY;
     if (this.emoteT > 0) {
       this.emoteT -= dt;
       const age = 1.8 - this.emoteT;
       const pop = age < 0.12 ? age / 0.12 * 1.2 : age < 0.22 ? 1.2 - (age - 0.12) * 2 : 1;
-      const top = headTop ?? this.body.y - (m.anchor.y - m.headTop[+frame]) * this.body.scaleY;
-      const p = this.snap(at.x + 6 * this.base * 3, top - 4);
+      const p = this.snap(at.x + 6 * this.base * 3, this.hatY - 4);
       this.bubble.setPosition(p.x, p.y).setScale(this.bubbleScale * pop).setAlpha(this.emoteT < 0.25 ? this.emoteT / 0.25 : 1);
       if (this.emoteT <= 0) this.bubble.setVisible(false);
     }
