@@ -1,12 +1,14 @@
 // Pretend sign-in, for tests on one machine: made-up employees anyone can be. No password,
-// no wallet, nobody real. A real sign-in would hand the gateway the same thing: who it is.
+// no wallet, nobody real. The real sign-in (wallets.ts) hands the gateway the same thing: who it is.
 import { choices } from '../../bunker/src/employeeData';
 import type { Look } from '../protocol';
 
-export type Identity = { key: string; permanent: boolean; look: Look };
+/** `kept`: the look is the one kept with their wallet, so what the browser says about it doesn't count. */
+export type Identity = { key: string; permanent: boolean; look: Look; kept?: true };
+type Issued = { ticket: string; permanent: boolean; look: Look };
 export interface Tickets {
   /** Undefined: no such employee. */
-  issue(as?: string): { ticket: string; permanent: boolean; look: Look } | undefined;
+  issue(as?: string): Issued | undefined | Promise<Issued | undefined>;
   /** Once. */
   redeem(ticket: string): Identity | undefined;
 }
@@ -29,7 +31,10 @@ const LASTS = 60_000;
 // request sent again doesn't spoil the one before), and the visitors, who can't be told apart, their latest many.
 // Past that the oldest goes. Nobody is ever refused one for how many others asked.
 
-const EACH = 4, VISITORS = 256, VISITOR = 'visitor-';
+const EACH = 4, VISITORS = 256;
+export const VISITOR = 'visitor-';
+/** Whoever has no look of their own. */
+export const UNIFORM = look({ fabric: 6 });
 
 export class MockTickets implements Tickets {
   #out = new Map<string, { who: Identity; until: number }>(); // the oldest first
@@ -40,7 +45,7 @@ export class MockTickets implements Tickets {
     for (const [hash, t] of this.#out) if (now >= t.until) this.#out.delete(hash);
     if (as !== undefined && !Object.prototype.hasOwnProperty.call(MOCKS, as)) return undefined;
     // Without a name: a visitor nobody has met, and nobody will meet again.
-    const mock = as === undefined ? { permanent: false, look: look({ fabric: 6 }) } : MOCKS[as];
+    const mock = as === undefined ? { permanent: false, look: UNIFORM } : MOCKS[as];
     const who: Identity = { ...mock, key: as === undefined ? VISITOR + this.secrets.make() : keyOf(as) }, ticket = this.secrets.make();
     const rivals = [...this.#out].filter(([, t]) => (as === undefined ? t.who.key.startsWith(VISITOR) : t.who.key === who.key));
     for (const [hash] of rivals.slice(0, Math.max(0, rivals.length + 1 - (as === undefined ? VISITORS : EACH)))) this.#out.delete(hash);

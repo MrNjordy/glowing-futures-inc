@@ -6,7 +6,7 @@ import { onPage, tellPage, within } from './page';
 
 /** Why he's in his own bunker. `quiet`: he knows already. */
 export type Why = 'full' | 'idle' | 'down' | 'version' | 'quiet';
-export type Press = 'join' | 'pass' | 'leave' | 'reload';
+export type Press = 'join' | 'pass' | 'leave' | 'reload' | 'sign' | 'look' | 'keep';
 export type Words = { text: string; small?: boolean; buttons: { id: Press; text: string }[] };
 
 const OWN = 'Management has provided a private one. Everything works here.';

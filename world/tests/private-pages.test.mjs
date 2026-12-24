@@ -59,6 +59,7 @@ describe('his own bunker', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to t
 
   about('idle with nothing open: a warning, which a click ends; then his own bunker, the same room, and his place free', async (c) => {
     const p = await open(c, 'alice', { hash: '#bunker/west' }); await together(p, 'west'); const all = await crowd(c, 15), q = await open(c, 'bob'); await alone(q); await says(q, /number 1/);
+    await p.keyboard.press('Shift'); // (his minutes count from here, however long the others took to come in)
     await skew(p, 14 * MIN + 5000); assert.equal(await says(p, /Still with us/), 'Still with us, employee? Click or take a step within 60 seconds to keep your place.'); await shot(p, 'warning'); await p.mouse.click(640, 420); await says(p, /^$/); await sleep(500); await together(p, 'west');
     await skew(p, 30 * MIN); await alone(p, 'west'); assert.equal(await says(p, /You were away/), 'You were away, so your place is free for a colleague. Management has provided a private bunker. Everything works here. [Join the others]'); await shot(p, 'idle');
     await says(q, /A place has opened/); await sleep(1500); await alone(p, 'west'); await press(p, 'Join the others'); await says(p, /Number 1/); await alone(p, 'west'); await shot(p, 'small');

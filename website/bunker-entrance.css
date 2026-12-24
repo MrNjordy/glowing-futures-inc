@@ -604,12 +604,27 @@
   #bunker.busy #bk-place button { min-height: 40px; padding: 4px 14px; font-size: 15px; }
 }
 
+/* At the door of the shared bunker: the vault door, and the welcome under it. No room is drawn yet. */
+.bk-vault { --s: min(46vh, 70vw, 460px); --s: min(46dvh, 70vw, 460px); display: none; position: absolute; inset: 0; z-index: 2; overflow: hidden; background: radial-gradient(ellipse 60% 26% at 50% 60%, rgba(200,255,122,.16), transparent), radial-gradient(circle at 50% 34%, #2c5a52, #16302b 42%, #0c1b18 78%); }
+.at-door:not(.creating) .bk-vault { display: block; }
+.bk-vault::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 60%; bottom: 0; background: repeating-linear-gradient(90deg, transparent 0 118px, rgba(5,10,9,.5) 118px 120px), linear-gradient(#3b5a53, #14231f 70%); border-top: 4px solid #0a1f1c; }
+.bk-vault .ld-frame { position: absolute; left: calc(50% - var(--s) / 2); top: calc(58% - var(--s)); }
+.bk-vault .ld-step { position: absolute; left: calc(50% - var(--s) * .62); width: calc(var(--s) * 1.24); top: 59%; margin: 0; box-sizing: border-box; opacity: 1; }
+.bk-vault .ld-beacon { width: 16px; height: 16px; top: calc(58% - var(--s) * .96); opacity: 1; background: #ffb340; box-shadow: 0 0 24px 9px rgba(255,150,40,.45); animation: ld-glow 3s ease-in-out infinite; }
+.bk-vault .ld-beacon.l { left: calc(50% - var(--s) * .56); } .bk-vault .ld-beacon.r { right: calc(50% - var(--s) * .56); }
+#bunker.at-door:not(.busy) #bk-place { top: 66%; }
+@media (max-width: 760px) { #bunker.at-door:not(.busy) #bk-place { top: auto; bottom: calc(24px + env(safe-area-inset-bottom)); } .bk-vault .ld-beacon { display: none; } }   /* (the round button is where a lamp would be) */
+@media (max-height: 560px) and (min-width: 561px) { .bk-vault { --s: 78vh; } #bunker.at-door:not(.busy) #bk-place { top: 50%; transform: translate(-50%, -50%); } }   /* a phone on its side: the welcome in front of the door */
+
 /* ---------- a message slip, on any page ---------- */
 .bk-leave { width: min(400px, calc(100vw - 36px)); box-sizing: border-box; margin: auto; padding: 22px 22px 20px; text-align: center; color: #efe6cf; background: #12302c; border: 3px solid #f0a83a; border-radius: 0; box-shadow: 0 0 0 3px #12302c, 0 20px 60px rgba(0,0,0,.6); font: 18px/1.4 "Pixelify Sans", monospace; }
 .bk-leave::backdrop { background: rgba(6,11,10,.72); }
 .bk-leave b { font: 400 34px/1 var(--display); letter-spacing: .04em; color: #f0a83a; } .bk-leave p { margin: 8px 0 18px; }
 .bk-leave div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; } .bk-leave button { flex: 1 1 130px; min-height: 48px; padding: 10px 14px 7px; font: 400 21px/1 var(--display); letter-spacing: .04em; cursor: pointer; color: #efe6cf; background: none; border: 2px solid #efe6cf; touch-action: manipulation; }
 .bk-leave #bk-stay { color: #12302c; background: #f0a83a; border-color: #f0a83a; } .bk-leave button:focus-visible { outline: 3px solid #c8ff7a; outline-offset: 2px; }
+.bk-leave .bk-main { color: #12302c; background: #f0a83a; border-color: #f0a83a; }
+.bk-keep { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); font-size: 17px; } .bk-keep[open] { display: flex; flex-direction: column; }
+.bk-keep .bk-keep-text { display: block; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; margin: 10px 0 16px; text-align: left; } .bk-keep-text p { margin: 10px 0 6px; } .bk-keep-text strong { color: #f0a83a; font-weight: 600; } .bk-keep-text ul { margin: 0; padding-left: 20px; } .bk-keep-text li { margin: 4px 0; }
 .slip { position: fixed; z-index: 90; left: 50%; top: 14px; transform: translateX(-50%); width: min(440px, calc(100vw - 28px)); box-sizing: border-box; padding: 14px 18px 14px; color: #2a2620; background: #f7f0dc; border: 2px solid #2a2620; border-top: 10px solid #f0a83a; box-shadow: 0 10px 40px rgba(0,0,0,.6); font: 17px/1.4 "Courier Prime", monospace; }
 .slip[hidden] { display: none; } .slip[data-kind="good"] { border-top-color: #6fae3a; } .slip[data-kind="bad"] { border-top-color: #c8432b; }
 .slip b { font: 400 23px/1 var(--display); letter-spacing: .04em; } .slip p { margin: 6px 0 10px; }

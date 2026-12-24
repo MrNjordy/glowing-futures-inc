@@ -230,9 +230,11 @@
     else if (m.type === "reading") root.classList.toggle("reading", !!m.on);
     else if (m.type === "figures") figures();
     else if (m.type === "dark") dark(!!m.stuck);
-    else if (m.type === "shared") sharedGame();
+    else if (m.type === "shared") { if (atDoor) atTheDoor(false); sharedGame(); }   // (the game started again: it says so if he's still at the door)
     else if (m.type === "asking") { clearTimeout(slow); $("bk-load").hidden = true; }   // a question of the shared game's, with no room behind it yet
     else if (m.type === "notice") showNotice(m.notice);
+    else if (m.type === "pass") signedInAs(m.wallet);
+    else if (m.type === "door") doorway(!!m.on);
     else if (m.type === "employee") { employee = String(m.name || "").trim().slice(0, 30); nameplate(); readBook(); who(); }
     else if (m.type === "service") openService(m.id);
     else if (m.type === "creator") { atCreator = true; tellCreator(); }
@@ -273,7 +275,131 @@
     if (!together) return;
     notice.hidden = !n; notice.classList.toggle("small", !!(n && n.small));
     notice.firstChild.textContent = n ? String(n.text) : "";
-    notice.lastChild.replaceChildren(...(n ? n.buttons : []).map(({ id, text }) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.addEventListener("click", () => toShared({ type: "pressed", id })); return b; }));
+    notice.lastChild.replaceChildren(...(n ? n.buttons : []).map(({ id, text }) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.addEventListener("click", () => noticePressed(id)); return b; }));
+  }
+
+  // ---------- signing in, for the shared bunker only ----------
+  // One gasless signature, then this browser is known there for a week by a cookie that no script can read. The server writes the
+  // text, takes it once and checks who signed (world/server/wallets.ts). The game in the frame asks for nothing of the wallet's and passes on
+  // only which one this browser is signed in with. None of
+  // this happens in the game people play, nor where there are made-up employees only: `pass` stays undefined.
+  const SIGN = { waiting: "Please sign in your wallet. It's gasless and sends no transaction.", refused: "Nothing was signed. You can try again, or look around as a visitor.",
+    late: "That request is no longer valid. Please sign in again.", unsure: "Management couldn't check your signature just now. Please try again.",
+    forged: "That signature doesn't belong to this wallet. Please try again.", failed: "We couldn't confirm that. Please try again.", forgotten: "You've been forgotten. You're welcome back as a new employee." };
+  const HALF = "gf-signing", PERSONNEL = "Message from Personnel", LONGEST = 10 * 60e3, CONNECT = 2 * 60e3;
+  let pass, atDoor = false, want = null, signing = 0, signed = 0, stayed = null;   // `pass`: the wallet he's signed in with, null for none
+  const half = v => { try { if (v === undefined) return sessionStorage.getItem(HALF); if (v) sessionStorage.setItem(HALF, v); else sessionStorage.removeItem(HALF); } catch (e) { /* private mode */ } return null; };
+  function signSays(state) {
+    if (atDoor) toShared({ type: "signing", text: SIGN[state], waiting: state === "waiting" });
+    else tell(SIGN[state], { from: PERSONNEL, busy: state === "waiting", kind: state === "waiting" ? "" : "bad" });
+  }
+  /** Over, however it went. */
+  function signDone() { signing = 0; pending.delete("sign"); half(null); tellBusy(); }
+  const askWorld = (path, m) => fetch(path, { method: "POST", body: JSON.stringify(m || {}), signal: AbortSignal.timeout(20000) }).then(async r => ({ ok: r.ok, m: await r.json().catch(() => ({})) }), () => ({ ok: false, m: {} }));
+  /** Whatever may change the cookie, one tab at a time: an answer that comes late must not undo what another tab has done since. */
+  const oneTab = f => navigator.locks ? navigator.locks.request("gf-pass", f) : f();
+  /** `purpose`: "in", or "forget". Without a wallet he connects one first, and it goes on from there. */
+  async function sign(purpose) {
+    if (signing) return;
+    const w = window.GFWallet, bad = why => { signDone(); signSays(purpose === "forget" ? "failed" : why in SIGN ? why : "unsure"); };
+    if (!w || !w.sign) return bad("unsure");
+    if (!account) { want = { purpose, until: Date.now() + CONNECT }; w.open(); return; }
+    want = null;
+    if (purpose === "forget" && stranger()) { insist(); return; }   // he's here as another: it would be the wrong one
+    const mine = signing = ++signed, wallet = account.toLowerCase();
+    pending.add("sign"); half(purpose); tellBusy(); signSays("waiting");
+    const c = await askWorld("/challenge", { wallet, for: purpose }); if (mine !== signing) return;
+    if (!c.ok) return bad("unsure");
+    let signature, late = false;
+    try { signature = await Promise.race([w.sign(c.m.text), nap(LONGEST).then(() => { late = true; throw new Error("late"); })]); }
+    catch (e) { if (mine === signing) bad(late ? "late" : "refused"); return; }
+    if (mine !== signing) return;
+    const r = await oneTab(async () => {
+      const r = await askWorld(purpose === "in" ? "/sign-in" : "/forget", { token: c.m.token, signature });
+      if (r.ok && purpose === "forget" && navigator.locks) await askWorld("/pass", { clear: true });   // (without locks it stays till its week is over: it opens nothing)
+      return r;
+    }); if (mine !== signing) return;
+    if (!r.ok) {
+      bad(String(r.m.why));
+      if (r.m.why === "other") {   // another tab signed in as somebody else meanwhile, or out: the desk and the game both go by that
+        const p = await askWorld("/pass"), now = p.m.wallet || null;
+        if (p.ok && now !== pass) { signedInAs(now); toShared({ type: now ? "entered" : "left" }); }
+      }
+      return;
+    }
+    signDone(); if (!atDoor) hush();
+    if (purpose === "in") { signedInAs(wallet); toShared({ type: "entered" }); }
+    else { signedInAs(null); toShared({ type: "left", text: SIGN.forgotten }); }
+  }
+  async function signOut() {
+    closeDesk();
+    if (!(await oneTab(() => askWorld("/sign-out"))).ok) { tell(SIGN.failed, { from: PERSONNEL, kind: "bad" }); return; }
+    signedInAs(null); toShared({ type: "left" });
+  }
+  function noticePressed(id) {
+    if (id === "sign") { sign("in"); return; }
+    if (id === "keep") { keepBox.showModal(); return; }
+    if (id === "look") { want = null; if (signing) signDone(); }   // whatever the wallet still answers is too late
+    toShared({ type: "pressed", id });
+  }
+  /** What he stands in front of meanwhile, as no room is drawn yet: the vault door of the entrance. */
+  let vault = null;
+  function atTheDoor(on) {
+    atDoor = on; root.classList.toggle("at-door", on);
+    if (on && !vault) root.prepend(vault = make('<div class="bk-vault" aria-hidden="true"><div class="ld-frame"><img class="ld-cap" src="assets/logo.webp" width="640" height="640" alt=""></div><i class="ld-beacon l"></i><i class="ld-beacon r"></i><div class="ld-step"></div></div>'));
+  }
+  function doorway(on) {
+    atTheDoor(on);
+    if (!on && !root.hidden && open === null && $("dk").hidden) { trouble("Going down", "Doris is putting the lights on.", true); tooSlow(); }
+  }
+  function signedInAs(wallet) {
+    pass = wallet; if (wallet) stayed = null;
+    deskSign(); askSwitch();
+    // The phone dropped this page while the wallet was asking. If the answer got through all the same, he's in.
+    const was = !signing && half();
+    if (was) { half(null); if (!(was === "in" && pass)) setTimeout(() => signSays(was === "in" ? "late" : "failed"), 300); }
+  }
+
+  const switchBox = make('<div class="slip" id="switch-slip" role="dialog" aria-label="Message from Personnel" hidden><b>Message from Personnel</b><p>Another wallet is connected. You\'re still here as your first employee.</p><div><button type="button" id="switch-go">Switch employee</button><button type="button" id="switch-stay">Stay</button></div></div>');
+  document.body.append(switchBox);
+  /** Whether the wallet that's connected isn't the one he's here with. */
+  const stranger = () => !!pass && !!account && account.toLowerCase() !== pass;
+  function askSwitch() { if (account && !stranger()) stayed = null; switchBox.hidden = !stranger() || stayed === account || atDoor || !!signing || root.hidden; if (!switchBox.hidden) kinds.hidden = true; }
+  const insist = () => { closeDesk(); stayed = null; askSwitch(); };
+  const askForget = () => { if (stranger()) insist(); else forgetBox.showModal(); };
+  $("switch-go").addEventListener("click", () => { switchBox.hidden = true; sign("in"); });
+  $("switch-stay").addEventListener("click", () => { stayed = account; askSwitch(); focusGame(); });
+
+  const keepBox = make(`<dialog class="bk-leave bk-keep" id="bk-keep" aria-labelledby="bk-keep-t"><b id="bk-keep-t">What we keep</b><div class="bk-keep-text">
+    <p><strong>If you sign in,</strong> the shared bunker keeps:</p>
+    <ul><li>a random employee number, and your wallet address as a code</li>
+      <li>how often you spoke with the staff, which of their conversations you were there for, and a list of things you did, so nothing counts twice</li>
+      <li>what Doris remembers: short notes with days, and how well you get on. Never your exact words</li>
+      <li>your sign-in on this browser, for 7 days, with one cookie</li></ul>
+    <p><strong>Other employees see</strong> your character, where you walk and when you're busy. Never your wallet, or what you say to Doris.</p>
+    <p><strong>Visitors</strong> are forgotten when they leave.</p>
+    <p><strong>Kept separately:</strong> the employee you saved with your wallet (name, occupation, looks) is public and belongs to the website. Anything on the blockchain stays there.</p></div>
+    <div><button type="button" class="bk-main" id="bk-keep-x" autofocus>Close</button><button type="button" id="bk-keep-f">Forget me</button></div></dialog>`);
+  const forgetBox = make(`<dialog class="bk-leave" id="bk-forget" aria-labelledby="bk-forget-t"><b id="bk-forget-t">Forget me for good?</b>
+    <p>Doris and the staff will no longer know you, and you'll be signed out. This can't be undone. Your CAPS, pension, shifts and saved employee don't change. Your wallet will ask for one gasless signature.</p>
+    <div><button type="button" id="bk-forget-y">Forget me</button><button type="button" class="bk-main" id="bk-forget-n" autofocus>Keep me</button></div></dialog>`);
+  root.append(keepBox, forgetBox);
+  $("bk-keep-x").addEventListener("click", () => keepBox.close());
+  $("bk-keep-f").addEventListener("click", () => { keepBox.close(); askForget(); });
+  $("bk-forget-n").addEventListener("click", () => forgetBox.close());
+  $("bk-forget-y").addEventListener("click", () => { forgetBox.close(); closeDesk(); sign("forget"); });
+
+  /** Its three lines at the Service Desk. Made only where people sign in. */
+  function deskSign() {
+    if (!$("dk-sign")) {
+      const list = $("dk-emp").parentNode;
+      for (const [id, go] of [["dk-sign", () => { if (pass) signOut(); else { closeDesk(); sign("in"); } }], ["dk-keep", () => keepBox.showModal()], ["dk-forget", askForget]]) {
+        const b = document.createElement("button"); b.type = "button"; b.id = id; b.append(document.createElement("b"), document.createElement("small")); b.addEventListener("click", go); list.append(b);
+      }
+      $("dk-keep").firstChild.textContent = "What we keep"; $("dk-keep").lastChild.textContent = "And what others see";
+      $("dk-forget").firstChild.textContent = "Forget me"; $("dk-forget").lastChild.textContent = "For good, with one gasless signature";
+    }
+    $("dk-sign").firstChild.textContent = pass ? "Sign out" : "Sign in"; $("dk-sign").lastChild.textContent = pass ? window.GFNames.short(pass) : "It's gasless and sends no transaction";
   }
 
   const focusGame = () => { if (frame && !open && $("dk").hidden) frame.contentWindow.focus(); };
@@ -560,6 +686,7 @@
   let returned = 0;
   function meet() {
     if (!kinds.hidden) kinds.hidden = true;
+    askSwitch(); if (stranger()) return;   // (first which employee he is, then how they look)
     if (!kept || !ready || atCreator || root.hidden || !room || !slip.hidden || !frame) return;
     const here = mine(), a = account, theirs = kept, back = () => { memo.set(SEEN, a, theirs.at); returned = theirs.at; ready = false; frame.contentWindow.postMessage({ gf: "page", type: "employee-back", employee: { version: 1, ...theirs } }, location.origin); };
     if (here && alike(here, theirs)) { memo.set(SEEN, a, theirs.at); return; }
@@ -606,7 +733,7 @@
   $("bk-desk-btn").addEventListener("click", () => $("dk").hidden ? openDesk() : closeDesk());
   $("dk-connect").addEventListener("click", () => window.GFWallet && window.GFWallet.open());
   window.addEventListener("wallet-change", e => {
-    const a = e.detail.address; if (a !== account) { account = a; readKept(a); tellCreator(); }
+    const a = e.detail.address; if (a !== account) { account = a; readKept(a); tellCreator(); askSwitch(); if (a && want) { const { purpose, until } = want; want = null; if (Date.now() < until) sign(purpose); } }
     who(); nameplate(); readBook();
     $("dk-connect").textContent = a ? "Wallet" : "Connect wallet";
   });
@@ -738,7 +865,7 @@
   }
   let telling = null, turn = 0;
   function tell(words, o) {
-    $("slip-from").textContent = o && counter(o.about) ? counter(o.about).from : "Message from the mine";
+    $("slip-from").textContent = o && o.from ? o.from : o && counter(o.about) ? counter(o.about).from : "Message from the mine";
     $("slip-t").textContent = words; slip.dataset.kind = (o && o.kind) || ""; $("slip-reset").hidden = !(o && o.reset); $("slip-ok").hidden = !!(o && o.busy); slip.hidden = false;
   }
   function hush() { slip.hidden = true; telling = null; turn++; setTimeout(meet, 400); }

@@ -8,7 +8,7 @@ declare class TextDecoder { constructor(as: 'utf-8', o: { fatal: true }); decode
 declare module 'node:crypto' {
   export function randomBytes(n: number): { toString(as: 'base64url'): string };
   export function randomUUID(): string;
-  export function createHmac(kind: 'sha256', secret: string): { update(text: string): { digest(as: 'base64url'): string } };
+  export function createHmac(kind: 'sha256', secret: string): { update(text: string): { digest(as: 'base64url' | 'hex'): string } };
   export function createHash(kind: 'sha256'): { update(text: string): { digest(as: 'base64url'): string } };
 }
 declare module 'node:fs' {
@@ -23,6 +23,8 @@ declare module 'node:fs' {
   export function closeSync(file: number): void;
   export function linkSync(from: string, to: string): void;
   export function renameSync(from: string, to: string): void;
+  export function chmodSync(path: string, mode: number): void;
+  export function writeFileSync(path: string, text: string, o: { mode: number }): void;
   export function rmSync(path: string, o: { force: boolean }): void;
 }
 declare module 'node:path' {
@@ -35,7 +37,7 @@ declare module 'node:path' {
 }
 declare module 'node:http' {
   export type Request = {
-    method?: string; url?: string; headers: { host?: string; origin?: string };
+    method?: string; url?: string; headers: { host?: string; origin?: string; cookie?: string };
     on(event: 'data', heard: (part: { toString(): string }) => void): void; on(event: 'end', heard: () => void): void;
   };
   export type Response = { writeHead(code: number, headers: Record<string, string>): void; end(body?: string | Uint8Array): void; readonly writableEnded: boolean };

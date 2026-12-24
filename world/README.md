@@ -2,7 +2,7 @@
 
 One bunker for everyone: the same staff, the same Doris and the same clock, on a server.
 `core/` is that world without a network. `server/` keeps it on a disk and lets browsers on
-**this machine only** connect to it, as made-up employees. The game people play and the website
+**this machine only** connect to it, signed in with their own wallet, as visitors, or as made-up employees for tests. The game people play and the website
 use none of it: only a build of its own does ("The game in it", below).
 
 It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor plan
@@ -28,7 +28,9 @@ It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor p
 | `server/gateway.ts` | connections: the way in, one tab at a time, limits, who gets what, frames. No socket or timer of its own |
 | `server/queue.ts` | who waits for a place, whose turn it is, offers. No sockets or timers of its own |
 | `server/wire.ts` | exactly which fields may come in and go out |
-| `server/tickets.ts` | pretend sign-in: Alice and Bob (remembered), Carol, Dave and nameless visitors (not) |
+| `server/tickets.ts` | what a way of signing in has to give, and the pretend one: Alice and Bob (remembered), Carol, Dave and nameless visitors (not) |
+| `server/wallets.ts` | the real one: the text to sign, one use, the pass, tickets, limits, forgetting. No sockets, files or timers of its own |
+| `server/accounts.ts` | which employee a wallet is, and which browsers are signed in: codes only, in the world's own file |
 | `server/node.ts` | all that on Node: one local address for the page, the tickets and the socket |
 | `run.mjs` | starts it |
 
@@ -115,12 +117,13 @@ what that room sees now, `frame(room)` the same with whether Doris is in her sea
 
 ```
 npm install --prefix world                         # once: `ws`, the only package
-node world/run.mjs --mock                          # Node 22 or later; --port, --data, --site, --lines
+node world/run.mjs --wallets                       # Node 22 or later; --port, --data, --site, --lines, --rpc, --employees
+node world/run.mjs --mock                          # the same with made-up employees, for tests
 node world/run.mjs --mock --erase alice            # forget Alice or Bob, for good; --data for another file
 ```
 
 It listens on 127.0.0.1:8092 and nowhere else, keeps its world in `.runtime/world/` and stops
-cleanly on Ctrl-C. `--mock` has to be said because **anyone who can reach it can be anyone**: it is
+cleanly on Ctrl-C. One of the two ways in has to be said, never both. With `--mock`, **anyone who can reach it can be anyone**: it is
 for trying things out, never for the internet. It opens only worlds it made itself, answers only
 its own page (Host and Origin are both checked), and with `--site` serves that folder and nothing
 outside it.
@@ -130,7 +133,8 @@ outside it.
   Each line is sealed with all before it: with one missing or changed, or the file empty, no world opens and nothing is added. The first
   one is made under another name and put there whole, so an empty file never comes from a command that was cut short. What nobody can see
   is a list that is gone altogether, or an older one, beside a world that never had what is missing from it, so put a backup back **with the latest list beside it**.
-  It holds no names, only codes made with a secret in that same file: whoever has the file can test a name they guess.
+  It holds no names, only codes made with a secret in that same file. With wallets those are codes of random numbers, so trying
+  every address there is finds nobody. With `--mock` whoever has the file can still test a name they guess.
   What it can't do: reach a backup kept somewhere else until that is put back here, or notice when the world and the list are
   *both* replaced by older ones. A world opened in another folder needs the list beside it.
 - **Doris's private lines** are in `private/doris.json` if they are on this machine: `{ "version": 1, "lines": { "<name>": "…" } }`, with
@@ -186,6 +190,45 @@ outside it.
 - **Nobody there:** 16 minutes without `active` and the server frees the place itself (`idle`, 4008). The page says `active` when somebody does
   something, at most every 30 seconds, and goes by itself at 15 (`leave`). That is for a page that sleeps or no longer runs.
 
+## Signing in with a wallet
+
+`--wallets`. One gasless signature, no transaction. The signature check is the website's own (`signedBy` in `website/_worker.js`, smart wallets
+included): `run.mjs` loads a temporary copy of that file, as it exports nothing. `--rpc` is the chain it asks, `--employees` the site whose
+saved employees it reads. Both are only ever read from: what the local page saves stays in memory.
+
+- **Asks, all `POST`, from its own page only:** `/challenge { wallet, for: 'in' | 'forget' }` gives a text and a token, `/sign-in` and `/forget`
+  take `{ token, signature }`, `/pass` says who is signed in, `/sign-out` ends it, `/ticket` gives a ticket to whoever has a pass and
+  `/ticket { visitor: true }` one for a visit. Refused: `forged` 401, `nobody` 401, `late` 410, `unsure` 503 (the chain didn't answer: never a yes), `other` 409
+  (to be forgotten is only for whoever this browser is signed in as, not for another wallet that happens to be connected).
+- **The text** is the standard one (EIP-4361): this site, this wallet, what it is for, chain 4663, good for 10 minutes. The server keeps nothing
+  when it is asked for one: the token is sealed with a key made at each start. Only a signature that was right is written down, so it
+  can't be used again. After a restart people ask for a new one.
+- **The employee number is random and no part of the wallet.** The world's file has the wallet only as a code, made with `wallets.key` beside it
+  (readable by its owner only). **Keep that key with the world:** without it, or with another, the server doesn't start and changes nothing.
+- **The pass** is a cookie no script can read, for 7 days, on the five latest browsers. It names the wallet, so the server needn't keep it: the
+  file has only a checksum. Going online it also needs `Secure`. A ticket is good only as long as the pass it was given for.
+- **An older copy put back signs everybody out, if anybody was signed out since.** Each time a pass is given up, a new mark goes into the world's file and into `<world>.passes`
+  beside it. If the two differ, or one is missing, all passes go and everybody signs once more: what was given up since stays given up. Nobody's
+  number or notes change by it. Leave `<world>.passes` where it is when you put a copy back.
+- **Whoever only signed in** and did nothing that is kept is tidied away at a start, once no browser is signed in as them. They go by the list of who was erased, so an older copy
+  can't bring them back after they asked to be forgotten.
+- **Not covered: two copies put back in a row.** Older copy, somebody is forgotten there, then a newer copy from before that: they are back in it. So once an older
+  copy is in use, delete every newer one.
+- **No wallet goes to anybody else,** into a message, the log or the file. Rooms see a number made for that visit.
+- **The look** is the one the website keeps with the wallet. Without one, or without an answer, what the browser says.
+- **Two tabs share one cookie.** The page changes it one tab at a time (`navigator.locks`). The answer to `/forget` says nothing about the cookie, as another tab may have a
+  new one by then: the page has a dead one cleared with `/pass { clear: true }`, which leaves a good one alone. If the browser turns out to be signed in as
+  somebody else (`other`), the desk and the game both go on as that one, before anything can be asked again.
+- **Forgetting is about whoever he was when he asked.** The employee's number is part of the text's seal (not readable in it). Somebody new on the same wallet since, or signed in
+  as another in between: refused, and nothing is erased.
+- **Forgetting** needs a signature of its own. In one write the person goes from the world, with number and passes, and onto the list. Whoever is inside
+  gets `gone`, a spot in the queue is given up. The same wallet is somebody new afterwards, also if an older copy is put back.
+- **Limits that don't trust the browser:** 8 signatures checked at once, 20 in a burst, then 5 a second, 8 seconds each; the latest four tickets of each employee.
+  Asking for texts or visitor tickets costs no memory and pushes nobody out. By address is for the hosting.
+- **The page** (`net/door.ts`, and "signing in" in `website/bunker-entrance.js`): the game asks, the website signs. Nothing is ever asked of a
+  wallet without a click. Until he has chosen no room is drawn: the website shows its vault door (`.bk-vault`). The words are approved: change none
+  without asking. The ordinary game shows none of it.
+
 ## The game in it
 
 ```
@@ -193,8 +236,10 @@ cd bunker && npx vite build -c vite.world.config.ts      # into .runtime/world-b
 cd .. && node world/run.mjs --mock --site .runtime/world-build
 ```
 
+For signing in it needs the website round it, as the wallet is there. Open it as `http://localhost:<port>/#bunker`.
+
 With the website round it, terminals and all: `node world/tests/website.mjs .runtime/world-build <folder>` puts the two together in a folder
-of its own, for `--site`. Then `/?who=alice#bunker`. No transaction can be tried there: use no wallet with money in it.
+of its own, for `--site`. Then `/?who=alice#bunker`. **The terminals there talk to the real chain:** sign in, but send nothing.
 
 Then http://127.0.0.1:8092/?who=alice in one window and `?who=bob` in another (carol and dave too;
 without `?who=`, a new visitor each time). `?room=mine` asks to be taken to a room.
@@ -287,6 +332,10 @@ pair of pages with nothing beside it, and what the server's passes cost.
 `queue.test.mjs` is the queue on the server: order, leaving, offers that run out, lost lines, a wallet that is waiting, idling. `waiting.test.mjs` is the page's side
 of it without a browser. `private-pages.test.mjs` is all of it in real pages, in the website, with a clock that is put on and a pretend wallet that sends nothing
 (`WORLD_SOLO=<ordinary build>` adds the ordinary game in the website, which must hear and ask nothing new).
+
+`wallets.test.mjs` is signing in and being forgotten: signatures used twice, too late, by somebody else, for something else or for another site, first by the rules with
+a clock at will, then on the real server. The wallets are made up, their signatures are real (`signer.mjs`, which also plays the chain).
+`wallet-pages.test.mjs` is the same in real pages, in the website.
 
 `desk.test.mjs` is Doris's line, offers, refusals, lost lines and late answers, with pretend rules. `private.test.mjs` is that nobody
 else gets a word or a clue: the same shift twice with only the words changed, marked words looked for on every other line, in the log and

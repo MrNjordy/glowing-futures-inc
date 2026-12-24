@@ -34,6 +34,7 @@ export const LIMITS = {
   waiting: 40,                      // messages one connection may have waiting for a pass
   skip: 64 * 1024, full: 256 * 1024, // bytes unsent: frames wait, then the line is cut
 };
+const ERASING = 30;                 // passes to wait for somebody to be erased
 const EVERY = 2;                    // a frame every other pass
 const STALL = 1_000;                // ms between passes past which the silence was ours, not theirs
 
@@ -86,6 +87,8 @@ type Line = {
 };
 
 const seatOf = (who: Identity) => (who.permanent ? 'p:' : 's:') + who.key;
+/** As the browser says they look, unless their wallet keeps it. */
+const dressed = (who: Identity, look: unknown): Identity => (who.kept ? who : { ...who, look: { ...who.look, ...safeLook(look) } });
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 export class Gateway {
@@ -100,6 +103,8 @@ export class Gateway {
   #passes = 0;
   #passedAt?: number;
   #stopped = false;
+  /** Being erased, and who is waiting to hear of it. */
+  #erasing: { key: string; passes: number; done: (sure: boolean) => void }[] = [];
   constructor(private world: World, private o: Options) {}
 
   get full() { return this.#stopped || this.#lines.size - this.#queue.all.filter((w) => w.line).length >= LIMITS.connections; }
@@ -130,7 +135,7 @@ export class Gateway {
       this.#say(holder, { type: 'idle' });
       this.#leave(holder, 'idle', now);
     }
-    const { deliver } = this.world.pass(now, this.o.utc()), frames = new Map<string, ReturnType<World['frame']>>();
+    const { deliver, erased } = this.world.pass(now, this.o.utc()), frames = new Map<string, ReturnType<World['frame']>>();
     const frame = (room: string) => { if (!frames.has(room)) frames.set(room, this.world.frame(room)); return frames.get(room); };
     for (const d of deliver) {
       const line = this.#lines.get(d.conn);
@@ -150,6 +155,7 @@ export class Gateway {
       if (message.type === 'gone') this.#close(line, 'gone');
       if (message.type === 'stale') this.#close(line, 'stale');
     }
+    this.#erasing = this.#erasing.filter((e) => { const sure = erased.includes(e.key); if (!sure && --e.passes > 0) return true; e.done(sure); return false; });
     if (++this.#passes % EVERY === 0) for (const line of this.#lines.values()) if (line.state === 'in') this.#show(line, frame);
     for (const line of [...this.#lines.values()]) {
       line.waiting = 0;
@@ -161,10 +167,20 @@ export class Gateway {
     this.#attend(now);
   }
 
+  /** Erase a permanent employee, here or not, for good: they hear `gone`, and their spot in the line goes too. False: it
+   * couldn't be stored, or not in time to say so. Nobody may come in as them from the moment this is asked. */
+  erase(key: string) {
+    if (this.#stopped) return Promise.resolve(false);
+    const now = this.o.now(), spot = this.#queue.of(seatOf({ key, permanent: true, look: {} }));
+    if (spot) { this.#queue.remove(spot); if (spot.line) this.#refuse(spot.line, now); }
+    return new Promise<boolean>((done) => { this.#erasing.push({ key, passes: ERASING, done }); this.world.send({ type: 'erase', key }, now); });
+  }
+
   /** Save, then close everyone. False if the save failed: the one before holds. */
   stop() {
     if (this.#stopped) return false;
     this.#stopped = true;
+    for (const e of this.#erasing.splice(0)) e.done(false);
     const saved = this.world.close();
     for (const line of [...this.#lines.values()]) this.#close(line, 'stopping');
     return saved;
@@ -195,7 +211,7 @@ export class Gateway {
     if ('ticket' in m) {
       const who = this.o.tickets.redeem(m.ticket);
       if (!who) return this.#refuse(line, now);
-      line.who = { ...who, look: { ...who.look, ...safeLook(m.look) } };
+      line.who = dressed(who, m.look);
       const id = seatOf(who), room = this.#room(id);
       if (m.queue && (!room || m.queue === 'always')) return this.#line(line, id, now);
       if (!room) return this.#close(line, 'full', now);
@@ -209,7 +225,7 @@ export class Gateway {
       const old = w.line;
       w.line = undefined;
       if (old) this.#close(old, 'waited', now); // the same tab's, from before
-      line.who = { ...w.who, look: { ...w.who.look, ...safeLook(m.look) } };
+      line.who = dressed(w.who, m.look);
       if (m.take && w.until !== undefined) { this.#queue.remove(w); return this.#join(line, now); }
       return this.#wait(line, w);
     }
@@ -227,7 +243,8 @@ export class Gateway {
 
   #join(line: Line, now: number) {
     line.joining = true;
-    this.#send(line, { type: 'join', conn: line.conn, ...line.who! }, now);
+    const { key, permanent, look } = line.who!;
+    this.#send(line, { type: 'join', conn: line.conn, key, permanent, look }, now);
   }
 
   // ---------- the line for a place ----------

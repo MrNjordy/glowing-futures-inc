@@ -154,8 +154,12 @@ export function waiting(db: Database, list: Erased): Missing {
   return list.since(world?.id ?? '', world && marked(db));
 }
 
-/** Take one person out: their row, their receipts, and their name on every event. */
+/** Whether this file has them: only a world where people sign in does (accounts.ts). */
+const accounts = (db: Database) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'accounts'").get();
+
+/** Take one person out: their row, their receipts, their name on every event, and which wallet and browsers were theirs. */
 export function strike(db: Database, key: string) {
+  if (accounts(db)) for (const sql of ['DELETE FROM accounts WHERE id = ?', 'DELETE FROM passes WHERE id = ?']) db.prepare(sql).run(key);
   for (const sql of ['DELETE FROM people WHERE key = ?', 'DELETE FROM receipts WHERE person = ?', 'DELETE FROM witnesses WHERE person = ?']) db.prepare(sql).run(key);
 }
 
@@ -164,7 +168,7 @@ export function strike(db: Database, key: string) {
 export function settle(db: Database, list: Erased) {
   const { lines, has } = waiting(db, list), last = lines[lines.length - 1];
   if (!last) return false;
-  const keys = db.prepare('SELECT key FROM people UNION SELECT person FROM receipts UNION SELECT person FROM witnesses').all() as { key: string }[];
+  const keys = db.prepare('SELECT key FROM people UNION SELECT person FROM receipts UNION SELECT person FROM witnesses' + (accounts(db) ? ' UNION SELECT id FROM accounts UNION SELECT id FROM passes' : '')).all() as { key: string }[];
   for (const { key } of keys) if (has(key)) strike(db, key);
   mark(db, last);
   db.prepare('UPDATE world SET revision = revision + 1').run();
