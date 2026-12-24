@@ -558,12 +558,12 @@
     ["Hydroponics", [{ label: "Hazard Pay", note: "The mixing tank: zap in, stake LP, claim, withdraw", go: () => openService("farm") }]],
     ["Vault", [{ label: "The Treasury", note: "The treasury desk: holdings, auctions, operations", go: () => openService("vault") }]],
     ["Reactor Room", [{ label: "Reactor bonds", note: "The reactor controls: bond, redeem, your notes", go: () => openService("bonds") }]],
-    ["Lobby", [{ label: "CAPS contract address", note: "Copy it", id: "dk-ca", go: () => { $("ca-addr").click(); $("dk-ca").querySelector("small").textContent = "Copied"; } },
-      old("Prospectus", "The company, its accounts and its plans", "#company"), old("Public information films", "Three on file", "#home"),
-      { label: "Company Bulletin", note: "Opens in a new tab", href: "/bulletin", out: true }, { label: "Whitepaper", note: "Opens in a new tab", href: "/whitepaper", out: true },
-      { label: "X", note: "@GlowingFutures", href: "https://x.com/GlowingFutures", out: true },
+    ["Lobby", [{ label: "Discord", note: "The other break room", href: "https://discord.gg/d4H5AxTJT7", out: true },
       { label: "Break room", note: "On Telegram", href: "https://t.me/GlowingFuturesBreakRoom", out: true },
-      { label: "Discord", note: "The other break room", href: "https://discord.gg/d4H5AxTJT7", out: true }]],
+      { label: "X", note: "@GlowingFutures", href: "https://x.com/GlowingFutures", out: true },
+      { label: "CAPS contract address", note: "Copy it", id: "dk-ca", go: () => { $("ca-addr").click(); $("dk-ca").querySelector("small").textContent = "Copied"; } },
+      old("Prospectus", "The company, its accounts and its plans", "#company"), old("Public information films", "Three on file", "#home"),
+      { label: "Company Bulletin", note: "Opens in a new tab", href: "/bulletin", out: true }, { label: "Whitepaper", note: "Opens in a new tab", href: "/whitepaper", out: true }]],
   ];
   for (const [name, items] of DESK) {
     const g = document.createElement("section"), h = document.createElement("h3"), ul = document.createElement("div");
