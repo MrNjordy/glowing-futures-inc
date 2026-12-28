@@ -107,6 +107,8 @@ const onBusy = new Set<() => void>();
 let show: ReturnType<typeof setupNotice>, press: (p: Press) => void = () => {};
 /** A click, a key or a touch in the frame; the website tells of the ones outside it. */
 let touched = () => {};
+/** The website has put the bunker away for another of its pages, or taken it out again. */
+let rested = (_on: boolean) => {};
 /** How a signature is going, for whoever stands at the door. */
 let atDoor: ((s: Signing) => void) | undefined;
 /** Let go of the place, or the spot in the queue, he has as somebody else. */
@@ -141,6 +143,7 @@ async function boot() {
   onPage((m) => {
     if (m.type === 'busy') { busy = m.on; onBusy.forEach((f) => f()); }
     else if (m.type === 'active') touched();
+    else if (m.type === 'rest') rested(!!m.on);
     else if (m.type === 'signing') atDoor?.(m);
     else if (m.type === 'entered') { if (atDoor) atDoor(m); else become('own'); }
     else if (m.type === 'left') become(undefined, m.text);
@@ -311,6 +314,8 @@ async function together(tab: Kept, save: () => void) {
   const ticking = setInterval(tick, 100);
   // Out of sight, nothing is drawn: he stops, and on coming back everyone is where they are now.
   document.addEventListener('visibilitychange', () => { if (document.hidden) session.still(); else timeline.snap(); });
+  // The same when the website shows another of its pages: the game is put to sleep in the middle of a step (src/site.ts).
+  rested = (on) => { if (on) session.still(); else timeline.snap(); };
   depart = () => { going ??= 'quiet'; clearInterval(ticking); spot?.stop(); session.leave(); };
   session.start();
 
@@ -318,7 +323,7 @@ async function together(tab: Kept, save: () => void) {
   if (!came_) { await alone(tab, save, going!); return; }
   begun = true;
   setupScreen();
-  setupSound();
+  setupSound(true); // (music and the rooms' own sounds, as in his own bunker: each page makes its own, nothing of it goes over the line)
   setupTouch();
   setupShaders();
   // A room's own address: the world says where he is, so he asks to be taken there.

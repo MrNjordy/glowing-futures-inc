@@ -28,13 +28,16 @@ const about = (name, o, f) => test(name, { skip: only && !new RegExp(only).test(
   const c = new Cloud({ outside: out, ...o }), all = [];
   try {
     await c.start();
-    await f(c, async (w, { size = DESK, path = '/invite#' + CODE, ctx } = {}) => {
+    await f(c, async (w, { size = DESK, path = '/invite#' + CODE, ctx, before } = {}) => {
       if (!ctx) { const b = await brave([`--host-resolver-rules=MAP ${HOST}:443 127.0.0.1:${c.port}`]); all.push(b); ctx = await b.newContext({ ...size, ignoreHTTPSErrors: true }); await ctx.route((u) => u.hostname !== HOST, (q) => q.abort()); await ctx.route(/assets\/wallet\/wallet\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.dispatchEvent(new Event("wallet-ready"));' })); }
-      const p = await ctx.newPage(); p.setDefaultTimeout(15_000); Object.assign(p, { ctx, errors: [] }); p.on('pageerror', (e) => p.errors.push(e.stack.split('\n').slice(0, 3).join(' < '))); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::|WebSocket connection/.test(m.text())) p.errors.push(m.text()); });
+      const p = await ctx.newPage(); p.setDefaultTimeout(15_000); if (before) await p.addInitScript(before); Object.assign(p, { ctx, errors: [] }); p.on('pageerror', (e) => p.errors.push(e.stack.split('\n').slice(0, 3).join(' < '))); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::|WebSocket connection/.test(m.text())) p.errors.push(m.text()); });
       await p.addInitScript(`(${INIT})(${JSON.stringify(w?.address ?? null)})`); if (w) await p.exposeFunction('__sign', (t) => w.sign(t)); await p.goto(SITE + path, { waitUntil: 'commit' }); return p;
     });
   } finally { for (const b of all) await b.close().catch(() => {}); await c.close(); }
 });
+/** Listens at the very end of all a page's sound. */
+const EARS = () => { const was = AudioNode.prototype.connect; window.__ears = []; AudioNode.prototype.connect = function (to, ...r) { if (to instanceof AudioDestinationNode) { const e = this.context.createAnalyser(); e.fftSize = 8192; was.call(this, e); window.__ears.push(e); } return was.call(this, to, ...r); }; };
+const heard = (p) => frame(p).evaluate(() => window.__ears.some((e) => { const d = new Float32Array(e.fftSize); e.getFloatTimeDomainData(d); return e.context.state === 'running' && d.some((v) => Math.abs(v) > 0.002); }));
 const enter = async (p) => { await p.waitForURL(SITE + '/'); await p.waitForFunction(() => !!document.getElementById('bunker')); await p.evaluate(() => { location.hash = '#bunker'; }); };
 
 describe('the trial site, in real pages', { concurrency: 2, skip: !BUILD && 'set WORLD_SITE to the shared build' }, () => {
@@ -55,6 +58,23 @@ describe('the trial site, in real pages', { concurrency: 2, skip: !BUILD && 'set
     const p = await open(undefined, { size: PHONE }), q = await open(undefined); await Promise.all([p, q].map(async (x) => { await enter(x); await until(async () => /Welcome to the shared/.test(await notice(x)), 'the door'); }));
     await press(p, 'What we keep'); await p.waitForSelector('#bk-keep[open]'); assert.ok(await fits(p, '#bk-keep button')); assert.ok(await p.evaluate(() => { const t = document.querySelector('.bk-keep-text'); t.scrollTop = 1e6; const last = t.lastElementChild.getBoundingClientRect(), r = t.getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && last.bottom <= r.bottom + 1; }), 'to the last line'); await shot(p, 'keep-phone'); await p.click('#bk-keep-x');
     await Promise.all([p, q].map((x) => press(x, 'Look around'))); await together(p); await together(q); await until(async () => (await together(p)).others === 1 && (await together(q)).others === 1, 'each other'); await shot(p, 'phone'); clean(p); clean(q);
+  });
+
+  about('there is sound: from the start, not while another page of the website is up, and off when he says so', {}, async (c, open) => {
+    const p = await open(undefined, { before: EARS }); await enter(p); await until(async () => /Welcome to the shared/.test(await notice(p)), 'the door'); await press(p, 'Look around'); await together(p); const f = frame(p); await f.click('#game', { position: { x: 640, y: 420 } });
+    await until(() => heard(p), 'something is heard'); assert.equal(await f.innerText('#sound'), 'SOUND ON'); assert.ok(await f.isVisible('#music') && await f.isVisible('#environment'));
+    await p.evaluate(() => { location.hash = '#home'; }); await until(async () => !(await heard(p)), 'quiet on another page'); await p.evaluate(() => { location.hash = '#bunker'; }); await until(() => heard(p), 'heard again');
+    await f.click('#sound'); await until(async () => !(await heard(p)), 'off'); assert.equal(await f.innerText('#sound'), 'SOUND OFF'); clean(p);
+  });
+
+  about('he stops: for everybody when the website shows another page in the middle of a step, and on a Mac when a key is let go under ⌘', {}, async (c, open) => {
+    const [p, q] = await Promise.all([open(undefined), open(undefined)]); await Promise.all([p, q].map(async (x) => { await enter(x); await until(async () => /Welcome to the shared/.test(await notice(x)), 'the door'); await press(x, 'Look around'); }));
+    const { self } = await together(p); await together(q); await until(async () => (await together(q)).others === 1, 'each other'); await frame(p).evaluate(() => window.focus()); await p.locator('#bunker iframe').focus();
+    const seen = () => frame(q).evaluate((id) => window.__world.session.actors.get(id)?.moving, self), at = () => frame(p).evaluate(() => { const { x, y } = window.__bunker.pos; return `${x} ${y}`; }), still = async () => { const was = await at(); await sleep(300); return was === await at(); };
+    await p.keyboard.down('s'); await until(seen, 'he walks'); await p.evaluate(() => { location.hash = '#home'; }); await until(async () => (await seen()) === false, 'he stands, for the other one too', 5000); await p.keyboard.up('s');
+    await p.evaluate(() => { location.hash = '#bunker'; }); await sleep(500); await p.locator('#bunker iframe').focus(); assert.ok(await still(), 'back, he stands');
+    // (The browser never says that the first key was let go.)
+    await p.keyboard.down('w'); await until(async () => !(await still()), 'he walks'); await p.keyboard.down('Meta'); await until(still, 'he stands'); await p.keyboard.down('a'); await p.keyboard.up('Meta'); await sleep(200); assert.ok(await still(), '⌘A is no step'); await until(async () => (await seen()) === false, 'for the other one too'); clean(p); clean(q);
   });
 
   about('the shared bunker doesn\'t open: the website is all there, and everybody has their own', { vars: { WALLETS_KEY: 'x' } }, async (c, open) => {

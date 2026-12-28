@@ -321,6 +321,9 @@ cd bunker && npx vite build -c vite.world.config.ts      # into .runtime/world-b
 cd .. && node world/run.mjs --mock --site .runtime/world-build
 ```
 
+Music and the rooms' sounds are the ordinary bunker's (`src/sound.ts`). Each page makes its own, and nothing of it goes over the line. When the website shows
+another of its pages the game sleeps (`rest`): it is quiet, and `boot.ts` tells the server that he stands, or he'd walk on the spot for everybody else.
+
 For signing in it needs the website round it, as the wallet is there. Open it as `http://localhost:<port>/#bunker`.
 
 With the website round it, terminals and all: `node world/tests/website.mjs .runtime/world-build <folder>` puts the two together in a folder
@@ -409,7 +412,7 @@ WORLD_SITE=$PWD/.runtime/world-build node world/tests/measure-pages.mjs path    
 ```
 
 `cloud-*.test.mjs` are the server on Cloudflare, in its simulator (`cloud.mjs`, about a minute each at most): the lines and restarts, storage and copies, signing in, the door and the limits by
-address, a day's worth and alerts, a world that is over, the keeper's tool. `cloud-parts.test.mjs` is a few parts alone. `cloud-pages.test.mjs` is the trial site in real pages, and the website with its worker gone. `limits.test.mjs` is the limits alone.
+address, a day's worth and alerts, a world that is over, the keeper's tool. `cloud-parts.test.mjs` is a few parts alone. `cloud-pages.test.mjs` is the trial site in real pages, its sound, and the website with its worker gone. `limits.test.mjs` is the limits alone.
 
 `acceptance-pages.test.mjs` is the whole of it in one sitting, on a desktop line and on a phone with a slow one: coming in, walking,
 the bell, a private answer, doors, map and elevator, the line lost for 5 and for 20 seconds, another tab, and the server restarted.

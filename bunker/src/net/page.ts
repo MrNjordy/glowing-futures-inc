@@ -14,7 +14,7 @@ import { framed as within } from '../site';
 //               entered  he has signed in. left: he has signed out, or been forgotten (`text`: what to say about it)
 
 export { within };
-type FromPage = { type: 'active' } | { type: 'busy'; on: boolean } | { type: 'pressed'; id: string } | { type: 'signing'; text: string; waiting: boolean } | { type: 'entered' } | { type: 'left'; text?: string } | { type: 'other' };
+type FromPage = { type: 'active' } | { type: 'busy'; on: boolean } | { type: 'rest'; on: boolean } | { type: 'pressed'; id: string } | { type: 'signing'; text: string; waiting: boolean } | { type: 'entered' } | { type: 'left'; text?: string } | { type: 'other' };
 export const tellPage = (m: object) => { if (within) window.parent.postMessage({ gf: 'game', ...m }, location.origin); };
 export function onPage(f: (m: FromPage) => void) {
   if (within) window.addEventListener('message', (e) => { if (e.origin === location.origin && e.source === window.parent && e.data?.gf === 'page') f(e.data as FromPage); });

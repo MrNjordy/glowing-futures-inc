@@ -813,6 +813,8 @@ export class BunkerScene extends Phaser.Scene {
   private setupInput() {
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<string, Phaser.Input.Keyboard.Key>;
+    // On a Mac nobody is told of a key let go while ⌘ is down (a screenshot, ⌘D), and he'd walk on for good.
+    kb.on('keydown', (e: KeyboardEvent) => { if (e.metaKey) for (const key of Object.values(this.keys)) key.reset(); });
     kb.on('keydown-E', () => { if (!this.hold) this.interact.useNear(); });
     // Dweller emotes, for testing: 1 radiation, 2 surprise, 3 love.
     EMOTES.forEach((e, i) => kb.on(`keydown-${['ONE', 'TWO', 'THREE'][i]}`, () => this.dwellers.forEach((d) => d.emote(e))));
