@@ -304,7 +304,7 @@ changed invitation counts from the moment the secrets are up. Use the command `s
 on the version last sent up, not on the one that runs, so it would bring back the one you went back from.
 
 **The secrets:** `WALLETS_KEY`, `KEEPER`, `INVITES` and `LINES` come from the keeper's tool. By hand, with `npx wrangler secret put <name>`: `ALERTS` (a Discord webhook), `RPC_URL` and `RPC_URL_2` (as the website
-has), and if wanted `ACCOUNT` and `USAGE_TOKEN` (a token that may only read the account's analytics), so that the website's share is counted as well.
+has; while they are missing or have no allowance left, signatures are checked at the chain's public address, `RPC_PUBLIC` in `wrangler.jsonc`), and if wanted `ACCOUNT` and `USAGE_TOKEN` (a token that may only read the account's analytics), so that the website's share is counted as well.
 
 **The rate rule** (one is free; it can only look at the path): `/world /ticket /challenge /sign-in /sign-out /forget /pass /door /invite /keeper`, which the website itself doesn't have. 40 in 10 seconds from
 one address, then blocked for 10.
@@ -426,6 +426,7 @@ pair of pages with nothing beside it, and what the server's passes cost.
 of it without a browser, also when a sign-in ends while a line is open. `private-pages.test.mjs` is all of it in real pages, in the website, with a clock that is put on and a pretend wallet that sends nothing
 (`WORLD_SOLO=<ordinary build>` adds the ordinary game in the website, which must hear and ask nothing new).
 
+`website-worker.test.mjs` is the website's own worker keeping an employee with a wallet, and whom it asks when the private chain addresses don't answer.
 `wallets.test.mjs` is signing in and being forgotten: signatures used twice, too late, by somebody else, for something else or for another site, first by the rules with
 a clock at will, then on the real server. The wallets are made up, their signatures are real (`signer.mjs`, which also plays the chain).
 `wallet-pages.test.mjs` is the same in real pages, in the website, with two tabs (one of them simply left open) and with and without Web Locks. `pass-races.test.mjs` is the order of their answers without a browser.

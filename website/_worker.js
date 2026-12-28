@@ -1,5 +1,6 @@
 // Serves the site, a read-only RPC proxy at /rpc, the vault's stock prices at /prices and the fund's strategies at /fund.
 // The private RPC URLs live in the Cloudflare secrets RPC_URL and RPC_URL_2 (backup) and never reach the browser.
+const PUBLIC_RPC = "https://rpc.mainnet.chain.robinhood.com";   // for when neither answers, as when their allowance is used up
 const ALLOWED = new Set([
   "eth_call", "eth_blockNumber", "eth_chainId", "eth_getLogs",
   // read-only calls the wallet library makes around a transaction (balances, gas, receipts)
@@ -86,7 +87,7 @@ const SEED = { block: 139348166, strategies: {
 } };
 const FUND_TTL = 600, LOG_STEP = 400000, MAX_STEPS = 10, BEHIND = 20000;   // ~36 min of blocks
 async function chainCall(env, method, params) {
-  for (const url of [env.RPC_URL, env.RPC_URL_2, "https://rpc.mainnet.chain.robinhood.com"].filter(Boolean)) {
+  for (const url of [env.RPC_URL, env.RPC_URL_2, PUBLIC_RPC].filter(Boolean)) {
     try {
       const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
       const j = r.ok ? await r.json() : null;
@@ -164,12 +165,12 @@ function keccak(bytes) {
   let out = ""; for (let i = 0; i < 4; i++) for (let b = 0; b < 8; b++) out += Number((s[i] >> BigInt(8 * b)) & 255n).toString(16).padStart(2, "0");
   return out;
 }
-/** true or false; null when the chain could not be asked. A normal wallet's signature gives its address back; a smart wallet's contract is asked. */
+/** true or false; null when the chain could not be asked: the private endpoints in order, then env.RPC_PUBLIC. A normal wallet's signature gives its address back; a smart wallet's contract is asked. */
 async function signedBy(wallet, text, sig, env) {
   const body = new TextEncoder().encode(text), hash = keccak(new TextEncoder().encode("\x19Ethereum Signed Message:\n" + body.length + text));
   const word = v => v.toString(16).padStart(64, "0"), hex = sig.slice(2).toLowerCase();
   const call = async (to, data) => {
-    for (const u of [env.RPC_URL, env.RPC_URL_2].filter(Boolean)) {
+    for (const u of [env.RPC_URL, env.RPC_URL_2, env.RPC_PUBLIC].filter(Boolean)) {
       try {
         const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to, data }, "latest"] }) });
         const j = await r.json();
@@ -208,7 +209,7 @@ async function employee(req, env) {
     if (e.at > Date.now() + 5 * 60e3 || e.at < Date.now() - 60 * 60e3) return no(400, "Signed too long ago");
     const newest = async () => { const k = await env.EMPLOYEES.get(wallet, "json"); return !k || k.at < e.at; };
     if (!await newest()) return no(409, "A newer save is kept");
-    const ok = await signedBy(wallet, employeeText(wallet, e), b.signature, env);
+    const ok = await signedBy(wallet, employeeText(wallet, e), b.signature, { ...env, RPC_PUBLIC: PUBLIC_RPC });
     if (ok === null) return no(502, "Could not check the signature");
     if (!ok) return no(401, "Not signed by this wallet");
     if (!await newest()) return no(409, "A newer save is kept");

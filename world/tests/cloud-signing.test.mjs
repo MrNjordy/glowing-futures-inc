@@ -6,6 +6,7 @@ import { after, before, describe, test } from 'node:test';
 import { bundle, Cloud, Guest, HOST, SITE, sleep, until } from './cloud.mjs';
 import { digest, employee, outside, wallet } from './signer.mjs';
 
+const PUBLIC = 'https://rpc.mainnet.chain.robinhood.com/';
 let chain; const all = new Set(), start = async (o) => { const c = new Cloud({ chain, ...o }); all.add(c); return c.start(); };
 before(async () => { bundle(); chain = await outside(); });
 after(async () => { for (const c of all) await c.close(); chain.close(); });
@@ -36,7 +37,16 @@ describe('signing in on Cloudflare', { concurrency: 6 }, () => {
 
   test('a smart wallet; the chain away: a clear answer, then it works; and the only place it ever asks is the chain', async () => {
     const own = await outside(), c = await start({ chain: own }), w = { address: '0x' + '5a'.repeat(20), sign: () => '0x' + '12'.repeat(200) }, a = new Guest(c, { wallet: w }), q = (await a.post('/challenge', { wallet: w.address, for: 'in' })).json; assert.equal((await a.post('/sign-in', { token: q.token, signature: w.sign() })).code, 401); own.smart.set(w.address, new Set([digest(q.text)])); assert.equal((await a.post('/sign-in', { token: q.token, signature: w.sign() })).code, 200);
-    const b = new Guest(c, { wallet: wallet() }); own.down = true; assert.deepEqual([(await b.signed()).code, (await b.signed()).json], [503, { why: 'unsure' }]); assert.equal(b.cookies['__Host-gfi-pass'], undefined); assert.ok((await a.join()).pose, 'signed in already, he needs no chain'); own.down = false; assert.equal((await b.signed()).code, 200); assert.deepEqual([...new Set(c.asked)], ['https://chain.test/']); own.close();
+    const b = new Guest(c, { wallet: wallet() }); own.down = true; assert.deepEqual([(await b.signed()).code, (await b.signed()).json], [503, { why: 'unsure' }]); assert.equal(b.cookies['__Host-gfi-pass'], undefined); assert.ok((await a.join()).pose, 'signed in already, he needs no chain'); own.down = false; assert.equal((await b.signed()).code, 200); assert.deepEqual([...new Set(c.asked)], ['https://chain.test/', PUBLIC], 'the public one only when the private one is away'); own.close();
+  });
+
+  test('the private chain addresses used up, or not there yet: the public one is asked, and a forged signature stays forged', async () => {
+    const full = { jsonrpc: '2.0', id: 1, error: { code: -32005, message: 'limit reached' } }, ask = async (q) => (await fetch(chain.url, { method: 'POST', body: await q.text() })).json();
+    for (const vars of [{ RPC_URL: 'https://full.test/', RPC_URL_2: 'https://full.test/2' }, { RPC_URL: '' }]) {
+      const c = await start({ vars, outside: (q) => (q.url === PUBLIC ? ask(q) : q.url.startsWith('https://full.test/') ? full : undefined) }), a = new Guest(c, { wallet: wallet() }), v = wallet();
+      const q = (await a.post('/challenge', { wallet: a.wallet.address, for: 'in' })).json; assert.deepEqual((await a.post('/sign-in', { token: q.token, signature: v.sign(q.text) })).json, { why: 'forged' });
+      assert.equal((await a.signed()).code, 200); assert.ok((await a.join()).pose); assert.deepEqual([...new Set(c.asked)].map((u) => new URL(u).host).filter((h, i, l) => l.indexOf(h) === i), vars.RPC_URL ? ['full.test', new URL(PUBLIC).host] : [new URL(PUBLIC).host]);
+    }
   });
 
   test('somebody takes his time with his wallet, and nobody else is there: the server stays awake for him', async () => {

@@ -195,7 +195,8 @@ and its own figures) to `keepers/.cache/` for monitoring.
 `website/` is the static site at [glowingfutures.xyz](https://glowingfutures.xyz), deployed on Cloudflare Pages.
 It reads live data from the chain on its own; staking goes through the visitor's wallet. `_worker.js` serves the site and a read-only RPC proxy at
 `/rpc`: it forwards a short allowlist of read calls to the private endpoint stored in the Cloudflare secret
-`RPC_URL`, so the key never reaches the browser. The page falls back to the public RPC if the proxy fails.
+`RPC_URL`, so the key never reaches the browser. The figures that every open page keeps asking for go to the public RPC first and to the
+proxy when that fails (`figureRpcs` in `index.html`). Whatever goes with a payment asks the proxy first, then the public RPC.
 
 The wallet button (Reown AppKit on Robinhood Chain) is built from `wallet/`: `cd wallet && npm ci && npm run build`
 writes `website/assets/wallet/`.

@@ -32,6 +32,8 @@
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "vars": {
     "SITES": ["https://trial.glowingfutures.xyz"], "NAME": "world-1",
+    // The chain's public address: asked about a signature when the private ones (secrets) aren't there or have no allowance left.
+    "RPC_PUBLIC": "https://rpc.mainnet.chain.robinhood.com",
     // A day, on the plan for US$5 a month. At "requests", "written" and "read" the bunker closes until the next day: all three reached every
     // day would be about US$5 a month more. "worker" and "account" only tell: a day's share of the 10 million a month that are in the plan.
     // (On the free plan everything stops at 100,000, and at 5 million rows read: these are far too high for it.)

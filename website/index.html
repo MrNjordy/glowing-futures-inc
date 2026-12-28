@@ -1603,6 +1603,9 @@ const LIVE = {
     [1247, "0xfb38328be66e4924b81fb9eeee74033b44bc072c", 5.235883, "0x0d76707b5f78008e27cd196f5c4ad33f5bf29dd2e4ffebb7cefcf5934719a542"],
     [1319, "0x6866a6a28129839f67da069ceb68ad258830363e", 20.018356, "0x31d289330e711f189c2fbfab0920723756b4e7e0453ad851ad002900941236cc"]] },
   rpcs: ["/rpc", "https://rpc.mainnet.chain.robinhood.com"],   // private endpoint via the worker first, public fallback
+  // The figures ask again every 30 seconds for as long as a page is open, so the public endpoint first: the private ones have an
+  // allowance, kept for what goes with a payment
+  figureRpcs: ["https://rpc.mainnet.chain.robinhood.com", "/rpc"],
   holdings: [
     { t: "OKLO", a: "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774" },
     { t: "LMT",  a: "0x329fcACEb9AD6F9580DD5F643fed0646900D043c" },
@@ -1805,13 +1808,13 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   // JSON-RPC helpers
   const pad = a => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
   // At most 20 calls per request (the site's /rpc limit)
-  async function rpc(batch) {
+  async function rpc(batch, urls = LIVE.figureRpcs) {
     const out = {};
-    for (let i = 0; i < batch.length; i += 20) { const part = await rpcPart(batch.slice(i, i + 20)); if (!part) return null; Object.assign(out, part); }
+    for (let i = 0; i < batch.length; i += 20) { const part = await rpcPart(batch.slice(i, i + 20), urls); if (!part) return null; Object.assign(out, part); }
     return out;
   }
-  async function rpcPart(batch) {
-    for (const url of LIVE.rpcs) {
+  async function rpcPart(batch, urls) {
+    for (const url of urls) {
       try {
         const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
         if (!r.ok) continue;
@@ -1830,7 +1833,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   const retries = {};
   function again(name, f) { const r = retries[name] || (retries[name] = { n: 0, t: 0 }); clearTimeout(r.t); r.t = setTimeout(f, Math.min(30000, 2500 * Math.pow(2, r.n++))); }
   function answered(name) { const r = retries[name]; if (r) { clearTimeout(r.t); r.n = 0; } }
-  async function chain() {
+  async function chain(paid) {   // paid: just after a payment, asked where the payment was seen
     if (!LIVE.launchTime || !CAPS || document.hidden) return;
     const b = [{ jsonrpc: "2.0", id: "blk", method: "eth_blockNumber", params: [] }, call("sup", CAPS, "0x18160ddd"),
       call("mint", CAPS, "0x04f7f0e0"), call("burn", CAPS, "0x1eedc93c")];
@@ -1843,7 +1846,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     if (!decimals) { b.push(call("dc", CAPS, "0x313ce567")); LIVE.holdings.forEach((h, i) => b.push(call("d" + i, h.a, "0x313ce567"))); }
     if (VAULT) LIVE.holdings.forEach((h, i) => b.push(call("h" + i, h.a, "0x70a08231" + pad(VAULT))));
     if (VAULT) { b.push(call("lp", LIVE.lp, "0x70a08231" + pad(VAULT))); [VAULT, ...LIVE.usdgHeldBy].forEach((a, i) => b.push(call("u" + i, LIVE.usdg, "0x70a08231" + pad(a)))); }
-    const r = await rpc(b);
+    const r = await rpc(b, paid ? LIVE.rpcs : undefined);
     if (!r || (LIVE.mine && !r.slot)) { set("t-tag", "Signal lost · retrying"); again("chain", chain); if (!r) return; }
     else answered("chain");
     if (!decimals) decimals = { caps: Number(big(r.dc) ?? 18n), h: LIVE.holdings.map((_, i) => Number(big(r["d" + i]) ?? 18n)) };
@@ -1932,7 +1935,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   const OKLO = "0x8B2f88497f15A18E9D4FFa1a8fFB8538399aE774", STATE_VIEW = "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b", OKLO_POOL = "58f187dd17ac479fe139249866b1be0fe142947555018726cac63330eb785daf";
   // Like rpc(), but one call that fails (a pool with no liquidity) does not sink the rest
   async function rpcLoose(batch) {
-    for (const url of LIVE.rpcs) {
+    for (const url of LIVE.figureRpcs) {
       try {
         const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
         if (!res.ok) continue;
@@ -2279,7 +2282,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
     clock(); chain().then(winners); market(); board(); loadPrices();
     setInterval(clock, 1000); setInterval(chain, 30000); setInterval(board, 60000); setInterval(renderBoard, 60000); setInterval(winners, 60000); setInterval(market, 60000); setInterval(loadPrices, 300000); setInterval(tickPrice, 1000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) { chain(); market(); board(); winners(); } });
-    window.addEventListener("shift-taken", () => { chain(); board(); });
+    window.addEventListener("shift-taken", () => { chain(true); board(); });
   }
 })();
 
@@ -3248,9 +3251,9 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   }
   const fromUnits = v => { const s = v.toString().padStart(19, "0"); const i = s.slice(0, -18), f = s.slice(-18).replace(/0+$/, ""); return f ? i + "." + f : i; };
 
-  async function read(calls) {
+  async function read(calls, urls = LIVE.rpcs) {
     const batch = Object.entries(calls).map(([id, [to, data]]) => ({ jsonrpc: "2.0", id, method: "eth_call", params: [{ to, data }, "latest"] }));
-    for (const url of LIVE.rpcs) {
+    for (const url of urls) {
       try {
         const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(batch) });
         if (!r.ok) continue;
@@ -3316,10 +3319,10 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
   }
   window.addEventListener("caps-price", showApr);
 
-  async function loadFund() {
+  async function loadFund(paid) {   // paid: just after a payment, asked where the payment was seen
     if (document.hidden) return;
     const r = await read({ total: [PENSION, "0x817b1cd2"], weight: [PENSION, "0x96c82e57"], week: [PENSION, "0x6946a235"],
-      rate: [PENSION, "0x7b0a47ee"], finish: [PENSION, "0xebe2b12b"], owed: [PENSION, "0xbe05d3fb"] });
+      rate: [PENSION, "0x7b0a47ee"], finish: [PENSION, "0xebe2b12b"], owed: [PENSION, "0xbe05d3fb"] }, paid ? LIVE.rpcs : LIVE.figureRpcs);
     if (!r) { $("p-tag").textContent = "Signal lost · retrying"; return; }
     $("p-tag").textContent = "";
     fund = { total: word(r.total, 0), weight: word(r.weight, 0), week: word(r.week, 0), rate: word(r.rate, 0), finish: Number(word(r.finish, 0)),
@@ -3429,7 +3432,7 @@ const LP_PAIR = ["0xa8614a2307c7abb82db0ab5193391ded5beb6ef9", "0x0bd7d308f8e163
       status(done); $("p-input").value = "";
     } catch (e) { status(message(e)); }
     busy = false;
-    await Promise.all([loadFund(), loadMe()]);
+    await Promise.all([loadFund(true), loadMe()]);
   }
 
   const setMode = m => { mode = m; $("p-input").value = ""; status(""); refresh(); };
