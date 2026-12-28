@@ -13,6 +13,8 @@ export type Waiting<L> = {
   /** The secret that gives this spot back, hashed. */
   secret: string;
   line?: L;
+  /** Where they came from as they joined it (gateway.ts, `From`). */
+  from?: readonly string[];
   lostAt?: number;
   /** A place is held for them until then. */
   until?: number;

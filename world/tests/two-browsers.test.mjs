@@ -2,13 +2,12 @@
 //   cd bunker && npx vite build -c vite.world.config.ts
 //   WORLD_SITE=$PWD/../.runtime/world-build ../.runtime/node/bin/node --test ../world/tests/two-browsers.test.mjs
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { describe, test } from 'node:test';
 import { load } from './harness-more.mjs';
 import { Case, DESK, inside, PHONE, SITE, sleep, state, watch } from './browsers.mjs';
+import { WebSocket } from './sockets.mjs';
 
 const { PROTOCOL } = load('world/protocol.js'), { SPOTS } = load('world/core/spots.js');
-const { WebSocket } = createRequire(new URL('../package.json', import.meta.url))('ws');
 const near = (a, b, far = 0.05, what = '') => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) <= far, `${what} ${JSON.stringify(a)} ${JSON.stringify(b)}`);
 const until = async (f, what, ms = 10_000) => { for (const end = Date.now() + ms; ;) { const v = await f(); if (v) return v; assert.ok(Date.now() < end, 'never: ' + what); await sleep(40); } };
 const phase = (p, want, ms) => until(async () => (await p.evaluate(() => window.__world?.session.phase)) === want, want, ms);

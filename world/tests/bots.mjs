@@ -1,8 +1,7 @@
 // Pretend players on real sockets, standing where they're told.
-import { createRequire } from 'node:module';
 import { Picture, PROTOCOL } from './lines.mjs';
 import { route } from './route.mjs';
-const { WebSocket } = createRequire(new URL('../package.json', import.meta.url))('ws');
+import { WebSocket } from './sockets.mjs';
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
 export class Bot extends Picture {
   seq = 0;

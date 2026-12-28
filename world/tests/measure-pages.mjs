@@ -1,11 +1,10 @@
 // Numbers from two real pages: what B sees of A, how soon he's gone, and what it costs to draw.
 //   WORLD_SITE=<shared build> [WORLD_SOLO=<ordinary build>] node world/tests/measure-pages.mjs path|slow|leave|leave-slow|frames|long [minutes]
 import { existsSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { load } from './harness-more.mjs';
 import { Case, inside, sleep } from './browsers.mjs';
+import { WebSocket } from './sockets.mjs';
 const { PROTOCOL } = load('world/protocol.js');
-const { WebSocket } = createRequire(new URL('../package.json', import.meta.url))('ws');
 async function stranger(port, i) {
   const own = `127.0.0.1:${port}`, headers = { origin: `http://${own}` }, { ticket } = await (await fetch(`http://${own}/ticket`, { method: 'POST', headers, body: '{}' })).json(), ws = new WebSocket(`ws://${own}/world`, { headers });
   ws.on('open', () => ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL, ticket, look: { skin: i % 4, fabric: i % 8, trim: i % 5, outfit: i % 4, boots: i % 4, hair: i % 8, face: i % 3 } }))); setTimeout(() => ws.close(), 900);

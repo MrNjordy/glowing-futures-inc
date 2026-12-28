@@ -13,6 +13,7 @@ export const { PROTOCOL, CLOSED } = load('world/protocol.js');
 export class Picture {
   heard = []; actors = new Map(); looks = new Map();
   hear(m) {
+    if (m.type === 'ping') return; // (whoever carries the line answers it)
     this.heard.push(m);
     if (m.type === 'session') this.secret = m.resume;
     if (m.type === 'taken') this.challenge = m.challenge;
@@ -53,15 +54,18 @@ export class Hall {
 }
 /** One tab: a connection, its picture, and what it would send. */
 export class Tab extends Picture {
-  buffered = 0; pings = 0; answers = true; seq = 0;
+  /** `answers`: whether it says it's there. `late`: what it was asked and hasn't answered. `bytes`: all it was sent. */
+  pings = 0; answers = true; late = []; bytes = 0; seq = 0;
   constructor(hall, as) { super(); this.hall = hall; this.as = as; }
   connect() {
-    this.closed = undefined; this.seq = 0; const mine = this.wire = {};
+    this.closed = undefined; this.seq = 0; this.late = []; this.bytes = 0; const mine = this.wire = {};
     const tab = this, live = () => tab.wire === mine;
-    this.line = this.hall.gate.open({ send: (t) => { assert.equal(tab.closed, undefined, 'sent after closing'); if (live()) tab.hear(JSON.parse(t)); }, ping: () => { if (live()) { tab.pings++; if (tab.answers) tab.line.pong(); } },
-      close: (code) => { if (live()) tab.closed = code; }, cut: () => { if (live()) tab.closed = 'cut'; }, get buffered() { return tab.buffered; } });
+    this.line = this.hall.gate.open({ send: (t) => { assert.equal(tab.closed, undefined, 'sent after closing'); if (!live()) return; tab.bytes += t.length; const m = JSON.parse(t); if (m.type !== 'ping') return tab.hear(m); tab.pings++; tab.late.push(m.n); if (tab.answers) tab.pong(); },
+      close: (code) => { if (live()) tab.closed = code; }, cut: () => { if (live()) tab.closed = 'cut'; } });
     return this;
   }
+  /** What it was asked, answered now. */
+  pong() { for (const n of this.late.splice(0)) this.line.text(JSON.stringify({ type: 'pong', n })); return this; }
   raw(m) { this.line.text(typeof m === 'string' ? m : JSON.stringify(m)); return this; }
   hello(more) { return this.connect().raw({ type: 'hello', v: PROTOCOL, ticket: this.hall.tickets.issue(this.as).ticket, ...more }); }
   resume(secret = this.secret) { return this.connect().raw({ type: 'hello', v: PROTOCOL, resume: secret }); }

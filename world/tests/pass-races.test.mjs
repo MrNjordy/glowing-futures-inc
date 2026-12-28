@@ -3,11 +3,9 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import ts from '../../bunker/node_modules/typescript/lib/typescript.js';
+import { load } from './harness-more.mjs';
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
-const page = read('../../website/bunker-entrance.js'), server = read('../server/node.ts');
-const source = server.slice(server.indexOf('const ASKS'), server.indexOf('\n}', server.indexOf('async function answer(')) + 2);
-const answer = runInNewContext(ts.transpile(source, { target: ts.ScriptTarget.ES2022 }) + '\nanswer', { walletFrom: w => w });
+const page = read('../../website/bunker-entrance.js'), { answer } = load('world/server/signing.js');
 const a = '0x' + 'a'.repeat(40), b = '0x' + 'b'.repeat(40);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function browser(locks) {

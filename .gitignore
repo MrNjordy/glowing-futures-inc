@@ -17,6 +17,10 @@ __pycache__/
 contracts/broadcast/
 wallet/node_modules/
 
+# Cloudflare's tool: its own files, and secrets for trying things here
+.wrangler/
+.dev.vars*
+
 # Site uploads
 *.zip
 

@@ -268,6 +268,7 @@ export class Session {
 
   #hear(m: FromServer) {
     switch (m.type) {
+      case 'ping': this.#post({ type: 'pong', n: m.n }); return;
       case 'talk.place': case 'talk.offer': case 'talk.grant': case 'talk.reply': case 'talk.stalled': case 'talk.resumed': case 'talk.closed':
         if (m.visit === this.#visit) this.doris.hear(m); return;
       case 'waiting': this.o.wait?.set(m.wait); this.#none('full'); return;

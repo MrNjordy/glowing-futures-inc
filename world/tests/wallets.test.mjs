@@ -14,8 +14,9 @@ import { count, load, out, store, World } from './harness-more.mjs';
 import { CLOSED, Gateway, Picture, PROTOCOL } from './lines.mjs';
 import { route } from './route.mjs';
 import { employee, keccak, outside, wallet } from './signer.mjs';
+import { WebSocket } from './sockets.mjs';
 
-const { WalletTickets, PASS, SIGNING, CHECKS } = load('world/server/wallets.js'), { WebSocket } = createRequire(new URL('../package.json', import.meta.url))('ws');
+const { WalletTickets, PASS, SIGNING, CHECKS } = load('world/server/wallets.js');
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), SITE = 'https://glowingfutures.xyz', DAY = 86_400_000;
 const LOOK = { hat: 1, hair: 3 };
 
@@ -128,7 +129,7 @@ function hall(o) {
   s.gate = new Gateway(World.open(new store.MemoryStore(), { ids: count('id') }), { tickets: s.tickets, secrets, now: () => s.t, utc: () => s.utc });
   s.run = (ms = 100) => { for (const end = s.t + ms; s.t < end;) { s.t += 100; s.utc += 100; s.gate.pass(); } return s; }; s.run();
   s.line = (on) => { const l = { heard: [], types: () => l.heard.map((m) => m.type), got: (type) => l.heard.findLast((m) => m.type === type), say: (m) => { l.at.text(JSON.stringify(m)); s.run(); return l; }, hello: (m) => l.say({ type: 'hello', v: PROTOCOL, ...m }) };
-    l.at = s.gate.open({ send: (x) => { assert.equal(l.closed, undefined, 'said after closing'); l.heard.push(JSON.parse(x)); }, ping: () => l.at.pong(), close: (c) => { l.closed = c; }, cut: () => { l.closed = 'cut'; }, buffered: 0 }, on); return l; };
+    l.at = s.gate.open({ send: (x) => { assert.equal(l.closed, undefined, 'said after closing'); const m = JSON.parse(x); if (m.type === 'ping') l.at.text(JSON.stringify({ type: 'pong', n: m.n })); else l.heard.push(m); }, close: (c) => { l.closed = c; }, cut: () => { l.closed = 'cut'; } }, on); return l; };
   s.comes = async (pass, more, on = pass) => s.line(on).hello({ ticket: (await s.tickets.issue(pass)).ticket, ...more });
   return s;
 }
@@ -260,10 +261,10 @@ describe('signing in on the real server', { concurrency: 4, skip: +process.versi
   });
 
   test('who is kept in the file: a week on this browser, five browsers; whoever only signed in is gone after it, and from an older copy too once forgotten', async () => {
-    const { openFile, SqliteStore } = load('world/server/sqlite.js'), { Accounts } = load('world/server/accounts.js'), { Erased, settle } = load('world/server/erased.js'), dir = mkdtempSync(join(tmpdir(), 'world-wallets-')); dirs.push(dir); const db = openFile(join(dir, 'w.sqlite')), list = new Erased(join(dir, 'erased.sqlite')); new SqliteStore(db, join(dir, 'w.sqlite'), list);
-    const a = new Accounts(db, join(dir, 'wallets.key'), join(dir, 'w.passes')), w = '0x' + 'c3'.repeat(20), v = '0x' + 'd4'.repeat(20), one = a.open(w), two = a.open(v); assert.notEqual(one, two); assert.equal(a.open(w), one); a.admit(one, 'h', 1000, 0); assert.equal(a.pass('h', w, 999), one); assert.equal(a.pass('h', w, 1000), undefined, 'over'); assert.equal(a.pass('h', v, 1), undefined);
+    const { openFile, SqliteStore } = load('world/server/sqlite.js'), { accountsIn } = load('world/server/keys.js'), { Erased, settle } = load('world/server/erased.js'), dir = mkdtempSync(join(tmpdir(), 'world-wallets-')); dirs.push(dir); const db = openFile(join(dir, 'w.sqlite')), list = new Erased(join(dir, 'erased.sqlite')); new SqliteStore(db, join(dir, 'w.sqlite'), list);
+    const a = accountsIn(db, join(dir, 'wallets.key'), join(dir, 'w.passes')), w = '0x' + 'c3'.repeat(20), v = '0x' + 'd4'.repeat(20), one = a.open(w), two = a.open(v); assert.notEqual(one, two); assert.equal(a.open(w), one); a.admit(one, 'h', 1000, 0); assert.equal(a.pass('h', w, 999), one); assert.equal(a.pass('h', w, 1000), undefined, 'over'); assert.equal(a.pass('h', v, 1), undefined);
     for (let i = 0; i < 7; i++) a.admit(two, 'b' + i, 5000 + i, 0); assert.deepEqual(Array.from({ length: 7 }, (_, i) => !!a.pass('b' + i, v, 1)), [false, false, true, true, true, true, true]); assert.equal(a.pass('h', w, 1), one, "another's are left alone");
-    { const at = () => readFileSync(join(dir, 'w.passes'), 'latin1'), same = () => new Accounts(db, join(dir, 'wallets.key'), join(dir, 'w.passes')), m = at(); a.end('nobody'); assert.equal(at(), m, 'nothing given up, no new mark'); same(); assert.equal(a.pass('b6', v, 1), two, 'opened again'); a.end('b2'); assert.notEqual(at(), m); same(); assert.equal(a.pass('b6', v, 1), two); assert.equal(a.pass('b2', v, 1), undefined);
+    { const at = () => readFileSync(join(dir, 'w.passes'), 'latin1'), same = () => accountsIn(db, join(dir, 'wallets.key'), join(dir, 'w.passes')), m = at(); a.end('nobody'); assert.equal(at(), m, 'nothing given up, no new mark'); same(); assert.equal(a.pass('b6', v, 1), two, 'opened again'); a.end('b2'); assert.notEqual(at(), m); same(); assert.equal(a.pass('b6', v, 1), two); assert.equal(a.pass('b2', v, 1), undefined);
       for (const wrong of [() => writeFileSync(join(dir, 'w.passes'), m), () => writeFileSync(join(dir, 'w.passes'), ''), () => rmSync(join(dir, 'w.passes'))]) { a.end('h'); a.admit(two, 'again', 9000, 0); a.admit(one, 'h', 1000, 0); wrong(); same(); assert.deepEqual([a.pass('again', v, 1), a.pass('h', w, 1), a.of(v)], [undefined, undefined, two], 'not the latest: everybody signs once, and is who he was'); } a.admit(two, 'b6', 5006, 0); a.admit(one, 'h', 1000, 0); }
     db.exec("INSERT INTO world (only_one, id, schema, revision, data) VALUES (1, 'local-x', 2, 1, '{}')"); list.add('local-x', ['p:' + two]); db.exec('BEGIN'); assert.equal(settle(db, list), true); db.exec('COMMIT'); assert.deepEqual([a.has(one), a.has(two), a.pass('b6', v, 1)], [true, false, undefined], 'an older copy with somebody in it who had signed in and no more');
     assert.deepEqual(a.tidy(999), []); assert.deepEqual(a.tidy(1000), ['p:' + one]); const kept = a.open(w); db.prepare("INSERT INTO people (key, world, revision, data) VALUES (?, 'local-x', 1, '{}')").run('p:' + kept); assert.deepEqual(a.tidy(1000), []); assert.equal(a.of(w), kept, 'whoever is remembered is not tidied away'); db.close();

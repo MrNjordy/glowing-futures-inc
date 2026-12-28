@@ -10,8 +10,9 @@ import { Case, DESK, PHONE, SITE, sleep } from './browsers.mjs';
 import { PROTOCOL } from './lines.mjs';
 import { employee, outside, wallet } from './signer.mjs';
 import { website } from './website.mjs';
+import { WebSocket } from './sockets.mjs';
 
-const { WebSocket } = createRequire(new URL('../package.json', import.meta.url))('ws'), { ONLY: only, SHOTS } = process.env, MIN = 60_000; let dir, world;
+const { ONLY: only, SHOTS } = process.env, MIN = 60_000; let dir, world;
 const about = (name, f) => test(name, { skip: only && !new RegExp(only).test(name) && 'not asked for', timeout: 150_000 }, async () => { const c = new Case(); try { await c.start({ site: join(dir, 'site'), how: ['--wallets', '--rpc', world.url, '--employees', world.url] }); await f(c); } finally { await c.close(); } });
 const shot = (p, name) => SHOTS && p.screenshot({ path: `${SHOTS}/wallet-${name}.png` });
 

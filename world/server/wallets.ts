@@ -23,8 +23,9 @@ export type Why = 'late' | 'unsure' | 'forged' | 'other';
 /** What is kept of who is who: accounts.ts. */
 export interface Book {
   of(wallet: string): string | undefined; has(key: string): boolean; open(wallet: string): string;
-  admit(key: string, hash: string, until: number, now: number): void;
-  pass(hash: string, wallet: string, now: number): string | undefined; end(hash: string): void;
+  /** Both may take a moment, where what is kept beside the world isn't at hand. */
+  admit(key: string, hash: string, until: number, now: number): void | Promise<void>;
+  pass(hash: string, wallet: string, now: number): string | undefined; end(hash: string): void | Promise<void>;
 }
 export type Options = {
   book: Book; secrets: Secrets;
@@ -107,8 +108,10 @@ export class WalletTickets implements Tickets {
     const { book, secrets, utc } = this.o, key = book.open(by.wallet);
     if (this.#going.has(key)) return { why: 'unsure' };
     const secret = secrets.make();
-    if (before) this.signOut(before);
-    book.admit(key, secrets.hash(secret), utc() + PASS, utc());
+    if (before) await this.signOut(before);
+    // (Erased while that took a moment: there is nobody to sign in as any more.)
+    if (this.#going.has(key) || !book.has(key)) return { why: 'unsure' };
+    await book.admit(key, secrets.hash(secret), utc() + PASS, utc());
     return { pass: `${secret}.${by.wallet}`, wallet: by.wallet };
   }
   /** Whose pass it is. It holds the wallet itself, which is kept nowhere else. */
@@ -119,9 +122,10 @@ export class WalletTickets implements Tickets {
     return key === undefined || this.#going.has(key) ? undefined : { key, wallet };
   }
   wallet(pass: string) { return this.#who(pass)?.wallet; }
+  known(pass: string) { return !!this.#who(pass); }
   /** A secret for a place, or for a spot in the queue, is no pass: signed out since, or in as another, it opens nothing. */
   still(who: Identity, pass?: string) { return !who.permanent || (pass !== undefined && this.#who(pass)?.key === who.key); }
-  signOut(pass: string) { this.o.book.end(this.o.secrets.hash(pass.split('.')[0])); }
+  signOut(pass: string) { return this.o.book.end(this.o.secrets.hash(pass.split('.')[0])); }
 
   /** For good, by a signature for just that. `erase`: from the world and everything kept beside it. `pass`: this browser's. Whoever is
    * signed in here is the only one it can be about: another wallet that happens to be connected is somebody else. */

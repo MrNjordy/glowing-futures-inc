@@ -3,14 +3,13 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Case, PHONE, SITE, sleep } from './browsers.mjs';
 import { PROTOCOL } from './lines.mjs';
 import { website } from './website.mjs';
+import { WebSocket } from './sockets.mjs';
 
-const { WebSocket } = createRequire(new URL('../package.json', import.meta.url))('ws');
 const { ONLY: only, SHOTS, WORLD_SOLO: SOLO } = process.env, MIN = 60_000;
 let dir;
 const about = (name, f) => test(name, { skip: only && !new RegExp(only).test(name) && 'not asked for' }, async () => { const c = new Case(); try { await c.start({ site: join(dir, 'site') }); await f(c); } finally { await c.close(); } });

@@ -2,7 +2,8 @@
 
 One bunker for everyone: the same staff, the same Doris and the same clock, on a server.
 `core/` is that world without a network. `server/` keeps it on a disk and lets browsers on
-**this machine only** connect to it, signed in with their own wallet, as visitors, or as made-up employees for tests. The game people play and the website
+**this machine only** connect to it, signed in with their own wallet, as visitors, or as made-up employees for tests. `cloud/` is the same server
+for Cloudflare, for a private trial ("On Cloudflare", below): the same rules, the same gateway, the same storage code. The game people play and the website
 use none of it: only a build of its own does ("The game in it", below).
 
 It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor plan
@@ -21,18 +22,24 @@ It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor p
 | `core/furniture.ts` | what stands in each room, copied from the real rooms: nobody stands in it |
 | `core/view.ts` | what a room may see, written out field by field |
 | `core/store.ts` | what is stored, the checks on loading it, and storage in memory |
-| `server/sqlite.ts` | the same storage on SQLite |
-| `server/erased.ts` | who was erased: a list beside the world, and what an older copy still has to do |
-| `server/lines.ts` | her private lines, from a file that isn't in Git |
+| `server/rows.ts` | the same storage in SQL, whatever runs it (`server/database.ts`) |
+| `server/sqlite.ts` | that on a file of this machine |
+| `server/list.ts` | who was erased: the list's rules, and what an older copy still has to do |
+| `server/erased.ts` | that list in a file beside the world |
+| `server/own-lines.ts`, `server/lines.ts` | the check on her private lines, and reading them from a file that isn't in Git |
+| `server/keys.ts` | `wallets.key` on this machine |
 | `character/words.ts` | every word she can note, whom it can be about, and which staff news may be repeated |
 | `server/gateway.ts` | connections: the way in, one tab at a time, limits, who gets what, frames. No socket or timer of its own |
 | `server/queue.ts` | who waits for a place, whose turn it is, offers. No sockets or timers of its own |
 | `server/wire.ts` | exactly which fields may come in and go out |
 | `server/tickets.ts` | what a way of signing in has to give, and the pretend one: Alice and Bob (remembered), Carol, Dave and nameless visitors (not) |
+| `server/signing.ts` | what a page may ask about signing in, and the answers: the same here and on Cloudflare |
+| `server/limits.ts` | how much one internet address may ask. Used on Cloudflare: here everybody has the same one |
 | `server/wallets.ts` | the real one: the text to sign, one use, the pass, tickets, limits, forgetting. No sockets, files or timers of its own |
 | `server/accounts.ts` | which employee a wallet is, and which browsers are signed in: codes only, in the world's own file |
 | `server/node.ts` | all that on Node: one local address for the page, the tickets and the socket |
 | `run.mjs` | starts it |
+| `cloud/` | all that on Cloudflare: its own table is below |
 
 `core/` uses no Node, browser or network code.
 
@@ -116,7 +123,7 @@ what that room sees now, `frame(room)` the same with whether Doris is in her sea
 ## Running it here
 
 ```
-npm install --prefix world                         # once: `ws`, the only package
+npm install --prefix world                         # once: `ws`, and Cloudflare's tool for "On Cloudflare"
 node world/run.mjs --wallets                       # Node 22 or later; --port, --data, --site, --lines, --rpc, --employees
 node world/run.mjs --mock                          # the same with made-up employees, for tests
 node world/run.mjs --mock --erase alice            # forget Alice or Bob, for good; --data for another file
@@ -206,14 +213,14 @@ saved employees it reads. Both are only ever read from: what the local page save
 - **The employee number is random and no part of the wallet.** The world's file has the wallet only as a code, made with `wallets.key` beside it
   (readable by its owner only). **Keep that key with the world:** without it, or with another, the server doesn't start and changes nothing.
 - **The pass** is a cookie no script can read, for 7 days, on the five latest browsers. It names the wallet, so the server needn't keep it: the
-  file has only a checksum. Going online it also needs `Secure`. A ticket is good only as long as the pass it was given for.
+  file has only a checksum. On Cloudflare it is `__Host-gfi-pass`, with `Secure`. A ticket is good only as long as the pass it was given for.
 - **An older copy put back signs everybody out, if anybody was signed out since.** Each time a pass is given up, a new mark goes into the world's file and into `<world>.passes`
   beside it. If the two differ, or one is missing, all passes go and everybody signs once more: what was given up since stays given up. Nobody's
   number or notes change by it. Leave `<world>.passes` where it is when you put a copy back.
 - **Whoever only signed in** and did nothing that is kept is tidied away at a start, once no browser is signed in as them. They go by the list of who was erased, so an older copy
   can't bring them back after they asked to be forgotten.
 - **Not covered: two copies put back in a row.** Older copy, somebody is forgotten there, then a newer copy from before that: they are back in it. So once an older
-  copy is in use, delete every newer one.
+  copy is in use, delete every newer one. (On Cloudflare that happens by itself.)
 - **No wallet goes to anybody else,** into a message, the log or the file. Rooms see a number made for that visit.
 - **The look** is the one the website keeps with the wallet. Without one, or without an answer, what the browser says.
 - **Two tabs share one cookie.** The page changes it one tab at a time (`navigator.locks`). Neither `/forget` nor `/sign-out` sets a cookie, as another tab may have a
@@ -238,10 +245,72 @@ saved employees it reads. Both are only ever read from: what the local page save
 - **Forgetting** needs a signature of its own. In one write the person goes from the world, with number and passes, and onto the list. Whoever is inside
   gets `gone`, a spot in the queue is given up. The same wallet is somebody new afterwards, also if an older copy is put back.
 - **Limits that don't trust the browser:** 8 signatures checked at once, 20 in a burst, then 5 a second, 8 seconds each; the latest four tickets of each employee.
-  Asking for texts or visitor tickets costs no memory and pushes nobody out. By address is for the hosting.
+  Asking for texts or visitor tickets costs no memory and pushes nobody out. Limits by address: "On Cloudflare".
 - **The page** (`net/door.ts`, and "signing in" in `website/bunker-entrance.js`): the game asks, the website signs. Nothing is ever asked of a
   wallet without a click. Until he has chosen no room is drawn: the website shows its vault door (`.bk-vault`). The words are approved: change none
   without asking. The ordinary game shows none of it.
+
+## On Cloudflare
+
+For a private trial at an address of its own. **Nothing of it is online until somebody puts it there by hand.** The website itself knows nothing of it.
+
+| File in `cloud/` | Holds |
+| --- | --- |
+| `wrangler.jsonc` | the settings: address, limits a day, what is a plain file |
+| `worker.ts` | the way in: site address, keeper, door, then the world, or the website's own code |
+| `door.ts` | invitations |
+| `world.ts` | the one object that has the world, its gateway and who is signed in. It sleeps when nobody is in |
+| `records.ts` | the other object, apart from it: who was erased, which state of the world is the latest, the daily copies, what a day has used, alerts |
+| `beside.ts`, `copies.ts`, `database.ts`, `http.ts` | what those two share |
+| `usage.ts` | a day's worth, and the words of the alerts |
+| `keeper.ts`, `keeper.mjs` | looking after it: the server's side, and the tool on your own Mac |
+| `build.mjs` | puts the website and the shared build together in `.runtime/cloud/` |
+
+- **Signs of life are messages** (`ping`, `pong`), as Cloudflare has no other. No answer in 10 seconds: that line is gone. How far a page is behind
+  is known from its answers too: first fewer pictures, then none, then cut. Each `ping` has a number nobody can guess: a page that answers one it can't have had is cut.
+  The same on this machine, so page and server must be the same version (`PROTOCOL`).
+- **One opening of the world, one end.** When it closes for the day or a copy is put back, everything that belongs to that opening ends together (`#end` in `world.ts`): its clock,
+  its lines, its marks and its storage, which it only had on loan (`lent` in `database.ts`). Whatever still comes in for it, or was waiting halfway, can do nothing any more. `Records` numbers
+  the openings and takes nothing from an earlier one.
+- **It can stop at any moment** (a new version, a secret changed, Cloudflare moving it). What happened is stored, and pages come back by themselves.
+- **The door:** a link `/invite#<code>`, for one person. What is behind # never goes to a server by itself. The browser gets a cookie for 30 days, `__Host-gfi-door`. The server has only
+  hashes, in a secret. Without an invitation nothing answers but the door page, and the world isn't woken. Plain files (pictures, scripts) are open: they are the website's own.
+- **One internet address** gets 4 places and 8 lines, queue included; the fifth person is told the bunker is full and has their own. For the newer addresses (IPv6) that is a whole
+  /64, and twice as much for a /48. 16 of the 48 lines are only for browsers that are signed in. How fast it may ask: `RATES` in `server/limits.ts`; after five wrong
+  signatures none is looked at for a while. An address is only in memory, as a code that changes at each start.
+- **The world looks at the invitation as well,** not only the way in. A new version takes a moment to get round to all of Cloudflare, and until then an old way in could let a cancelled one by.
+- **Only the latest state of the world opens.** Anything else there (an older one, another one, none) and it stays shut, says so, and everybody has their own bunker. Nothing is repaired by itself.
+- **Copies:** once a day if something happened, seven kept, and one before a new layout. "Forget me" takes somebody out of all of them at once. Whoever only signed in is tidied away
+  daily, after 7 days without coming back. If the copies can't be reached just then, "Forget me" says "not now" and never yes. **Putting one back is final:** what happened since is gone and
+  so are the newer copies, and everybody signs in once more. A copy made just before wouldn't help: it would go too, as nothing left behind may ever bring back somebody forgotten.
+- **Cloudflare's own history (30 days)** isn't used by any of this. If somebody does use it on the world, the bunker stays shut until `accept`. Whoever was forgotten stays forgotten. **A rule:
+  never use it on `Records`.** Both put back together would bring back whoever was forgotten since, and nothing would notice.
+- **A day's worth** (`DAILY`: requests, messages, rows written and rows read): at half and at four fifths of it somebody hears of it, in Discord. At the end the shared bunker closes until 00:00 UTC, saved, and everybody
+  has their own. **The numbers are for the plan at US$5 a month, which has to be on first:** on the free one Cloudflare stops everything long before them. All reached every day: about US$5 a month more.
+  Requests to the address are only told, as anybody can send those, and writing them down doesn't count towards closing either: past 10 million a month, the website's included, a further million is US$0.30. The rate rule (below) slows whoever does it.
+- **If the storage itself stops,** somebody hears of it once a day, also when that can't be written down. It tries again by itself.
+- **Who is signed in** is asked of the storage once, then remembered until anything at all is written (`Signed` in `beside.ts`). Asked every second it would use up the day's rows.
+- **The log** is what the server itself says: no names, wallets, addresses or codes, and no line for each request. Cloudflare keeps it 7 days at most.
+- **The website by itself:** `website/_routes.json` lets its worker run only for the six addresses it knows. Everything else is plain files, free and there without it. With "Fail open" set
+  the pages would also go on if the requests were used up (only the free plan has an end to them): prices and chain data then come from the public addresses, saved characters have to wait.
+- **Never change `NAME`** in `wrangler.jsonc`: under another name there is another world, and the old one is out of reach. Records would keep it shut.
+
+**Looking after it:** `.runtime/node/bin/node world/cloud/keeper.mjs`, from the repo root (Node 22 or later). Without a word behind it, it says what it can do. Keys, names and
+the list of invitations are in `private/cloud/`, never in Git: back it up, and `wallets.key` above all. Without that key nobody is known any more and no copy opens. `invite <name>` shows a link once. A
+changed invitation counts from the moment the secrets are up. Use the command `secrets` shows: it starts the bunker again at once, so whoever was cancelled is out. `wrangler secret put` or
+`secret bulk` would let them stay for up to 5 minutes. `secrets` says what is missing, and stops rather than shut everybody out. `back` and `accept` say what will be lost and want a word typed.
+
+**After going back to an older version of the server** (`wrangler rollback`): put the right one up with a proper `deploy` before the secrets are changed again. The command for the secrets builds
+on the version last sent up, not on the one that runs, so it would bring back the one you went back from.
+
+**The secrets:** `WALLETS_KEY`, `KEEPER`, `INVITES` and `LINES` come from the keeper's tool. By hand, with `npx wrangler secret put <name>`: `ALERTS` (a Discord webhook), `RPC_URL` and `RPC_URL_2` (as the website
+has), and if wanted `ACCOUNT` and `USAGE_TOKEN` (a token that may only read the account's analytics), so that the website's share is counted as well.
+
+**The rate rule** (one is free; it can only look at the path): `/world /ticket /challenge /sign-in /sign-out /forget /pass /door /invite /keeper`, which the website itself doesn't have. 40 in 10 seconds from
+one address, then blocked for 10.
+
+**Trying it here:** the tests run it in Cloudflare's own simulator, with the real settings and nothing going out. What the simulator doesn't have: Cloudflare's own history, the rate
+rule, "Fail open", its real limits, and how often it really moves an object.
 
 ## The game in it
 
@@ -337,6 +406,9 @@ WORLD_SITE=$PWD/.runtime/world-build ONLY='tabs|elevator' node --test world/test
 WORLD_SITE=$PWD/.runtime/world-build node world/tests/measure-pages.mjs path     # or slow, leave, leave-slow, frames, long
 ```
 
+`cloud-*.test.mjs` are the server on Cloudflare, in its simulator (`cloud.mjs`, about a minute each at most): the lines and restarts, storage and copies, signing in, the door and the limits by
+address, a day's worth and alerts, a world that is over, the keeper's tool. `cloud-parts.test.mjs` is a few parts alone. `cloud-pages.test.mjs` is the trial site in real pages, and the website with its worker gone. `limits.test.mjs` is the limits alone.
+
 `acceptance-pages.test.mjs` is the whole of it in one sitting, on a desktop line and on a phone with a slow one: coming in, walking,
 the bell, a private answer, doors, map and elevator, the line lost for 5 and for 20 seconds, another tab, and the server restarted.
 Everything the pages drew is held against the server's own record of where everyone was, which `witness.cjs` writes down after every
@@ -391,4 +463,4 @@ They compile with the TypeScript in `bunker/`, use no browser (`page.test.mjs` r
 code against the server without one), and keep to temporary files and
 free ports. `measure-pages.mjs` says how each run did against the aim: others drawn within 0.35 tiles
 of their path (p95). Up to 0.40 will do for the delayed local trial for now, and for nothing else.
-Type check alone: `bunker/node_modules/.bin/tsc -p world`.
+Type check alone: `bunker/node_modules/.bin/tsc -p world`, and `-p world/cloud`.

@@ -24,6 +24,7 @@ const SHAPES: Record<string, Shape[]> = {
   hello: [{ v: from0, ticket: secret, look: maybe(look), claim: maybe(secret), queue: maybe(one('full', 'always')) }, { v: from0, resume: secret, claim: maybe(secret) },
     { v: from0, wait: secret, look: maybe(look), claim: maybe(secret), take: maybe(one(true)) }],
   takeover: [{ challenge: secret }],
+  pong: [{ n: whole }],
   ready: [{}], active: [{}], leave: [{}], take: [{}], quit: [{}], hold: [{ on: flag }],
   resync: [{ visit: whole }],
   move: [{ seq: whole, visit: whole, x: finite, y: finite, facing: one(...DIRS), moving: flag }],

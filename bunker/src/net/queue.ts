@@ -28,12 +28,13 @@ const JOIN = 8000;         // ms to hear anything on a new line
 const LOST = 6000;         // ms without a line before he is told
 const EAGER = 15_000;      // ms his click counts for, if the answer is slow
 const HELD = 1500;         // ms to wait for the last word before going
+const SILENT = 16_000;     // ms after the server last asked whether he's there: by then it has gone. (It asks every 5 s)
 
 export class Queue {
   now: Now = { at: 'home' };
   /** The last line went because what this browser was signed in with was over. Until the server knows him again. */
   ended = false;
-  #wire?: Wire; #turn = 0; #tries = 0; #heard = false; #hold = false; #lostAt?: number;
+  #wire?: Wire; #turn = 0; #tries = 0; #heard = false; #hold = false; #lostAt?: number; #askedAt?: number;
   #clicked = -Infinity; #going = false;
   constructor(private o: Options) {}
 
@@ -57,12 +58,13 @@ export class Queue {
   tick() {
     const { now } = this;
     if (now.at === 'offer' && this.o.now() > now.until + 3000 && !this.#going) { this.o.wait.set(undefined); this.#end({ at: 'home', why: 'missed' }); return; } // (the line went, or the page slept)
+    if (this.#askedAt !== undefined && this.o.now() - this.#askedAt > SILENT && !this.#going) this.#lose();
     if (this.#lostAt !== undefined && this.o.now() - this.#lostAt > LOST && (now.at === 'asking' || now.at === 'queue')) this.#be({ at: 'down' });
   }
 
   #be(now: Now) { this.now = now; this.o.changed(now); }
   #post(m: FromBrowser) { try { this.#wire?.send(JSON.stringify(m)); } catch { /* closing: `onclose` says so */ } }
-  #hangUp() { this.#turn++; const wire = this.#wire; this.#wire = undefined; this.#heard = false; try { wire?.close(); } catch { /* it never opened */ } }
+  #hangUp() { this.#turn++; const wire = this.#wire; this.#wire = this.#askedAt = undefined; this.#heard = false; try { wire?.close(); } catch { /* it never opened */ } }
   #end(now: Now) { this.#hangUp(); this.#lostAt = undefined; this.#clicked = -Infinity; this.#be(now); }
 
   async #dial() {
@@ -100,6 +102,7 @@ export class Queue {
   }
 
   #hear(m: FromServer) {
+    if (m.type === 'ping') { this.#askedAt = this.o.now(); this.#post({ type: 'pong', n: m.n }); return; }
     if (m.type === 'waiting') { this.o.wait.set(m.wait); this.#known(); return; }
     if (m.type === 'queue') { this.#known(); this.#clicked = -Infinity; this.#be({ at: 'queue', place: m.place }); return; }
     if (m.type === 'offer') {

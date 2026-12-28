@@ -1,0 +1,40 @@
+// The trial site on Cloudflare: the website with the shared bunker in it, at an address of its own. The website itself
+// (Pages) knows nothing of this. How to put it online, and what to fill in first: world/README.md, "On Cloudflare".
+{
+  "name": "glowing-futures-trial",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // At its own address and nowhere else.
+  "workers_dev": false,
+  "send_metrics": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "trial.glowingfutures.xyz", "custom_domain": true }],
+  "build": { "command": "node build.mjs" },
+  "alias": { "website": "../../.runtime/cloud/website.mjs" },
+  "assets": {
+    "directory": "../../.runtime/cloud/site", "binding": "ASSETS", "not_found_handling": "none",
+    // Everything through the door first, but for plain files: those cost nothing that way, and show nothing the live site doesn't.
+    "run_worker_first": ["/*", "!/assets/*", "!/bunker/assets/*", "!/bunker/cards/*", "!/bunker/news/*", "!/bunker/posters/*", "!/bunker/sprites/*",
+      "!/bunker-entrance.js", "!/bunker-entrance.css", "!/favicon.png", "!/apple-touch-icon.png", "!/caps-icon.svg"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "WORLD", "class_name": "World" }, { "name": "RECORDS", "class_name": "Records" }],
+    // A new version at once: otherwise the page could be five minutes newer than the server.
+    "code_update_strategy": { "mode": "immediate" }
+  },
+  // Saved characters are the website's, in the same storage. The number is no secret: it opens nothing without the account.
+  "kv_namespaces": [{ "binding": "EMPLOYEES", "id": "3555e13ea1a74aef83b284c7d1febca7" }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["World", "Records"] }],
+  // Once an hour: is it time for a copy?
+  "triggers": { "crons": ["7 * * * *"] },
+  // Only what the server itself writes (no address, no name, no wallet), and not a line for each request, which would have them.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "vars": {
+    "SITES": ["https://trial.glowingfutures.xyz"], "NAME": "world-1",
+    // A day, on the plan for US$5 a month. At "requests", "written" and "read" the bunker closes until the next day: all three reached every
+    // day would be about US$5 a month more. "worker" and "account" only tell: a day's share of the 10 million a month that are in the plan.
+    // (On the free plan everything stops at 100,000, and at 5 million rows read: these are far too high for it.)
+    "DAILY": { "worker": 300000, "requests": 1000000, "written": 1000000, "read": 500000000, "account": 300000 }
+  }
+}

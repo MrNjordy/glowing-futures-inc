@@ -10,10 +10,11 @@ import { internal, World, type LogEntry } from '../core/world';
 import { Erased } from './erased';
 import { Gateway, LIMITS, type Entry, type Wire } from './gateway';
 import { ownLines } from './lines';
+import { answer, ASKS, cookie, fields, MOST } from './signing';
 import { openFile, SqliteStore } from './sqlite';
-import { Accounts } from './accounts';
+import { accountsIn } from './keys';
 import { MockTickets, remembered, type Secrets } from './tickets';
-import { PASS, walletFrom, WalletTickets, type Options as Signing } from './wallets';
+import { PASS, WalletTickets, type Options as Signing } from './wallets';
 
 const HOST = '127.0.0.1';                  // not a setting
 const EVERY = 100;                         // ms between passes
@@ -23,10 +24,9 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
 
 /** What is used of `ws`. Handed in, so only what starts this needs it installed. */
 type Socket = {
-  readonly bufferedAmount: number;
-  send(text: string): void; ping(): void; close(code: number, why: string): void; terminate(): void;
+  send(text: string): void; close(code: number, why: string): void; terminate(): void;
   on(event: 'message', heard: (data: { toString(): string }, binary: boolean) => void): void;
-  on(event: 'pong' | 'close' | 'error', heard: () => void): void;
+  on(event: 'close' | 'error', heard: () => void): void;
 };
 export type Sockets = new (options: { noServer: true; maxPayload: number; perMessageDeflate: false }) => {
   handleUpgrade(q: Request, socket: unknown, head: unknown, ready: (ws: Socket) => void): void;
@@ -101,7 +101,7 @@ export async function start({ Sockets, mock, wallets, port, data, site, lines, l
       const m = fields(body, ASKS[path]);
       if (!m) return say(r, 400);
       if (!signedIn || !gateway) return fail();
-      void answer(signedIn, gateway, path, m, origin, cookie(q)).then(([code, text, set]) => say(r, code, text, set === undefined ? {} : { 'set-cookie': `${COOKIE}=${set}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${set ? PASS / 1000 : 0}` })).catch(fail);
+      void answer(signedIn, gateway, path, m, origin, passOf(q)).then(([code, text, set]) => say(r, code, text, set === undefined ? {} : { 'set-cookie': `${COOKIE}=${set}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${set ? PASS / 1000 : 0}` })).catch(fail);
     });
     return true;
   };
@@ -141,14 +141,12 @@ export async function start({ Sockets, mock, wallets, port, data, site, lines, l
     if (!gateway || gateway.full) return refuse('503 Service Unavailable');
     sockets.handleUpgrade(q, socket, head, (ws) => {
       const wire: Wire = {
-        send: (text) => ws.send(text), ping: () => ws.ping(), cut: () => ws.terminate(),
+        send: (text) => ws.send(text), cut: () => ws.terminate(),
         // Two seconds to say goodbye properly.
         close: (code, why) => { ws.close(code, why); setTimeout(() => ws.terminate(), 2000).unref(); },
-        get buffered() { return ws.bufferedAmount; },
       };
-      const line = gateway!.open(wire, cookie(q));
+      const line = gateway!.open(wire, passOf(q));
       ws.on('message', (text, binary) => line.text(binary ? '' : text.toString()));
-      ws.on('pong', () => line.pong());
       ws.on('close', () => line.lost());
       ws.on('error', () => {}); // a close always follows
     });
@@ -169,7 +167,7 @@ export async function start({ Sockets, mock, wallets, port, data, site, lines, l
     log?.({ type: 'private-lines', state: hers.state });
     // Not even the world is handed on to her rules: what they know of anyone comes from the desk, one person at a time.
     if (wallets) {
-      const accounts = new Accounts(db, join(dirname(file), 'wallets.key'), `${file}.passes`), key = randomBytes(32).toString('base64url');
+      const accounts = accountsIn(db, join(dirname(file), 'wallets.key'), `${file}.passes`), key = randomBytes(32).toString('base64url');
       const idle = accounts.tidy(Date.now());
       if (saved && idle.length) { list.add(saved.world.id, idle); store.load(); } // (reading it does what is on the list)
       signedIn = new WalletTickets({ ...wallets, book: accounts, secrets, now: steady, utc: () => Date.now(), later: (f, ms) => setTimeout(f, ms).unref(),
@@ -215,60 +213,8 @@ export function erase({ mock, data, who }: { mock?: boolean; data: string; who: 
   } finally { db.close(); }
 }
 
-// ---------- signing in ----------
-
-const MOST = 16_384;                       // bytes: a smart wallet's signature can be long
-const COOKIE = 'gfi-pass';                 // no script can read it, and no other site can send it
-/** What may be asked, and with exactly which words. `?`: may be left out. */
-const ASKS: Record<string, string> = { '/pass': 'clear?', '/challenge': 'wallet for', '/sign-in': 'token signature', '/sign-out': 'wallet', '/forget': 'token signature', '/ticket': 'visitor?' };
-
-function fields(body: string, names: string): Record<string, unknown> | undefined {
-  try {
-    const m = JSON.parse(body || '{}'), all = names.split(' ').filter(Boolean);
-    if (!m || typeof m !== 'object' || Array.isArray(m)) return undefined;
-    if (Object.keys(m).some((k) => !all.includes(k) && !all.includes(k + '?'))) return undefined;
-    return all.every((k) => k.endsWith('?') || typeof m[k] === 'string') ? m : undefined;
-  } catch { return undefined; }
-}
-const cookie = (q: Request) => (q.headers.cookie ?? '').split(/; */).find((c) => c.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1) || undefined;
-
-type Answer = [code: number, body: object, cookie?: string];
-const CODES = { late: 410, unsure: 503, forged: 401, other: 409 } as const;
-/** `site`: this server's own address, as it was asked for: checked before. The third part is the cookie to set, '' to take it away. */
-async function answer(tickets: WalletTickets, gateway: Gateway, path: string, m: Record<string, unknown>, site: string, pass: string | undefined): Promise<Answer> {
-  if (path === '/pass') {
-    const wallet = pass === undefined ? undefined : tickets.wallet(pass); // back to the browser that holds it, and nobody else
-    if (m.clear !== undefined && m.clear !== true) return [400, {}];
-    if (wallet) return [200, { in: true, wallet }];
-    return m.clear && pass !== undefined ? [200, { in: false }, ''] : [200, { in: false }]; // (`clear`: one that is good for nothing goes)
-  }
-  if (path === '/ticket') {
-    if (m.visitor !== undefined && m.visitor !== true) return [400, {}];
-    const ticket = m.visitor ? await tickets.issue() : pass === undefined ? undefined : await tickets.issue(pass);
-    // (Whose it is, to the browser that holds the pass: another tab may have changed it since the page last asked.)
-    return ticket ? [200, m.visitor ? ticket : { ...ticket, wallet: tickets.wallet(pass!) }] : [401, { why: 'nobody' }];
-  }
-  if (path === '/sign-out') {
-    const expected = walletFrom(m.wallet);
-    if (!expected) return [400, {}];
-    if (!pass || tickets.wallet(pass) !== expected) return [409, { why: 'other' }];
-    tickets.signOut(pass);
-    return [200, {}]; // Never overwrite a newer cookie in a late response.
-  }
-  if (path === '/challenge') {
-    const wallet = walletFrom(m.wallet);
-    return wallet && (m.for === 'in' || m.for === 'forget') ? [200, tickets.challenge(wallet, m.for, site)] : [400, {}];
-  }
-  const token = String(m.token), signature = String(m.signature);
-  if (!/^0x([0-9a-f]{2}){64,6000}$/i.test(signature)) return [401, { why: 'forged' }];
-  if (path === '/sign-in') {
-    const got = await tickets.signIn(token, signature, site, pass);
-    return 'why' in got ? [CODES[got.why], got] : [200, { wallet: got.wallet }, got.pass];
-  }
-  const got = await tickets.forget(token, signature, site, (key) => gateway.erase(key), pass);
-  // Nothing about the cookie: another tab may have been given a new one meanwhile. The old one is worth nothing any more.
-  return got === true ? [200, {}] : [CODES[got.why], got];
-}
+const COOKIE = 'gfi-pass';                 // no script can read it, and no other site can send it. (Over plain http, so without `Secure`: this machine only)
+const passOf = (q: Request) => cookie(COOKIE, q.headers.cookie);
 
 /** The file a world is kept in, by its real name. */
 const kept = (data: string) => join(realpathSync(dirname(resolve(data))), basename(resolve(data)));

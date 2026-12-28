@@ -156,7 +156,7 @@ describe('a page and the world', { concurrency: 4 }, () => {
   for (const delay of [0, 100]) test(`out of sight in a doorway, ${delay} ms away, before the world lets him in or after: others see him stop`, async () => {
     for (const wait of [0, 50, 100, 150, 200, 250, 300, 500]) {
       const [s, a, b] = await crossing(delay); await go(s, wait); hide(a); await go(s, 1500); assert.equal(a.session.room, 'west'); assert.deepEqual(walks(b, a), [false, false], `${wait} ms in`);
-      const n = a.sent.length; await go(s, 10_000); assert.equal(a.sent.length, n, 'said once');
+      const said = () => a.sent.filter((m) => m.type !== 'pong').length, n = said(); await go(s, 10_000); assert.equal(said(), n, 'said once');
       a.hidden = false; await go(s, 400); const to = { x: a.at.x - 2, y: a.at.y }; a.walk(to); await go(s, 450); assert.equal(walks(b, a)[0], true, 'on again'); await go(s, 2000); same(a.session.pose, to); assert.deepEqual(walks(b, a), [false, false]); assert.equal(a.refusals.length, 0);
     }
   });

@@ -401,7 +401,12 @@
     <p><strong>Other employees see</strong> your character, where you walk and when you're busy. Never your wallet, or what you say to Doris.</p>
     <p>People in your room can see the bubbles you send. We don't keep them.</p>
     <p><strong>Visitors</strong> are forgotten when they leave.</p>
-    <p><strong>Kept separately:</strong> the employee you saved with your wallet (name, occupation, looks) is public and belongs to the website. Anything on the blockchain stays there.</p></div>
+    <p><strong>Kept separately:</strong> the employee you saved with your wallet (name, occupation, looks) is public and belongs to the website. Anything on the blockchain stays there.</p>
+    <p><strong>After "Forget me"</strong> one code stays, so an old copy can't bring you back. It says nothing about you or your wallet.</p>
+    <p><strong>Backups:</strong> we keep daily copies for 7 days. "Forget me" removes you from those at once. Our host, Cloudflare, keeps its own history for 30 days. You can't come back from that either.</p>
+    <p><strong>Your internet address:</strong> we use it for a short time, so one computer can't keep everybody out. We don't store it. Cloudflare sees it, as with any website.</p>
+    <p><strong>Our log</strong> notes connections and faults for 7 days, without names, wallets or addresses.</p>
+    <p><strong>During the trial,</strong> a second cookie remembers your invitation for 30 days.</p></div>
     <div><button type="button" class="bk-main" id="bk-keep-x" autofocus>Close</button><button type="button" id="bk-keep-f">Forget me</button></div></dialog>`);
   const forgetBox = make(`<dialog class="bk-leave" id="bk-forget" aria-labelledby="bk-forget-t"><b id="bk-forget-t">Forget me for good?</b>
     <p>Doris and the staff will no longer know you, and you'll be signed out. This can't be undone. Your CAPS, pension, shifts and saved employee don't change. Your wallet will ask for one gasless signature.</p>

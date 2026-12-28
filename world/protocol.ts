@@ -10,7 +10,7 @@
 // FromBrowser and FromServer, with the way in, the frames, and the visit on everything
 // that belongs to one.
 
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 
 export type Dir = 'S' | 'W' | 'E' | 'N' | 'SW' | 'NW' | 'SE' | 'NE';
 export type StaffId = 'bea' | 'len' | 'kit';
@@ -134,6 +134,8 @@ export type Opening =
   | { type: 'takeover'; challenge: string };
 
 export type FromBrowser = Opening | ClientMessage
+  /** The answer to `ping`, at once, wherever they are on the way in. */
+  | { type: 'pong'; n: number }
   /** The new secret is kept. Anything else sent after `session` says so too. */
   | { type: 'ready' }
   /** A frame was missed: one whole snapshot, please. */
@@ -169,6 +171,8 @@ export type FrameMessage =
 type OfVisit<T> = T extends unknown ? T & { visit: number } : never;
 type NoVisit = 'welcome' | 'placed' | 'taken' | 'replaced' | 'gone' | 'stale';
 export type FromServer =
+  /** Is anybody there? `n` is another number each time, that nobody can guess. The answer says too that everything before it has arrived. */
+  | { type: 'ping'; n: number }
   /** You're in. Keep this secret for this tab only: the one before stops working.
    * `fresh`: a new start, and no tab is known to have heard of it yet. Said again if the answer was
    * lost; never of a place that is only gone back to, or taken over from another tab. */

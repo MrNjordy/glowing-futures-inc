@@ -37,7 +37,7 @@ describe('held up', { concurrency: 4 }, () => {
   test('but no further than he could have walked, and never into a new stay', async () => {
     const [s, a] = await street(['alice']); const was = { ...a.at }; a.wire.quiet = true; await until(s, () => a.session.phase === 'down'); a.at = { x: 2, y: 2 }; await until(s, () => a.session.phase === 'here'); await go(s, 1000); same(a.at, was); same(a.session.pose, was);
     // Gone for good: he starts again in the Lobby, wherever his screen has him.
-    a.walk({ x: 12, y: 7 }); await go(s, 2000); a.down = true; a.wire.quiet = true; await go(s, 22_000); a.down = false; await until(s, () => a.session.phase === 'here', 20_000); await go(s, 500); same(a.at, { x: 10, y: 9.1 }); assert.equal(a.news, false); assert.equal(a.told.length, 1);
+    a.walk({ x: 12, y: 7 }); await go(s, 2000); a.down = true; a.wire.quiet = true; await go(s, 26_000); a.down = false; await until(s, () => a.session.phase === 'here', 20_000); await go(s, 500); same(a.at, { x: 10, y: 9.1 }); assert.equal(a.news, false); assert.equal(a.told.length, 1);
   });
 
   test('through a door while the line holds everything up', async () => {

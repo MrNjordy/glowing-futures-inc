@@ -13,6 +13,8 @@ export interface Tickets {
   redeem(ticket: string): Identity | undefined;
   /** Whether the browser with this pass may still go on as them, with a secret from before. Left out: always. */
   still?(who: Identity, pass?: string): boolean;
+  /** Whether that pass is somebody's now. Left out: nobody signs in here. */
+  known?(pass: string): boolean;
 }
 /** Unguessable names, and what is kept of them. Handed in, so nothing here needs Node. */
 export type Secrets = { make(): string; hash(secret: string): string };

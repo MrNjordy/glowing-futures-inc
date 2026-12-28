@@ -13,8 +13,9 @@ import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { load, out } from './harness-more.mjs';
 import { route } from './route.mjs';
+import { WebSocket } from './sockets.mjs';
 
-const major = +process.versions.node.split('.')[0], { WebSocket } = createRequire(new URL('../package.json', import.meta.url))('ws');
+const major = +process.versions.node.split('.')[0];
 const { Picture, PROTOCOL, CLOSED } = await import('./lines.mjs'), run = fileURLToPath(new URL('../run.mjs', import.meta.url));
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), dirs = [], servers = new Set();
 const folder = () => { const d = mkdtempSync(join(tmpdir(), 'world-net-')); dirs.push(d); return d; };

@@ -145,9 +145,39 @@ test('limits: each closes that connection and leaves the other alone', () => {
 });
 
 test('a slow browser: frames wait, one whole one catches it up, and it is cut if it never does', () => {
-  const h = hall(), a = h.tab('alice').in(), b = h.tab('bob').in(); a.buffered = LIMITS.skip + 1; const n = a.heard.filter((m) => /snapshot|delta/.test(m.type)).length; b.walk(12, 9); b.ask({ type: 'travel', to: 'mine' }); const back = b.ask.bind(b); h.run(2500); back({ type: 'travel', to: 'lobby' }); h.run(400);
-  assert.equal(a.heard.filter((m) => /snapshot|delta/.test(m.type)).length, n); a.buffered = 0; h.run(200); assert.equal(a.heard.filter((m) => /snapshot|delta/.test(m.type))[n].type, 'snapshot'); h.run(200); a.matches(); assert.equal(humans(a).length, 2);
-  a.buffered = LIMITS.full + 1; h.pass(); assert.equal(a.closed, 'cut'); h.run(15_200); b.matches(); assert.equal(humans(b).length, 1);
+  // It says it's there, but what it answers shows how little of what it was sent has got there. (Small limits, so that it takes no crowd.)
+  const { skip, full, probe } = LIMITS; Object.assign(LIMITS, { skip: 8000, full: 20_000, probe: 1000 });
+  try {
+    const h = hall(), a = h.tab('alice').in(), b = h.tab('bob').in(), frames = () => a.heard.filter((m) => /snapshot|delta/.test(m.type)), alive = () => a.raw({ type: 'resync', visit: a.visit + 1 });
+    a.answers = false; const from = a.bytes, step = (n) => { for (let i = 0; i < n; i++) { b.move(b.x + (i % 2 ? -0.3 : 0.3), b.y, true); h.run(200); if (i % 20 === 0) alive(); } };
+    step(200); const n = frames().length, sent = a.bytes; step(20); assert.equal(frames().length, n, 'nothing more is piled up'); assert.ok(sent - from > 8000 && sent - from < 11_000, `${sent - from}`); assert.equal(a.closed, undefined);
+    b.move(b.x, b.y); b.ask({ type: 'travel', to: 'mine' }); h.run(2500); b.ask({ type: 'travel', to: 'lobby' }); h.run(400); assert.equal(frames().length, n);
+    a.pong(); h.run(200); assert.equal(frames()[n].type, 'snapshot'); h.run(200); a.answers = true; a.pong(); a.matches(); assert.equal(humans(a).length, 2);
+    // Everything else that is said goes on, up to a point.
+    a.answers = false; for (let i = 0; !a.closed; i++) { assert.ok(i < 2000, 'never cut'); a.post({ type: 'travel', to: 'nowhere' }); h.run(100); } assert.equal(a.closed, 'cut'); assert.ok(a.bytes > 20_000); h.run(15_200); b.matches(); assert.equal(humans(b).length, 1);
+  } finally { Object.assign(LIMITS, { skip, full, probe }); }
+});
+
+test('a page that says more has arrived than has: it can\'t know what to say, and little is ever kept for it', () => {
+  // It takes nothing from the third ping on, and tries what it knows: the same again, the next ones, numbers of its own.
+  for (const lie of [(all) => all.at(-1), (all) => all[0], (all) => all.at(-1) + 1, (all) => 2 * all.at(-1) - all.at(-2), () => 4, () => 2 ** 48 + 5]) {
+    const h = hall(), a = h.tab('alice').in(), known = []; a.answers = false; const take = () => { known.push(...a.late); a.pong(); }; while (known.length < 3) { h.run(5000); take(); } assert.equal(a.closed, undefined); assert.equal(new Set(known).size, known.length);
+    assert.ok(known.every((n) => Number.isSafeInteger(n) && n > 2 ** 40), 'nothing one could count up to'); h.run(5000); a.raw({ type: 'pong', n: lie(known) }); assert.equal(a.closed, CLOSED.invalid, String(lie));
+  }
+  // And one that says it is there all the time, but not that anything arrived, is cut as before.
+  const { full, probe } = LIMITS; Object.assign(LIMITS, { full: 20_000, probe: 1000 }); try { const h = hall(), a = h.tab('alice').in(); a.answers = false; for (let i = 0; !a.closed; i++) { assert.ok(i < 3000, 'never cut'); a.post({ type: 'travel', to: 'nowhere' }); h.run(100); } assert.equal(a.closed, 'cut'); assert.ok(a.bytes < 22_000, `${a.bytes}`); } finally { Object.assign(LIMITS, { full, probe }); }
+  // An answer counts for what was sent up to that question, and not for what came after: always the oldest, one of three, and it falls behind.
+  Object.assign(LIMITS, { full: 20_000, probe: 1000 }); try { const h = hall(), a = h.tab('alice').in(); a.answers = false; for (let i = 0, at = a.pings; !a.closed; i++) { assert.ok(i < 5000, 'never cut'); a.post({ type: 'travel', to: 'nowhere' }); h.run(100); if (!a.closed && a.pings >= at + 3) { at = a.pings; a.raw({ type: 'pong', n: a.late.shift() }); } } assert.equal(a.closed, 'cut'); assert.ok(a.bytes > 24_000 && a.bytes < 36_000, `${a.bytes}`); } finally { Object.assign(LIMITS, { full, probe }); }
+});
+
+test('a fast line is never taken for a slow one, however much is said; an answer to nothing asked closes it', () => {
+  const h = hall(), a = h.tab('alice').in(), all = Array.from({ length: 13 }, () => h.tab().in());
+  for (let i = 0; i < 1000; i++) { all.forEach((b) => b.move(b.x + (i % 8 < 4 ? -0.2 : 0.2), b.y, true)); h.run(100); }
+  assert.equal(a.closed, undefined); h.run(200); a.matches(); assert.ok(a.bytes > LIMITS.full, `enough to tell: ${a.bytes}`); assert.ok(a.pings > 100 / 5, `asked more often when more is said: ${a.pings}`);
+  a.raw({ type: 'pong', n: 1 }); assert.equal(a.closed, CLOSED.invalid);
+  for (const n of [0, -1, 1.5, '1', null]) assert.equal(read(JSON.stringify({ type: 'pong', n })), undefined);
+  // Before he has said who he is, and in the line for a place, he is asked too: it is no way in.
+  const q = h.tab().connect(); q.answers = true; h.run(4900); assert.equal(q.closed, undefined); h.run(200); assert.equal(q.closed, CLOSED.waited);
 });
 
 test('resync: one whole frame, looks and all, and no words from before', () => {

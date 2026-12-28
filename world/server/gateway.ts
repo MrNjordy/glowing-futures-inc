@@ -9,19 +9,18 @@ import { read, write } from './wire';
 
 export interface Wire {
   send(text: string): void;
-  ping(): void;
   /** Say why, then close. */
   close(code: number, why: string): void;
   /** Gone without a word: nobody is listening. */
   cut(): void;
-  /** Bytes sent and not yet taken. */
-  readonly buffered: number;
 }
 /** What the server tells about a connection, the moment it happens. */
-export interface Connection { text(data: string): void; pong(): void; lost(): void }
+export interface Connection { text(data: string): void; lost(): void }
 
 export const LIMITS = {
   connections: 48,                  // one for each place, and as many again twice over: second tabs, and lines that are gone but not yet known to be
+  signed: 16,                       // of those, kept for browsers that are signed in. And from one internet address, where it is known:
+  each: { lines: 8, people: 4 },    // so many lines, dead ones included, and so many employees with a place or in the queue
   places: 16,                       // employees here or on their way in, the ones who lost their line included
   asking: 4,                        // tabs of one employee with "Continue here" on them: past that, the oldest line is closed. (Its page keeps the question)
   queue: 64,                        // waiting for a place. Their lines are counted apart from everybody else's
@@ -30,10 +29,11 @@ export const LIMITS = {
   hello: 5_000,                     // ms to say who you are
   challenge: 60_000,                // ms to choose "Continue here"
   ping: 5_000, silent: 10_000,      // ms between pings, and without a word before a line counts as lost
+  probe: 16 * 1024,                 // or a ping after so many bytes, to know how far behind a line is
   rate: 20, burst: 40,              // messages a second, and saved up
   message: 2048,                    // bytes in one of them. (Whatever carries the line may allow more, or stop sooner)
   waiting: 40,                      // messages one connection may have waiting for a pass
-  skip: 64 * 1024, full: 256 * 1024, // bytes unsent: frames wait, then the line is cut
+  skip: 64 * 1024, full: 256 * 1024, // bytes sent and not known to have arrived: frames wait, then the line is cut
 };
 const ERASING = 30;                 // passes to wait for somebody to be erased
 const EVERY = 2;                    // a frame every other pass
@@ -70,16 +70,25 @@ type Seat = {
   unproven?: boolean;
   /** When there was last a sign of anybody at it. Losing the line and finding it isn't one. */
   activeAt: number;
+  /** Where they were last seen to come from. */
+  from?: From;
 };
+/** The networks a line comes from, the nearest first, as names that mean nothing (limits.ts). Each wider one may have twice as much. */
+export type From = readonly string[];
 type Shown = { visit: number; rev: number; whole: boolean; actors: Map<string, string> };
 type Line = {
   n: number; conn: string; wire: Wire;
   state: 'new' | 'coming' | 'asked' | 'waiting' | 'in' | 'closed';
   heardAt: number; pingedAt: number; until: number;
+  /** Characters sent, how many of them are known to have arrived, and how many were sent by each ping still unanswered.
+   * Nothing a server can carry a line with says this everywhere, so the page's own answers do: each ping has a number nobody can guess,
+   * so whoever says it has received that ping, and with it all that was sent before. */
+  sent: number; arrived: number; pings: { n: number; sent: number }[];
   tokens: number; filledAt: number; waiting: number;
   who?: Identity;
   /** What this browser was signed in with as the line was opened. */
   pass?: string;
+  from?: From;
   /** On their way to a new place, rather than back to one. */
   joining?: boolean;
   /** The secret they came with, hashed. None: they came with a ticket. */
@@ -94,6 +103,8 @@ const seatOf = (who: Identity) => (who.permanent ? 'p:' : 's:') + who.key;
 /** As the browser says they look, unless their wallet keeps it. */
 const dressed = (who: Identity, look: unknown): Identity => (who.kept ? who : { ...who, look: { ...who.look, ...safeLook(look) } });
 const round = (n: number) => Math.round(n * 1000) / 1000;
+/** A whole number out of a secret, as hard to guess as eight characters of it. */
+const number = (secret: string) => [...secret.slice(0, 8)].reduce((n, c) => n * 64 + (c.charCodeAt(0) % 64), 1);
 /** Whether a text takes more bytes than that, as it is sent (UTF-8). A very long one isn't gone through. */
 function longer(text: string, most: number) {
   let bytes = text.length;
@@ -101,6 +112,8 @@ function longer(text: string, most: number) {
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); if (c > 0x7f) bytes += c > 0x7ff && (c < 0xd800 || c > 0xdfff) ? 2 : 1; } // (four for a pair of halves)
   return bytes > most;
 }
+
+const many = (from: From, all: readonly { from?: From }[], most: number) => from.some((net, i) => all.filter((x) => x.from?.includes(net)).length >= most * 2 ** i);
 
 export class Gateway {
   #lines = new Map<string, Line>();
@@ -119,17 +132,34 @@ export class Gateway {
   #erasing: { key: string; passes: number; done: (sure: boolean) => void }[] = [];
   constructor(private world: World, private o: Options) {}
 
-  get full() { return this.#stopped || this.#lines.size - this.#queue.all.filter((w) => w.line).length >= LIMITS.connections; }
+  /** How many there are, for whoever looks after it. */
+  get count() { return { lines: this.#lines.size, people: this.#seats.size, waiting: this.#queue.size }; }
+  /** Whether anything here still needs time to go by: somebody on a line, a place or a spot kept for them, or being erased. */
+  get busy() { return !this.#stopped && (this.#lines.size > 0 || this.#seats.size > 0 || this.#coming.size > 0 || this.#queue.size > 0 || this.#erasing.length > 0); }
+  get full() { return this.refuses(); }
+  /** Whether there is no room for another line, from there and signed in like that. */
+  refuses(from?: From, pass?: string) {
+    const n = this.#lines.size - this.#queue.all.filter((w) => w.line).length;
+    if (this.#stopped || n >= LIMITS.connections) return true;
+    if (!from) return false;
+    if (n >= LIMITS.connections - LIMITS.signed && !(pass !== undefined && this.o.tickets.known?.(pass))) return true;
+    return many(from, [...this.#lines.values()], LIMITS.each.lines);
+  }
+  /** Whether as many employees as may come from there are here, or wait for a place. He himself doesn't count. */
+  #crowded({ from }: Line, id: string) {
+    if (!from) return false;
+    const all = new Map<string, { from?: From }>([...this.#queue.all.map((w) => [w.id, { from: w.from }] as const), ...this.#joining.map((l) => [seatOf(l.who!), l] as const), ...this.#seats]);
+    return !all.has(id) && many(from, [...all.values()], LIMITS.each.people);
+  }
 
-  /** A new connection. Check `full` first. `pass`: what its browser is signed in with. */
-  open(wire: Wire, pass?: string): Connection {
+  /** A new connection. Ask `refuses` first. `pass`: what its browser is signed in with. */
+  open(wire: Wire, pass?: string, from?: From): Connection {
     const now = this.o.now(), n = ++this.#n;
-    const line: Line = { n, conn: 'c' + n, wire, pass, state: 'new', heardAt: now, pingedAt: now, until: now + LIMITS.hello, tokens: LIMITS.burst, filledAt: now, waiting: 0 };
+    const line: Line = { n, conn: 'c' + n, wire, pass, from, state: 'new', heardAt: now, pingedAt: now, sent: 0, arrived: 0, pings: [], until: now + LIMITS.hello, tokens: LIMITS.burst, filledAt: now, waiting: 0 };
     if (this.full) { line.state = 'closed'; wire.close(CLOSED.full, 'full'); }
     else { this.#lines.set(line.conn, line); this.o.log?.({ type: 'opened', n }); }
     return {
       text: (data) => { if (line.state !== 'closed') this.#text(line, data, this.o.now()); },
-      pong: () => { line.heardAt = this.o.now(); },
       lost: () => { if (line.state !== 'closed') { this.o.log?.({ type: 'lost', n }); this.#end(line, this.o.now()); } },
     };
   }
@@ -171,7 +201,7 @@ export class Gateway {
     if (++this.#passes % EVERY === 0) for (const line of this.#lines.values()) if (line.state === 'in') this.#show(line, frame);
     for (const line of [...this.#lines.values()]) {
       line.waiting = 0;
-      if (line.wire.buffered > LIMITS.full) { this.o.log?.({ type: 'too-slow', n: line.n }); line.wire.cut(); this.#end(line, now); }
+      if (line.sent - line.arrived > LIMITS.full) { this.o.log?.({ type: 'too-slow', n: line.n }); line.wire.cut(); this.#end(line, now); }
     }
     // A place nobody has any more can't be come back to.
     for (const [id, seat] of this.#seats) if (!seat.coming && this.world.occupation(seat.who.key, seat.who.permanent) !== seat.occupation) this.#seats.delete(id);
@@ -236,6 +266,7 @@ export class Gateway {
       if (!who || !this.#still(line, who)) return this.#refuse(line, now); // (not on another browser's line)
       line.who = dressed(who, m.look);
       const id = seatOf(who), room = this.#room(id);
+      if (this.#crowded(line, id)) return this.#close(line, 'full', now);
       if (m.queue && (!room || m.queue === 'always')) return this.#line(line, id, now);
       if (!room) return this.#close(line, 'full', now);
       const before = this.#queue.of(id); // they were waiting in another tab
@@ -282,6 +313,7 @@ export class Gateway {
     if (!before && this.#queue.size >= LIMITS.queue) return this.#close(line, 'full', now);
     if (before?.line) { const old = before.line; before.line = undefined; this.#say(old, { type: 'replaced', holder: '' }); this.#close(old, 'replaced', now); }
     const w = before ?? this.#queue.add({ id, who: line.who!, secret });
+    w.from = line.from;
     w.secret = secret; w.hold = undefined;
     this.#wait(line, w);
     this.#say(line, { type: 'waiting', wait });
@@ -365,6 +397,7 @@ export class Gateway {
       seat.secret = this.o.secrets.hash(next);
       seat.before = mover.proof; // good again if this connection goes before the new one is known to have arrived
       seat.claim = mover.claim;
+      seat.from = mover.from;
       seat.holder = up ? mover : undefined;
       if (!up) return true;
       mover.state = 'in';
@@ -414,6 +447,7 @@ export class Gateway {
     line.waiting++;
     const got = read(data);
     if (!got) return this.#close(line, 'invalid', now);
+    if ('message' in got && got.message.type === 'pong') return this.#pong(line, got.message.n, now);
     if ('version' in got) return line.state === 'new' ? this.#version(line, now) : this.#close(line, 'invalid', now);
     if ('message' in got && (got.message.type === 'hello' || got.message.type === 'takeover')) return this.#open(line, got.message, now);
     if (line.state === 'waiting' && 'message' in got) return this.#fromLine(line, got.message, now);
@@ -436,10 +470,22 @@ export class Gateway {
     line.heardAt = Math.min(line.heardAt, now);
     if (now >= line.until) return this.#close(line, 'waited', now);
     if (now - line.heardAt >= LIMITS.silent) { this.o.log?.({ type: 'silent', n: line.n }); line.wire.cut(); return this.#end(line, now); }
-    if (now - line.pingedAt >= LIMITS.ping) { line.pingedAt = now; line.wire.ping(); }
+    const last = line.pings[line.pings.length - 1];
+    if (now - line.pingedAt >= LIMITS.ping || line.sent - (last?.sent ?? line.arrived) >= LIMITS.probe) {
+      line.pingedAt = now;
+      const n = number(this.o.secrets.hash(this.o.secrets.make()));
+      line.pings.push({ n, sent: line.sent }); // (first: the answer may be there before the next line)
+      this.#say(line, { type: 'ping', n });
+    }
+  }
+  /** It says nothing about anybody being at that page, or about what was sent after it: only that this much got there. */
+  #pong(line: Line, n: number, now: number) {
+    const at = line.pings.findIndex((p) => p.n === n);
+    if (at < 0) return this.#close(line, 'invalid', now); // (made up, or said twice)
+    line.arrived = line.pings.splice(0, at + 1)[at].sent;
   }
 
-  #say(line: Line, message: FromServer) { line.wire.send(JSON.stringify(message)); }
+  #say(line: Line, message: FromServer) { const text = JSON.stringify(message); line.sent += text.length; line.wire.send(text); }
 
   #close(line: Line, why: keyof typeof CLOSED, now = this.o.now()) {
     if (line.state === 'closed') return;
@@ -472,11 +518,11 @@ export class Gateway {
 
   /** What this room looks like now, whole or as what changed since the last one sent. */
   #show(line: Line, frame: (room: string) => ReturnType<World['frame']>) {
-    const { shown, wire } = line, at = this.world.where(line.conn);
+    const { shown } = line, at = this.world.where(line.conn);
     // Already elsewhere, or the world has just been lost: what follows says so.
     if (!shown || !at || at.visit !== shown.visit) return;
     // Behind: rather than queue up the past, wait, then show it whole.
-    if (wire.buffered > LIMITS.skip) { shown.whole = true; return; }
+    if (line.sent - line.arrived > LIMITS.skip) { shown.whole = true; return; }
     const now = frame(at.room);
     if (!now) return;
     const base = shown.rev, actors = new Map<string, string>(), all: FrameActor[] = [], changed: ActorChange[] = [];
