@@ -289,6 +289,8 @@ For a private trial at an address of its own. **Nothing of it is online until so
   has their own. **The numbers are for the plan at US$5 a month, which has to be on first:** on the free one Cloudflare stops everything long before them. All reached every day: about US$5 a month more.
   Requests to the address are only told, as anybody can send those, and writing them down doesn't count towards closing either: past 10 million a month, the website's included, a further million is US$0.30. The rate rule (below) slows whoever does it.
 - **If the storage itself stops,** somebody hears of it once a day, also when that can't be written down. It tries again by itself.
+- **Nothing is put into its pages on the way** (`no-transform`, in `worker.ts` and `door.ts`): Cloudflare would add its visitor counter, which is on for the whole domain and which "What we keep" doesn't
+  mention. Cloudflare then doesn't pack them either, so the server does. Plain files need neither.
 - **Who is signed in** is asked of the storage once, then remembered until anything at all is written (`Signed` in `beside.ts`). Asked every second it would use up the day's rows.
 - **The log** is what the server itself says: no names, wallets, addresses or codes, and no line for each request. Cloudflare keeps it 7 days at most.
 - **The website by itself:** `website/_routes.json` lets its worker run only for the six addresses it knows. Everything else is plain files, free and there without it. With "Fail open" set

@@ -25,6 +25,16 @@ async function count(env: Env) {
   try { if (await recordsOf(env).spend({ worker: n })) closed = dayOf(told); } catch { came += n; }
 }
 
+/** A page to which nothing is added on its way. Otherwise Cloudflare puts its visitor counter in, of which "What we keep" says nothing.
+ * Told that, it doesn't pack the page either, so that is done here: the front page is four times as long without. */
+function asItIs(q: Request, got: Response): Response {
+  const page = new Response(got.body, got), takes = (q.cf?.clientAcceptEncoding as string | undefined) ?? q.headers.get('accept-encoding') ?? '';
+  page.headers.set('cache-control', [got.headers.get('cache-control'), 'no-transform'].filter(Boolean).join(', '));
+  page.headers.append('vary', 'accept-encoding');
+  if (got.body && /\bgzip\b/.test(takes)) { page.headers.set('content-encoding', 'gzip'); page.headers.delete('content-length'); }
+  return page;
+}
+
 export default {
   async fetch(q: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(q.url), path = url.pathname, origin = q.headers.get('origin');
@@ -49,7 +59,7 @@ export default {
     }
     const got = await site.fetch(q, env, ctx);
     if (!got.headers.get('content-type')?.startsWith('text/html')) return got;
-    const page = new Response(got.body, got);
+    const page = asItIs(q, got);
     page.headers.set('x-robots-tag', 'noindex, nofollow');
     page.headers.set('content-security-policy', "frame-ancestors 'self'"); // (the game is in a frame of the site's own)
     return page;

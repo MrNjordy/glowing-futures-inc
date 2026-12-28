@@ -2,8 +2,12 @@
 // In the simulator (cloud.mjs), with made-up wallets and a pretend chain (signer.mjs).
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import https from 'node:https';
+import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { bundle, Cloud, CODE, DOOR, Guest, SITE, sleep, until } from './cloud.mjs';
+import { gunzipSync } from 'node:zlib';
+import { bundle, Cloud, CODE, DOOR, Guest, HOST, root, SITE, sleep, until } from './cloud.mjs';
 import { CLOSED, PROTOCOL } from './lines.mjs';
 import { outside, wallet } from './signer.mjs';
 
@@ -28,6 +32,15 @@ describe('the door and the limits', { concurrency: 5 }, () => {
     // What lies open costs no request and shows nothing: plain files the live site has as well.
     for (const path of ['/assets/logo.webp', '/favicon.png', '/bunker-entrance.js']) assert.equal((await c.ask(path, { headers: none })).code, 200, path);
     await c.restart((x) => { x.vars = { INVITES: '[]' }; }); assert.equal((await g.get('/')).code, 403); assert.equal((await g.open()).status, 401); for (const INVITES of ['', 'nonsense', '{}', JSON.stringify([CODE])]) { await c.restart((x) => { x.vars = { INVITES }; }); assert.equal((await g.get('/')).code, 403, INVITES); } assert.ok(!c.text.includes(CODE));
+  });
+
+  test('nothing may be put into a page on its way (Cloudflare would add its visitor counter), and it is packed all the same', async () => {
+    const c = await start(), file = readFileSync(join(root, 'website/index.html')), raw = (path, headers) => new Promise((ok, no) => https.get({ host: '127.0.0.1', port: c.port, path, rejectUnauthorized: false, headers: { host: HOST, ...headers } }, (r) => { const b = []; r.on('data', (d) => b.push(d)).on('end', () => ok({ headers: r.headers, body: Buffer.concat(b) })); }).on('error', no)), cookie = `${DOOR}=${CODE}`;
+    for (const [path, headers] of [['/', {}], ['/invite', {}], ['/', { cookie }], ['/bunker/', { cookie }], ['/bulletin', { cookie }], ['/bonds', { cookie }]]) for (const packed of [{}, { 'accept-encoding': 'gzip, deflate, br' }]) assert.match((await raw(path, { ...headers, ...packed })).headers['cache-control'], /(^|, )no-transform$/, path);
+    const plainly = await raw('/', { cookie }), packed = await raw('/', { cookie, 'accept-encoding': 'gzip, deflate, br' }); assert.equal(plainly.headers['content-encoding'], undefined); assert.ok(plainly.body.equals(file));
+    assert.equal(packed.headers['content-encoding'], 'gzip'); assert.ok(gunzipSync(packed.body).equals(file)); assert.ok(packed.body.length < file.length / 3, `${packed.body.length} of ${file.length}`);
+    // One the browser has already: nothing comes again.
+    const again = await raw('/', { cookie, 'accept-encoding': 'gzip', 'if-none-match': packed.headers.etag }); assert.equal(again.body.length, 0);
   });
 
   test('an invitation taken back while they are in: out with the new secrets, by no way back in; whoever is still invited goes on', async () => {

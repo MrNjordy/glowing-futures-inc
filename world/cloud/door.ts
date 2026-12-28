@@ -26,11 +26,12 @@ export async function knock(q: Request, env: Env): Promise<Response> {
   return say(200, {}, { 'set-cookie': `${DOOR}=${code}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${LASTS}` });
 }
 
-/** The door itself. `tries`: a link was followed, so the page hands in what came with it. */
+/** The door itself. `tries`: a link was followed, so the page hands in what came with it. (`no-transform`: nothing of Cloudflare's is put
+ * in, least of all where a link is opened.) */
 export function door(tries: boolean): Response {
   const nonce = randomBytes(16).toString('base64url');
   return new Response(PAGE.replace('<!--try-->', tries ? `<script nonce="${nonce}">${TRY}</script>` : '').replace('<style>', `<style nonce="${nonce}">`), { status: tries ? 200 : 403, headers: {
-    'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
+    'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store, no-transform', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
     'content-security-policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` } });
 }
 // (Out of the address bar at once: a link that is shown around lets somebody else in.)
