@@ -13,7 +13,7 @@ declare global {
     SITES: string[];
     /** Which world. Another name would be another, empty one: it isn't changed. */
     NAME: string;
-    /** The chain's public address, for when the private ones (below) don't answer. */
+    /** The chain's public address, for smart wallets when the private ones (below) don't answer. */
     RPC_PUBLIC: string;
     /** How much of each a day (usage.ts). */
     DAILY: import('./usage').Spent;

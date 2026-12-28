@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const dir = mkdtempSync(join(tmpdir(), 'world-worker-')), file = join(dir, 'worker.mjs');
-writeFileSync(file, readFileSync(fileURLToPath(new URL('../../website/_worker.js', import.meta.url)), 'utf8') + '\nexport { signedBy, keccak };\n');
-export const { signedBy, keccak } = await import(pathToFileURL(file)); rmSync(dir, { recursive: true, force: true });
+writeFileSync(file, readFileSync(fileURLToPath(new URL('../../website/_worker.js', import.meta.url)), 'utf8') + '\nexport { signedBy, keccak, signerOf };\n');
+export const { signedBy, keccak, signerOf } = await import(pathToFileURL(file)); rmSync(dir, { recursive: true, force: true });
 
 const P = 2n ** 256n - 2n ** 32n - 977n, N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 const G = [0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n, 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n];
@@ -19,12 +19,19 @@ const times = (k, p) => { let r; for (; k; k >>= 1n, p = add(p, p)) if (k & 1n) 
 const hex = (n) => n.toString(16).padStart(64, '0'), bytes = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
 const address = ([x, y]) => '0x' + keccak(bytes(hex(x) + hex(y))).slice(24);
 export const digest = (text) => { const b = new TextEncoder().encode(text); return keccak(new TextEncoder().encode('\x19Ethereum Signed Message:\n' + b.length + text)); };
-const recover = (hash, v, r, s) => { if ((v !== 27n && v !== 28n) || !r || !s || r >= N || s >= N) return undefined; const a = mod(r * r * r + 7n); let y = pow(a, (P + 1n) / 4n, P); if (mod(y * y) !== a) return undefined; if ((y & 1n) !== v - 27n) y = P - y; const i = inv(r, N), q = add(times(mod(-BigInt('0x' + hash) * i, N), G), times(mod(s * i, N), [r, y])); return q && address(q); };
+/** Who signed: written apart from the website's own, so that the two can be compared. */
+export const recover = (hash, v, r, s) => { if ((v !== 27n && v !== 28n) || !r || !s || r >= N || s >= N) return undefined; const a = mod(r * r * r + 7n); let y = pow(a, (P + 1n) / 4n, P); if (mod(y * y) !== a) return undefined; if ((y & 1n) !== v - 27n) y = P - y; const i = inv(r, N), q = add(times(mod(-BigInt('0x' + hash) * i, N), G), times(mod(s * i, N), [r, y])); return q && address(q); };
 
 /** `sign` gives what a wallet gives. */
 export function wallet() {
   const key = mod(BigInt('0x' + randomBytes(32).toString('hex')), N - 1n) + 1n;
   return { address: address(times(key, G)), sign: (text) => { const z = BigInt('0x' + digest(text)), k = mod(BigInt('0x' + randomBytes(32).toString('hex')), N - 1n) + 1n, R = times(k, G), r = mod(R[0], N); let s = mod(inv(k, N) * (z + r * key), N), odd = R[1] & 1n; if (s > N / 2n) { s = N - s; odd ^= 1n; } return '0x' + hex(r) + hex(s) + (27n + odd).toString(16); } };
+}
+
+/** A smart wallet on that chain: its contract says yes to what it signed. Only for these is the chain asked at all. */
+export function smart(chain) {
+  const address = '0x' + randomBytes(20).toString('hex'), texts = new Set(); chain.smart.set(address, texts);
+  return { address, sign: (text) => { texts.add(digest(text)); return '0x' + '12'.repeat(200); } };
 }
 
 /** A chain and a website, as far as signing in needs them. `smart`: contracts that say yes to some texts. `employees`: looks by wallet. */
@@ -36,8 +43,7 @@ export async function outside() {
     const say = (j) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(j)); };
     if (q.method === 'GET') { const w = new URL(q.url, 'http://x').searchParams.get('wallet'); say({ employee: o.employees.get(w) ?? null, now: Date.now() }); return; }
     const { method, params: [{ to, data }] } = JSON.parse(body); o.asked.push(method); let result = '0x';
-    if (BigInt(to) === 1n) { const [hash, v, rr, s] = data.slice(2).match(/.{64}/g), who = recover(hash, BigInt('0x' + v), BigInt('0x' + rr), BigInt('0x' + s)); if (who) result = '0x' + who.slice(2).padStart(64, '0'); }
-    else if (o.smart.get(to)?.has(data.slice(10, 74))) result = '0x1626ba7e'.padEnd(66, '0');
+    if (o.smart.get(to)?.has(data.slice(10, 74))) result = '0x1626ba7e'.padEnd(66, '0');
     say({ jsonrpc: '2.0', id: 1, result });
   }); });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));

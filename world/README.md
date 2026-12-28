@@ -205,7 +205,7 @@ saved employees it reads. Both are only ever read from: what the local page save
 
 - **Asks, all `POST`, from its own page only:** `/challenge { wallet, for: 'in' | 'forget' }` gives a text and a token, `/sign-in` and `/forget`
   take `{ token, signature }`, `/pass` says who is signed in, `/sign-out { wallet }` ends it only for the wallet shown, `/ticket` gives a ticket to whoever has a pass and
-  `/ticket { visitor: true }` one for a visit. Refused: `forged` 401, `nobody` 401, `late` 410, `unsure` 503 (the chain didn't answer: never a yes), `other` 409
+  `/ticket { visitor: true }` one for a visit. Refused: `forged` 401, `nobody` 401, `late` 410, `unsure` 503 (a smart wallet and the chain didn't answer: never a yes), `other` 409
   (to be forgotten is only for whoever this browser is signed in as, not for another wallet that happens to be connected).
 - **The text** is the standard one (EIP-4361): this site, this wallet, what it is for, chain 4663, good for 10 minutes. The server keeps nothing
   when it is asked for one: the token is sealed with a key made at each start. Only a signature that was right is written down, so it
@@ -304,7 +304,7 @@ changed invitation counts from the moment the secrets are up. Use the command `s
 on the version last sent up, not on the one that runs, so it would bring back the one you went back from.
 
 **The secrets:** `WALLETS_KEY`, `KEEPER`, `INVITES` and `LINES` come from the keeper's tool. By hand, with `npx wrangler secret put <name>`: `ALERTS` (a Discord webhook), `RPC_URL` and `RPC_URL_2` (as the website
-has; while they are missing or have no allowance left, signatures are checked at the chain's public address, `RPC_PUBLIC` in `wrangler.jsonc`), and if wanted `ACCOUNT` and `USAGE_TOKEN` (a token that may only read the account's analytics), so that the website's share is counted as well.
+has; only for smart wallets, an ordinary wallet's signature is asked of nobody; without them the chain's public address is tried, `RPC_PUBLIC` in `wrangler.jsonc`, which often turns servers away), and if wanted `ACCOUNT` and `USAGE_TOKEN` (a token that may only read the account's analytics), so that the website's share is counted as well.
 
 **The rate rule** (one is free; it can only look at the path): `/world /ticket /challenge /sign-in /sign-out /forget /pass /door /invite /keeper`, which the website itself doesn't have. 40 in 10 seconds from
 one address, then blocked for 10.
@@ -426,7 +426,7 @@ pair of pages with nothing beside it, and what the server's passes cost.
 of it without a browser, also when a sign-in ends while a line is open. `private-pages.test.mjs` is all of it in real pages, in the website, with a clock that is put on and a pretend wallet that sends nothing
 (`WORLD_SOLO=<ordinary build>` adds the ordinary game in the website, which must hear and ask nothing new).
 
-`website-worker.test.mjs` is the website's own worker keeping an employee with a wallet, and whom it asks when the private chain addresses don't answer.
+`website-worker.test.mjs` is the website's own worker keeping an employee with a wallet: whose signature it is, worked out without asking anybody, and whom it asks about a smart wallet's.
 `wallets.test.mjs` is signing in and being forgotten: signatures used twice, too late, by somebody else, for something else or for another site, first by the rules with
 a clock at will, then on the real server. The wallets are made up, their signatures are real (`signer.mjs`, which also plays the chain).
 `wallet-pages.test.mjs` is the same in real pages, in the website, with two tabs (one of them simply left open) and with and without Web Locks. `pass-races.test.mjs` is the order of their answers without a browser.

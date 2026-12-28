@@ -165,7 +165,38 @@ function keccak(bytes) {
   let out = ""; for (let i = 0; i < 4; i++) for (let b = 0; b < 8; b++) out += Number((s[i] >> BigInt(8 * b)) & 255n).toString(16).padStart(2, "0");
   return out;
 }
-/** true or false; null when the chain could not be asked: the private endpoints in order, then env.RPC_PUBLIC. A normal wallet's signature gives its address back; a smart wallet's contract is asked. */
+// The address that made an ordinary wallet's signature, worked out here exactly as the chain's own ecrecover does it (secp256k1), so nobody
+// has to be asked. Only public numbers go in. hash: 64 hex digits; v: 27 or 28; null when no key can have made it.
+const P = 2n ** 256n - 2n ** 32n - 977n, N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const G = [0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n, 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n, 1n];
+const mod = (a, m) => { const r = a % m; return r < 0n ? r + m : r; };
+function inverse(a, m) { let [x, y, r, q] = [mod(a, m), m, 1n, 0n]; while (x > 1n) { const k = y / x; [y, x] = [x, y - k * x]; [q, r] = [r, q - k * r]; } return mod(r, m); }
+function power(b, e, m) { let r = 1n; for (; e; e >>= 1n) { if (e & 1n) r = r * b % m; b = b * b % m; } return r; }
+// Points as [x, y, z], the point itself being (x / z^2, y / z^3); null is the one at infinity
+function twice(p) {
+  if (!p) return null;
+  const [x, y, z] = p, yy = y * y % P, d = 4n * x * yy % P, e = 3n * x * x % P, a = mod(e * e - 2n * d, P);
+  return [a, mod(e * (d - a) - 8n * yy * yy, P), 2n * y * z % P];
+}
+function plus(p, q) {
+  if (!p) return q; if (!q) return p;
+  const [x1, y1, z1] = p, [x2, y2, z2] = q, a = z1 * z1 % P, b = z2 * z2 % P, u = x1 * b % P, h = mod(x2 * a - u, P), s = y1 * b * z2 % P, r = mod(y2 * a * z1 - s, P);
+  if (!h) return r ? null : twice(p);
+  const hh = h * h % P, hhh = hh * h % P, v = u * hh % P, x = mod(r * r - hhh - 2n * v, P);
+  return [x, mod(r * (v - x) - s * hhh, P), h * z1 * z2 % P];
+}
+function signerOf(hash, v, r, s) {
+  if ((v !== 27 && v !== 28) || r < 1n || r >= N || s < 1n || s >= N) return null;
+  const c = (r * r * r + 7n) % P; let y = power(c, (P + 1n) / 4n, P); if (y * y % P !== c) return null;   // no point has this x
+  if (Number(y & 1n) !== v - 27) y = P - y;
+  const R = [r, y, 1n], both = plus(G, R), i = inverse(r, N), a = mod(-BigInt("0x" + hash) * i, N), b = s * i % N;   // the key is a * G + b * R
+  let k = null; for (let n = 255n; n >= 0n; n--) { k = twice(k); const g = a >> n & 1n, t = b >> n & 1n; if (g || t) k = plus(k, g && t ? both : g ? G : R); }
+  if (!k) return null;
+  const z = inverse(k[2], P), zz = z * z % P, hex = (k[0] * zz % P).toString(16).padStart(64, "0") + (k[1] * zz * z % P).toString(16).padStart(64, "0");
+  return "0x" + keccak(Uint8Array.from(hex.match(/../g), h => parseInt(h, 16))).slice(24);
+}
+/** true or false; null when it can't be said now. An ordinary wallet's signature gives its address back, and nobody is asked. Otherwise it may be
+ * a smart wallet, whose contract says so on the chain: the private endpoints in order, then env.RPC_PUBLIC (which often turns servers away). */
 async function signedBy(wallet, text, sig, env) {
   const body = new TextEncoder().encode(text), hash = keccak(new TextEncoder().encode("\x19Ethereum Signed Message:\n" + body.length + text));
   const word = v => v.toString(16).padStart(64, "0"), hex = sig.slice(2).toLowerCase();
@@ -180,11 +211,9 @@ async function signedBy(wallet, text, sig, env) {
     }
     return null;
   };
-  if (hex.length === 130) {
+  if (/^[0-9a-f]{130}$/.test(hex)) {
     let v = parseInt(hex.slice(128), 16); if (v < 27) v += 27;
-    const got = await call("0x0000000000000000000000000000000000000001", "0x" + hash + word(v) + hex.slice(0, 128));
-    if (got === null) return null;
-    if (got.length === 66 && "0x" + got.slice(26) === wallet) return true;
+    if (signerOf(hash, v, BigInt("0x" + hex.slice(0, 64)), BigInt("0x" + hex.slice(64, 128))) === wallet) return true;
   }
   const said = await call(wallet, "0x1626ba7e" + hash + word(64) + word(hex.length / 2) + hex.padEnd(Math.ceil(hex.length / 64) * 64, "0"));   // isValidSignature(bytes32,bytes)
   return said === null ? null : said.length >= 66 && said.slice(0, 10) === "0x1626ba7e";

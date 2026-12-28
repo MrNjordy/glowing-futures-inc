@@ -85,7 +85,7 @@ export class WalletTickets implements Tickets {
     if (!m || m[1] !== purpose) return { why: 'late' };
     const [, , wallet, issued, nonce, seal] = m, at = Number(issued), about = this.#about(purpose, wallet), over = () => utc() >= at + SIGNING || utc() < at - 1000;
     if (secrets.hash(seal) !== secrets.hash(this.#seal(purpose, wallet, at, nonce, site, about)) || over() || this.#used.has(seal)) return { why: 'late' };
-    // Each is a question to the chain, so there's a limit for everybody together. Whoever is signed in already asks none.
+    // Each is a sum to work out, and for a smart wallet a question to the chain, so there's a limit for everybody together. Whoever is signed in already asks none.
     this.#tokens = Math.min(CHECKS.burst, this.#tokens + ((now() - this.#filledAt) * CHECKS.second) / 1000); this.#filledAt = now();
     if (this.#checking.has(seal) || this.#checking.size >= CHECKS.atOnce || this.#tokens < 1) return { why: 'unsure' };
     this.#tokens--; this.#checking.add(seal);

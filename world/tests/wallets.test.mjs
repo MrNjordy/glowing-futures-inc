@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { count, load, out, store, World } from './harness-more.mjs';
 import { CLOSED, Gateway, Picture, PROTOCOL } from './lines.mjs';
 import { route } from './route.mjs';
-import { employee, keccak, outside, wallet } from './signer.mjs';
+import { employee, keccak, outside, smart, wallet } from './signer.mjs';
 import { WebSocket } from './sockets.mjs';
 
 const { WalletTickets, PASS, SIGNING, CHECKS } = load('world/server/wallets.js');
@@ -238,7 +238,7 @@ describe('signing in on the real server', { concurrency: 4, skip: +process.versi
   test('a smart wallet that is on the chain; and the chain away: a clear answer, then it works', async () => {
     const s = await serve(), w = { address: '0x' + '5a'.repeat(20), sign: () => '0x' + '12'.repeat(200) }, a = new Browser(s, w), c = await a.asked(), { digest } = await import('./signer.mjs'); assert.equal((await a.post_('/sign-in', { token: c.token, signature: w.sign() })).code, 401); world.smart.set(w.address, new Set([digest(c.text)]));
     assert.equal((await a.post_('/sign-in', { token: c.token, signature: w.sign() })).code, 200); await s.stop();
-    const far = await outside(), t = await serve({ from: far }); try { const b = new Browser(t, wallet()), d = await b.asked(), signed = { token: d.token, signature: b.w.sign(d.text) }; far.down = true; assert.deepEqual((await b.post_('/sign-in', signed)).m, { why: 'unsure' }); assert.equal(b.cookie, undefined); far.down = false; assert.equal((await b.post_('/sign-in', signed)).code, 200); far.down = true; assert.ok((await b.join()).pose, 'signed in, he needs no chain'); await t.stop(); } finally { far.close(); }
+    const far = await outside(), t = await serve({ from: far }); try { const o = new Browser(t, wallet()), b = new Browser(t, smart(far)), d = await b.asked(), signed = { token: d.token, signature: b.w.sign(d.text) }; far.down = true; const q = await o.asked(); assert.equal((await o.post_('/sign-in', { token: q.token, signature: o.w.sign(q.text) })).code, 200, 'an ordinary wallet needs no chain'); assert.deepEqual((await b.post_('/sign-in', signed)).m, { why: 'unsure' }); assert.equal(b.cookie, undefined); far.down = false; assert.equal((await b.post_('/sign-in', signed)).code, 200); far.down = true; assert.ok((await b.join()).pose, 'signed in, he needs no chain'); await t.stop(); } finally { far.close(); }
   });
 
   test('two players: nothing of a wallet, a pass or an employee number reaches the other, the log or the files', async () => {

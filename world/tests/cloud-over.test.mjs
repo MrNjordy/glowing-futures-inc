@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { bundle, Cloud, Guest, held, relay, sleep, until } from './cloud.mjs';
 import { CLOSED } from './lines.mjs';
-import { outside, wallet } from './signer.mjs';
+import { outside, smart, wallet } from './signer.mjs';
 
 let chain; const all = new Set(), start = async (o) => { const c = new Cloud({ chain, ...o }); all.add(c); return c.start(); }, HOOK = 'https://discord.test/x';
 before(async () => { bundle(); chain = await outside(); });
@@ -39,7 +39,8 @@ describe('a world that is over', { concurrency: 5 }, () => {
   });
 
   test('a signature is still being looked at as the copy goes back: he is told it isn\'t sure, is signed in nowhere, and tries again', { timeout: 100_000 }, async () => {
-    const slow = await outside(), c = await start({ chain: slow }), a = await person(c), n = new Guest(c, { wallet: wallet() }), f = await person(c), { apart: { copies: [{ id }] } } = await c.keeper({ do: 'copy' }), n0 = c.asked.length; slow.slow = 1500;
+    const slow = await outside(), c = await start({ chain: slow }), [a, n, f] = [0, 1, 2].map(() => new Guest(c, { wallet: smart(slow) })); for (const g of [a, f]) assert.equal((await g.signed()).code, 200);
+    const { apart: { copies: [{ id }] } } = await c.keeper({ do: 'copy' }), n0 = c.asked.length; slow.slow = 1500;
     const under = [a.signed(), n.signed(), f.signed('forget')]; await until(() => c.asked.length >= n0 + 3, 'all three are being looked at'); assert.equal((await c.keeper({ do: 'back', copy: id })).open, true); assert.deepEqual((await Promise.all(under)).map((r) => r.code), [503, 503, 503]); slow.slow = 0;
     const { port } = c; await c.stop(); assert.deepEqual(c.sql('World', 'SELECT * FROM passes'), []); assert.equal(c.sql('World', 'SELECT * FROM accounts').length, 2, 'the two of that copy'); await c.start({ port });
     for (const g of [a, n, f]) assert.equal((await g.signed()).code, 200); assert.equal((await f.signed('forget')).code, 200); assert.equal((await a.post('/sign-out', { wallet: a.wallet.address })).code, 200); slow.close();
