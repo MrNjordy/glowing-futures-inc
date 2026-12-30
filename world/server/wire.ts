@@ -25,7 +25,7 @@ const SHAPES: Record<string, Shape[]> = {
     { v: from0, wait: secret, look: maybe(look), claim: maybe(secret), take: maybe(one(true)) }],
   takeover: [{ challenge: secret }],
   pong: [{ n: whole }],
-  ready: [{}], active: [{}], leave: [{}], take: [{}], quit: [{}], hold: [{ on: flag }],
+  ready: [{}], active: [{}], leave: [{}], take: [{}], quit: [{}], hold: [{ on: flag }], map: [{ on: flag }],
   resync: [{ visit: whole }],
   move: [{ seq: whole, visit: whole, x: finite, y: finite, facing: one(...DIRS), moving: flag }],
   door: [{ seq: whole, visit: whole, to: name, after: from0 }],

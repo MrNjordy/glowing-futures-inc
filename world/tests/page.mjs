@@ -38,7 +38,7 @@ let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 214748364
 export const reseed = (n) => { seed = n; };
 /** A page: the session, the timeline, and a walker like the game's, without walls. */
 export class Page {
-  delay = 0; jitter = 0; down = false; silent = false; opened = 0; phases = []; placed = []; sent = []; heard = []; fixes = []; walking; facing = 'S'; kept; wires = []; said = []; emoted = []; told = []; hers = []; nows = [];
+  delay = 0; jitter = 0; down = false; silent = false; opened = 0; phases = []; placed = []; sent = []; heard = []; fixes = []; walking; facing = 'S'; kept; wires = []; said = []; emoted = []; told = []; hers = []; nows = []; counts = [];
   constructor(street, as, lib = net) {
     Object.assign(this, { street, as, lib }); street.pages.push(this); this.timeline = new lib.Timeline(); this.load();
   }
@@ -51,6 +51,7 @@ export class Page {
       wait: this.wait ??= { get: () => this.spot, set: (s) => { this.spot = s; } }, away: () => this.away?.() ?? false,
       claim: this.claim ??= `tab-${street.pages.indexOf(this)}-of-its-own-name`, act: () => street.names(), said: (id, line) => this.said.push([id, line]), doris: { said: (line) => this.hers.push(line), changed: () => this.nows.push({ ...this.session.doris.now, held: this.session.doris.held }) }, emoted: (id, emote) => this.emoted.push([id, emote]),
       placed: (p) => { this.placed.push(p); if (p.back) this.news = p.fresh; this.timeline.clear(); if (p.back) this.timeline.snap(); },
+      onMap: () => this.onMap ?? true, crowd: () => this.counts.push(this.session.crowd),
       frame: (tick, actors) => { this.timeline.frame(tick, street.t, [...actors].filter((a) => a.id !== this.session.self)); },
       phase: (p) => { this.phases.push([p, street.t]); if (p === 'here') { if (this.news) this.told.push(street.t); this.news = false; } }, // how often he is owed the notice: sign.mjs is whether he sees it
     });

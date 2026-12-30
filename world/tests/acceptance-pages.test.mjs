@@ -89,6 +89,7 @@ describe('one whole shift', { concurrency: 2, skip: !SITE && 'set WORLD_SITE to 
       // The elevator lets him out right in front of it, as it always has.
       await map(p, 'MINE SHAFT'); await up(p, 'mine'); await sleep(500); await p.evaluate(() => window.__bunker.interact.list.find((e) => e.name === 'Elevator').use()); await p.waitForSelector('#lift:not([hidden])'); await p.evaluate(() => [...document.querySelectorAll('#lift .btn')].find((q) => q.querySelector('i').textContent === '0').click());
       await until(() => p.evaluate(() => window.__bunker.room.id === 'lobby' && !window.__bunker.hold), 'up by the elevator', 25_000); assert.deepEqual(await p.evaluate(() => ({ ...window.__bunker.here })), { x: 18, y: 1.15 });
+      await p.click('#map-btn'); assert.deepEqual(await p.evaluate(() => [document.getElementById('map-view').hidden, document.querySelectorAll('#map-view .people, #map-view .who').length]), [false, 0], 'nobody is counted here'); await p.keyboard.press('Escape');
       assert.equal(await p.evaluate(() => window.__sockets), 0); assert.ok(!asked.some((q) => /ticket|\/world/.test(q)), `${asked}`); assert.ok(!c.log.some((e) => e.type === 'opened')); assert.equal(await saves(p), before); assert.deepEqual(p.errors, []);
     } finally { await c.close(); }
   });

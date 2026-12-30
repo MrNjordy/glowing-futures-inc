@@ -1,6 +1,6 @@
 import { Cooldown, isChoice, type Choice } from '../../../world/morale';
 import { Talk } from './talk';
-import { CLOSED, PROTOCOL, type Dir, type FromBrowser, type FromServer, type FrameActor, type Look, type Npc, type RoomMessage, type StaffId } from '../../../world/protocol';
+import { CLOSED, PROTOCOL, type Crowd, type Dir, type FromBrowser, type FromServer, type FrameActor, type Look, type Npc, type RoomMessage, type StaffId } from '../../../world/protocol';
 
 // This page's line to the shared bunker: getting in, what it sends, what it believes, and
 // what it does when the line goes. Nothing here draws, and nothing is the browser's own:
@@ -30,6 +30,10 @@ export type Options = {
   claim: string;
   /** His secret for the line for a place, if he waits in it or one is held for him (net/queue.ts). */
   wait?: { get(): string | undefined; set(secret: string | undefined): void };
+  /** Whether he may be counted in his room, on everybody's map. */
+  onMap?(): boolean;
+  /** Who is where, for the map, is different. */
+  crowd?(): void;
   /** Whether nobody has been here for too long: then it doesn't take a place again by itself. */
   away?(): boolean;
   now(): number;
@@ -81,6 +85,7 @@ export class Session {
   whole = false;
   pose: Point = { x: 0, y: 0 };
   #surface = false;
+  #crowd?: Crowd;
   /** The last line went because what this browser was signed in with was over. Until he is in again. */
   ended = false;
 
@@ -261,6 +266,10 @@ export class Session {
 
   /** Somebody is here. False: it can't be said just now. */
   active() { if (this.phase !== 'here') return false; this.#post({ type: 'active' }); return true; }
+  /** How many are here, and in which rooms, as far as they may be shown. Undefined: the world hasn't said, on this line. */
+  get crowd() { return this.phase === 'here' ? this.#crowd : undefined; }
+  /** He has changed his mind about the map. (Without a line, it is said on the next.) */
+  tellMap() { if (this.phase === 'here') this.#post({ type: 'map', on: this.o.onMap?.() ?? true }); }
   /** Out of the bunker, and his place is free at once. */
   leave() { if (this.phase === 'here') this.#post({ type: 'leave' }); this.#none('idle'); }
 
@@ -274,7 +283,8 @@ export class Session {
       case 'waiting': this.o.wait?.set(m.wait); this.#none('full'); return;
       case 'queue': case 'offer': this.#none('full'); return; // (still in the line, after all)
       case 'idle': this.#none('idle'); return;
-      case 'session': this.o.secret.set(m.resume); this.o.wait?.set(undefined); this.#fresh ||= m.fresh; this.#post({ type: 'ready' }); return;
+      case 'session': this.o.secret.set(m.resume); this.o.wait?.set(undefined); this.#fresh ||= m.fresh; this.#crowd = undefined; this.#post({ type: 'ready' }); this.#post({ type: 'map', on: this.o.onMap?.() ?? true }); return;
+      case 'crowd': this.#crowd = { all: m.all, rooms: m.rooms }; this.o.crowd?.(); return;
       case 'version': this.#stop('version'); return;
       case 'taken': this.#taken(m); return;
       case 'replaced': this.#holder = m.holder; this.o.secret.set(undefined); this.#stop('replaced'); return;

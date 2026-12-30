@@ -248,6 +248,8 @@ export class World {
   }
   /** An employee's occupation, connected or within their grace. Undefined: they aren't here. */
   occupation(key: string, permanent: boolean) { return this.#live?.here.get(internal(key, permanent))?.occupation; }
+  /** Which room they're in, connected or within their grace. */
+  room(key: string, permanent: boolean): string | undefined { return this.#live?.here.get(internal(key, permanent))?.room; }
 
   #view(live: Live, room: string): RoomView {
     const asking = new Map([...live.asking].filter(([npc, p]) => p.room === room && live.here.get(p.key) === p

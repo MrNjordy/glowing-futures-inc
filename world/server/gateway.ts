@@ -2,6 +2,7 @@
 // knows a connection only as a Wire, and has no socket, file or timer of its own, so any
 // server can carry it.
 import { PROTOCOL, CLOSED, type ActorChange, type FrameActor, type FromBrowser, type FromServer, type Opening } from '../protocol';
+import { onTheMap } from '../core/presence';
 import { safeLook, type Delivery, type Input, type World } from '../core/world';
 import { LOADING, Queue, type Waiting } from './queue';
 import type { Identity, Secrets, Tickets } from './tickets';
@@ -39,6 +40,7 @@ const ERASING = 30;                 // passes to wait for somebody to be erased
 const EVERY = 2;                    // a frame every other pass
 const STALL = 1_000;                // ms between passes past which the silence was ours, not theirs
 const SIGNED = 1_000;               // ms between two looks at who is still signed in
+const COUNTED = 1_000;              // and between two counts of who is where, for the map
 
 export type Entry =
   | { type: 'opened' | 'in' | 'lost' | 'silent' | 'too-slow'; n: number }
@@ -72,6 +74,8 @@ type Seat = {
   activeAt: number;
   /** Where they were last seen to come from. */
   from?: From;
+  /** Their page says they may be counted in their room, for the map. Until it has, only the total counts them. */
+  onMap?: boolean;
 };
 /** The networks a line comes from, the nearest first, as names that mean nothing (limits.ts). Each wider one may have twice as much. */
 export type From = readonly string[];
@@ -97,6 +101,8 @@ type Line = {
   claim?: string;
   challenge?: { hash: string; turn: number };
   shown?: Shown;
+  /** The last count for the map it was sent. */
+  crowd?: string;
 };
 
 const seatOf = (who: Identity) => (who.permanent ? 'p:' : 's:') + who.key;
@@ -127,6 +133,7 @@ export class Gateway {
   #passes = 0;
   #passedAt?: number;
   #lookedAt = -Infinity;
+  #countedAt = -Infinity;
   #stopped = false;
   /** Being erased, and who is waiting to hear of it. */
   #erasing: { key: string; passes: number; done: (sure: boolean) => void }[] = [];
@@ -199,6 +206,7 @@ export class Gateway {
     }
     this.#erasing = this.#erasing.filter((e) => { const sure = erased.includes(e.key); if (!sure && --e.passes > 0) return true; e.done(sure); return false; });
     if (++this.#passes % EVERY === 0) for (const line of this.#lines.values()) if (line.state === 'in') this.#show(line, frame);
+    this.#count(now);
     for (const line of [...this.#lines.values()]) {
       line.waiting = 0;
       if (line.sent - line.arrived > LIMITS.full) { this.o.log?.({ type: 'too-slow', n: line.n }); line.wire.cut(); this.#end(line, now); }
@@ -217,6 +225,27 @@ export class Gateway {
     this.#lookedAt = now;
     // (The storage can't say just now: nobody is sent away for that, and it is asked again.)
     try { for (const line of [...this.#lines.values()]) if (line.who && !this.#still(line, line.who)) this.#close(line, 'ended', now); } catch { /* next time */ }
+  }
+
+  /** How many are here, and in which of the map's rooms, to everybody who is in, when it changes. A room that isn't on the map is
+   * never named: whoever is in it, or isn't to be shown, is in the total alone. */
+  #count(now: number) {
+    if (now - this.#countedAt < COUNTED) return;
+    this.#countedAt = now;
+    const rooms: Record<string, number> = {};
+    let all = 0;
+    for (const { who, onMap } of this.#seats.values()) {
+      const room = this.world.room(who.key, who.permanent);
+      if (room === undefined) continue;
+      all++;
+      if (onMap && onTheMap(room)) rooms[room] = (rooms[room] ?? 0) + 1;
+    }
+    const crowd = { all, rooms: Object.fromEntries(Object.entries(rooms).sort(([a], [b]) => (a < b ? -1 : 1))) }, text = JSON.stringify(crowd);
+    for (const line of this.#lines.values()) {
+      if (line.state !== 'in' || line.crowd === text || line.sent - line.arrived > LIMITS.skip) continue;
+      line.crowd = text;
+      this.#say(line, { type: 'crowd', ...crowd });
+    }
   }
 
   /** Erase a permanent employee, here or not, for good: they hear `gone`, and their spot in the line goes too. False: it
@@ -398,6 +427,7 @@ export class Gateway {
       seat.before = mover.proof; // good again if this connection goes before the new one is known to have arrived
       seat.claim = mover.claim;
       seat.from = mover.from;
+      seat.onMap = undefined; // (this page's to say, whatever the one before said)
       seat.holder = up ? mover : undefined;
       if (!up) return true;
       mover.state = 'in';
@@ -458,6 +488,7 @@ export class Gateway {
     const { message } = got;
     if (message.type === 'ready') return;
     if (message.type === 'active') { if (seat?.holder === line) seat.activeAt = now; return; }
+    if (message.type === 'map') { if (seat?.holder === line) seat.onMap = message.on; return; }
     if (message.type === 'leave') return this.#leave(line, 'gone', now);
     if (message.type === 'take' || message.type === 'quit' || message.type === 'hold') return this.#close(line, 'invalid', now);
     if (message.type === 'resync') { if (message.visit === line.shown?.visit) line.shown.whole = true; return; }

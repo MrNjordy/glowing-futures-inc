@@ -197,6 +197,16 @@ body { position: fixed; inset: 0; }
 #map-view .place .me { background: var(--red); color: #fff; padding: 2px 5px; }
 #map-view .sealed { min-height: 44px; display: grid; place-items: center; border: 2px dashed #5a1e12; background: repeating-linear-gradient(135deg, #3a2a1a 0 10px, #2a1e12 10px 20px);
   color: #e0b0a0; font: 400 18px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: 2px; }
+/* (Beside the first floor's name, so the plan is no taller for it.) */
+#map-view .people { position: relative; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: 6px 12px; flex-wrap: wrap; min-height: 30px; margin: -6px 0 -24px 200px; color: var(--teal); }
+#map-view .people .total { font: 400 20px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: 1.5px; }
+#map-view .people .note { font: 11px/1.2 'Pixelify Sans', monospace; letter-spacing: .5px; } #map-view .people .note:empty { display: none; }
+#map-view .people .show { font: 12px/1 'Pixelify Sans', monospace; letter-spacing: .5px; padding: 7px 10px; color: #5f5a48; background: none; border: 2px solid #8a8468; cursor: pointer; }
+#map-view .people .show[aria-pressed="true"] { color: #173a34; background: #f2c46a; border-color: #173a34; }
+#map-view .people .show:hover, #map-view .people .show:focus-visible { box-shadow: 0 0 0 3px var(--glow); outline: none; }
+#map-view .who { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 6px; border-radius: 10px; background: #173a34; color: var(--glow); font: 400 16px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: .5px; }
+#map-view .who[hidden] { display: none; }
+#map-view .who svg { width: 10px; height: 12px; fill: currentColor; }
 #map-view .foot { color: var(--teal); font-size: 12px; letter-spacing: 1px; padding: 0 14px 10px; }
 
 /* The brightness slider, under the sound switch. */
@@ -299,6 +309,9 @@ body { position: fixed; inset: 0; }
 .small #map-view .place b { min-width: 22px; font-weight: 400; color: #8a4a1a; }
 .small #map-view .place small, .small #map-view .place .lift { font-size: 13px; margin-left: auto; }
 .small #map-view .place .lift + small { margin-left: 0; }
+.small #map-view .people { justify-content: flex-start; margin: 0 0 16px; } .small #map-view .people .total { font-size: 24px; flex: 1 0 100%; } .small #map-view .people .note { order: 1; font-size: 13px; } .small #map-view .people .show { min-height: 44px; font-size: 14px; }
+.small #map-view .who { font-size: 20px; padding: 4px 10px 4px 9px; border-radius: 13px; } .small #map-view .who svg { width: 12px; height: 14px; }
+.small #map-view .who:not([hidden]) ~ .lift { width: 12px; overflow: hidden; } .small #map-view .place :is(.lift, .me) { white-space: nowrap; } /* (the arrows alone: there's no room for the word) */
 .small #map-view .sealed { min-height: 50px; font-size: 20px; }
 /* The shift board: each line's name above its flaps. */
 .small #board-view .rows { margin: 0; padding: 14px 12px; border-width: 0 0 3px; }

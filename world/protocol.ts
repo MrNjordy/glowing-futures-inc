@@ -10,7 +10,7 @@
 // FromBrowser and FromServer, with the way in, the frames, and the visit on everything
 // that belongs to one.
 
-export const PROTOCOL = 8;
+export const PROTOCOL = 9;
 
 export type Dir = 'S' | 'W' | 'E' | 'N' | 'SW' | 'NW' | 'SE' | 'NE';
 export type StaffId = 'bea' | 'len' | 'kit';
@@ -143,6 +143,9 @@ export type FromBrowser = Opening | ClientMessage
   /** Somebody is there: a click, a key or a touch lately, or something of theirs that mustn't be disturbed. Which, and
    * what, isn't said. Nothing for a quarter of an hour, and the place goes to somebody else. */
   | { type: 'active' }
+  /** Whether they may be counted in their room on everybody's map. Said once they're in, on every line: until then, only
+   * the total counts them. */
+  | { type: 'map'; on: boolean }
   /** Out of the bunker, for good and at once. */
   | { type: 'leave' }
   /** In the line. Yes to the place held for them: it is kept while their page starts again. */
@@ -170,6 +173,7 @@ export type FrameMessage =
 
 type OfVisit<T> = T extends unknown ? T & { visit: number } : never;
 type NoVisit = 'welcome' | 'placed' | 'taken' | 'replaced' | 'gone' | 'stale';
+export type Crowd = { all: number; rooms: Record<string, number> };
 export type FromServer =
   /** Is anybody there? `n` is another number each time, that nobody can guess. The answer says too that everything before it has arrived. */
   | { type: 'ping'; n: number }
@@ -189,6 +193,9 @@ export type FromServer =
   | { type: 'missed' }
   /** Nobody was there for too long: their place is somebody else's now. */
   | { type: 'idle' }
+  /** For the map, when it changes: how many are in the bunker, whoever isn't on the map included, and in which of its rooms. Numbers
+   * alone, and a room with nobody to show isn't there. */
+  | ({ type: 'crowd' } & Crowd)
   /** Already here, somewhere else. `challenge` is for a `takeover` on this connection, once.
    * `holder` names whoever has the place: the same for as long as that tab has it, its line lost
    * and found included, and never the same for another. A click is for that one, and no other. */

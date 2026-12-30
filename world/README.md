@@ -397,6 +397,13 @@ In a shared room choose **Morale** for a picture or a fixed phrase. Tab and Ente
 The menu and limits are in `morale.ts`. The server checks the code and visit, supplies the room and actor and sends one live event to
 those present. Five seconds between choices, thirty for a repeat. No history or catch-up. Test with two different employees as above.
 
+### Who is where, on the map
+
+The map says how many people are in each room, and how many there are in all (`crowd`, once a second at most and only when it changes). Numbers alone, no names.
+**Show me on the map** leaves whoever wants out of their room's number, for everybody; the total still counts them, and whoever is in the same room sees them. The
+choice stays in that browser. The page says it on every line (`map`), and until it has, the server shows nobody (`#count` in `server/gateway.ts`). A room that isn't
+on the map is never named. The ordinary bunker's map has none of this.
+
 ## Tests
 
 ```
@@ -412,7 +419,7 @@ WORLD_SITE=$PWD/.runtime/world-build node world/tests/measure-pages.mjs path    
 ```
 
 `cloud-*.test.mjs` are the server on Cloudflare, in its simulator (`cloud.mjs`, about a minute each at most): the lines and restarts, storage and copies, signing in, the door and the limits by
-address, a day's worth and alerts, a world that is over, the keeper's tool. `cloud-parts.test.mjs` is a few parts alone. `cloud-pages.test.mjs` is the trial site in real pages, its sound, and the website with its worker gone. `limits.test.mjs` is the limits alone.
+address, a day's worth and alerts, a world that is over, the keeper's tool. `cloud-parts.test.mjs` is a few parts alone. `cloud-pages.test.mjs` is the trial site in real pages, its sound, the map's numbers, and the website with its worker gone. `limits.test.mjs` is the limits alone.
 
 `acceptance-pages.test.mjs` is the whole of it in one sitting, on a desktop line and on a phone with a slow one: coming in, walking,
 the bell, a private answer, doors, map and elevator, the line lost for 5 and for 20 seconds, another tab, and the server restarted.

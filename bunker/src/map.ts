@@ -3,13 +3,15 @@ import { FLOORS, PLACES, ROOMS, type Place, doorsOf, sizeOf } from './rooms';
 import { isSmall } from './screen';
 import { goTo, inTransit, isHidden, roomHere } from './world';
 import { isNoticeOpen } from './posters';
+import { shared } from './net/seam';
 
 // The shelter map: a real floor plan, drawn from the layout (FLOORS and PLACES in
 // src/rooms.ts), so it's right by itself when rooms are moved, resized or opened. North is
 // up; both levels are to one scale, one above the other as they stand. Open
 // rooms are lit, the others dashed. Small on the wall (paintMapFace), large to read
 // (openMap), where a click on an open room takes him straight there; on a small screen
-// the rooms on the plan are numbered, with a list to tap under it.
+// the rooms on the plan are numbered, with a list to tap under it. In the shared bunker it
+// also says how many people are in each room, and he can leave himself out (`people`).
 
 type Ctx = CanvasRenderingContext2D;
 type Box = { x: number; y: number; w: number; h: number };
@@ -100,7 +102,7 @@ let wired = false;
 /** The map large. `here`: the room he's in. */
 export function openMap(here: string) {
   const el = view(), plan = el.querySelector('.plan')!, small = isSmall(); let n = 0;
-  plan.replaceChildren();
+  plan.replaceChildren(...people());
   if (isHidden(here)) { const e = make('div', 'sealed', 'YOU ARE NOT HERE'); e.style.cssText = 'text-align:center;margin:0 0 10px'; plan.append(e); }
   for (const fl of FLOORS) {
     const floor = make('div', 'floor'), places = on(fl.n);
@@ -119,6 +121,7 @@ export function openMap(here: string) {
         e.append(make('b', '', num));
       } else spot(e);
       e.append(make('span', 'name', p.name.toUpperCase()));
+      if (shared && p.room) { const who = make('span', 'who'); who.dataset.room = p.id; who.hidden = true; e.append(who); }
       if (!p.room) { e.append(make('small', '', 'UNDER CONSTRUCTION')); e.title = `${p.name}: under construction`; }
       if (p.room?.elevator && fl.arrive === p.id) e.append(make('span', 'lift', '⇅ ELEVATOR'));
       if (p.id === here) e.append(make('small', 'me', 'YOU ARE HERE'));
@@ -131,9 +134,34 @@ export function openMap(here: string) {
     el.addEventListener('click', (e) => { if (e.target === el || (e.target as HTMLElement).closest('.x')) closeMap(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) closeMap(); });
   }
-  el.hidden = false; el.scrollTop = 0;
+  paintPeople(); el.hidden = false; el.scrollTop = 0;
 }
 export function closeMap() { view().hidden = true; }
+
+const FIGURE = '<svg viewBox="0 0 12 14" aria-hidden="true"><circle cx="6" cy="3.4" r="3"/><path d="M0.6 14c0-4.2 2-6.4 5.4-6.4s5.4 2.2 5.4 6.4z"/></svg>';
+/** The shared bunker's line above the plan: how many there are, and whether he is counted in his room. Nothing in his own bunker. */
+function people() {
+  if (!shared) return [];
+  const { whereabouts } = shared, bar = make('div', 'people'), me = make('button', 'show') as HTMLButtonElement;
+  const say = () => {
+    me.setAttribute('aria-pressed', String(whereabouts.shown)); me.textContent = `SHOW ME ON THE MAP: ${whereabouts.shown ? 'ON' : 'OFF'}`;
+    note.textContent = whereabouts.shown ? '' : 'ONLY THE TOTAL COUNTS YOU';
+  };
+  const note = make('small', 'note');
+  me.type = 'button'; me.addEventListener('click', () => { whereabouts.show(!whereabouts.shown); say(); }); say();
+  bar.append(make('span', 'total'), note, me);
+  return [bar];
+}
+/** The numbers on the map, if it's open: they may change while he looks at it. */
+export function paintPeople() {
+  const crowd = shared?.whereabouts.crowd, total = view().querySelector('.people .total');
+  if (!shared || !total) return;
+  total.textContent = crowd ? `${crowd.all} ${crowd.all === 1 ? 'PERSON' : 'PEOPLE'} IN THE BUNKER` : '';
+  view().querySelectorAll<HTMLElement>('.who').forEach((e) => {
+    const n = crowd?.rooms[e.dataset.room!] ?? 0;
+    e.hidden = !n; e.innerHTML = FIGURE; e.append(String(n)); e.title = `${n} ${n === 1 ? 'person' : 'people'} here`; e.setAttribute('aria-label', e.title);
+  });
+}
 
 /** Once, at boot: the MAP button, there in every room (and M). */
 export function setupMapButton() {

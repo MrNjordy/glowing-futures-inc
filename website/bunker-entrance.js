@@ -398,7 +398,7 @@
       <li>how often you spoke with the staff, which of their conversations you were there for, and a list of things you did, so nothing counts twice</li>
       <li>what Doris remembers: short notes with days, and how well you get on. Never your exact words</li>
       <li>your sign-in on this browser, for 7 days, with one cookie</li></ul>
-    <p><strong>Other employees see</strong> your character, where you walk and when you're busy. Never your wallet, or what you say to Doris.</p>
+    <p><strong>Other employees see</strong> your character, where you walk and when you're busy. Never your wallet, or what you say to Doris. The map shows how many people are in each room, without names. You can switch yourself off there.</p>
     <p>People in your room can see the bubbles you send. We don't keep them.</p>
     <p><strong>Visitors</strong> are forgotten when they leave.</p>
     <p><strong>Kept separately:</strong> the employee you saved with your wallet (name, occupation, looks) is public and belongs to the website. Anything on the blockchain stays there.</p>

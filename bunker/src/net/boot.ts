@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { Look } from '../../../world/protocol';
 import { bodyKey, retain } from '../appearance';
 import { BunkerScene } from '../BunkerScene';
-import { setupMapButton } from '../map';
+import { paintPeople, setupMapButton } from '../map';
 import { setupRelight } from '../relight';
 import { player } from '../roster';
 import { ROOMS, roomFromUrl, type RoomId } from '../rooms';
@@ -21,7 +21,7 @@ import { Idle } from './idle';
 import { setupNotice, warning, wordsFor, type Press, type Why } from './notice';
 import { onPage, tellPage, within } from './page';
 import { Queue } from './queue';
-import { share, type Place } from './seam';
+import { share, type Place, type Whereabouts } from './seam';
 import { Session, type Phase, type Wire } from './session';
 import { setupSign } from './sign';
 import { answers, firstOf } from './ticket';
@@ -43,7 +43,7 @@ const asked = new URLSearchParams(location.search).get('who'), as = asked && ['a
 // The secret for coming back belongs to this tab, this server and this employee. A copied
 // tab gets a copy of it too, so each tab also holds a lock of its own for as long as it's
 // open: if somebody has it already, this is the copy, and it comes in like anyone else.
-const KEY = `gfi.world.${location.host}.${as ?? 'visitor'}`;
+const KEY = `gfi.world.${location.host}.${as ?? 'visitor'}`, ON_MAP = 'gfi.on-the-map';
 /** `own`: he's in his own bunker, and why. `wait`: his secret for the queue, or for the place held for him. */
 type Kept = { tab: string; claim?: string; secret?: string; own?: Why; wait?: string;
   /** How he comes in here: as the employee this browser is signed in as, or as a visitor. None: he hasn't said. */
@@ -278,6 +278,7 @@ async function together(tab: Kept, save: () => void) {
   /** How long there has been no line. This page standing still doesn't count. */
   let without = 0, looked = performance.now(), known = false;
   const phase = (p: Phase) => {
+    paintPeople(); // (without a line, nobody knows)
     quiet = false; sign.phase(p === 'idle' && going === 'quiet' && busy ? 'down' : p); // (on his way out, and held up by his wallet: nothing moves here till then)
     if (p === 'here') { tellLate(); without = 0; if (!known) known = session.active(); came(true); }
     else if (p === 'full' || p === 'idle') home(p);
@@ -285,6 +286,13 @@ async function together(tab: Kept, save: () => void) {
     else if (p === 'taken' && !begun) tellPage({ type: 'asking' });
   };
 
+  // Whether he is counted in his room on everybody's map: remembered in this browser, and said on every line. He is, unless he says no.
+  let shown = true;
+  try { shown = localStorage.getItem(ON_MAP) !== 'no'; } catch { /* private mode */ }
+  const whereabouts: Whereabouts = {
+    get crowd() { return session.crowd; }, get shown() { return shown; },
+    show: (on) => { shown = on; try { localStorage.setItem(ON_MAP, on ? 'yes' : 'no'); } catch { /* private mode */ } session.tellMap(); },
+  };
   const session: Session = new Session({
     // As another since: the room, his look and what Doris said are the last one's, so the game starts again. He was in, or asked: at the
     // door, as that was another tab's doing. Else this page has only just been opened: as that one.
@@ -296,6 +304,7 @@ async function together(tab: Kept, save: () => void) {
     said: (id, line) => { if (!document.hidden) air.say(id, line); },
     emoted: (id, emote) => { if (!document.hidden) air.show(id, emote); },
     placed: (p) => { timeline.clear(); air.clear(); desk.clear(); if (p.back) timeline.snap(); sign.placed({ ...p, room: session.room }); },
+    onMap: () => whereabouts.shown, crowd: paintPeople,
     frame: (tick, actors) => { timeline.frame(tick, performance.now(), [...actors].filter((a) => a.id !== session.self)); },
     phase,
   });
@@ -336,7 +345,7 @@ async function together(tab: Kept, save: () => void) {
 
   const me = { ...employee(seen.look), id: 'me' };
   share({
-    me, start,
+    me, start, whereabouts,
     get frozen() { return session.frozen; },
     get between() { return session.between; },
     get line() { return session.line; },

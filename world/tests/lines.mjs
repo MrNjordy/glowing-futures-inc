@@ -35,7 +35,7 @@ export class Picture {
     this.actors.set(a.id, a.kind === 'human' ? { ...a, look: this.looks.get(a.id) } : a);
   }
   get last() { return this.heard.at(-1); }
-  types(from = 0) { return this.heard.slice(from).map((m) => m.type).filter((t) => !['snapshot', 'delta', 'line', 'emote', 'clock'].includes(t)); }
+  types(from = 0) { return this.heard.slice(from).map((m) => m.type).filter((t) => !['snapshot', 'delta', 'line', 'emote', 'clock', 'crowd'].includes(t)); }
   answer(seq) { return this.heard.findLast((m) => m.seq === seq && m.type !== 'snapshot'); }
 }
 

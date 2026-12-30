@@ -33,7 +33,16 @@ export interface Desk {
   visitor(me: Point): Point;
 }
 
+/** For the map (src/map.ts): who is where, in numbers, and whether he is counted in his room himself. */
+export interface Whereabouts {
+  /** `all`: everybody in the bunker, whoever isn't to be found included. Undefined: the world hasn't said, or there's no line. */
+  readonly crowd: { all: number; rooms: Record<string, number> } | undefined;
+  readonly shown: boolean;
+  show(on: boolean): void;
+}
+
 export interface Shared {
+  readonly whereabouts: Whereabouts;
   /** The player, as everyone else sees them. */
   readonly me: Employee;
   /** Where the world put them, coming in. */
