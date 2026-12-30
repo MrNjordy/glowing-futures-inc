@@ -65,7 +65,11 @@ export interface Shared {
   /** A room is being made. */
   opened(scene: BunkerScene): void;
   /** Once a frame, in the room on screen. Nowhere: the lift has hold of them. */
-  moved(here: RoomId, at: Point | undefined, facing: Dir, moving: boolean): void;
+  moved(here: RoomId, at: Point | undefined, facing: Dir, moving: boolean, seat?: number): void;
+  /** Somebody else sits there: a seat by its number in the room (`seats` in src/BunkerScene.ts). */
+  taken(seat: number): boolean;
+  /** He sat down, and the world has him on his feet: somebody else was there first. */
+  readonly upright: boolean;
   /** Through a doorway, already done on screen. */
   walked(to: RoomId): void;
   /** Fails if the world says no, or can't be reached. */

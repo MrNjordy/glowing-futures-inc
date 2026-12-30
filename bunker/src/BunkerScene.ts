@@ -389,7 +389,7 @@ export class BunkerScene extends Phaser.Scene {
   pull(p: { x: number; y: number }) {
     const x = p.x - this.pos.x, y = p.y - this.pos.y;
     if (this.hold || Math.hypot(x, y) < 0.02) return;
-    if (Math.hypot(x, y) < 0.5) { this.path = []; this.owed = { x, y, t: 0.15 }; } else { this.owed = undefined; this.place(p); }
+    if (Math.hypot(x, y) < 0.5) { this.path = []; this.owed = { x, y, t: 0.15 }; } else { this.owed = this.seat = undefined; this.place(p); }
   }
   private owed?: { x: number; y: number; t: number };
 
@@ -463,25 +463,29 @@ export class BunkerScene extends Phaser.Scene {
 
   /** Where he's sitting, if he is. He still stands at its spot as far as walking goes: any step gets him up. */
   private seat?: Seat;
+  /** Every place to sit in this room, in the order it is made. In the shared bunker a seat goes by its number here (world/core/seats.ts). */
+  readonly seats: Seat[] = [];
   /**
    * Something to sit on: E (or a click, or a tap) sits him down on the nearest place, E
-   * again or walking off gets him up. Not in the shared bunker, which doesn't know of it yet.
+   * again or walking off gets him up. In the shared bunker, on the nearest that nobody has.
    */
   addSeats(name: string, shapes: Phaser.GameObjects.Image[], spot: { x: number; y: number }, seats: Seat[], allowed = () => true) {
-    if (shared || !AS_DWELLER) return;
-    const mine = () => !!this.seat && seats.includes(this.seat);
+    if (!AS_DWELLER) return;
+    this.seats.push(...seats);
+    const mine = () => !!this.seat && seats.includes(this.seat), free = () => (shared ? seats.filter((s) => !shared!.taken(this.seats.indexOf(s))) : seats);
     this.interact.add({
       name, kind: 'object', shapes, reach: 0.8, spot: () => mine() ? this.pos : spot,
-      available: () => mine() || (!this.seat && allowed()), quiet: mine,
+      available: () => mine() || (!this.seat && allowed() && free().length > 0), quiet: mine,
       prompt: () => mine() ? 'E · Stand up' : 'E · Sit down', verb: () => mine() ? 'Stand' : 'Sit',
-      use: () => { this.path = []; const far = (s: Seat) => Math.hypot(s.x - this.pos.x, s.y - this.pos.y); this.seat = mine() ? undefined : [...seats].sort((a, b) => far(a) - far(b))[0]; },
+      use: () => { this.path = []; const far = (s: Seat) => Math.hypot(s.x - this.pos.x, s.y - this.pos.y); this.seat = mine() ? undefined : [...free()].sort((a, b) => far(a) - far(b))[0]; },
     });
   }
 
   /** Him, as he's drawn (none with the older figures). */
   get me() { return AS_DWELLER ? this.roomDweller : undefined; }
-  /** Whether he's sitting on something. */
+  /** Whether he's sitting on something, and on what. */
   get sitting() { return !!this.seat; }
+  get sat() { return this.seat; }
   /** Seconds he's been dancing, or 0. Any step, a seat or a second E stops him. */
   dancing = 0;
 
@@ -1026,7 +1030,8 @@ export class BunkerScene extends Phaser.Scene {
       this.pos.x += x; this.pos.y += y;
       this.owed = k < 1 ? { x: o.x - x, y: o.y - y, t: o.t - dt } : undefined;
     }
-    shared?.moved(this.room.id, this.hold ? undefined : this.pos, this.face as Dir, !!len);
+    shared?.moved(this.room.id, this.hold ? undefined : this.pos, this.face as Dir, !!len, this.seat && this.seats.indexOf(this.seat));
+    if (shared?.upright) this.seat = undefined;
     if (this.staffed) this.crew.update(this, dt, this.pos, this.doors);
     // The doors open as he comes close. Half way through one, he's in the next room.
     for (const d of this.doors) d.update(dt, isReady(d.link.to) && (d.isNear(this.pos) || this.crew.near(d) || this.doorway(this.pos.x, this.pos.y)?.door === d));

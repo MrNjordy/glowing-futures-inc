@@ -318,7 +318,7 @@ export class WaitingCorner {
       const deep = SEAT.gx + SEAT.depth / 2 + SEAT.gy + SEAT.len;
       const over = scene.add.image(at.x, at.y, 'lobbyLoveseatBack').setOrigin(ox / w, oy / h).setDepth(deep + 0.02).setPipeline('Light2D').setVisible(false);
       scene.addSeats('Two-seater', slices, { x: 3.75, y: 3.75 }, [1.0, 0.5].map((v) => ({
-        x: SEAT.gx + 0.28, y: SEAT.gy + v, z: 29, face: 'NW' as const, knees: { x: -0.32, y: 0 }, depth: deep + 0.01, shins: deep + 0.005, over })));
+        x: SEAT.gx + 0.28, y: SEAT.gy + v, z: 29, face: 'NW' as const, knees: { x: -0.32, y: 0 }, depth: deep + 0.005 + v * 0.01, shins: deep + 0.005, over })));
       scene.solids.push({ x0: SEAT.gx, y0: SEAT.gy, x1: SEAT.gx + SEAT.depth, y1: SEAT.gy + SEAT.len });
     }
     // On the table: a magazine, the radio, and two Glow-Colas, one red and one blue.

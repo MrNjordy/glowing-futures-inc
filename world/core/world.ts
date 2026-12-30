@@ -621,8 +621,9 @@ export class World {
       case 'move':
         if (m.visit !== p.visit) return 'elsewhere';
         if (!DIRS.includes(m.facing) || typeof m.moving !== 'boolean') return 'invalid';
+        if (m.seat !== undefined && (!Number.isSafeInteger(m.seat) || m.moving)) return 'invalid'; // (nobody walks sitting)
         {
-          const why = here.move(p, { x: m.x, y: m.y }, m.facing, m.moving);
+          const why = here.move(p, { x: m.x, y: m.y }, m.facing, m.moving, m.seat);
           if (!why) p.moved = m.seq;
           return why;
         }

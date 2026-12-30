@@ -27,7 +27,7 @@ const SHAPES: Record<string, Shape[]> = {
   pong: [{ n: whole }],
   ready: [{}], active: [{}], leave: [{}], take: [{}], quit: [{}], hold: [{ on: flag }], map: [{ on: flag }],
   resync: [{ visit: whole }],
-  move: [{ seq: whole, visit: whole, x: finite, y: finite, facing: one(...DIRS), moving: flag }],
+  move: [{ seq: whole, visit: whole, x: finite, y: finite, facing: one(...DIRS), moving: flag, seat: maybe(from0) }],
   door: [{ seq: whole, visit: whole, to: name, after: from0 }],
   travel: [{ seq: whole, visit: whole, to: name, by: maybe(one('lift')) }],
   approach: [{ seq: whole, visit: whole, npc: (v) => v === null || v === 'doris' || staff(v) }],

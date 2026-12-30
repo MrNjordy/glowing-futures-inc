@@ -185,7 +185,9 @@ async function boot() {
 const lines = (tab: Kept, save: () => void, nobody: () => void, another: () => void) => ({
   open: () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/world`) as unknown as Wire,
   ticket: async () => {
-    const got = await ticket(tab).catch((why) => { if (why instanceof Nobody) nobody(); throw why; }), { wallet } = got;
+    const got = await ticket(tab).catch((why) => { if (why instanceof Nobody && !restarting) nobody(); throw why; }), { wallet } = got;
+    // On the way out, as nobody or as somebody else: an answer that comes only now says nothing about who that is, or what he is told.
+    if (restarting) throw new Error('On the way out');
     if (tab.kind !== 'visitor' && wallet && wallet !== tab.who) {
       if (tab.who) another();
       tab.kind = 'own'; tab.who = wallet; save(); tellPass({ is: 'in', wallet });
@@ -359,7 +361,9 @@ async function together(tab: Kept, save: () => void) {
       // His own uniform stays for good: no room has to wait for it over a line that has just dropped.
       retain({ textures: scene.textures, events: { once() {} } } as unknown as Phaser.Scene, bodyKey(me), () => {});
     },
-    moved: (here, at, facing, moving) => session.moved(here, at, facing, moving),
+    moved: (here, at, facing, moving, seat) => session.moved(here, at, facing, moving, seat),
+    taken: (seat) => session.taken(seat),
+    get upright() { return session.upright; },
     walked: (to) => session.walked(to),
     travel: (to, by) => session.travel(to, by) as Promise<Place>,
     correction: (here) => session.correction(here) as Place | undefined,

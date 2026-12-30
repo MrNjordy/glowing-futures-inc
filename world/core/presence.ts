@@ -4,6 +4,7 @@ import { FLOORS, ROOMS, PLACES, atDoor, linksOf, pastDoor, type BuiltId } from '
 import type { Dir, Look, Npc, Refusal } from '../protocol';
 import { seconds } from './clock';
 import { blocked, inside } from './furniture';
+import { bySeat } from './seats';
 import { OUT, free, inRoom } from './spots';
 
 type Point = { x: number; y: number };
@@ -34,6 +35,7 @@ export type Person = {
   x: number; y: number;
   facing: Dir;
   moving: boolean;
+  seat?: number;                           // the one they sit on, by its number in this room. Standing: none
   allowance: number;                       // tiles he may cover now
   moved: number;                           // seq of the last move accepted on this visit
   placedIn: number;                        // the pass that last put him in a room
@@ -102,7 +104,7 @@ export class Presence {
 
   /** Put someone in a room: a new visit under a new name. The speed check starts again there, unless he came on foot (`walking`). */
   arrive(p: Person, id: string, room: BuiltId, at: Point, walking: boolean) {
-    Object.assign(p, { id, room, x: at.x, y: at.y, moving: walking && p.moving, allowance: walking ? Math.min(p.allowance, NEXT_DOOR) : SLACK, approach: undefined, moved: 0 });
+    Object.assign(p, { id, room, x: at.x, y: at.y, moving: walking && p.moving, seat: undefined, allowance: walking ? Math.min(p.allowance, NEXT_DOOR) : SLACK, approach: undefined, moved: 0 });
     p.visit++;
   }
 
@@ -132,13 +134,15 @@ export class Presence {
     for (const p of this.#people.values()) p.allowance = Math.min(SAVED_UP, p.allowance + PER_TICK);
   }
 
-  move(p: Person, to: Point, facing: Dir, moving: boolean): Refusal | undefined {
+  /** `seat`: his, if he stands by it and nobody else has it. Somebody whose line is lost keeps theirs, as they keep their place. */
+  move(p: Person, to: Point, facing: Dir, moving: boolean, seat?: number): Refusal | undefined {
     if (!standable(p.room, to)) return 'out-of-bounds';
     const far = Math.hypot(to.x - p.x, to.y - p.y);
     if (far > p.allowance) return 'too-fast';
     p.allowance -= far;
     p.x = to.x; p.y = to.y;
     p.facing = facing; p.moving = moving;
+    p.seat = seat !== undefined && bySeat(p.room, seat, p) && !this.in(p.room).some((q) => q !== p && q.seat === seat) ? seat : undefined;
     return undefined;
   }
 }

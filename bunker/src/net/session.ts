@@ -8,7 +8,8 @@ import { CLOSED, PROTOCOL, type Crowd, type Dir, type FromBrowser, type FromServ
 
 type Point = { x: number; y: number };
 type Emote = Extract<RoomMessage, { type: 'emote' }>['emote'];
-type Pose = Point & { facing: Dir; moving: boolean };
+/** `seat`: he sits, on that one, by its number in this room (world/core/seats.ts). */
+type Pose = Point & { facing: Dir; moving: boolean; seat?: number };
 type Place = { room: string; at: Point };
 
 /** joining: on the way in. down: the line went, trying again. The next three wait for the player. The last two are over:
@@ -380,7 +381,7 @@ export class Session {
   #move(w: Pose) {
     this.#sent = { ...w, at: this.o.now() };
     this.#steps.push({ seq: this.#seq + 1, at: this.o.now() });
-    this.#post({ type: 'move', seq: ++this.#seq, visit: this.#visit, x: w.x, y: w.y, facing: w.facing, moving: w.moving });
+    this.#post({ type: 'move', seq: ++this.#seq, visit: this.#visit, x: w.x, y: w.y, facing: w.facing, moving: w.moving, ...(w.seat !== undefined && { seat: w.seat }) });
   }
 
   /** Now and then even if nothing is drawn: a silent line, a journey waiting its turn. */
@@ -404,15 +405,15 @@ export class Session {
 
   /** Once a frame, where he stands. It decides what's worth sending: starts, stops and turns
    * at once, the way between ten times a second, and always the last. */
-  moved(here: string, at: Point | undefined, facing: Dir, moving: boolean) {
+  moved(here: string, at: Point | undefined, facing: Dir, moving: boolean, seat?: number) {
     // The room on screen may be a moment behind: its places mean nothing in the next one.
     this.#still = false; // something is drawn again: from here on, this says what he does
     if (here !== this.room && !this.#door) { this.tick(); return; }
-    this.#now = at ? { x: at.x, y: at.y, facing, moving } : this.#now && { ...this.#now, moving: false };
+    this.#now = at ? { x: at.x, y: at.y, facing, moving, seat } : this.#now && { ...this.#now, moving: false, seat: undefined };
     const w = this.#now, s = this.#sent;
     this.tick();
     if (!w || this.silent || this.#door || this.#trip?.seq !== undefined) return;
-    const turned = !s || s.facing !== w.facing || s.moving !== w.moving;
+    const turned = !s || s.facing !== w.facing || s.moving !== w.moving || s.seat !== w.seat;
     if (!turned && Math.hypot(w.x - s.x, w.y - s.y) < 0.001) return;
     if (s && this.o.now() - s.at < (turned ? TURN : WALK)) return;
     this.#move(w);
@@ -489,6 +490,17 @@ export class Session {
     if (!this.#open) return;
     this.#upToDate();
     this.#post({ type: 'surface', seq: ++this.#seq, visit: this.#visit, open });
+  }
+
+  /** Somebody else sits there. */
+  taken(seat: number) {
+    for (const a of this.actors.values()) if (a.kind === 'human' && a.id !== this.self && a.seat === seat) return true;
+    return false;
+  }
+  /** He sat down, and the world, having dealt with that, has him on his feet: somebody else was there first. */
+  get upright() {
+    const me = this.actors.get(this.self), said = this.#sent?.seat;
+    return said !== undefined && this.whole && !this.#steps.length && me?.kind === 'human' && me.seat !== said;
   }
 
   correction(here: string): Place | undefined {

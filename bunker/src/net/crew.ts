@@ -6,6 +6,7 @@ import type { Door } from '../doors';
 import { buildDweller, Dweller, paintUniform, preloadEmployee, readyHead } from '../dweller';
 import type { Employee } from '../employee';
 import { iso } from '../iso';
+import type { Seat } from '../seats';
 import { desk as DORIS_AT } from '../doris';
 import { openChat } from '../dorisChat';
 import { catKey, makeCat, placeCat, preloadCat } from '../isotope';
@@ -96,12 +97,13 @@ export class Wardrobe {
 
 class Guest {
   at: Point = { x: 0, y: 0 };       // as the world has them
-  drawn: Point = { x: 0, y: 0 };    // and a step aside from anybody on the same spot
+  drawn: Point = { x: 0, y: 0 };    // and a step aside from anybody on the same spot, or on their seat
   private aside = new Aside();
   private outfit: Outfit;
   private actor?: Dweller;
   private shown = 0;
   private going?: { t: number; to: Point };
+  private seat?: Seat;
 
   constructor(private scene: BunkerScene, private wardrobe: Wardrobe, look: Look) { this.outfit = wardrobe.take(scene, look); }
 
@@ -113,6 +115,7 @@ class Guest {
     this.actor = this.wardrobe.dress(this.scene, this.outfit);
     if (!this.actor) return;
     for (const s of [...this.actor.sprites, this.actor.shadow, this.actor.bubble]) this.scene.flat(s);
+    this.actor.onPart = (s) => this.scene.flat(s);
     this.actor.setScale(88 * 1.12 / this.actor.heightAt(1)); // as BunkerScene draws the player
   }
   /** They've left the room: a last step the way they were heading, and out of sight. */
@@ -120,26 +123,30 @@ class Guest {
 
   update(dt: number, timeline: Timeline, id: string, layers: Layers, others: Iterable<readonly [string, Point]>, free: (p: Point) => boolean) {
     const { actor: d, going } = this, w = timeline.where(id);
+    if (!going) this.seat = w?.seat === undefined ? undefined : this.scene.seats[w.seat]; // (none yet: the room is still being made)
     if (going) {
       going.t += dt;
       const dx = going.to.x - this.at.x, dy = going.to.y - this.at.y, far = Math.hypot(dx, dy), k = far > 0.001 ? Math.min(1, 3.4 * dt / far) : 0;
       this.at = { x: this.at.x + dx * k, y: this.at.y + dy * k };
     } else if (w) {
       this.at = { x: w.x, y: w.y };
-      if (d) { d.facing = w.facing; d.walking = w.moving; d.pace = w.speed ? Phaser.Math.Clamp(w.speed / 3.4, 0.35, 1.2) : 1; }
+      if (d) { d.facing = this.seat?.face ?? w.facing; d.walking = w.moving; d.pace = w.speed ? Phaser.Math.Clamp(w.speed / 3.4, 0.35, 1.2) : 1; }
     }
-    this.drawn = this.aside.step(dt, this.at, others, free);
+    // Sitting, he has a place to himself. On his feet he may have to step aside.
+    this.drawn = this.seat ? { x: this.seat.x, y: this.seat.y } : this.aside.step(dt, this.at, others, free);
     if (!d) return;
+    d.seat = this.seat;
     this.shown = Phaser.Math.Clamp(this.shown + (going ? -dt : dt) / FADE, 0, 1);
     const s = iso(this.drawn.x, this.drawn.y);
     d.place(s.x, s.y, layers.take(this.drawn.x + this.drawn.y));
     d.update(dt);
-    for (const o of d.sprites) o.setAlpha(this.shown);
+    for (const o of [...d.sprites, ...d.parts]) o.setAlpha(this.shown);
     d.shadow.setAlpha(0.81 * this.shown);
   }
 
   destroy() {
-    if (this.actor) for (const s of [...this.actor.sprites, this.actor.shadow, this.actor.bubble]) s.destroy();
+    this.actor?.getUp();
+    if (this.actor) for (const s of [...this.actor.sprites, ...this.actor.parts, this.actor.shadow, this.actor.bubble]) s.destroy();
     this.actor = undefined;
     this.wardrobe.leave(this.outfit);
   }
@@ -195,7 +202,8 @@ export class SharedCrew implements Crew {
     // The line is down, or has only just come back: everyone stands as they were.
     if (session.silent || !session.whole) { this.morale?.destroy(); this.morale = undefined; return; }
     let dressing = false;
-    this.layers.start(me.x + me.y);
+    const sat = scene.sat, mine = sat ? { x: sat.x, y: sat.y } : me; // where he is seen
+    this.layers.start(sat ? sat.depth : me.x + me.y);
     for (const [id, g] of this.guests) if (g.here && !session.actors.has(id)) g.leave(timeline.end(id) ?? g.at);
     for (const a of session.actors.values()) {
       if (!isHuman(a) || a.id === session.self) continue;
@@ -204,7 +212,7 @@ export class SharedCrew implements Crew {
       if (!g.ready && !dressing) { dressing = true; g.dress(); }
     }
     // In the same order every time, so two of them don't both make way: each does for the player and whoever is before them.
-    const there: [string, Point][] = [['me', me]], free = (p: Point) => !scene['collides'](p.x, p.y);
+    const there: [string, Point][] = [['me', mine]], free = (p: Point) => !scene['collides'](p.x, p.y);
     for (const [id, g] of [...this.guests].sort(([a], [b]) => (a < b ? -1 : 1))) {
       g.update(dt, timeline, id, this.layers, there, free);
       if (g.here) there.push([id, g.drawn]);

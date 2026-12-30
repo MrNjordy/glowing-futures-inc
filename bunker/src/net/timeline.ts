@@ -18,8 +18,8 @@ const APART = 0.5;          // s between two frames, or behind: too far to glide
 const WINDOW = 15;          // frames the clock is judged by
 const JUMP = 8;             // tiles between two frames: more than a held-up line can bring at once (SAVED_UP in world/core/presence.ts)
 
-/** What only some of them have: staff and Doris `busy`, Doris at her desk (`home`), the cat's picture. */
-type More = { busy?: boolean; home?: boolean; left?: boolean; frame?: number };
+/** What only some of them have: staff and Doris `busy`, Doris at her desk (`home`), the cat's picture, somebody sitting their `seat`. */
+type More = { busy?: boolean; home?: boolean; left?: boolean; frame?: number; seat?: number };
 type Seen = { id: string; kind?: string; x: number; y: number; facing?: Dir; moving?: boolean } & More;
 type Sample = { tick: number; x: number; y: number; facing: Dir; moving: boolean; cast: boolean; gone?: true; /** How they came here, tiles a tick. */ vx: number; vy: number } & More;
 export type Shown = { x: number; y: number; facing: Dir; moving: boolean; /** Tiles a second. */ speed: number } & More;
@@ -56,12 +56,12 @@ export class Timeline {
     if (this.leads.length > WINDOW) this.leads.shift();
     this.newest = tick;
     const here = new Set<string>();
-    for (const { id, kind, x, y, facing = 'S', moving = false, busy, home, left, frame } of people) {
+    for (const { id, kind, x, y, facing = 'S', moving = false, busy, home, left, frame, seat } of people) {
       here.add(id);
       const path = this.paths.get(id) ?? [];
       if (!path.length) { this.paths.set(id, path); if (this.fresh) this.early.add(id); }
       const was = path[path.length - 1], since = was && !was.gone && tick - was.tick <= 6 ? tick - was.tick : 0;
-      path.push({ tick, x, y, vx: since && (x - was.x) / since, vy: since && (y - was.y) / since, facing, moving, cast: kind !== undefined && kind !== 'human', busy, home, left, frame });
+      path.push({ tick, x, y, vx: since && (x - was.x) / since, vy: since && (y - was.y) / since, facing, moving, cast: kind !== undefined && kind !== 'human', busy, home, left, frame, seat });
       if (path.length > 30) path.shift(); // (nobody is looking)
     }
     this.fresh = false;
@@ -100,7 +100,7 @@ export class Timeline {
     if (!path?.length) return undefined;
     const t = this.tick;
     while (path.length > 1 && path[1].tick <= t) path.shift();
-    const [a, b] = path, more = { busy: a.busy, home: a.home, left: a.left, frame: a.frame };
+    const [a, b] = path, more = { busy: a.busy, home: a.home, left: a.left, frame: a.frame, seat: a.seat };
     if (a.gone || (a.cast && t < a.tick && !this.early.has(id))) return undefined;
     // (As fast as they came here, so that a step isn't broken off on that tick.)
     if (!b || t <= a.tick) return { x: a.x, y: a.y, facing: a.facing, moving: a.moving, speed: a.moving ? Math.hypot(a.vx, a.vy) * HZ : 0, ...more };
@@ -108,6 +108,6 @@ export class Timeline {
     // (`a` until then: a long silence, or a jump.)
     if (time > APART || far > JUMP) return { x: a.x, y: a.y, facing: a.facing, moving: false, speed: 0, ...more };
     const k = (t - a.tick) / (b.tick - a.tick), going = far > 0.01;
-    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, facing: going ? b.facing : a.facing, moving: going || (a.moving && b.moving), speed, ...more, home: a.home && b.home, ...(a.frame !== undefined && b.frame !== undefined && paws(a, b, k, far)) };
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, facing: going ? b.facing : a.facing, moving: going || (a.moving && b.moving), speed, ...more, home: a.home && b.home, seat: going && b.seat !== a.seat ? undefined : a.seat, ...(a.frame !== undefined && b.frame !== undefined && paws(a, b, k, far)) };
   }
 }

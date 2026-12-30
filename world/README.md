@@ -20,6 +20,7 @@ It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor p
 | `core/presence.ts` | who is here and on which connection, 15 s of grace, movement and doors |
 | `core/spots.ts` | where people are put, so that nobody is put on somebody |
 | `core/furniture.ts` | what stands in each room, copied from the real rooms: nobody stands in it |
+| `core/seats.ts` | where people can sit, copied from the real rooms: a seat's place in the list is its number |
 | `core/view.ts` | what a room may see, written out field by field |
 | `core/store.ts` | what is stored, the checks on loading it, and storage in memory |
 | `server/rows.ts` | the same storage in SQL, whatever runs it (`server/database.ts`) |
@@ -397,6 +398,14 @@ In a shared room choose **Morale** for a picture or a fixed phrase. Tab and Ente
 The menu and limits are in `morale.ts`. The server checks the code and visit, supplies the room and actor and sends one live event to
 those present. Five seconds between choices, thirty for a repeat. No history or catch-up. Test with two different employees as above.
 
+### Sitting
+
+Every bench, sofa and armchair is a seat here too, as in the ordinary bunker. **One person to a seat**, and everybody in the room sees who sits where, also whoever comes
+in later. Somebody sitting still stands beside the seat as far as walking and distances go. So a seat is part of what the page says anyway about where its player stands
+(`seat` in `move`), and leaving it out gets them up: a step, a door or a page that starts again puts it right by itself. The server gives a seat to whoever stands by it
+if nobody else has it (`core/presence.ts`). If it can't, the rest of the move counts all the same, and the page gets up when it sees that (`upright` in
+`bunker/src/net/session.ts`). A lost line keeps its seat for as long as it keeps its place, 15 s. Nothing of it is stored.
+
 ### Who is where, on the map
 
 The map says how many people are in each room, and how many there are in all (`crowd`, once a second at most and only when it changes). Numbers alone, no names.
@@ -429,7 +438,8 @@ ordinary game asks the server for nothing. About two and a half minutes. `measur
 pair of pages with nothing beside it, and what the server's passes cost.
 
 `spots.test.mjs` and, in real pages, `spots-pages.test.mjs` are where people are put. The second also tries every spot in
-`core/spots.ts` in the real rooms, and compares `core/furniture.ts` with them: run it after moving furniture. It prints the list as it should be.
+`core/spots.ts` in the real rooms, and compares `core/furniture.ts` with them: run it after moving furniture. It prints the list as it should be. `seats-pages.test.mjs` does the same for
+`core/seats.ts`, and sits two people down on every seat of every room.
 
 `held-up.test.mjs` is stalls, hanging tickets, a host that never answers and pages that stand still. `crowd.test.mjs` is 16 people with extra tabs, all coming back at once.
 `surface.test.mjs` is the door to the surface, `apart.test.mjs` stepping aside, and `faults-pages.test.mjs` all of these in real pages.

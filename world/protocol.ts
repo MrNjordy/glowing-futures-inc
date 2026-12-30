@@ -10,7 +10,7 @@
 // FromBrowser and FromServer, with the way in, the frames, and the visit on everything
 // that belongs to one.
 
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
 
 export type Dir = 'S' | 'W' | 'E' | 'N' | 'SW' | 'NW' | 'SE' | 'NE';
 export type StaffId = 'bea' | 'len' | 'kit';
@@ -24,7 +24,9 @@ export type Look = Record<string, number>;
  * `act` names one act, chosen by the browser and never reused: an act sent again, after a
  * lost connection or from another device, is refused as `repeated` and not done twice. */
 export type ClientMessage =
-  | { type: 'move'; seq: number; visit: number; x: number; y: number; facing: Dir; moving: boolean }
+  /** Where they stand. `seat`: and that they sit, on that one (world/core/seats.ts). Left out: they're on their feet. If it
+   * can't be had, or somebody else is on it, the rest counts all the same: the next frame has them without one. */
+  | { type: 'move'; seq: number; visit: number; x: number; y: number; facing: Dir; moving: boolean; seat?: number }
   /** On foot, from beside that door. Send the last move first: `after` is its seq, and if
    * that move wasn't accepted the door is refused too. */
   | { type: 'door'; seq: number; visit: number; to: string; after: number }
@@ -96,7 +98,8 @@ export type PrivateMessage =
 
 /** Everything a room may see of someone. `busy` means occupied, and nothing more. */
 export type Actor =
-  | { id: string; kind: 'human'; x: number; y: number; facing: Dir; moving: boolean; look: Look }
+  /** `seat`: they sit, on that one. Nobody else does. */
+  | { id: string; kind: 'human'; x: number; y: number; facing: Dir; moving: boolean; seat?: number; look: Look }
   | { id: StaffId; kind: 'staff'; x: number; y: number; facing: Dir; moving: boolean; busy: boolean }
   | { id: 'doris'; kind: 'doris'; x: number; y: number; facing: Dir; moving: boolean; busy: boolean }
   | { id: 'isotope'; kind: 'pet'; x: number; y: number; left: boolean; frame: number };

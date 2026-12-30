@@ -270,6 +270,13 @@ export function facing(dx: number, dy: number): Dir {
 
 /** The body sheet's rows (of 184) at the hips and the knees, and how many slices a thigh is drawn in. */
 const HIP = 99, KNEE = 113, THIGH = 16;
+/** The part of a seat that is drawn in front of whoever sits there, shown while anybody does: two may share a sofa's back. */
+const sitters = new WeakMap<Phaser.GameObjects.Image, number>();
+function front(s: Seat | undefined, by: 1 | -1) {
+  if (!s?.over) return;
+  const n = (sitters.get(s.over) ?? 0) + by;
+  sitters.set(s.over, n); s.over.setVisible(n > 0);
+}
 
 /** Paint the lap once on sitting down. Coordinates are in the 152 × 184 uniform frame.
  * Keep the real cuffs and boots, but bend each leg separately. The hand hangs on
@@ -476,9 +483,9 @@ export class Dweller {
   private sitDown(s?: Seat) {
     const changed = this.satOn !== s;
     if (changed) {
-      this.satOn?.over?.setVisible(false);
+      front(this.satOn, -1);
       this.satOn = s;
-      s?.over?.setVisible(true);
+      front(s, 1);
     }
 
     const b = this.body, w = this.meta.frameWidth, h = this.meta.frameHeight;
@@ -526,6 +533,9 @@ export class Dweller {
       else p.setCrop(0, HIP, w, 6);
     });
   }
+
+  /** Off the seat at once: they're about to be taken away. */
+  getUp() { this.seat = undefined; this.sitDown(); }
 
   /** Carry on as another one was: mid-step, the same way round (he's walked into the next room). */
   like(o: Dweller) {

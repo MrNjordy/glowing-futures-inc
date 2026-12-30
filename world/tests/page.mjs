@@ -93,7 +93,8 @@ export class Page {
       this.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : dy > 0 ? 'S' : 'N';
       if (d <= step) { this.at = { ...to }; this.walking.shift(); } else this.at = { x: this.at.x + dx * step / d, y: this.at.y + dy * step / d };
     }
-    s.moved(this.room, this.at, this.facing, moving);
+    if (moving) this.seat = undefined;
+    s.moved(this.room, this.at, this.facing, moving, this.seat); if (s.upright) this.seat = undefined;
     this.trail?.push({ t: this.street.t, ...this.at });
     const l = this.link; if (l && this.lib.pastDoor(this.lib.ROOMS[this.room], l.door, this.at).out > l.gap / 2 + 0.12 && !s.between) {
       s.walked(l.to); this.room = l.to; this.at = { x: this.at.x - l.offset.x, y: this.at.y - l.offset.y }; this.link = undefined; this.walking = [this.lib.atDoor(this.lib.ROOMS[l.to], l.back, -1.8)]; }

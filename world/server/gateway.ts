@@ -575,7 +575,7 @@ export class Gateway {
 function tidy(a: FrameActor): FrameActor {
   const x = round(a.x), y = round(a.y);
   switch (a.kind) {
-    case 'human': return { id: a.id, kind: a.kind, x, y, facing: a.facing, moving: a.moving, look: { ...a.look } };
+    case 'human': return { id: a.id, kind: a.kind, x, y, facing: a.facing, moving: a.moving, ...(a.seat !== undefined && { seat: a.seat }), look: { ...a.look } };
     case 'staff': return { id: a.id, kind: a.kind, x, y, facing: a.facing, moving: a.moving, busy: a.busy };
     case 'doris': return { id: a.id, kind: a.kind, x, y, facing: a.facing, moving: a.moving, busy: a.busy, home: a.home };
     case 'pet': return { id: a.id, kind: a.kind, x, y, left: a.left, frame: a.frame };
