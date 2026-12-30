@@ -1,0 +1,164 @@
+/* The one large button, the gauge above it, and the inspection card (src/fishing/panel.ts). In the page only while somebody fishes. */
+.fishing .hint, .fishing #act, .fishing #prompt, .fishing.small a[href="creator.html"] { display: none !important; }
+.fish { position: absolute; inset: 0; pointer-events: none; font-family: 'Bebas Neue', Impact, sans-serif; letter-spacing: 1.5px; color: var(--teal); }
+.fish [hidden], .fish-cover[hidden] { display: none !important; }
+.fish-cover { position: fixed; inset: 0; touch-action: none; }
+.fish-hand { position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+
+/* Cast is a round cream button. A bite makes it red, bigger and square-cornered: it's told by its shape too. Reel is round again, brass, its rim the line still out. */
+.fish-btn { box-sizing: border-box; width: 124px; height: 124px; padding: 6px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer; touch-action: none; border-radius: 50%;
+  font: 400 38px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: 2px; color: var(--teal); border: 4px solid var(--gold);
+  background: radial-gradient(circle at 38% 30%, #fff6dc, var(--cream) 45%, #d9c48a); box-shadow: 0 0 0 4px var(--teal), inset 0 3px 2px #fff9db, inset 0 -6px 5px #6f441749, 0 5px 0 4px #1b201c, 0 8px 20px rgba(0,0,0,.5); transition: border-radius .1s, transform .1s, background-color .1s; }
+/* (A thumb just beside it still counts.) */
+.fish-btn { position: relative; } .fish-btn::after { content: ''; position: absolute; inset: -20px; border-radius: 50%; }
+.fish-btn small { margin-top: 5px; font: 600 12px/1 'Pixelify Sans', monospace; letter-spacing: 1px; opacity: 1; }
+.fish-btn:focus-visible { outline: 3px solid var(--glow); outline-offset: 6px; }
+.fish-btn.off { color: rgba(18,48,44,.55); background: #b9b094; border-color: #8a7a4c; box-shadow: 0 0 0 4px var(--teal), 0 8px 20px rgba(0,0,0,.5); }
+.fish-btn.bite { border-radius: 20px; transform: scale(1.16); color: #fff6dc; background: linear-gradient(#c64627,#992514); border-color: #ffe08a; box-shadow: 0 0 0 4px var(--teal), 0 0 0 9px #ffe08a, 0 0 40px rgba(255,224,138,.8); }
+.fish-btn.reel { border-color: transparent; background: radial-gradient(circle at 38% 30%, #ffe9b0, #e4b65a 55%, #a87430) padding-box, conic-gradient(var(--teal) calc(360deg * (1 - var(--out, 1))), var(--glow) 0) border-box; border-width: 8px; }
+.fish-btn.reel.held { transform: scale(.95); }
+.fish-btn.pull { background: radial-gradient(circle at 38% 30%, #ffd9b0, #e07a26 60%, #a8481c) padding-box, conic-gradient(var(--teal) calc(360deg * (1 - var(--out, 1))), var(--glow) 0) border-box; }
+
+.fish-gauge { position: relative; box-sizing: border-box; width: 270px; padding: 7px 8px 6px; border: 3px solid #7a5420; border-radius: 8px; background: linear-gradient(#fff0ad, #ce973b 23%, #936226 70%, #efbf65); box-shadow: 0 0 0 2px #3a260e, 0 6px 16px rgba(0,0,0,.45); }
+.fish-gauge.away { visibility: hidden; }
+.fish-gauge .dial { display: grid; grid-template-columns: 30fr 45fr 25fr; height: 34px; border: 2px solid #3a260e; background: #f6eed6; text-align: center; font-size: 17px; line-height: 32px; letter-spacing: 1px; overflow: hidden; }
+.fish-gauge .dial span:nth-child(1) { background: #cfe0d8; } .fish-gauge .dial span:nth-child(2) { background: #cdeb9a; } .fish-gauge .dial span:nth-child(3) { background: #f0a27a; font-size: 13.5px; letter-spacing: 0; }
+.fish-gauge .dial span { opacity: .79; } .fish-gauge .dial span.on { opacity: 1; box-shadow: inset 0 -4px #23483e; }
+.fish-gauge i { position: absolute; top: 3px; bottom: 2px; left: 10px; width: 4px; margin-left: -2px; background: #1a1a18; border-radius: 2px; box-shadow: 0 0 0 1.5px #fff6dc; }
+
+/* What the core is doing, where the gauge is while he reels: three lamps, one lit, and its word. */
+.fish-core {
+  position: absolute; top: 19px; left: 50%; transform: translateX(-50%); display: flex; align-items: center;
+  gap: 6px; white-space: nowrap; padding: 6px 10px 4px; font-size: 16px; line-height: 1; letter-spacing: 1px;
+  background: linear-gradient(#315349,#142f29 65%,#12251f); color: #f1e5c5;
+  border: 2px solid #d69b45; border-radius: 6px;
+  box-shadow: inset 0 1px #ffe6a2, inset 0 -2px #071d18, 0 0 0 2px #102620, 0 3px 5px #0b201980;
+}
+.fish-core b { font-weight: 400; color: #fff2bf; }
+.fish-core span { margin-left: 4px; padding-left: 8px; border-left: 1px solid #d9bf7a80; }
+.fish-core i {
+  width: 9px; height: 9px; margin-top: -2px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%,#65766c,#081d19 50%);
+  box-shadow: 0 0 0 1px #031814, 0 0 0 2px #ae813f;
+}
+.fish-core[data-core="cool"] { --lamp: #66dcfa; }
+.fish-core[data-core="steady"] { --lamp: #b1f760; }
+.fish-core[data-core="warm"] { --lamp: #ff7742; }
+.fish-core[data-core="cool"] i:nth-child(1),
+.fish-core[data-core="steady"] i:nth-child(2),
+.fish-core[data-core="warm"] i:nth-child(3) {
+  background: radial-gradient(circle at 35% 30%,#fff 10%,var(--lamp) 52%,#473119 130%);
+  box-shadow: 0 0 0 1px #fff4bd, 0 0 0 2px #694b24, 0 0 8px 1px var(--lamp);
+}
+
+.fish-up { position: absolute; left: calc(50% + 92px); bottom: 38px; white-space: nowrap; pointer-events: auto; cursor: pointer; touch-action: manipulation; padding: 9px 13px 7px; font: 400 18px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: 1.5px; color: var(--cream); background: color-mix(in srgb, var(--teal) 88%, transparent); border: 2px solid var(--orange); box-shadow: 0 0 0 2px #050a09; }
+.fish-up:hover, .fish-up:focus-visible { border-color: var(--glow); outline: none; }
+
+.fish-gauge .dial { position: relative; }
+.fish-gauge .dial::after { content: ''; position: absolute; inset: 0 0 auto; height: 5px; background: repeating-linear-gradient(90deg,#442d1d99 0 1px,transparent 1px 5%), linear-gradient(#67411c55, transparent); }
+.fish-gauge i { background: #882d1f; }
+.fish-gauge i::before { content: ''; position: absolute; top: -3px; left: -5px; border: solid transparent; border-width: 9px 7px 0; border-top-color: #882d1f; }
+.fish-btn.reel small { background: #173c33; color: #fff4cd; padding: 4px 7px; border-radius: 3px; }
+.fish-btn.pull small { background: #81251a; }
+.fish-up { min-height: 44px; border-radius: 5px; }
+
+/* Reactor Department stationery. The close button keeps its full hit area in either orientation.
+   It never starts above 242px: the panel with the sliders ends at 227. */
+.fish-card {
+  position: absolute; left: calc(50% + 180px); top: max(242px, 47% - 218px);
+  width: 332px; box-sizing: border-box; padding-bottom: 13px; text-align: center;
+  background: repeating-linear-gradient(transparent 0 3px,#74340006 4px), linear-gradient(110deg,#fff4d7,#f4e6c1 75%,#e8d5a4);
+  color: #16362e; border-top: 6px solid #dd9935; box-shadow: 0 0 0 3px #15362e, 0 5px #ae915c, 0 14px 36px #03141099;
+  animation: fish-out .22s ease-out;
+}
+@keyframes fish-out { from { opacity: .3; translate: 0 -12px; } }
+.fish-card .top {
+  display: flex; align-items: center; gap: 8px; padding-left: 12px; border-bottom: 1px solid #ac9566;
+  font: bold 13px/1 'Courier New', monospace; text-transform: uppercase; letter-spacing: 1px; color: #66451e;
+}
+.fish-card .top span { white-space: nowrap; } .fish-card .top span:first-child { margin-right: auto; }
+.fish-card .x {
+  box-sizing: border-box; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-left: 1px solid #ac9566;
+  color: #743120; background: #b5762812; font: 28px/1 sans-serif; cursor: pointer; pointer-events: auto; touch-action: manipulation;
+}
+.fish-card .x:hover, .fish-card .x:focus-visible { background: #833524; color: #fff3d2; outline: none; }
+.fish-card .pic {
+  display: block; width: 220px; height: 140px; margin: 9px auto 0;
+  background: radial-gradient(ellipse closest-side,#f1e8cc 20%,#dfd8b5 91%,#aca275 92%,#ede2bb 94% 99%,transparent);
+}
+.fish-card h3 { margin: 7px 5px 0; font: bold 24px/1.08 Georgia,serif; letter-spacing: -.6px; }
+.fish-card .kind { margin-top: 5px; text-transform: uppercase; font: bold 13px/1.15 'Courier New',monospace; color: #704618; letter-spacing: 2px; }
+.fish-card p { margin: 7px 14px 0; font: 17px/1.2 Georgia,serif; letter-spacing: normal; text-wrap: balance; }
+.fish-card .foot { display: flex; align-items: center; justify-content: center; gap: 15px; margin: 13px 5px 0; }
+.fish-card .cm { font-size: 24px; letter-spacing: 1px; white-space: nowrap; border-bottom: 2px solid #90764f; }
+.fish-card .stamp { width: 125px; padding: 4px 5px 2px; transform: rotate(-4deg); font-size: 16px; line-height: 1.02; letter-spacing: 1px; color: #8c3224; border: 3px double; text-wrap: balance; }
+.fish-card .size { margin-top: 13px; padding-top: 9px; border-top: 2px dashed #775b334d; font-style: italic; }
+.fish-card.note { width: 270px; }
+.fish-card.note h3 { color: #873427; }
+@media (max-width: 1080px) {
+  .fish-card { left: auto; right: 16px; width: 300px; }
+}
+.small .fish-hand { bottom: calc(20px + env(safe-area-inset-bottom)); gap: 12px; }
+.small .fish-up { left: calc(50% + 78px); bottom: 38px; font-size: 16px; padding: 10px 7px; letter-spacing: 1px; }
+.small .fish-up .key { display: none; }
+@media (max-width: 800px), (max-height: 725px) {
+  .fish-card, .fish-card.note { left: 50%; right: auto; top: calc(10px + env(safe-area-inset-top)); width: min(310px, 100vw - 28px); transform: translateX(-50%); }
+}
+/* (A little earlier than that: in a low window it stays on the right, and clear of the small button.) */
+@media (max-width: 800px), (max-height: 800px) {
+  .fish-card { padding-bottom: 10px; }
+  .fish-card .pic { width: 165px; height: 105px; margin-top: 5px; }
+  .fish-card h3 { font-size: 21px; margin-top: 5px; }
+  .fish-card p { font-size: 16px; margin: 5px 10px 0; }
+  .fish-card .foot { margin-top: 8px; gap: 10px; }
+  .fish-card .cm { font-size: 21px; }
+  .fish-card .stamp { width: 110px; font-size: 15px; }
+  .fish-card .size { margin-top: 10px; padding-top: 6px; }
+}
+/* Leave the right-hand edge clear for the room controls: MAP can be pressed while a card is out. */
+@media (orientation: portrait) and (max-width: 450px) {
+  .fish-card, .fish-card.note { left: calc(10px + env(safe-area-inset-left)); transform: none; width: min(310px, 100vw - 84px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+}
+@media (max-height: 610px) {
+  .fish-card .pic { width: 118px; height: 75px; }
+  .fish-card p { font-size: 15px; }
+  .fish-card .size { margin-top: 7px; }
+}
+/* The narrowest phones: everything a size smaller, so the core's label stays clear below. */
+@media (orientation: portrait) and (max-width: 350px) {
+  .fish-card .top { font-size: 12px; letter-spacing: 0; }
+  .fish-card h3 { font-size: 19px; }
+  .fish-card p { font-size: 14.5px; }
+}
+/* Short screens keep the controls on the right. The picture shares a row with the name and report. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .fish-hand, .small .fish-hand { left: auto; right: calc(6px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); transform: none; }
+  .fish-btn { width: 108px; height: 108px; font-size: 33px; }
+  .fish-btn small { letter-spacing: 0; }
+  .fish-up, .small .fish-up { left: auto; right: calc(50% + 74px); bottom: 30px; padding: 7px; font-size: 16px; }
+  .fish-up .key { display: none; }
+  .fish-card, .fish-card.note {
+    left: calc(10px + env(safe-area-inset-left)); transform: none;
+    width: min(390px, 100vw - 300px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    display: grid; grid-template-columns: 34% 1fr; align-items: center; padding-bottom: 7px;
+  }
+  .fish-card .top, .fish-card .foot, .fish-card .size, .fish-card.note > * { grid-column: 1 / -1; }
+  .fish-card .pic { grid-column: 1; grid-row: 2 / 5; width: 100%; height: auto; }
+  .fish-card h3 { font-size: 19px; }
+  .fish-card .kind { margin-top: 3px; }
+  .fish-card p { margin: 4px 6px 0; font-size: 15px; line-height: 1.12; }
+  .fish-card .size { margin-top: 7px; }
+  .fish-card .foot { margin-top: 6px; }
+}
+/* On the shortest phones, tuck Pack up below Cast while the card is out.
+   The gauge only returns once the card has gone. */
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 565px) {
+  .fish-card, .fish-card.note { width: calc(100vw - 178px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+  .fish-card:not([hidden]) + .fish-hand { bottom: calc(65px + env(safe-area-inset-bottom)); right: calc(18px + env(safe-area-inset-right)); width: 122px; }
+  .fish-card:not([hidden]) + .fish-hand .fish-up { left: auto; right: auto; bottom: -56px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fish-btn { transition: none; }
+  .fish-btn.bite, .fish-btn.reel.held { transform: none; }
+  .fish-card { animation: none; }
+}

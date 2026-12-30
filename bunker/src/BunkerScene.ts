@@ -8,6 +8,7 @@ import { blankDoris, callCrew } from './later';
 import { ART, ensurePlaceholders, preloadArt } from './assets';
 import { HH, HW, grid, iso } from './iso';
 import { type Link, ROOMS, type RoomContent, type RoomId, type RoomSpec, atDoor, linksOf } from './rooms';
+import { fishing } from './fishing/on';
 import { panel } from './site';
 import { type Arrival, type RoomStart, cross, isReady, roomReady } from './world';
 import { type Door, inDoorway, setupDoors } from './doors';
@@ -952,6 +953,7 @@ export class BunkerScene extends Phaser.Scene {
    */
   private followCamera(dt: number) {
     if (this.close !== closeness()) { this.fitCamera(); return; }
+    if (fishing && this.content?.view?.(dt, this.camAt)) return;
     const cam = this.cameras.main, f = this.room.frame;
     const p = iso(this.pos.x, this.pos.y);
     const shot = panel.open || WHOLE || COMPARE ? undefined : chatShot(this);

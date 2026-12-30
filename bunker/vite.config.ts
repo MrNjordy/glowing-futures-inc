@@ -9,6 +9,8 @@ export default defineConfig(({ command }) => ({
   publicDir: 'public',
   define: {
     __LOCAL_PACK__: command === 'serve' && existsSync('assets/pvgames'),
+    // The fishing test (src/fishing/on.ts): only while developing and with `npm run build:fishing`. Any other build leaves it out.
+    __FISHING__: command === 'serve' || process.env.FISHING === '1',
   },
   // The Lobby door and creator use the company badge from the website.
   server: { port: 5180, fs: { allow: ['.', '../website/assets/logo.webp', '../website/assets/radio.mp3'] } },

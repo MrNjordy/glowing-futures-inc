@@ -37,6 +37,8 @@ export interface RoomContent {
   update?(dt: number, time: number, p: { x: number; y: number }): void;
   /** The RAD reading where he stands. */
   rad?(p: { x: number; y: number }): number;
+  /** Where to look, if the room has its own idea: it moves the camera and `at` itself, and says so (only the fishing test does, src/fishing). */
+  view?(dt: number, at: { x: number; y: number }): boolean;
 }
 
 export type RoomLook = {

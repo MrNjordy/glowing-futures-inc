@@ -462,6 +462,32 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     clock and `pose` sets every position from it, so it ends where it began.
   - *Keep clear:* the staff's way, (10.9, 0) to (10.9, 4) to (3, 4) to (3, 5.5) to the west
     door; the controls' spot (12.9, 3.4); the arrival spots (`world/core/spots.ts`).
+  - *Fishing, a test* (`src/fishing/`). Anywhere along the pool's railing, standing (E, "Fish
+    here"), or on one of two folding stools, west and north of the pool, each with a rod in its
+    bracket and a bucket. Then one button, or Space, Enter or E: Cast, Strike when the float
+    goes under, hold to Reel and let go when it pulls. The line slips, it never breaks, but a
+    fish runs for as long as he holds on. The inspection machine puts out a card (a cross, Esc
+    or a click beside it closes it) and the next cast can follow at once. Esc, any step or the
+    small button ends it at any moment; clicks and taps on the room do nothing meanwhile. Twenty
+    catches in four rarities; the pool's nine-metre occupant passes now and then and is never
+    one of them. Six only bite in one of the core's three conditions (PLEASANT, COSY,
+    EXCEPTIONALLY COSY), which its gauge on the far railing and the label above the button show.
+    Every card says how long it is and what that means for its kind. Nothing is kept or saved.
+    - *Only with `?fishing`*, on this computer or its own network, in `npm run dev` or a build
+      made with `npm run build:fishing` (into `website/bunker/`, like `build:site`). Every
+      other build leaves the code out (`__FISHING__` in `vite.config.ts`, `on.ts`); the shared
+      bunker never has it. Run `npm run build:site` again before publishing anything.
+    - *Ways to try it:* `?fishing` has kind odds and a core that goes round in nine minutes,
+      `?fishing=real` the real odds and seven hours, `?fishing=each` one of each in turn.
+    - *Files:* `numbers.ts` every time, chance and strength; `catches.ts` the catches and what
+      a cast brings; `round.ts` one round, step by step; `remarks.ts` the comments on the size.
+      None of the four draws anything or needs a browser, so a server can use them.
+      `things.ts` the drawings, `specimens.ts` fourteen of the catches (the other six are in
+      `things.ts`), `sounds.ts` the sounds (Environment slider), `panel.ts` and
+      `panel.css` the button, gauge and card, `stands.ts` where he can fish and how he holds
+      the rod there, `railing.ts` what moves.
+    - *Reduced motion:* the camera, the button and the water stay calm.
+    - *Test:* `node --test scripts/check-fishing.mjs` (`LOOK=1` prints times and odds).
 - **Cooling Tunnel** (`?room=cooling`, `src/cooling.ts`): from the Reactor Room round to
   Hydroponics, 16×3: rings of curved concrete, two huge pipes (one steaming, one furred
   with frost), low mist, green light from the Reactor end.
