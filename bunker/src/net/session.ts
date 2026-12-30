@@ -1,4 +1,5 @@
 import { Cooldown, isChoice, type Choice } from '../../../world/morale';
+import { Angler } from './angler';
 import { Talk } from './talk';
 import { CLOSED, PROTOCOL, type Crowd, type Dir, type FromBrowser, type FromServer, type FrameActor, type Look, type Npc, type RoomMessage, type StaffId } from '../../../world/protocol';
 
@@ -18,7 +19,7 @@ export type Phase = 'joining' | 'here' | 'down' | 'taken' | 'replaced' | 'versio
 
 /** What is used of a WebSocket. */
 export type Wire = {
-  send(text: string): void; close(): void;
+  send(text: string): void; close(): void; readonly readyState?: number;
   onopen: (() => void) | null; onmessage: ((e: { data: string }) => void) | null; onclose: ((e: { code: number }) => void) | null;
 };
 export type Options = {
@@ -126,7 +127,12 @@ export class Session {
 
   /** His time with Doris. */
   readonly doris: Talk;
+  /** His fishing. */
+  readonly fish: Angler;
+  #utc = { at: 0, is: 0 }; // the world's calendar as he came in, and this page's own clock then
   constructor(private o: Options) {
+    this.fish = new Angler({ now: o.now, utc: () => this.#utc.is + o.now() - this.#utc.at,
+      send: (m) => { if (!this.#open) return undefined; this.#post({ ...m, seq: ++this.#seq, visit: this.#visit } as FromBrowser); return this.#seq; } });
     this.doris = new Talk({ now: o.now, act: () => o.act?.(), changed: () => o.doris?.changed?.(), said: (line) => o.doris?.said?.(line),
       send: (m) => {
         if (this.phase !== 'here' ? m.type !== 'talk.heard' && m.type !== 'talk.end' : m.type !== 'talk.heard' && this.silent) return undefined;
@@ -227,6 +233,7 @@ export class Session {
     const wire = this.#wire; this.#wire = undefined;
     this.whole = false; this.#door = undefined; this.#sent = undefined; this.#refused = 0; this.#steps.length = 0;
     const trip = this.#trip; this.#trip = undefined;
+    this.fish.down();
     try { wire?.close(); } catch { /* it never opened */ }
     trip?.no(new Error('lost'));
     // The bell isn't rung twice. What he asked a colleague is, if he comes back to the same place.
@@ -281,6 +288,9 @@ export class Session {
       case 'ping': this.#post({ type: 'pong', n: m.n }); return;
       case 'talk.place': case 'talk.offer': case 'talk.grant': case 'talk.reply': case 'talk.stalled': case 'talk.resumed': case 'talk.closed':
         if (m.visit === this.#visit) this.doris.hear(m); return;
+      case 'fish.line': case 'fish.on': case 'fish.card': case 'fish.book': if (m.visit === this.#visit) this.fish.hear(m); return;
+      case 'swim': if (m.visit === this.#visit) this.fish.passing(); return;
+      case 'welcome': this.#utc = { at: this.o.now(), is: m.clock.utc }; return;
       case 'waiting': this.o.wait?.set(m.wait); this.#none('full'); return;
       case 'queue': case 'offer': this.#none('full'); return; // (still in the line, after all)
       case 'idle': this.#none('idle'); return;
@@ -323,6 +333,7 @@ export class Session {
     if (byTrip) { this.#trip = undefined; this.#rested = now + REST; } else if (on) this.#move(this.#now = { ...on, moving: false }); else if (!byDoor) this.#fix = { ...at };
     const back = !byTrip && !byDoor;
     if (back) this.doris.back();
+    this.fish.back(back && same && !this.#fresh);
     this.o.placed?.({ back, fresh: back && this.#been && this.#fresh });
     if (byTrip) trip!.ok({ room: m.room, at });
     // Only the same person, in the same stay, asks again.
@@ -363,7 +374,7 @@ export class Session {
   }
 
   #no(m: Extract<FromServer, { type: 'refused' }>) {
-    if (this.doris.refused(m.seq, m.why)) return;
+    if (this.doris.refused(m.seq, m.why) || this.fish.refused(m.seq, m.why)) return;
     if (this.#ask?.seq === m.seq) { this.#drop(m.why); return; }
     const ring = this.#ring;
     if (ring?.seq === m.seq) { this.#ring = undefined; ring.no(new Error(m.why)); return; }
@@ -377,7 +388,7 @@ export class Session {
 
   // ---------- what this page says ----------
 
-  #post(m: FromBrowser) { try { this.#wire?.send(JSON.stringify(m)); } catch { /* closing: `onclose` says so */ } }
+  #post(m: FromBrowser) { if ((this.#wire?.readyState ?? 1) > 1) return; try { this.#wire?.send(JSON.stringify(m)); } catch { /* closing: `onclose` says so */ } }
   #move(w: Pose) {
     this.#sent = { ...w, at: this.o.now() };
     this.#steps.push({ seq: this.#seq + 1, at: this.o.now() });
@@ -414,7 +425,7 @@ export class Session {
     this.tick();
     if (!w || this.silent || this.#door || this.#trip?.seq !== undefined) return;
     const turned = !s || s.facing !== w.facing || s.moving !== w.moving || s.seat !== w.seat;
-    if (!turned && Math.hypot(w.x - s.x, w.y - s.y) < 0.001) return;
+    if (!turned && Math.hypot(w.x - s.x, w.y - s.y) < 0.001) { const me = this.actors.get(this.self); this.fish.tick(me?.kind === 'human' ? me.rod : undefined); return; }
     if (s && this.o.now() - s.at < (turned ? TURN : WALK)) return;
     this.#move(w);
   }

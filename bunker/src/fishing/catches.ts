@@ -33,13 +33,12 @@ export const KINDS = Object.keys(CATCHES) as Kind[];
 
 /** A pull: at how much line left (1 to 0), for how long, how hard, and to which side (-1 to 1). */
 export type Pull = { at: number; seconds: number; strength: number; side: number };
-/** A cast, settled before the float is in the air. */
+/** A cast, as whoever plays it has to know it. */
 export type Cast = {
-  kind: Kind;
-  /** Its length, in cm. */
-  cm: number;
-  /** A common one that fights like a legend. */
-  legend: boolean;
+  /** What it is, and its length in cm. In the shared bunker the page isn't told before he has struck. */
+  kind?: Kind; cm?: number;
+  /** About how big it is, in cm: what he sees of it under the float. */
+  shadow: number;
   /** Seconds from the float landing to the bite, and of reeling in all, pulls not counted. */
   wait: number; reel: number;
   /** Seconds there are to strike. */
@@ -48,6 +47,8 @@ export type Cast = {
   /** The nine-metre occupant comes by, this far into the wait (0 to 1). It has nothing to do with the catch. */
   occupant?: number;
 };
+/** All of it, settled before the float is in the air. `legend`: a common one that fights like one. */
+export type Settled = Cast & { kind: Kind; cm: number; legend: boolean };
 /** A number from 0 up to 1, like Math.random. */
 export type Chance = () => number;
 
@@ -78,7 +79,7 @@ export function length(kind: Kind, r: Chance) {
   return Math.round(Math.max(from, Math.min(to, usual * Math.exp(spread * bell))) * 10) / 10;
 }
 
-export function decide(r: Chance = Math.random, how: Terms = {}): Cast {
+export function decide(r: Chance = Math.random, how: Terms = {}): Settled {
   const kind = how.kind ?? whichKind(r, how), { rarity } = CATCHES[kind], legend = rarity === 'common' && r() < LEGEND.chance;
   const fight = legend ? LEGEND : FIGHT[kind], time = within(r, legend ? LEGEND.time : TIME[rarity]);
   const wait = Math.min(WAIT.longest, time * within(r, WAIT.part));
@@ -96,5 +97,17 @@ export function decide(r: Chance = Math.random, how: Terms = {}): Cast {
   }));
   // (While he's letting go and taking hold again a little line still comes in: `against`.)
   const reel = Math.max(0.8, left - taken() + n * BEAT.react * LINE.against * 0.5);
-  return { kind, cm: length(kind, r), legend, wait, reel, bite: BITE[rarity], pulls, occupant: r() < OCCUPANT.chance ? within(r, [0.25, 0.6]) : undefined };
+  const cm = length(kind, r);
+  return { kind, cm, shadow: cm, legend, wait, reel, bite: BITE[rarity], pulls, occupant: r() < OCCUPANT.chance ? within(r, [0.25, 0.6]) : undefined };
+}
+
+/** The soonest that one can be out of the water, in seconds from the strike: reeling all the way, through every pull. */
+export function soonest({ reel, pulls }: Cast) {
+  let out = 1, t = 0;
+  for (const { at, seconds } of pulls) {
+    if (out > at) { t += (out - at) * reel; out = at; }
+    const pulled = Math.min(seconds, (out * reel) / LINE.against); t += pulled; out -= (pulled / reel) * LINE.against;
+    if (out <= 0) return t;
+  }
+  return t + out * reel;
 }

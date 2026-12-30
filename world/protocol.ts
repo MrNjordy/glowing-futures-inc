@@ -10,11 +10,15 @@
 // FromBrowser and FromServer, with the way in, the frames, and the visit on everything
 // that belongs to one.
 
-export const PROTOCOL = 10;
+export const PROTOCOL = 11;
+
+import type { Kind, Pull } from '../bunker/src/fishing/catches';
 
 export type Dir = 'S' | 'W' | 'E' | 'N' | 'SW' | 'NW' | 'SE' | 'NE';
 export type StaffId = 'bea' | 'len' | 'kit';
 export type Npc = StaffId | 'doris';
+/** Somebody's fishing rod, as the room sees it: up, the line out, reeling in, or with what they caught on it (its length in cm). */
+export type Rod = { is: 'up' | 'out' | 'reel' } | { is: 'shown'; kind: Kind; cm: number };
 /** An employee's look: the creator's traits, each a choice by number. No name, no wallet, no account. */
 export type Look = Record<string, number>;
 
@@ -49,6 +53,14 @@ export type ClientMessage =
   | { type: 'talk.end'; seq: number; conv: number }
   | { type: 'morale'; seq: number; visit: number; code: import('./morale').Choice }
   | { type: 'bell'; seq: number; visit: number }
+  /** A rod taken up at the Reactor Room's pool, where they stand or sit, or put down. A step puts it down too. */
+  | { type: 'fish.rod'; seq: number; visit: number; on: boolean }
+  /** A cast, by the page's own number for it: 1, and one more each time while they hold that rod. Said again with the same number, it gets
+   * the same answer, and so do the two after it. `strike`: in time, as the page saw it. `land`: it's out of the water. `miss`: too late.
+   * `swim`: the occupant this cast was to bring is passing now. */
+  | { type: 'fish.cast' | 'fish.strike' | 'fish.land' | 'fish.miss' | 'fish.swim'; seq: number; visit: number; cast: number }
+  /** What have I caught so far? */
+  | { type: 'fish.book'; seq: number; visit: number }
   /** The big door in the Lobby, from beside it. The same door for everybody. */
   | { type: 'surface'; seq: number; visit: number; open: boolean };
 
@@ -87,6 +99,14 @@ export type PrivateMessage =
    * not. `turn`: somebody else's. `line`: her last word, if she has one. */
   | { type: 'talk.closed'; conv: number; why: 'done' | 'idle' | 'elsewhere' | 'expired' | 'later' | 'no' | 'turn'; line?: string }
   | { type: 'bell'; seq: number; called: boolean }
+  /** What a cast is like to play: seconds to the bite, to strike in, and to reel. `shadow`: about how big it is. Not what it is. */
+  | { type: 'fish.line'; cast: number; wait: number; bite: number; reel: number; shadow: number; pulls: Pull[]; occupant?: number }
+  /** Struck: this is on the line. */
+  | { type: 'fish.on'; cast: number; kind: Kind; cm: number }
+  /** Landed, and counted: how many of that kind it makes, and the biggest, in millimetres. */
+  | { type: 'fish.card'; cast: number; kind: Kind; cm: number; n: number; best: number }
+  /** Everything caught: how many of each kind, and the biggest in millimetres. `kept`: it is still there next time. */
+  | { type: 'fish.book'; kept: boolean; all: Partial<Record<Kind, readonly [n: number, best: number]>> }
   /** This employee is already here, on another connection: take it over by resuming. */
   | { type: 'taken' }
   /** The same employee is now on another connection. This one is finished. */
@@ -99,7 +119,7 @@ export type PrivateMessage =
 /** Everything a room may see of someone. `busy` means occupied, and nothing more. */
 export type Actor =
   /** `seat`: they sit, on that one. Nobody else does. */
-  | { id: string; kind: 'human'; x: number; y: number; facing: Dir; moving: boolean; seat?: number; look: Look }
+  | { id: string; kind: 'human'; x: number; y: number; facing: Dir; moving: boolean; seat?: number; rod?: Rod; look: Look }
   | { id: StaffId; kind: 'staff'; x: number; y: number; facing: Dir; moving: boolean; busy: boolean }
   | { id: 'doris'; kind: 'doris'; x: number; y: number; facing: Dir; moving: boolean; busy: boolean }
   | { id: 'isotope'; kind: 'pet'; x: number; y: number; left: boolean; frame: number };
@@ -112,6 +132,8 @@ export type RoomMessage =
   | { type: 'left'; room: string; id: string }
   /** Staff emotes last one tick, so they are sent, not found in a view. */
   | { type: 'emote'; room: string; id: string; emote: 'rad' | 'bang' | 'heart' }
+  /** The nine-metre occupant passes, in the pool. */
+  | { type: 'swim'; room: string }
   /** Something said aloud, once, as it starts. Views hold no words: whoever comes in late missed it. */
   | { type: 'line'; room: string; id: Npc; line: string };
 

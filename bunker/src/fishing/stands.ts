@@ -2,6 +2,7 @@ import type { Dir } from '../actorTypes';
 import { facing } from '../dweller';
 import { HH, HW } from '../iso';
 import type { Seat } from '../seats';
+import { BY_STOOL, MACHINE_AT, MID, atRailing } from './places';
 import { MACHINE, STOOL } from './things';
 
 // Where somebody can fish: on one of the two stools, or standing anywhere along the railing. A stand says where
@@ -23,13 +24,9 @@ export type Stand = {
 };
 export type Stool = { seat: Seat; spot: Pt; stand: Stand; stool: Spot; bucket: Spot; bracket: Spot; laid: { butt: Spot; tip: Spot }; mirrored: boolean };
 
-/** The pool's middle, and the inspection machine. */
-const MID = { x: 7.3, y: 8 };
-export const MACHINE_AT = { gx: 4.3, gy: 10.05 };
-
 const WEST: Stool = {
   // (South enough that the crane's arm passes over his head, not across it.)
-  stool: { gx: 4.24, gy: 8.62 }, bucket: { gx: 4.94, gy: 9.58 }, bracket: { gx: 4.98, gy: 9.1 }, spot: { x: 3.55, y: 8.9 }, mirrored: false,
+  stool: { gx: 4.24, gy: 8.62 }, bucket: { gx: 4.94, gy: 9.58 }, bracket: { gx: 4.98, gy: 9.1 }, spot: BY_STOOL[0], mirrored: false,
   seat: { x: 4.52, y: 8.9, z: STOOL.z, face: 'SE', openBench: true, knees: { x: 0.32, y: 0 }, depth: 13.44, shins: 13.43 },
   laid: { butt: { gx: 4.64, gy: 9.24, z: 16 }, tip: { gx: 5.95, gy: 8.85, z: 160 } },
   stand: { him: { x: 4.52, y: 8.9 }, face: 'SE', butt: { gx: 4.66, gy: 9.06, z: 42 }, tip: { gx: 6.1, gy: 8.45, z: 146 }, out: { gx: 6.5, gy: 8.35 }, in: { gx: 5.6, gy: 8.9 }, rod: 15.2, catch: 15.22, tray: true },
@@ -42,22 +39,20 @@ const across = (p: Spot): Spot => ({ gx: MID.x + p.gy - MID.y, gy: MID.y + p.gx 
 const over = (p: Pt): Pt => ({ x: MID.x + p.y - MID.y, y: MID.y + p.x - MID.x });
 const NORTH: Stool = /* @__PURE__ */ (() => ({
   stool: across(WEST.stool), bucket: across(WEST.bucket), bracket: across(WEST.bracket), mirrored: true,
-  spot: { x: 8.15, y: 4.6 }, // (beside the staff's way, not on it)
+  spot: BY_STOOL[1],
   seat: { ...over(WEST.seat), z: STOOL.z, face: 'SW', knees: { x: 0, y: 0.32 }, depth: WEST.seat.depth, shins: WEST.seat.shins },
   laid: { butt: across(WEST.laid.butt), tip: across(WEST.laid.tip) },
   stand: { ...WEST.stand, him: over(WEST.stand.him), face: 'SW', butt: across(WEST.stand.butt), tip: across(WEST.stand.tip), out: across(WEST.stand.out), in: across(WEST.stand.in), tray: false },
 }))();
 export const STOOLS = [WEST, NORTH];
 
-/** How near the railing he has to be (tiles from the pool's middle), and where he then stands. */
-const NEAR = 3.5, AT = 3.05;
-/** Not here: other things to use are. */
-const TAKEN = [{ x: 10.6, y: 7.2, r: 0.9 }, { ...WEST.spot, r: 0.8 }, { ...NORTH.spot, r: 0.8 }];
+/** Where he then stands (tiles from the pool's middle). */
+const AT = 3.05;
 
 /** Somewhere to stand and fish from here, if he's at the railing and nothing is in the way. `blocked`: whether he can't stand at a point. */
 export function standAt(me: Pt, blocked: (p: Pt) => boolean): Stand | undefined {
+  if (!atRailing(me)) return;
   const far = Math.hypot(me.x - MID.x, me.y - MID.y);
-  if (far > NEAR || TAKEN.some((t) => Math.hypot(me.x - t.x, me.y - t.y) < t.r)) return;
   const u = { x: (MID.x - me.x) / far, y: (MID.y - me.y) / far }, r = Math.min(far, AT), him = { x: MID.x - u.x * r, y: MID.y - u.y * r };
   if (blocked(him)) return;
   // Which way that is on the screen; `away`: with his back to us, and the rod beside him rather than behind his head.

@@ -12,7 +12,11 @@ import { Simulation, type Visitor } from '../../bunker/src/simulation';
 import { EMOTES, DIRS } from '../../bunker/src/actorTypes';
 import { choices } from '../../bunker/src/employeeData';
 import type { ClientMessage, ClockMessage, FrameActor, Look, Npc, PrivateMessage, Refusal, RoomMessage, RoomView, StaffId } from '../protocol';
+import { coreAt } from '../../bunker/src/fishing/catches';
+import { ROUND } from '../../bunker/src/fishing/numbers';
+import { cast, land, miss, stepped, strike, swims, takeUp } from './angling';
 import { calendar, dayOf, seconds, Ticker, type Cycle } from './clock';
+import { Creel, type Basket } from './creel';
 import { Grapevine } from './news';
 import { Book, writable, type Note } from './notes';
 import { byLift, GRACE, onTheMap, Presence, REST_BETWEEN_JOURNEYS, through, type Person } from './presence';
@@ -82,6 +86,8 @@ export type Options = {
   /** The world this storage must hold, if it is known. */
   expect?: string;
   cycle?: Cycle;
+  /** What a cast at the pool is settled by: numbers from 0 up to 1. In earnest, ones nobody can guess from those before. */
+  chance?: () => number;
   /** Ticks before Doris answers, standing in for whoever writes her replies. */
   replyTicks?: number;
   /** Who Doris is: her own rules, one set for each time the world is loaded. The simulation is for the solo game's
@@ -104,6 +110,10 @@ type Live = {
   desk: Desk;
   /** What Doris has noted, session employees included. Those are never stored, and go when they do. */
   book: Book;
+  /** What everybody has caught. A session employee's is never stored, and goes when they do. */
+  creel: Creel;
+  /** This tick's own time on the calendar (ms). */
+  at: number;
   /** The world's day, by this tick's own time. */
   day: number;
   /** Employees this tick changed, for `Desk`. */
@@ -178,7 +188,7 @@ export class World {
       if (options.expect !== undefined) throw new Damaged('That world is not in this storage');
       const sim = new Simulation(), row = { id: options.ids(), schema: SCHEMA, revision: 1, data: split(sim.save(kept)).world };
       store.commit({ after: 0, world: row, people: [], receipts: [], erase: [] });
-      world.#start(sim, new Book(), row.id, 1);
+      world.#start(sim, new Book(), new Creel(), row.id, 1);
       options.log?.({ type: 'created', world: row.id, revision: 1 });
     }
     return world;
@@ -258,9 +268,9 @@ export class World {
   }
 
   /** What the staff and Doris remember of one employee. For tests and tools, never a client. */
-  recall(key: string, permanent: boolean): (ReturnType<Simulation['recall']> & { notes: readonly Note[] }) | undefined {
+  recall(key: string, permanent: boolean): (ReturnType<Simulation['recall']> & { notes: readonly Note[]; fish: Basket }) | undefined {
     const live = this.#live, name = internal(key, permanent);
-    return live && { ...live.sim.recall(name), notes: live.book.of(name, live.day) };
+    return live && { ...live.sim.recall(name), notes: live.book.of(name, live.day), fish: live.creel.of(name) };
   }
 
   /** Save and stop. False if the last write failed: the previous one still holds. */
@@ -280,10 +290,10 @@ export class World {
 
   // ---------- loading and storing ----------
 
-  #start(sim: Simulation, book: Book, id: string, revision: number) {
+  #start(sim: Simulation, book: Book, creel: Creel, id: string, revision: number) {
     this.#id = id;
     this.#ticker = new Ticker(); // resumes where it stopped: nothing to catch up
-    this.#live = { sim, here: new Presence(), revision, savedAt: sim.tick, acts: new Map(), receipts: [], desk: this.#desk(sim, book), book, day: 0, changed: new Set(), rest: new Map(), surface: { open: false, at: -Infinity }, asking: new Map(),
+    this.#live = { sim, here: new Presence(), revision, savedAt: sim.tick, acts: new Map(), receipts: [], desk: this.#desk(sim, book), book, creel, at: 0, day: 0, changed: new Set(), rest: new Map(), surface: { open: false, at: -Infinity }, asking: new Map(),
       said: new Map(spoken(sim).map(({ id, line }) => [id, line])) };
   }
 
@@ -325,8 +335,8 @@ export class World {
   }
 
   #load(saved: Saved, expected?: string) {
-    const { checkpoint, notes } = join(saved, expected), sim = Simulation.restore(checkpoint);
-    this.#start(sim, new Book(notes), saved.world.id, saved.world.revision);
+    const { checkpoint, notes, fish } = join(saved, expected), sim = Simulation.restore(checkpoint);
+    this.#start(sim, new Book(notes), new Creel(fish), saved.world.id, saved.world.revision);
     this.options.log?.({ type: 'loaded', world: saved.world.id, revision: saved.world.revision });
     if (sim.movementReset) this.options.log?.({ type: 'movement-reset', why: sim.movementReset });
   }
@@ -352,7 +362,7 @@ export class World {
 
   #commit(live: Live, changed: Set<string>, erase: Set<string>, event?: EventRow) {
     const { sim } = live, revision = live.revision + 1, id = this.#id, receipts = live.receipts;
-    const mine = (key: string) => changed.has(key), rows = split(sim.save(mine), live.book.save(mine));
+    const mine = (key: string) => changed.has(key), rows = split(sim.save(mine), live.book.save(mine), live.creel.save(mine));
     this.store.commit({
       after: live.revision, world: { id, schema: SCHEMA, revision, data: rows.world },
       people: [...rows.people].map(([key, data]) => ({ key, world: id, revision, data })),
@@ -405,6 +415,7 @@ export class World {
     const { sim, here } = live, mine = empty(), changed = live.changed = new Set<string>(), erase = new Set<string>();
     here.tick();
     live.day = dayOf(at);
+    live.at = at;
     this.#outside(live, mine, changed);
     // Grace is kept on the steady clock, from arrival to arrival, however long either waited
     // for this pass: before each thing that came in, whoever had run out of time by then leaves.
@@ -446,7 +457,7 @@ export class World {
     const erased = this.store.erased();
     if (!erased) return;
     const { social, memory } = live.sim.save(kept);
-    const known = new Set([...social.visits.map(([key]) => key), ...memory.people.map(({ key }) => key), ...live.book.save(kept).map(([key]) => key),
+    const known = new Set([...social.visits.map(([key]) => key), ...memory.people.map(({ key }) => key), ...live.book.save(kept).map(([key]) => key), ...live.creel.save(kept).map(([key]) => key),
       ...live.acts.keys(), ...[...live.here.all].map(({ key }) => key)]);
     for (const key of known) if (kept(key) && erased.has(key)) this.#forget(live, out, key, changed);
     live.revision = erased.revision;
@@ -546,6 +557,7 @@ export class World {
     if (p) { this.#tell(out, p, { type: 'gone' }); this.#remove(live, out, p); }
     live.sim.forget(key);
     live.book.forget(key);
+    live.creel.forget(key);
     live.acts.delete(key);
     changed.delete(key);
     live.receipts = live.receipts.filter((r) => r.person !== key); // acts done earlier in this tick
@@ -559,7 +571,7 @@ export class World {
     live.here.remove(p);
     this.#tellRoom(live, out, { type: 'left', room: p.room, id: p.id });
     live.book.left(p.key);
-    if (!p.permanent) { live.sim.forget(p.key); live.book.forget(p.key); live.acts.delete(p.key); }
+    if (!p.permanent) { live.sim.forget(p.key); live.book.forget(p.key); live.creel.forget(p.key); live.acts.delete(p.key); }
   }
 
   /** Nobody else, staff included, within three tiles of Doris or of them. */
@@ -602,12 +614,46 @@ export class World {
     if (why) this.#tell(out, p, { type: 'refused', seq: seq!, why, at: m.type === 'move' || m.type === 'door' ? { x: p.x, y: p.y } : undefined });
   }
 
+  /** One cast, from the page's word to the answer. A catch is stored with the tick it is landed in, before he hears of it. */
+  #fish(live: Live, out: Output, p: Person, m: Extract<ClientMessage, { cast: number }>, changed: Set<string>): Refusal | undefined {
+    const { cast: n } = m, { tick } = live.sim;
+    if (!Number.isSafeInteger(n) || n < 1) return 'invalid';
+    switch (m.type) {
+      case 'fish.cast': {
+        const line = cast(p, n, tick, coreAt(live.at, ROUND.real).now, this.options.chance ?? Math.random);
+        if (typeof line === 'string') return line;
+        // (Its length only roughly: what's under a float is hard to tell.)
+        const { wait, bite, reel, pulls, occupant } = line, shadow = Math.max(10, Math.round(line.cm / 10) * 10);
+        this.#tell(out, p, { type: 'fish.line', cast: n, wait, bite, reel, shadow, pulls, occupant });
+        return;
+      }
+      case 'fish.strike': {
+        const fish = strike(p, n, tick);
+        if (typeof fish === 'string') return fish;
+        this.#tell(out, p, { type: 'fish.on', cast: n, kind: fish.kind, cm: fish.cm });
+        return;
+      }
+      case 'fish.land': {
+        const got = land(p, n, tick, (kind, mm) => live.creel.add(p.key, kind, mm));
+        if (typeof got === 'string') return got;
+        if (got.fresh && p.permanent) changed.add(p.key);
+        this.#tell(out, p, { type: 'fish.card', cast: n, ...got.card });
+        return;
+      }
+      case 'fish.miss': return miss(p, n, tick);
+      case 'fish.swim':
+        if (!swims(p, n)) return 'elsewhere';
+        this.#tellRoom(live, out, { type: 'swim', room: p.room }, p);
+        return;
+    }
+  }
+
   #ask(live: Live, out: Output, p: Person, m: ClientMessage, changed: Set<string>, erase: Set<string>): Refusal | undefined {
     const { sim, here, desk } = live, tell = this.#teller(out);
     const act = 'act' in m ? m.act : undefined;
     if (act !== undefined && (typeof act !== 'string' || !ACT.test(act))) return 'invalid';
     // Everything that happens in a room is for this visit only.
-    if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'talk.leave' || m.type === 'bell' || m.type === 'surface') && m.visit !== p.visit) return 'elsewhere';
+    if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'talk.leave' || m.type === 'bell' || m.type === 'surface' || (typeof m.type === 'string' && m.type.startsWith('fish.'))) && (m as { visit?: number }).visit !== p.visit) return 'elsewhere';
     switch (m.type) {
       case 'morale': {
         if (m.visit !== p.visit) return 'elsewhere';
@@ -624,7 +670,7 @@ export class World {
         if (m.seat !== undefined && (!Number.isSafeInteger(m.seat) || m.moving)) return 'invalid'; // (nobody walks sitting)
         {
           const why = here.move(p, { x: m.x, y: m.y }, m.facing, m.moving, m.seat);
-          if (!why) p.moved = m.seq;
+          if (!why) { p.moved = m.seq; stepped(p); }
           return why;
         }
       case 'door': {
@@ -709,6 +755,13 @@ export class World {
         live.surface = { open: m.open, at: sim.tick };
         return;
       }
+      case 'fish.rod':
+        if (typeof m.on !== 'boolean') return 'invalid';
+        if (m.on) return takeUp(p, here.in(p.room));
+        p.rod = undefined;
+        return;
+      case 'fish.cast': case 'fish.strike': case 'fish.miss': case 'fish.land': case 'fish.swim': return this.#fish(live, out, p, m, changed);
+      case 'fish.book': tell(p, { type: 'fish.book', kept: p.permanent, all: live.creel.of(p.key) }); return;
       default: return 'invalid';
     }
   }

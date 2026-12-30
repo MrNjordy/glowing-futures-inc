@@ -13,6 +13,6 @@ export default defineConfig((env) => mergeConfig(typeof solo === 'function' ? so
       return html.replace('/src/main.ts', '/src/net/boot.ts');
     } },
   }],
-  define: { __FISHING__: false }, // (a solo test: src/fishing/on.ts)
+  define: { __FISHING__: '"shared"' }, // (src/fishing/on.ts)
   build: { outDir: '../.runtime/world-build', emptyOutDir: true },
 }));

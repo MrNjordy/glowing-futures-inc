@@ -3,6 +3,8 @@ import type { Door } from '../doors';
 import type { Dir } from '../dweller';
 import type { Employee } from '../employee';
 import type { RoomId } from '../rooms';
+import type { Rod } from '../../../world/protocol';
+import type { Angler } from './angler';
 import type { Chat, Talk } from './talk';
 
 // Where the shared bunker plugs into the game. The ordinary game imports this file and no
@@ -18,6 +20,8 @@ export interface Crew {
   surfaceOpen: boolean;
   hide(): void;
   near(door: Door): boolean;
+  /** Whoever else is fishing in this room: where they stand, on which seat (by its number in the room), and what their rod is doing. */
+  anglers?(): Iterable<{ id: string; at: Point; seat?: number; rod: Rod }>;
   update(scene: BunkerScene, dt: number, me: Point, doors: Door[]): void;
 }
 
@@ -57,6 +61,8 @@ export interface Shared {
   /** The Lobby's door to the surface, the same for everybody. Undefined: the world hasn't said. */
   readonly surface: boolean | undefined;
   openSurface(open: boolean): void;
+  /** This player's fishing: what a cast brings is the server's to say (src/fishing/railing.ts). */
+  readonly fish: Angler;
   /** This player's time with Doris: the one there is, on the server. Never src/dorisConversation.ts. */
   readonly doris: Talk;
   /** The conversation just granted, for the panel (src/dorisChat.ts). Undefined: there is none. */

@@ -3,6 +3,7 @@
 import { iso } from '../../bunker/src/iso';
 import type { Simulation } from '../../bunker/src/simulation';
 import type { Actor, Dir, FrameActor, Npc, RoomView } from '../protocol';
+import { seen } from './angling';
 import type { Person } from './presence';
 
 type Point = { x: number; y: number };
@@ -29,7 +30,7 @@ export function nearest(at: Point, people: readonly { id: string; x: number; y: 
 export function roomView(sim: Simulation, people: readonly Person[], { held, asking }: Attention, room: string): RoomView {
   const actors: Actor[] = [];
   const partner = sim.community.residents.find((r) => r.role.id === sim.greeting?.staff);
-  for (const p of people) actors.push({ id: p.id, kind: 'human', x: p.x, y: p.y, facing: p.facing, moving: p.moving, ...(p.seat !== undefined && { seat: p.seat }), look: { ...p.look } });
+  for (const p of people) actors.push({ id: p.id, kind: 'human', x: p.x, y: p.y, facing: p.facing, moving: p.moving, ...(p.seat !== undefined && { seat: p.seat }), ...(p.rod && { rod: seen(p.rod) }), look: { ...p.look } });
   for (const r of sim.community.residents) {
     const { route, role } = r, at = route.position;
     if (route.riding || route.room !== room) continue;

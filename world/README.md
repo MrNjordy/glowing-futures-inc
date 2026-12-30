@@ -21,6 +21,8 @@ It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor p
 | `core/spots.ts` | where people are put, so that nobody is put on somebody |
 | `core/furniture.ts` | what stands in each room, copied from the real rooms: nobody stands in it |
 | `core/seats.ts` | where people can sit, copied from the real rooms: a seat's place in the list is its number |
+| `core/angling.ts` | fishing at the Reactor Room's pool: who may, what a cast brings, and when it is a catch |
+| `core/creel.ts` | what everybody has caught: which kinds, how many, the biggest of each |
 | `core/view.ts` | what a room may see, written out field by field |
 | `core/store.ts` | what is stored, the checks on loading it, and storage in memory |
 | `server/rows.ts` | the same storage in SQL, whatever runs it (`server/database.ts`) |
@@ -28,6 +30,7 @@ It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor p
 | `server/list.ts` | who was erased: the list's rules, and what an older copy still has to do |
 | `server/erased.ts` | that list in a file beside the world |
 | `server/own-lines.ts`, `server/lines.ts` | the check on her private lines, and reading them from a file that isn't in Git |
+| `server/chance.ts` | the chance a cast is settled by: numbers nobody can work out from the ones before |
 | `server/keys.ts` | `wallets.key` on this machine |
 | `character/words.ts` | every word she can note, whom it can be about, and which staff news may be repeated |
 | `server/gateway.ts` | connections: the way in, one tab at a time, limits, who gets what, frames. No socket or timer of its own |
@@ -107,7 +110,7 @@ what that room sees now, `frame(room)` the same with whether Doris is in her sea
 - **A door names the step that led to it** (`after`): if that step was refused, so is the door.
 - **A look** keeps only the creator's own traits, each within its choices.
 - **Storage it can't trust is refused**, never repaired or overwritten.
-- **An older world is brought up to date the first time it is opened.** Schema 1 had no notes. All of it is checked, a copy is set
+- **An older world is brought up to date the first time it is opened.** Schema 1 had no notes, schema 2 no catches. All of it is checked, a copy is set
   aside (`<file>.schema-1.revision-<n>`), and only then the schema number changes: nobody's row does. Older code refuses it from then on.
   The copy has everyone in it, so erasing somebody goes through it as well.
 - **Erased is erased, also from an older copy put back.** `erase` takes out a person's row (notes, bond, visits), receipts and name on
@@ -406,6 +409,20 @@ in later. Somebody sitting still stands beside the seat as far as walking and di
 if nobody else has it (`core/presence.ts`). If it can't, the rest of the move counts all the same, and the page gets up when it sees that (`upright` in
 `bunker/src/net/session.ts`). A lost line keeps its seat for as long as it keeps its place, 15 s. Nothing of it is stored.
 
+### Fishing
+
+The Reactor Room's fishing (`bunker/README.md`, Reactor Room), together. The page plays the round; **the server settles what a cast brings** (`core/angling.ts`), by the
+same rules and drawings-free files as the page (`bunker/src/fishing/catches.ts`, `numbers.ts`, `places.ts`). Real odds, and the core's seven hours by the server's calendar, the same for everybody.
+
+- A page says it takes a rod (`fish.rod`), and the server gives one to whoever stands at the railing or sits on a stool, one to a place. Any step, a door or a page that starts again puts it down.
+- `fish.cast` is answered with how the cast plays (`fish.line`: seconds, pulls, about how large), `fish.strike` with what it is (`fish.on`), `fish.land` with the card (`fish.card`) once
+  it is stored. Nobody hears earlier what is on a line, whoever has it included. Nothing is landed sooner than it can be.
+- **Casting again brings nothing better:** a fish that is settled waits for him until he lands it or lets its whole bite go by. The same word said twice, after a lost line for instance, gets the same answer
+  and counts once (`bunker/src/net/angler.ts` asks again by itself).
+- Everybody in the room sees the rod, the line and what comes out, with its name and length (`rod` on a person; `bunker/src/fishing/others.ts` draws it). When the pool's occupant passes, it passes for all.
+- **Kept, for whoever is signed in:** how many of each kind and the biggest, in millimetres (`core/creel.ts`, `fish` in their row since schema 3). No dates, no places, nobody else's name. It goes with "Forget me". A visitor's goes when they do.
+- **The handbook** (`bunker/src/fishing/book.ts`): a page for each kind with the card of the biggest. A card can be shared or saved as a picture, made in the page (`picture.ts`): nothing of it goes to the server.
+
 ### Who is where, on the map
 
 The map says how many people are in each room, and how many there are in all (`crowd`, once a second at most and only when it changes). Numbers alone, no names.
@@ -420,7 +437,7 @@ node --test world/tests/*.test.mjs        # from the repo root, after npm instal
 ```
 
 The ones with real pages need the build above and Brave, which stays hidden, each with a profile
-of its own; without `WORLD_SITE` they are skipped. `ONLY` picks some by name:
+of its own; without `WORLD_SITE` they are skipped. Two such files at a time at most: a busy computer makes them fail for nothing. `ONLY` picks some by name:
 
 ```
 WORLD_SITE=$PWD/.runtime/world-build ONLY='tabs|elevator' node --test world/tests/two-browsers.test.mjs
@@ -440,6 +457,10 @@ pair of pages with nothing beside it, and what the server's passes cost.
 `spots.test.mjs` and, in real pages, `spots-pages.test.mjs` are where people are put. The second also tries every spot in
 `core/spots.ts` in the real rooms, and compares `core/furniture.ts` with them: run it after moving furniture. It prints the list as it should be. `seats-pages.test.mjs` does the same for
 `core/seats.ts`, and sits two people down on every seat of every room.
+
+`fishing.test.mjs` is fishing without a browser: the rules, what is stored and erased, an older world, and the page's own round against the server with the line going at every moment of a cast.
+`fishing-pages.test.mjs` is two people at the pool in real pages, the handbook, a cut line and a server that starts again. It also puts the game in the website and looks on 24 sizes of screen
+that nothing of the fishing is on another button, the website's Service Desk included: run it after moving any of them.
 
 `held-up.test.mjs` is stalls, hanging tickets, a host that never answers and pages that stand still. `crowd.test.mjs` is 16 people with extra tabs, all coming back at once.
 `surface.test.mjs` is the door to the surface, `apart.test.mjs` stepping aside, and `faults-pages.test.mjs` all of these in real pages.

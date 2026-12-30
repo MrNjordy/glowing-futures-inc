@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { FrameActor, Look } from '../../../world/protocol';
+import type { FrameActor, Look, Rod } from '../../../world/protocol';
 import { bodyKey } from '../appearance';
 import type { BunkerScene } from '../BunkerScene';
 import type { Door } from '../doors';
@@ -104,6 +104,7 @@ class Guest {
   private shown = 0;
   private going?: { t: number; to: Point };
   private seat?: Seat;
+  rod?: { seat?: number; rod: Rod }; // fishing
 
   constructor(private scene: BunkerScene, private wardrobe: Wardrobe, look: Look) { this.outfit = wardrobe.take(scene, look); }
 
@@ -124,6 +125,7 @@ class Guest {
   update(dt: number, timeline: Timeline, id: string, layers: Layers, others: Iterable<readonly [string, Point]>, free: (p: Point) => boolean) {
     const { actor: d, going } = this, w = timeline.where(id);
     if (!going) this.seat = w?.seat === undefined ? undefined : this.scene.seats[w.seat]; // (none yet: the room is still being made)
+    this.rod = !going && w?.rod && !w.moving ? { seat: w.seat, rod: w.rod } : undefined;
     if (going) {
       going.t += dt;
       const dx = going.to.x - this.at.x, dy = going.to.y - this.at.y, far = Math.hypot(dx, dy), k = far > 0.001 ? Math.min(1, 3.4 * dt / far) : 0;
@@ -191,6 +193,8 @@ export class SharedCrew implements Crew {
     for (const c of this.staff.values()) if (c.at && door.isNear(c.at)) return true;
     return !!this.walker?.at && door.isNear(this.walker.at);
   }
+
+  *anglers() { for (const [id, g] of this.guests) if (g.rod && g.ready) yield { id, at: g.at, ...g.rod }; }
 
   update(scene: BunkerScene, dt: number, me: Point) {
     const { session, timeline } = this;

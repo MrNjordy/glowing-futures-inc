@@ -39,6 +39,8 @@ const SHAPES: Record<string, Shape[]> = {
   'talk.end': [{ seq: whole, conv: whole }],
   morale: [{ seq: whole, visit: whole, code: isChoice }],
   bell: [{ seq: whole, visit: whole }],
+  'fish.rod': [{ seq: whole, visit: whole, on: flag }], 'fish.book': [{ seq: whole, visit: whole }],
+  ...Object.fromEntries(['cast', 'strike', 'land', 'miss', 'swim'].map((what) => ['fish.' + what, [{ seq: whole, visit: whole, cast: whole }]])),
   surface: [{ seq: whole, visit: whole, open: flag }],
 };
 const fits = (m: Record<string, unknown>, shape: Shape) =>
@@ -59,8 +61,10 @@ export function read(text: string): Read {
 }
 
 const CLOCK = ['utc', 'day', 'cycle', 'phase'];
-/** Doris's words to one person. They leave only if they were made for one connection (see `write`). */
+/** Doris's words to one person, and what is on their own line. They leave only if they were made for one connection (see `write`). */
 const PRIVATE: Record<string, readonly string[]> = {
+  'fish.line': ['cast', 'wait', 'bite', 'reel', 'shadow', 'pulls', 'occupant'], 'fish.on': ['cast', 'kind', 'cm'],
+  'fish.card': ['cast', 'kind', 'cm', 'n', 'best'], 'fish.book': ['kept', 'all'],
   'talk.place': ['place', 'line'], 'talk.offer': ['offer', 'kind', 'ms'], 'talk.grant': ['seq', 'conv', 'line'],
   'talk.reply': ['conv', 'turn', 'act', 'line'], 'talk.stalled': ['conv', 'turn'],
   'talk.resumed': ['conv', 'turn', 'retry'], 'talk.closed': ['conv', 'why', 'line'],
@@ -72,10 +76,10 @@ const OUT: Record<string, readonly string[]> = {
   replaced: [], gone: [], stale: [],
   ...PRIVATE,
   morale: ['room', 'id', 'code'],
-  joined: ['room', 'id'], left: ['room', 'id'], emote: ['room', 'id', 'emote'], line: ['room', 'id', 'line'],
+  joined: ['room', 'id'], left: ['room', 'id'], emote: ['room', 'id', 'emote'], line: ['room', 'id', 'line'], swim: ['room'],
   clock: CLOCK,
 };
-const STAMPED = new Set(['morale', 'refused', 'answer', 'bell', 'joined', 'left', 'emote', 'line', ...Object.keys(PRIVATE)]);
+const STAMPED = new Set(['morale', 'refused', 'answer', 'bell', 'joined', 'left', 'emote', 'line', 'swim', ...Object.keys(PRIVATE)]);
 const pick = (from: object, names: readonly string[]) => {
   const out: Record<string, unknown> = {};
   for (const n of names) { const v = (from as Record<string, unknown>)[n]; if (v !== undefined) out[n] = v; }
@@ -88,6 +92,8 @@ export function write({ message, visit, only }: Delivery): FromServer | undefine
   const out: Record<string, unknown> = { type: message.type, ...pick(message, names) };
   if (STAMPED.has(message.type)) out.visit = visit;
   if (message.type === 'welcome') out.clock = pick(message.clock, CLOCK);
+  if (message.type === 'fish.line') out.pulls = message.pulls.map((p) => pick(p, ['at', 'seconds', 'strength', 'side']));
+  if (message.type === 'fish.book') out.all = Object.fromEntries(Object.entries(message.all).map(([kind, [n, best]]) => [kind, [n, best]]));
   if (message.type === 'refused' && message.at) out.at = pick(message.at, ['x', 'y']);
   return out as FromServer;
 }

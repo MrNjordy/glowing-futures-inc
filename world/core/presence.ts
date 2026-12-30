@@ -1,7 +1,9 @@
 // Who is here, on which connection, and whether what they ask is possible from where they
 // stand. Nothing in this file is kept: after a restart everyone comes in again.
 import { FLOORS, ROOMS, PLACES, atDoor, linksOf, pastDoor, type BuiltId } from '../../bunker/src/roomData';
+import type { Settled } from '../../bunker/src/fishing/catches';
 import type { Dir, Look, Npc, Refusal } from '../protocol';
+import type { Rod } from './angling';
 import { seconds } from './clock';
 import { blocked, inside } from './furniture';
 import { bySeat } from './seats';
@@ -36,6 +38,8 @@ export type Person = {
   facing: Dir;
   moving: boolean;
   seat?: number;                           // the one they sit on, by its number in this room. Standing: none
+  rod?: Rod;                               // fishing (angling.ts)
+  fish?: Settled;                          // what is on the line for him, until it is landed or missed. Never told as such
   allowance: number;                       // tiles he may cover now
   moved: number;                           // seq of the last move accepted on this visit
   placedIn: number;                        // the pass that last put him in a room
@@ -104,7 +108,7 @@ export class Presence {
 
   /** Put someone in a room: a new visit under a new name. The speed check starts again there, unless he came on foot (`walking`). */
   arrive(p: Person, id: string, room: BuiltId, at: Point, walking: boolean) {
-    Object.assign(p, { id, room, x: at.x, y: at.y, moving: walking && p.moving, seat: undefined, allowance: walking ? Math.min(p.allowance, NEXT_DOOR) : SLACK, approach: undefined, moved: 0 });
+    Object.assign(p, { id, room, x: at.x, y: at.y, moving: walking && p.moving, seat: undefined, rod: undefined, allowance: walking ? Math.min(p.allowance, NEXT_DOOR) : SLACK, approach: undefined, moved: 0 });
     p.visit++;
   }
 

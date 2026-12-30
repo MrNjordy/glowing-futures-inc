@@ -1,13 +1,9 @@
-import css from './panel.css?inline';
-import { CATCHES, type Cast, type Kind } from './catches';
-import { remark } from './remarks';
+import { cardFor, dressCard, el } from './card';
+import type { Kind } from './catches';
 import type { Round } from './round';
 
 // What fishing puts on the page: the one large button (Cast, Strike, Reel), the gauge above it, a small button to
 // get up, and the inspection card. How it looks is in panel.css. It only shows the round and passes on the button.
-
-const STAMP = { eat: 'CLEARED FOR THE CANTEEN', keep: 'CLEARED FOR THE AQUARIUM', sell: 'CLEARED FOR INDUSTRIAL USE' } as const;
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, name = '', words = '') => { const e = document.createElement(tag); e.className = name; e.textContent = words; return e; };
 
 export class Panel {
   private root = el('div', 'fish'); private hand = el('div', 'fish-hand');
@@ -18,8 +14,8 @@ export class Panel {
   private was = ''; private noteT = 0; private shown = -1;
 
   /** `press`, `release`: the button, by mouse, thumb or keyboard. `up`: he wants to stop. `busy`: something is open over the game. */
-  constructor(layer: HTMLElement, life: AbortSignal, private paint: (kind: Kind) => HTMLCanvasElement, o: { press(): void; release(): void; up(): void; busy(): boolean }) {
-    if (!document.getElementById('fishing-css')) { const s = el('style'); s.id = 'fishing-css'; s.textContent = css; document.head.append(s); }
+  constructor(layer: HTMLElement, life: AbortSignal, o: { press(): void; release(): void; up(): void; busy(): boolean }) {
+    dressCard();
     const dial = el('div', 'dial'); this.parts = ['SLACK', 'LOVELY', 'STEADY NOW'].map((w) => el('span', '', w)); dial.append(...this.parts);
     this.gauge.append(dial, this.needle); this.gauge.setAttribute('aria-hidden', 'true');
     this.btn.type = 'button'; this.btn.append(this.word, this.hint);
@@ -78,11 +74,8 @@ export class Panel {
   }
 
   /** The machine's card for a catch. It stays until the next cast. */
-  inspected({ kind, cm }: Cast) {
-    const c = CATCHES[kind], top = el('div', 'top'), pic = this.paint(kind);
-    top.append(el('span', '', 'Inspection card'), el('span', '', `No. ${c.no}`)); pic.className = 'pic'; pic.setAttribute('aria-hidden', 'true');
-    const foot = el('div', 'foot'); foot.append(el('div', 'cm', `${cm.toFixed(1)} cm`), el('div', 'stamp', STAMP[c.use]));
-    this.put('fish-card', top, pic, el('h3', '', c.name), el('div', 'kind', c.rarity), el('p', '', c.line), foot, el('p', 'size', remark(kind, cm)));
+  inspected({ kind, cm }: { kind: Kind; cm: number }) {
+    this.put('fish-card', ...cardFor(kind, cm));
     this.noteT = 0;
   }
   /** Its card about somebody who isn't a catch. */

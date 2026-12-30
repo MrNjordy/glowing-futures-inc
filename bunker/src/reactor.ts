@@ -127,7 +127,7 @@ export class Reactor implements RoomContent {
     yield;
     const life = new ReactorLife(scene, { gx: POOL.gx, gy: POOL.gy, r: R }, water, lid);
     yield* life.build(); life.takeLamps(lamps); this.life = life;
-    if (fishing) { const r = this.railing = new Railing(scene, () => life.act('swim')); yield; yield* r.build(); this.view = (dt, at) => r.view(dt, at); }
+    if (__FISHING__ && fishing()) { const r = this.railing = new Railing(scene, () => life.act('swim')); yield; yield* r.build(); this.view = (dt, at) => r.view(dt, at); }
   }
 
   rad(p: { x: number; y: number }) { return 0.3 + 2.6 / (Math.max(0, Math.hypot(p.x - POOL.gx, p.y - POOL.gy) - POOL.r) + 1.4) + Math.random() * 0.05; }
@@ -135,20 +135,20 @@ export class Reactor implements RoomContent {
   update(dt: number, time: number) {
     this.controls?.update(dt, time);
     this.life?.update(dt, time);
-    if (fishing) this.railing?.update(dt, time);
+    if (__FISHING__) this.railing?.update(dt, time);
     const k = 0.5 + 0.5 * Math.sin(time / 1300), more = this.life?.surge ?? 0;
     this.glow.setAlpha((0.84 + 0.16 * k) * (1 - 0.5 * (this.life?.dark ?? 0)));
     this.core[0].setAlpha(0.4 + 0.14 * k + 0.3 * more); this.core[1].setAlpha(0.6 + 0.2 * k + 0.2 * more + 0.04 * Math.sin(time / 70));
     const p = iso(POOL.gx, POOL.gy);
     for (const b of this.bubbles) {
-      if (fishing && this.railing && this.railing.bubbles < 0.05) { b.img.setAlpha(0); continue; } // (hush: somebody is passing)
+      if (__FISHING__ && this.railing && this.railing.bubbles < 0.05) { b.img.setAlpha(0); continue; } // (hush: somebody is passing)
       b.t += dt * b.v; if (b.t >= 1) {
         if (b.s > .11) reactorSound()?.bubble(b.s);
         b.t = 0; b.x = (Math.random() - 0.5) * 190;
       }
       const y = 66 - b.t * 88, s = b.s * (0.5 + b.t * 0.7);
       b.img.setPosition(p.x + b.x * (0.6 + b.t * 0.4) + Math.sin(time / 500 + b.v * 90) * 4, p.y + y).setScale(s, b.t > 0.93 ? s * 0.6 : s).setAlpha(Math.min(0.75, b.t * 5, (1 - b.t) * 12));
-      if (fishing && this.railing) b.img.setAlpha(b.img.alpha * this.railing.bubbles);
+      if (__FISHING__ && this.railing) b.img.setAlpha(b.img.alpha * this.railing.bubbles);
     }
     // The dial: happily at CHEERFUL.
     const a = -0.62 + 0.09 * Math.sin(time / 800) + 0.04 * Math.sin(time / 170), at = (r: number, t: number) => { const q = iso(DIAL.u + (Math.cos(t) * r) / FT, 0); return new Phaser.Math.Vector2(q.x, q.y - DIAL.z - 12 - Math.sin(t) * -r); };

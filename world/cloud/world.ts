@@ -11,6 +11,7 @@ import { keccak, readEmployee, signedBy } from 'website';
 import { rules } from '../character/doris';
 import { Simulation } from '../../bunker/src/simulation';
 import { join, SCHEMA } from '../core/store';
+import { chance } from '../server/chance';
 import { internal, World as Bunker, type LogEntry } from '../core/world';
 import { markOf, proofWith, tables } from '../server/accounts';
 import { Gateway, type Entry, type Wire } from '../server/gateway';
@@ -115,7 +116,7 @@ export class World extends DurableObject<Env> {
     // (A newer version with another layout: nothing is changed before there is a copy of how it was.)
     if (saved && saved.world.schema !== SCHEMA) { await this.#copy('before a new version'); copied = this.#here!.revision; }
     const hers = env.LINES === undefined ? { state: 'none', lines: {} } as const : ownLinesIn(env.LINES);
-    const world = Bunker.open(store, { ids, log: (e) => this.#heard(e), rules: () => rules(hers.lines) });
+    const world = Bunker.open(store, { ids, log: (e) => this.#heard(e), chance, rules: () => rules(hers.lines) });
     const now = known.mark ?? secrets.make();
     if (known.mark === undefined) { ahead(db, now); await this.#records.begin(world.id, { mark: now, revision: this.#here!.revision }); }
     // (A new world, or stopped as somebody was being signed out: nobody is signed in any more, and everybody signs once.)

@@ -2,6 +2,7 @@
 // trying things out only: it answers to this machine alone. People sign in with their own
 // wallet, or, for the tests, as made-up employees (`mock`).
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { chance } from './chance';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer, type Request, type Response } from 'node:http';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
@@ -173,7 +174,7 @@ export async function start({ Sockets, mock, wallets, port, data, site, lines, l
       signedIn = new WalletTickets({ ...wallets, book: accounts, secrets, now: steady, utc: () => Date.now(), later: (f, ms) => setTimeout(f, ms).unref(),
         seal: (text) => createHmac('sha256', key).update(text).digest('hex') });
     }
-    gateway = new Gateway(World.open(store, { ids, log, rules: () => rules(hers.lines) }), { tickets: (signedIn ?? pretend)!, secrets, now: steady, utc: () => Date.now(), log });
+    gateway = new Gateway(World.open(store, { ids, log, chance, rules: () => rules(hers.lines) }), { tickets: (signedIn ?? pretend)!, secrets, now: steady, utc: () => Date.now(), log });
   } catch (e) { server.close(); db?.close(); throw e; }
 
   const timer = setInterval(() => gateway!.pass(), EVERY);

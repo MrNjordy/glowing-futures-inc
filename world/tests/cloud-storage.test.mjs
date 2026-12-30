@@ -145,11 +145,17 @@ describe('what is kept on Cloudflare', { concurrency: 5 }, () => {
 
   test('a new version with another layout: first a copy, then the change; and with the key lost or another, nothing opens and nothing is touched', async () => {
     const c = await start(), a = await person(c); await a.join(); await talk(a, 'Thanks'); a.leave(); const before = await stopped(c, () => { c.sql('World', 'UPDATE world SET schema = 1'); c.sql('World', "UPDATE people SET data = json_remove(data, '$.notes')"); return c.sql('World', 'SELECT revision FROM world')[0].revision; });
-    const s = await c.keeper({ do: 'status' }); assert.equal(s.open, true, JSON.stringify(s)); assert.deepEqual(s.apart.copies.map((k) => [k.why, k.revision]), [['before a new version', before]]); await until(() => c.log.some((e) => e.type === 'upgraded'), 'it says so'); await stopped(c, () => assert.equal(c.sql('World', 'SELECT schema FROM world')[0].schema, 2));
+    const s = await c.keeper({ do: 'status' }); assert.equal(s.open, true, JSON.stringify(s)); assert.deepEqual(s.apart.copies.map((k) => [k.why, k.revision]), [['before a new version', before]]); await until(() => c.log.some((e) => e.type === 'upgraded'), 'it says so'); await stopped(c, () => assert.equal(c.sql('World', 'SELECT schema FROM world')[0].schema, 3));
     const r = await c.keeper({ do: 'back', copy: s.apart.copies[0].id }); assert.equal(r.open, true, 'and the older one can be put back'); const was = await stopped(c, () => c.sql('World', 'SELECT revision FROM world'));
     for (const WALLETS_KEY of ['', 'x', randomBytes(32).toString('base64url')]) { await c.restart((x) => { x.vars = { WALLETS_KEY }; }); const n = await c.keeper({ do: 'status' }); assert.equal(n.open, false, WALLETS_KEY); assert.ok(!WALLETS_KEY || !c.text.includes(WALLETS_KEY + '"')); assert.equal((await c.keeper({ do: 'back', copy: n.apart.copies[0].id })).code, 409); assert.equal((await a.post('/ticket', { visitor: true })).code, 503); }
     await c.restart((x) => { x.vars = {}; }); assert.equal((await c.keeper({ do: 'status' })).open, true); await stopped(c, () => assert.equal(c.sql('World', 'SELECT revision FROM world')[0].revision >= was[0].revision, true)); await a.signed(); assert.ok((await a.join()).pose);
     for (const [what, key] of [[{ do: 'status' }, 'x'.repeat(43)], [{ do: 'status' }, '']]) assert.equal((await c.keeper(what, key)).code, 404); assert.equal((await c.ask('/keeper')).code, 404); assert.equal((await c.keeper({ do: 'nonsense' })).code, 400);
+  });
+
+  test('the version from before there was fishing: a copy, then the change, and everybody is who they were', async () => {
+    const c = await start(), a = await person(c); await a.join(); await talk(a, 'Thanks'); a.leave(); let had; const before = await stopped(c, () => { c.sql('World', 'UPDATE world SET schema = 2'); had = c.sql('World', 'SELECT * FROM people'); return c.sql('World', 'SELECT revision FROM world')[0].revision; });
+    const s = await c.keeper({ do: 'status' }); assert.equal(s.open, true, JSON.stringify(s)); assert.deepEqual(s.apart.copies.map((k) => [k.why, k.revision]), [['before a new version', before]]); await until(() => c.log.some((e) => e.type === 'upgraded' && e.from === 2), 'it says so');
+    await stopped(c, () => { assert.equal(c.sql('World', 'SELECT schema FROM world')[0].schema, 3); const has = c.sql('World', 'SELECT * FROM people'); assert.ok(had.length); assert.deepEqual(has.map((p) => [p.key ?? p.id, p.data]), had.map((p) => [p.key ?? p.id, p.data])); }); assert.ok((await a.join()).pose, 'and comes in again');
   });
 
   test('two thousand people and ten thousand things that happened: copied and put back whole, within a day\'s writing', async () => {

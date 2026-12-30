@@ -2,35 +2,51 @@ import Phaser from 'phaser';
 import type { BunkerScene } from '../BunkerScene';
 import { put } from '../draw';
 import { iso } from '../iso';
+import { shared } from '../net/seam';
 import { isNoticeOpen } from '../posters';
 import { isSmall, isTouch, isUpright } from '../screen';
 import { panel as service } from '../site';
-import { KINDS, coreAt, decide, type Kind } from './catches';
+import { KINDS, coreAt, decide, type Cast, type Kind } from './catches';
 import { BEAT, OCCUPANT, ODDS, ROUND, SAYS } from './numbers';
 import { each, pace } from './on';
+import { setupHandbook, type Source } from './book';
+import { Others, dressCatch, hangs } from './others';
 import { Panel } from './panel';
+import { APART } from './places';
 import { Round, type Happening } from './round';
 import { Sounds } from './sounds';
-import { MACHINE_AT, STOOLS, type Spot, type Stand, standAt } from './stands';
-import { BUCKET, FLOAT, GAUGE, MACHINE, MOUTH, PLATE, STOOL, drawLine, drawNeedle, drawRod, paintBracket, paintBucket, paintCatch, paintDrip, paintFloat, paintGauge, paintMachine, paintStool, thinking, type P2 } from './things';
+import { MACHINE_AT, MID } from './places';
+import { STOOLS, type Spot, type Stand, standAt } from './stands';
+import { BUCKET, FLOAT, GAUGE, MACHINE, STOOL, drawLine, drawNeedle, drawRod, paintBracket, paintBucket, paintCatch, paintDrip, paintFloat, paintGauge, paintMachine, paintStool, thinking, type P2 } from './things';
 
-// The Company Angling Club, at the pool's railing (a test, only with ?fishing: src/fishing/on.ts). Where the gear
+// The Company Angling Club, at the pool's railing (where there is one: src/fishing/on.ts). Where the gear
 // stands, and what moves: it hands the button to the round (round.ts), and gives what happens there to the
 // drawings (things.ts), the sounds (sounds.ts) and the page (panel.ts).
 //
 // Two stools, or anywhere along the railing: where that is and which way the rod points is in stands.ts.
+// In the shared bunker the server has the last word on every cast (src/net/angler.ts), and others.ts draws everybody else's.
 
 /** The water, this far above the floor (px). */
-const WATER = 17;
+export const WATER = 17;
 /** The core's gauge: on the far railing, between the crane's arm and the second stool. */
-const GAUGE_AT: Spot = { gx: 6.32, gy: 5.66, z: 66 };
-const DEPTH = { rod: 15.2, laid: 14.4, float: -8770, under: -8784, ring: -8772 };
+function gaugePost(): Spot {
+  // paintRail in reactor.ts divides the far half into nine spans. Clamp to post six.
+  const angle = Math.PI + 6 * Math.PI / 9, r = 2.57 / Math.SQRT2;
+  return {
+    gx: MID.x + r * (Math.sin(angle) + Math.cos(angle)),
+    gy: MID.y + r * (Math.sin(angle) - Math.cos(angle)),
+    z: 62 + GAUGE.clampY - GAUGE.at.y,
+  };
+}
+export const DEPTH = { rod: 15.2, laid: 14.4, float: -8770, under: -8784, ring: -8772 };
 
 /** The kinds he has seen since the page opened. Not kept. */
 const known = new Set<Kind>();
-const up = (p: Spot, z = p.z ?? 0): P2 => { const q = iso(p.gx, p.gy); return { x: q.x, y: q.y - z }; };
-const mix = (a: P2, b: P2, k: number): P2 => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
-const ease = (k: number) => { const q = Phaser.Math.Clamp(k, 0, 1); return q * q * (3 - 2 * q); };
+/** What he has caught in the test on his own: his handbook's, until the page closes. */
+const alone: { book: Source['book']; changed?: () => void } = { book: {} };
+export const up = (p: Spot, z = p.z ?? 0): P2 => { const q = iso(p.gx, p.gy); return { x: q.x, y: q.y - z }; };
+export const mix = (a: P2, b: P2, k: number): P2 => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+export const ease = (k: number) => { const q = Phaser.Math.Clamp(k, 0, 1); return q * q * (3 - 2 * q); };
 /** 0, up to 1 between `a` and `b`, back to 0 between `c` and `d`. */
 const hold = (t: number, a: number, b: number, c: number, d: number) => ease((t - a) / (b - a)) * (1 - ease((t - c) / (d - c)));
 
@@ -58,11 +74,26 @@ export class Railing {
   private core!: Phaser.GameObjects.Graphics; private heat = -1; private turn = 0;
 
   /** `swim`: has the pool's swimmer come by, false if he's out already. */
-  constructor(private scene: BunkerScene, swim: () => boolean) { this.round = new Round(known, swim, () => this.settle()); }
+  constructor(private scene: BunkerScene, swim: () => boolean) {
+    const fish = this.fishing;
+    if (!fish) { this.round = new Round(known, swim, () => this.settle()); setupHandbook(alone, () => scene.room.id === 'reactor' && scene.sys.isActive()); return; }
+    const r = this.round = new Round({ has: (k) => !!fish.book[k], add: () => known } , () => { const comes = swim(); if (comes) fish.swims(); return comes; }, () => { fish.cast(); return undefined; }, fish);
+    this.others = new Others(scene, { ring: (p, size) => this.ring(p, size), splash: (p, n) => this.splash(p, n), still: this.still });
+    const hears = fish.hears = {
+      line: (c: Cast) => r.given(c), on: (kind: Kind, cm: number) => r.revealed(kind, cm), card: () => r.sure(), swim: () => { swim(); },
+      over: (rod: boolean) => { r.stop(); this.panel.clear(); this.fish.setVisible(false); if (rod) { this.stood = undefined; this.rising = !!scene.sat; } },
+    };
+    fish.look();
+    scene.life.addEventListener('abort', () => { if (fish.hears === hears) { fish.take(false); fish.hears = undefined; } }, { once: true });
+  }
+  /** In the shared bunker: his line to the server, and everybody else's rods. */
+  private fishing = shared?.fish; private others?: Others;
+  /** Whether somebody else stands here already, rod in hand. */
+  private taken(p: { x: number; y: number }) { for (const a of this.scene.crew.anglers?.() ?? []) if (a.seat === undefined && Math.hypot(a.at.x - p.x, a.at.y - p.y) < APART + 0.05) return true; return false; }
 
   /** What a cast brings: the core as it is now, and the odds (`?fishing=each`: the next one on the list). */
-  private settle() { return each ? decide(Math.random, { kind: KINDS[this.turn++ % KINDS.length] }) : decide(Math.random, { core: this.now.now, odds: ODDS[pace] }); }
-  private get now() { return coreAt(Date.now(), ROUND[pace]); }
+  private settle() { return each ? decide(Math.random, { kind: KINDS[this.turn++ % KINDS.length] }) : decide(Math.random, { core: this.now.now, odds: ODDS[pace()] }); }
+  private get now() { return coreAt(this.fishing?.utc ?? Date.now(), ROUND[pace()]); }
 
   *build(): Generator<void, void> {
     const { scene } = this, lit = (img: Phaser.GameObjects.Image) => img.setPipeline('Light2D'), ADD = Phaser.BlendModes.ADD;
@@ -72,7 +103,7 @@ export class Railing {
     for (const k of [-1, 0, 1]) { const p = on(MACHINE.lamp.u + k * MACHINE.lamp.apart, MACHINE.lamp.v, MACHINE.lamp.z - 4); this.lamps.push(scene.add.image(p.x, p.y, 'glow').setTint(0xffb060).setBlendMode(ADD).setScale(0.22).setAlpha(0).setDepth(deep + 0.02)); }
     const s = on(MACHINE.screen.u, MACHINE.back, MACHINE.screen.z); this.screen = scene.add.image(s.x, s.y, 'glow').setTint(0x7dff9a).setBlendMode(ADD).setScale(0.2).setAlpha(0.2).setDepth(deep + 0.02);
     this.dial = scene.add.graphics().setDepth(deep + 0.02);
-    const g = up(GAUGE_AT), far = GAUGE_AT.gx + GAUGE_AT.gy + 0.6; put(scene, 'fishGauge', paintGauge());
+    const post = gaugePost(), g = up(post), far = post.gx + post.gy + 0.6; put(scene, 'fishGauge', paintGauge());
     lit(scene.add.image(g.x, g.y, 'fishGauge').setOrigin(GAUGE.at.x / GAUGE.w, GAUGE.at.y / GAUGE.h).setDepth(far)); this.core = scene.add.graphics().setPosition(g.x, g.y).setDepth(far + 0.01);
     put(scene, 'fishBracket', paintBracket()); put(scene, 'fishFloat', paintFloat()); put(scene, 'fishDrip', paintDrip());
 
@@ -93,13 +124,13 @@ export class Railing {
     this.scan = scene.add.image(0, 0, 'glow').setTint(0x7dff9a).setBlendMode(ADD).setVisible(false).setDepth(9000);
     yield;
     // Standing: anywhere he comes up to the railing. Nothing there to light up, only the prompt over his head.
-    const here = () => standAt(scene.here, (p) => scene.solids.some((s) => Math.hypot(p.x - Phaser.Math.Clamp(p.x, s.x0, s.x1), p.y - Phaser.Math.Clamp(p.y, s.y0, s.y1)) < ROOM));
+    const here = () => { const s = at(); return s && !this.taken(s.him) ? s : undefined; }, at = () => standAt(scene.here, (p) => scene.solids.some((s) => Math.hypot(p.x - Phaser.Math.Clamp(p.x, s.x0, s.x1), p.y - Phaser.Math.Clamp(p.y, s.y0, s.y1)) < ROOM));
     scene.interact.add({
       name: 'Angling Club', kind: 'object', shapes: [], reach: 0.1, spot: () => scene.here, available: () => !this.on && !this.stood && !scene.sat && !!here(),
       prompt: () => 'E · Fish here', verb: () => 'Fish', promptAt: () => up({ gx: scene.here.x, gy: scene.here.y, z: 150 }),
       use: () => { const s = here(); if (!s) return; scene.releaseMovement(); scene.place(scene.here, s.face); scene.pull(s.him); this.stood = s; },
     });
-    this.panel = new Panel(scene.hud, scene.life, paintCatch, {
+    this.panel = new Panel(scene.hud, scene.life, {
       press: () => { if (this.on && !this.busy()) this.round.press(); }, release: () => this.round.release(),
       up: () => { this.stood = undefined; this.rising = !!scene.sat; }, busy: () => this.busy(),
     });
@@ -108,7 +139,7 @@ export class Railing {
   }
 
   /** Something is open over the game (the map, a notice, a terminal): the fish wait too. */
-  private busy() { return isNoticeOpen() || service.open; }
+  private busy() { return isNoticeOpen() || service.open || !!shared?.frozen; }
 
   update(dt: number, time: number) {
     const { scene } = this, stool = STOOLS.findIndex((s) => s.seat === scene.sat);
@@ -116,10 +147,11 @@ export class Railing {
     if (scene.sat || scene.figure?.walking) this.stood = undefined; // (any step ends it)
     const on = STOOLS[stool]?.stand ?? this.stood;
     if (on !== this.on) {
-      this.on = on; this.panel.show(!!on, stool < 0 ? 'Pack up' : 'Stand up'); this.round.stop(); this.fish.setVisible(false); this.dart = this.bend = 0;
-      this.laid.forEach((l, k) => { l.rod.setVisible(k !== stool); l.float.setVisible(k !== stool); });
+      this.on = on; this.panel.show(!!on, stool < 0 ? 'Pack up' : 'Stand up'); this.round.stop(); this.fish.setVisible(false); this.dart = this.bend = 0; this.fishing?.take(!!on);
       if (on) { this.place = on; this.tip = up(on.tip); this.target = up(on.out, WATER); this.sounds.sit(stool >= 0); } else { this.sounds.up(); this.sounds.quiet(); }
     }
+    this.others?.update(dt, time, scene.crew.anglers?.() ?? []);
+    this.laid.forEach((l, k) => { const free = k !== stool && !this.others?.on(k); l.rod.setVisible(free); l.float.setVisible(free); });
     const sat = !!on, core = this.now;
     // (Its needle goes over slowly, and swings back when a round begins again.)
     const heat = this.heat < 0 ? core.heat : this.heat + (core.heat - this.heat) * (1 - Math.exp(-dt * 2.5));
@@ -146,12 +178,11 @@ export class Railing {
     if (h === 'late') for (let k = 0; k < 3; k++) this.ring({ x: this.target.x + (k - 1) * 9, y: this.target.y + (k % 2) * 5 }, 0.28 + 0.1 * k, -k * 0.13);
     if (h === 'pull') this.ring(this.lineEnd(), 0.8);
     if (h === 'landed' && c) {
-      const key = 'fish-' + c.kind; if (!this.scene.textures.exists(key)) put(this.scene, key, paintCatch(c.kind));
-      const long = Math.min(118, 30 + c.cm * 0.95), m = MOUTH[c.kind];
-      this.fish.setTexture(key).setOrigin(m.x / PLATE.w, m.y / PLATE.h).setScale(long / (PLATE.w * 0.86)).setVisible(true).setAlpha(1);
+      dressCatch(this.scene, this.fish, c.kind!, c.cm!);
       const p = up(this.place.in, WATER); this.ring(p, 1.5); this.splash(p, 9);
     }
-    if (h === 'stamp' && c) { this.panel.inspected(c); this.shine = 1; }
+    if (h === 'stamp' && c && !this.fishing) { const [n, best] = alone.book[c.kind!] ?? [0, 0]; alone.book = { ...alone.book, [c.kind!]: [n + 1, Math.max(best, Math.round(c.cm! * 10))] }; alone.changed?.(); }
+    if (h === 'stamp' && c) { this.panel.inspected({ kind: c.kind!, cm: c.cm! }); this.shine = 1; }
     if (h === 'passed') { this.panel.occupied(); this.sounds.happened('stamp'); this.shine = 1; }
   }
 
@@ -217,7 +248,7 @@ export class Railing {
   private shadow(at: P2, time: number) {
     const r = this.round, c = r.cast; if (!c || r.phase === 'occupant') return;
     const k = r.phase === 'wait' ? ease((r.soFar - (c.wait - 1.5)) / 1.5) : 1; if (k <= 0) return;
-    const long = Math.min(30, 9 + c.cm * 0.3), x = at.x + 70 * (1 - k) + 5 * Math.sin(time / 160), y = at.y + 20 + 26 * (1 - k);
+    const long = Math.min(30, 9 + c.shadow * 0.3), x = at.x + 70 * (1 - k) + 5 * Math.sin(time / 160), y = at.y + 20 + 26 * (1 - k);
     // A soft penumbra at depth, with the tail flexing independently of the float.
     const tail = long * .22 * Math.sin(time / 103), tip = x + long * 1.42;
     this.under.fillStyle(0x105546, .13 * k).fillEllipse(x, y + 2, long * 2.45, long * .92)
@@ -232,7 +263,7 @@ export class Railing {
     const r = this.round, p = r.phase, { cradle, dial, back } = MACHINE, on = (u: number, v: number, z: number) => up({ gx: MACHINE_AT.gx + u, gy: MACHINE_AT.gy + v, z });
     const s = this.place, calm = this.still.matches; let scan = 0;
     if (this.fish.visible) {
-      const out = { x: this.tip.x, y: this.tip.y + 52 }, hung = (r.cast?.kind === 'wellington' ? 0.1 : r.cast?.kind === 'rightBoot' ? -0.1 : 1.35) + (calm ? 0 : 0.06 * Math.sin(time / 420));
+      const out = { x: this.tip.x, y: this.tip.y + 52 }, hung = hangs(r.cast?.kind) + (calm ? 0 : 0.06 * Math.sin(time / 420));
       const tray = on(cradle.u, cradle.v, cradle.z), long = this.fish.displayWidth, there = !s.tray ? out : { x: tray.x - long * 0.5 + long * this.fish.originX, y: tray.y - 4 - this.fish.displayHeight * (0.62 - this.fish.originY) };
       if (p === 'land') {
         const k = r.t / BEAT.land, a = ease(k / 0.42), b = ease((k - 0.42) / 0.58), q = mix(mix(up(s.in, WATER), out, a), there, b);

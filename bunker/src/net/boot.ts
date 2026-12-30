@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Look } from '../../../world/protocol';
+import { setupHandbook } from '../fishing/book';
 import { bodyKey, retain } from '../appearance';
 import { BunkerScene } from '../BunkerScene';
 import { paintPeople, setupMapButton } from '../map';
@@ -355,6 +356,7 @@ async function together(tab: Kept, save: () => void) {
     get surface() { return session.room === 'lobby' ? session.surface : undefined; },
     openSurface: (open) => session.openSurface(open),
     doris: session.doris,
+    fish: session.fish,
     chat: (over) => session.doris.chat(over),
     crew: () => new SharedCrew(session, timeline, wardrobe, air, desk, sheet),
     opened: (scene) => {
@@ -368,6 +370,7 @@ async function together(tab: Kept, save: () => void) {
     travel: (to, by) => session.travel(to, by) as Promise<Place>,
     correction: (here) => session.correction(here) as Place | undefined,
   });
+  session.fish.look(); setupHandbook(session.fish, () => session.room === 'reactor');
   document.getElementById('hud')!.style.visibility = '';
   const game = new Phaser.Game({
     type: Phaser.WEBGL,

@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { C, text } from '../decor';
-import { type Pt, onFront, poly, standing } from '../draw';
+import { type Pt, canvas, onFront, poly, standing } from '../draw';
 import { fineCanvas } from '../fine';
 import { HH, HW } from '../iso';
 import { bezel, casting, finish, stud } from '../reactorThings';
@@ -130,15 +130,25 @@ export function paintFloat() {
 }
 
 /** The core's gauge, on the far railing: cool, steady and warm, a third of the dial each. `at`: the needle's foot, and how long it is. Only its needle moves. */
-export const GAUGE = { w: 58, h: 74, at: { x: 29, y: 28 }, r: 21, from: -Math.PI * 1.08, to: Math.PI * 0.08 };
+export const GAUGE = { w: 58, h: 74, clampY: 65, at: { x: 29, y: 28 }, r: 21, from: -Math.PI * 1.08, to: Math.PI * 0.08 };
 export function paintGauge() {
   const { w, h, at, r, from, to } = GAUGE, { c, ctx } = fineCanvas(w, h), third = (to - from) / 3;
   const { x, y } = at;
   // Threaded stem with a locking nut, a turned brass rim and a recessed enamel face.
-  line(ctx, [[x, 45], [x, 70]], '#142622', 10);
-  line(ctx, [[x, 46], [x, 69]], '#ab6a24', 7);
-  line(ctx, [[x-2, 46], [x-2, 69]], '#ffe8a5', 2);
-  for (const z of [60,63,66,69]) line(ctx, [[25,z+1],[33,z-1]], '#412e18', 1.6);
+  // Split saddle over the upper rail. Its pitch follows the rail at the post.
+  ctx.save();
+  ctx.translate(x, GAUGE.clampY);
+  dot(ctx, 0, 5, 4, 4, '#1b190dbb');
+  ctx.transform(1, HH / HW / Math.sqrt(3), 0, 1, 0, 0);
+  dot(ctx, 1, 1, 15, 3.5, '#35210cb0');
+  shape(ctx, 'M-11 -5H10L12 -2V2L9 4H-9L-12 2V-2Z',
+    finish(ctx,[0,-5],[0,6],'#fff0ac','#cf8e2d','#874916','#553219'), '#19251e', 1.6);
+  line(ctx,[[-10,-3],[10,-3]],'#ffe5a1',1.2);
+  for (const u of [-8,8]) stud(ctx,[u,0],1.9);
+  ctx.restore();
+  shape(ctx, 'M23 53H35V65L33 70H25L23 65Z',
+    finish(ctx,[23,0],[35,0],'#604120','#ffe295','#b27b31','#503315'), '#172721', 1.6);
+  line(ctx,[[24,65],[34,65]],'#65451d',1.4);
   shape(ctx, 'M20 53H38L36 60H22Z', finish(ctx,[20,53],[38,53],'#754817','#ffd581','#96591c'), '#13231f', 1.7);
   dot(ctx,x,y+2,27,27,'#13231f');
   dot(ctx,x,y,26,26,finish(ctx,[9,8],[47,49],'#fff4b4','#ad6621','#fed677','#72471f'));
@@ -251,8 +261,9 @@ export const MOUTH: Record<Kind,P2> = {
   get constellation() { return hook('constellation'); },
   get director() { return hook('director'); },
 };
-export function paintCatch(kind: Kind) {
-  const { c, ctx } = fineCanvas(PLATE.w, PLATE.h);
+/** `sharp`: a canvas of its own, that many times as large, and not one of the game's. */
+export function paintCatch(kind: Kind, sharp?: number) {
+  const { c, ctx } = sharp ? canvas(PLATE.w * sharp, PLATE.h * sharp) : fineCanvas(PLATE.w, PLATE.h); if (sharp) ctx.scale(sharp, sharp);
   const plate = SPECIMENS[kind], [x, y, k] = portraits[kind] ?? plate!.at;
   ctx.save();
   ctx.translate(x, y);

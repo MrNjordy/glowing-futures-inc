@@ -462,7 +462,7 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     clock and `pose` sets every position from it, so it ends where it began.
   - *Keep clear:* the staff's way, (10.9, 0) to (10.9, 4) to (3, 4) to (3, 5.5) to the west
     door; the controls' spot (12.9, 3.4); the arrival spots (`world/core/spots.ts`).
-  - *Fishing, a test* (`src/fishing/`). Anywhere along the pool's railing, standing (E, "Fish
+  - *Fishing* (`src/fishing/`), in the shared bunker and alone as a test. Anywhere along the pool's railing, standing (E, "Fish
     here"), or on one of two folding stools, west and north of the pool, each with a rod in its
     bracket and a bucket. Then one button, or Space, Enter or E: Cast, Strike when the float
     goes under, hold to Reel and let go when it pulls. The line slips, it never breaks, but a
@@ -472,20 +472,29 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     catches in four rarities; the pool's nine-metre occupant passes now and then and is never
     one of them. Six only bite in one of the core's three conditions (PLEASANT, COSY,
     EXCEPTIONALLY COSY), which its gauge on the far railing and the label above the button show.
-    Every card says how long it is and what that means for its kind. Nothing is kept or saved.
-    - *Only with `?fishing`*, on this computer or its own network, in `npm run dev` or a build
-      made with `npm run build:fishing` (into `website/bunker/`, like `build:site`). Every
-      other build leaves the code out (`__FISHING__` in `vite.config.ts`, `on.ts`); the shared
-      bunker never has it. Run `npm run build:site` again before publishing anything.
-    - *Ways to try it:* `?fishing` has kind odds and a core that goes round in nine minutes,
+    Every card says how long it is and what that means for its kind.
+    - *The Angler's Handbook* (`book.ts`, `book.css`; the HANDBOOK button or B): a page for each
+      of the twenty, with the card of his biggest and how many there were; blanks for the rest,
+      with a hint about the core. A card can be sent on as a picture, 1080 by 1350 (`picture.ts`):
+      a phone's own share sheet, or Copy, Save and Post on X. Only when he presses it.
+    - *Shared:* always there, the server settles and keeps what is caught, and everybody sees it
+      (`world/README.md`, Fishing). `src/net/angler.ts` is the page's line to it, `others.ts`
+      draws everybody else's rod, line and catch.
+    - *Alone, only with `?fishing`*, on this computer or its own network, in `npm run dev` or a
+      build made with `npm run build:fishing` (into `website/bunker/`, like `build:site`). The
+      handbook is kept until the page closes. The ordinary build leaves all of it out
+      (`__FISHING__` in `vite.config.ts`, `on.ts`): keep what runs as a file loads free of calls,
+      or it ends up in there. Run `npm run build:site` again before publishing anything.
+    - *Ways to try it alone:* `?fishing` has kind odds and a core that goes round in nine minutes,
       `?fishing=real` the real odds and seven hours, `?fishing=each` one of each in turn.
     - *Files:* `numbers.ts` every time, chance and strength; `catches.ts` the catches and what
       a cast brings; `round.ts` one round, step by step; `remarks.ts` the comments on the size.
-      None of the four draws anything or needs a browser, so a server can use them.
+      `places.ts` the pool and where one can fish at it. None of the five draws anything or
+      needs a browser: the shared bunker's server uses them too.
       `things.ts` the drawings, `specimens.ts` fourteen of the catches (the other six are in
       `things.ts`), `sounds.ts` the sounds (Environment slider), `panel.ts` and
-      `panel.css` the button, gauge and card, `stands.ts` where he can fish and how he holds
-      the rod there, `railing.ts` what moves.
+      `panel.css` the button and gauge, `card.ts` the card, `stands.ts` how he holds the rod
+      in each place, `railing.ts` what moves.
     - *Reduced motion:* the camera, the button and the water stay calm.
     - *Test:* `node --test scripts/check-fishing.mjs` (`LOOK=1` prints times and odds).
 - **Cooling Tunnel** (`?room=cooling`, `src/cooling.ts`): from the Reactor Room round to

@@ -4,11 +4,12 @@
 // own, written only when something about them changed. Everything one tick changed goes in
 // one write, all or nothing. Session employees are never handed to this file.
 //
-// Schema 2 keeps Doris's notes in an employee's row. A schema 1 world is the same without them: `upgrade`.
+// Schema 2 keeps Doris's notes in an employee's row, schema 3 also what they caught (creel.ts). An older world is the same without them: `upgrade`.
 import type { Checkpoint } from '../../bunker/src/simulation';
+import { basket, type Basket } from './creel';
 import { exactly, record, sound, whole, type Note } from './notes';
 
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 const LAYOUT = 2; // the checkpoint version `split` and `join` understand
 
 export type WorldRow = { id: string; schema: number; revision: number; data: string };
@@ -56,16 +57,17 @@ export class Damaged extends Error { name = 'Damaged'; }
 type Visits = Checkpoint['social']['visits'][number][1];
 type History = Omit<Checkpoint['memory']['people'][number], 'key'>;
 /** One employee: any part can be missing, not all of them. */
-type Person = { visits?: Visits; doris?: History; notes?: readonly Note[] };
+type Person = { visits?: Visits; doris?: History; notes?: readonly Note[]; fish?: Basket };
 
-/** A checkpoint and Doris's notes as rows: the world without people, and one entry for each person in either. */
-export function split(checkpoint: Checkpoint, notes: Iterable<readonly [string, readonly Note[]]> = []) {
+/** A checkpoint, Doris's notes and everybody's catches as rows: the world without people, and one entry for each person in any. */
+export function split(checkpoint: Checkpoint, notes: Iterable<readonly [string, readonly Note[]]> = [], fish: Iterable<readonly [string, Basket]> = []) {
   if (checkpoint.version !== LAYOUT) throw new Damaged('Unknown checkpoint layout');
   const people = new Map<string, Person>();
   const of = (key: string) => { let p = people.get(key); if (!p) people.set(key, p = {}); return p; };
   for (const [key, visits] of checkpoint.social.visits) of(key).visits = visits;
   for (const { key, ...history } of checkpoint.memory.people) of(key).doris = history;
   for (const [key, list] of notes) of(key).notes = list;
+  for (const [key, all] of fish) of(key).fish = all;
   const world: Checkpoint = { ...checkpoint,
     social: { ...checkpoint.social, visits: [] }, memory: { ...checkpoint.memory, people: [] } };
   return { world: JSON.stringify(world), people: new Map([...people].map(([key, p]) => [key, JSON.stringify(p)])) };
@@ -80,7 +82,7 @@ function parse(data: string, what: string) {
 
 /** The rows as one checkpoint and the notes again, joined by key, after checking that they belong
  * together. The simulation checks the rest when it restores it. `schema`: the one it has to be in. */
-export function join({ world, people, events }: Saved, expected?: string, schema = SCHEMA): { checkpoint: Checkpoint; notes: [string, readonly Note[]][] } {
+export function join({ world, people, events }: Saved, expected?: string, schema = SCHEMA): { checkpoint: Checkpoint; notes: [string, readonly Note[]][]; fish: [string, Basket][] } {
   if (world.schema !== schema) throw new Damaged('Unknown storage schema');
   if (!world.id || (expected !== undefined && world.id !== expected)) throw new Damaged('Not this world');
   if (!whole(world.revision) || world.revision < 1) throw new Damaged('Invalid revision');
@@ -96,7 +98,7 @@ export function join({ world, people, events }: Saved, expected?: string, schema
       (events.count > 0 && events.first !== 1))
     throw new Damaged('Events and world disagree');
 
-  const seen = new Set<string>(), notes: [string, readonly Note[]][] = [];
+  const seen = new Set<string>(), notes: [string, readonly Note[]][] = [], fish: [string, Basket][] = [];
   for (const row of people) {
     if (typeof row.key !== 'string' || !/^p:./.test(row.key)) throw new Damaged('Not a permanent employee');
     if (seen.has(row.key)) throw new Damaged('Duplicate employee');
@@ -107,14 +109,15 @@ export function join({ world, people, events }: Saved, expected?: string, schema
     if (p.visits) social.visits.push([row.key, p.visits]);
     if (p.doris) memory.people.push({ ...p.doris, key: row.key });
     if (p.notes) notes.push([row.key, p.notes]);
+    if (p.fish) fish.push([row.key, p.fish]);
   }
-  return { checkpoint, notes };
+  return { checkpoint, notes, fish };
 }
 
 /** What makes an older world one of today's. Undefined: it is one. Nobody's row changes, so what is in them can't be
  * lost on the way. Check the world (`join`, in its own schema) and set a copy aside before writing this. */
 export function upgrade({ world }: Saved): Write | undefined {
-  if (world.schema !== 1) return undefined;
+  if (world.schema !== 1 && world.schema !== 2) return undefined;
   return { after: world.revision, world: { ...world, schema: SCHEMA, revision: world.revision + 1 }, people: [], receipts: [], erase: [] };
 }
 
@@ -124,9 +127,9 @@ const SUBJECTS = [...STAFF, 'staff'];
 const BOND = ['familiarity', 'affection', 'trust', 'respect', 'attraction', 'gratitude', 'resentment', 'curiosity', 'discretion'];
 
 function person(p: object, sequence: number, schema: number): Person {
-  const { visits, doris, notes } = p as Record<string, unknown>;
+  const { visits, doris, notes, fish } = p as Record<string, unknown>;
   const fields = Object.keys(p);
-  if (!fields.length || !fields.every((f) => f === 'visits' || f === 'doris' || (f === 'notes' && schema > 1))) throw new Damaged('Unreadable employee');
+  if (!fields.length || !fields.every((f) => f === 'visits' || f === 'doris' || (f === 'notes' && schema > 1) || (f === 'fish' && schema > 2))) throw new Damaged('Unreadable employee');
   if ('visits' in p && !(record(visits) && exactly(visits, STAFF) && STAFF.every((s) => whole(visits[s]))))
     throw new Damaged('Unreadable visits');
   if ('doris' in p) {
@@ -139,6 +142,7 @@ function person(p: object, sequence: number, schema: number): Person {
     if (last.some(([, id]) => id > sequence)) throw new Damaged('A memory of a report that never happened');
   }
   if ('notes' in p && !sound(notes)) throw new Damaged('Unreadable notes');
+  if ('fish' in p && !basket(fish)) throw new Damaged('Unreadable catches');
   return p as Person;
 }
 

@@ -14,7 +14,7 @@ export const SEATS: Partial<Record<BuiltId, readonly (readonly [x: number, y: nu
   vault: [[8, 9.6], [8, 9.6]],
   rail: [[2.45, 1], [2.45, 1]],
   hydroponics: [[4.5, 7], [4.5, 7]],
-  reactor: [[1.5, 9.9], [1.5, 9.9]],
+  reactor: [[1.5, 9.9], [1.5, 9.9], [3.55, 8.9], [8.15, 4.6]],
 };
 
 const REACH = 0.8 + 0.05; // tiles: as the game has it, and a rounding
