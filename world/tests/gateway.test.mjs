@@ -11,7 +11,7 @@ const humans = (tab) => [...tab.actors.values()].filter((a) => a.kind === 'human
 
 test('coming in: secret, welcome, place, then the whole room, in that order', () => {
   const h = hall(), a = h.tab('alice').in(), b = h.tab('bob').in();
-  assert.deepEqual(b.heard.slice(0, 4).map((m) => m.type), ['session', 'welcome', 'placed', 'snapshot']); assert.deepEqual(Object.keys(b.heard[1]).sort(), ['clock', 'permanent', 'type']);
+  assert.deepEqual(b.heard.slice(0, 4).map((m) => m.type), ['session', 'welcome', 'placed', 'snapshot']); assert.deepEqual(Object.keys(b.heard[1]).sort(), ['clock', 'home', 'permanent', 'type']); assert.deepEqual([a.heard[1].home, b.heard[1].home], [1, 2]);
   assert.equal(a.heard.at(-1).type === 'joined' || a.heard.some((m) => m.type === 'joined' && m.id === b.self), true); h.run(200);
   a.matches(); b.matches(); assert.equal(humans(a).length, 2); assert.notDeepEqual(a.looks.get(a.self), a.looks.get(b.self));
   assert.deepEqual(a.looks.get(a.self), h.tickets.issue('alice').look);
@@ -243,7 +243,7 @@ test('what B hears in a busy hour: their own stay, nobody\'s secrets, answers or
   assert.ok(all.filter((m) => m.type === 'session').every((m) => mine.has(m.resume) || m.resume === b.secret)); assert.ok(!all.some((m) => m.type === 'answer'));
   // Nothing a colleague said to someone else alone was said to the room either.
   const said = new Set(all.filter((m) => m.type === 'line').map((m) => m.line)); for (const line of told) assert.ok(!said.has(line), line);
-  const allowed = { session: ['v', 'resume', 'fresh'], welcome: ['permanent', 'clock'], placed: ['room', 'visit', 'self', 'x', 'y', 'seq'], refused: ['seq', 'why', 'at', 'visit'], joined: ['room', 'id', 'visit'], left: ['room', 'id', 'visit'], line: ['room', 'id', 'line', 'visit'], emote: ['room', 'id', 'emote', 'visit'], clock: ['utc', 'day', 'cycle', 'phase'], replaced: ['holder'], crowd: ['all', 'rooms'],
+  const allowed = { session: ['v', 'resume', 'fresh'], welcome: ['permanent', 'clock', 'home'], placed: ['room', 'visit', 'self', 'x', 'y', 'seq'], refused: ['seq', 'why', 'at', 'visit'], joined: ['room', 'id', 'visit'], left: ['room', 'id', 'visit'], line: ['room', 'id', 'line', 'visit'], emote: ['room', 'id', 'emote', 'visit'], clock: ['utc', 'day', 'cycle', 'phase'], replaced: ['holder'], crowd: ['all', 'rooms'],
     snapshot: ['visit', 'rev', 'tick', 'ack', 'moved', 'pose', 'actors'], delta: ['visit', 'rev', 'base', 'tick', 'ack', 'moved', 'pose', 'changed', 'gone'] };
   const actor = { human: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'look'], staff: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'busy'], doris: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'busy', 'home'], pet: ['id', 'kind', 'x', 'y', 'left', 'frame'] };
   for (const m of all.filter((x) => x.type === 'crowd')) assert.match(JSON.stringify(m), /^\{"type":"crowd","all":\d+,"rooms":\{("[a-z]+":\d+,?)*\}\}$/);

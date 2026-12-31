@@ -5,6 +5,7 @@ import type { Employee } from '../employee';
 import type { RoomId } from '../rooms';
 import type { Rod } from '../../../world/protocol';
 import type { Angler } from './angler';
+import type { Household } from './household';
 import type { Chat, Talk } from './talk';
 
 // Where the shared bunker plugs into the game. The ordinary game imports this file and no
@@ -63,6 +64,10 @@ export interface Shared {
   openSurface(open: boolean): void;
   /** This player's fishing: what a cast brings is the server's to say (src/fishing/railing.ts). */
   readonly fish: Angler;
+  /** The Residential Wing, whoever's room he is in, and what is his own (src/homes). */
+  readonly homes: Household;
+  /** Where everybody in this room stands, he too, as the world has it. */
+  people(): Point[];
   /** This player's time with Doris: the one there is, on the server. Never src/dorisConversation.ts. */
   readonly doris: Talk;
   /** The conversation just granted, for the panel (src/dorisChat.ts). Undefined: there is none. */
@@ -79,7 +84,7 @@ export interface Shared {
   /** Through a doorway, already done on screen. */
   walked(to: RoomId): void;
   /** Fails if the world says no, or can't be reached. */
-  travel(to: RoomId, by?: 'lift'): Promise<Place>;
+  travel(to: RoomId, by?: 'lift' | 'door'): Promise<Place>;
   /** Where the world has them, if the screen is wrong. */
   correction(here: RoomId): Place | undefined;
 }

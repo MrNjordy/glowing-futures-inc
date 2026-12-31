@@ -6,7 +6,7 @@ import type { BuiltId } from '../../bunker/src/roomData';
 
 type Point = { x: number; y: number };
 
-export const SEATS: Partial<Record<BuiltId, readonly (readonly [x: number, y: number])[]>> = {
+export const SEATS: Partial<Record<BuiltId, readonly (readonly [x: number, y: number])[]>> & Record<string, readonly (readonly [number, number])[] | undefined> = {
   lobby: [[10, 10.8], [10, 10.8], [10, 10.8], [1.5, 1.45], [1.5, 1.45], [3.75, 3.75], [3.75, 3.75]],
   mine: [[1.6, 5.9], [1.6, 5.9]],
   west: [[4.55, 1.05], [4.55, 1.05]],
@@ -20,7 +20,7 @@ export const SEATS: Partial<Record<BuiltId, readonly (readonly [x: number, y: nu
 const REACH = 0.8 + 0.05; // tiles: as the game has it, and a rounding
 
 /** Whether there is such a seat in this room, and he stands by it. */
-export function bySeat(id: BuiltId, seat: number, p: Point) {
+export function bySeat(id: string, seat: number, p: Point) {
   const at = SEATS[id]?.[seat];
   return !!at && Math.hypot(p.x - at[0], p.y - at[1]) <= REACH;
 }

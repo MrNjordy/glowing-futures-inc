@@ -75,11 +75,11 @@ export class Accounts implements Book {
     if (this.db.prepare('SELECT 1 FROM passes WHERE hash = ?').get(hash)) return this.#given(() => this.db.prepare('DELETE FROM passes WHERE hash = ?').run(hash));
   }
 
-  /** Whoever signed in once, did nothing that is kept, and whose sign-in has run out: every made-up wallet leaves one. They
+  /** Whoever signed in once, did nothing that is kept (a room nobody has touched, so nothing but its number), and whose sign-in has run out: every made-up wallet leaves one. They
    * have to go by the list of who was erased: nobody could put them on it later, and an older copy still has them. */
   tidy(now: number) {
     this.db.prepare('DELETE FROM passes WHERE until <= ?').run(now);
-    return (this.db.prepare(`SELECT id FROM accounts WHERE id NOT IN (SELECT id FROM passes) AND id NOT IN (SELECT key FROM people)
+    return (this.db.prepare(`SELECT id FROM accounts WHERE id NOT IN (SELECT id FROM passes) AND id NOT IN (SELECT key FROM people WHERE data NOT LIKE '{"home":{"n":%' OR data LIKE '%,%')
       AND id NOT IN (SELECT person FROM receipts) AND id NOT IN (SELECT person FROM witnesses)`).all() as { id: string }[]).map((r) => r.id);
   }
 }

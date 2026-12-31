@@ -52,7 +52,7 @@ export type Usable = {
   version?: () => number;
 };
 
-type Entry = Usable & { tag: HTMLDivElement; lit: number; glows: Map<Shape, { img: Phaser.GameObjects.Image; key: string }> };
+export type Entry = Usable & { tag: HTMLDivElement; lit: number; glows: Map<Shape, { img: Phaser.GameObjects.Image; key: string }> };
 
 const GREEN = '#c8ff7a';
 const PAD = 10;            // room round a shape for its glow, in texture px
@@ -100,6 +100,12 @@ export class Interact {
     }
     this.list.push(e);
     return e;
+  }
+
+  /** It's gone, and its tag and glow with it. (Its shapes are its owner's.) */
+  remove(e: Entry) {
+    this.list = this.list.filter((q) => q !== e); e.tag.remove(); for (const g of e.glows.values()) g.img.destroy(); e.glows.clear();
+    if (this.near === e) this.near = null; if (this.hovered === e) this.hovered = null; if (this.pending === e) this.pending = null;
   }
 
   /** E, or a tap on the prompt: use the lit one in reach. */

@@ -49,7 +49,7 @@ test('a whole cast: how it plays, then what it is, then that it is his; nothing 
   assert.equal(say(h, a, 'strike', 1).why, 'too-fast'); assert.equal(say(h, a, 'land', 1).why, 'elsewhere'); assert.equal(say(h, a, 'strike', 2).why, 'elsewhere'); h.run(line.wait * 1000);
   const on = say(h, a, 'strike', 1); assert.equal(on.type, 'fish.on'); assert.ok(KINDS.includes(on.kind)); assert.deepEqual(say(h, a, 'strike', 1), on); h.pass(); assert.deepEqual(shown(b, a.self), { is: 'reel' });
   assert.ok(!JSON.stringify(b.heard.slice(from)).includes(on.kind), 'nobody else is told what is on his line'); assert.equal(say(h, a, 'land', 1).why, 'too-fast'); h.run(soonest(line) * 1000);
-  const card = say(h, a, 'land', 1); assert.deepEqual({ ...card, visit: 0 }, { type: 'fish.card', visit: 0, cast: 1, kind: on.kind, cm: on.cm, n: 1, best: Math.round(on.cm * 10) }); assert.deepEqual(say(h, a, 'land', 1), card, 'counted once'); assert.deepEqual(book(h, a), { type: 'fish.book', visit: a.visit, kept: true, all: { [on.kind]: [1, card.best] } });
+  const card = say(h, a, 'land', 1); assert.deepEqual({ ...card, visit: 0 }, { type: 'fish.card', visit: 0, cast: 1, kind: on.kind, cm: on.cm, n: 1, best: Math.round(on.cm * 10), put: 'kept' }); assert.deepEqual(say(h, a, 'land', 1), card, 'counted once'); assert.deepEqual(book(h, a), { type: 'fish.book', visit: a.visit, kept: true, all: { [on.kind]: [1, card.best] } });
   h.pass(); assert.deepEqual(shown(b, a.self), { is: 'shown', kind: on.kind, cm: on.cm }); for (const t of [a, b]) t.matches(); assert.deepEqual(book(h, b).all, {}, 'his alone');
   assert.equal(say(h, a, 'cast', 1).why, 'repeated'); say(h, a, 'cast', 2); h.pass(); assert.deepEqual(shown(b, a.self), { is: 'out' });
 });
@@ -93,7 +93,7 @@ test('a line lost and found: he still has his rod and his fish; gone for good, b
   const again = h.tab('alice').resume(a.secret); h.pass(); h.pass(); h.run(soonest(line) * 1000); const card = say(h, again, 'land', 1); assert.equal(card.kind, on.kind); assert.deepEqual(say(h, again, 'land', 1), card); again.drop(); h.run(16_000); assert.ok(!b.actors.has(a.self));
   const back = come(h, 'alice'); assert.equal(shown(back), undefined); assert.deepEqual(book(h, back).all, { [on.kind]: [1, card.best] });
   const c = come(h, undefined, [8.4, 10.95]); rod(h, c); const got = fish(h, c, 1); assert.deepEqual(book(h, c), { type: 'fish.book', visit: c.visit, kept: false, all: { [got.on.kind]: [1, got.card.best] } }); c.raw({ type: 'leave' }); h.run(300); assert.ok(!JSON.stringify(h.store.load()).includes('s:'));
-  assert.deepEqual(h.store.load().people.map((p) => p.key), ['p:mock-alice']);
+  assert.deepEqual(h.store.load().people.map((p) => p.key), ['p:mock-alice', 'p:mock-bob']);
 });
 
 test('the bunker full and all of them at the pool: everybody fishes, everybody sees everybody, and a pass costs next to nothing', () => {
@@ -114,7 +114,7 @@ const row = (s, key) => { const p = s.load().people.find((r) => r.key === key); 
 each('kept: how many of each kind and the biggest, there again after a restart; forgotten with everything else', (s, kind) => {
   const h = new Hall(s, { world: { chance: chance(11) } }), a = come(h, 'alice'), v = come(h, undefined, [8.4, 10.95]); rod(h, a); rod(h, v); const all = {}; let row0;
   for (let n = 1; n <= 25; n++) { const { card } = fish(h, a, n), was = all[card.kind] ?? [0, 0]; all[card.kind] = [was[0] + 1, Math.max(was[1], Math.round(card.cm * 10))]; assert.deepEqual([card.n, card.best], all[card.kind]); row0 = row(h.store, 'p:mock-alice'); assert.deepEqual(row0.fish, all, 'stored before he hears of it'); }
-  fish(h, v, 1); h.run(300); assert.deepEqual(h.store.load().people.map((p) => p.key), ['p:mock-alice'], 'nothing of a visitor'); assert.ok(Object.values(all).some(([n]) => n > 1)); assert.ok(basket(all)); assert.deepEqual(Object.keys(row0), ['fish'], 'and nothing else about him');
+  fish(h, v, 1); h.run(300); assert.deepEqual(h.store.load().people.map((p) => p.key), ['p:mock-alice'], 'nothing of a visitor'); assert.ok(Object.values(all).some(([n]) => n > 1)); assert.ok(basket(all)); assert.deepEqual(Object.keys(row0), ['fish', 'home'], 'and nothing else about him'); assert.deepEqual(row0.home.things.all.filter((i) => i.mm).length, 25, 'and each of them is his');
   assert.ok(h.world.close()); h.store = h.store.reopen(); h.start(); assert.deepEqual(h.world.recall('mock-alice', true).fish, all); const back = come(h, 'alice'); assert.deepEqual(book(h, back).all, all);
   h.world.send({ type: 'erase', key: 'mock-alice' }); h.pass(); assert.deepEqual(h.world.recall('mock-alice', true)?.fish ?? {}, {}); assert.equal(row(h.store, 'p:mock-alice'), undefined); h.world.close(); h.store.drop?.();
 });
@@ -123,8 +123,8 @@ each('a world from before there was fishing opens as it was, and people fish in 
   const h = new Hall(s, { world: { chance: chance(3) } }), a = come(h, 'alice'); rod(h, a); const { card } = fish(h, a, 1); h.world.close(); h.store = h.store.reopen();
   // Back to how schema 2 had it: a row with everything but catches.
   const was = h.store.load(), older = { ...was.people[0], revision: was.world.revision + 1, data: JSON.stringify({ visits: { bea: 2, len: 0, kit: 1 } }) }, two = { ...was.world, schema: 2, revision: was.world.revision + 1 };
-  h.store.commit({ after: was.world.revision, world: two, people: [older], receipts: [], erase: [] }); h.start(); assert.ok(h.log.some((e) => e.type === 'upgraded' && e.from === 2)); assert.deepEqual([h.store.load().world.schema, h.world.recall('mock-alice', true).fish], [store.SCHEMA, {}]); assert.deepEqual(row(h.store, older.key), JSON.parse(older.data));
-  const b = come(h, 'alice'); rod(h, b); const next = fish(h, b, 1).card; assert.equal(next.n, 1); assert.deepEqual(row(h.store, older.key), { visits: { bea: 2, len: 0, kit: 1 }, fish: { [next.kind]: [1, next.best] } });
+  h.store.commit({ after: was.world.revision, world: two, people: [older], receipts: [], erase: [] }); h.start(); assert.ok(h.log.some((e) => e.type === 'upgraded' && e.from === 2)); assert.deepEqual([h.store.load().world.schema, h.world.recall('mock-alice', true).fish], [store.SCHEMA, {}]); assert.deepEqual(row(h.store, older.key), { ...JSON.parse(older.data), home: { n: 1 } });
+  const b = come(h, 'alice'); rod(h, b); const next = fish(h, b, 1).card; assert.equal(next.n, 1); const { home, ...rest } = row(h.store, older.key); assert.deepEqual(rest, { visits: { bea: 2, len: 0, kit: 1 }, fish: { [next.kind]: [1, next.best] } }); assert.equal(home.n, 1);
   const now = h.store.load(); for (const bad of [null, {}, [], { herring: [1, 200] }, { carp: 1 }, { carp: [0, 200] }, { carp: [1, 200, 3] }, { carp: [1, 20.5] }, { carp: [-1, 200] }]) { assert.ok(!basket(bad), JSON.stringify(bad)); assert.throws(() => store.join({ ...now, people: [{ ...now.people[0], data: JSON.stringify({ fish: bad }) }] }), /Unreadable catches/); }
   assert.ok(basket({ [card.kind]: [3, card.best] })); assert.doesNotThrow(() => store.join(now)); assert.throws(() => store.join({ ...now, world: { ...now.world, schema: 2 } }), undefined, 'not before its time'); h.world.close(); h.store.drop?.();
 });

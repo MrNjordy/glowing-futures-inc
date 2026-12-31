@@ -135,7 +135,8 @@ test('matches the simulation driven directly, tick by tick, for 30 minutes and t
   assert.deepEqual(got.flatMap((o) => o.events).map((e) => [e.tick, e.sequence]), events.map((r) => [r.tick, r.event.id]));
   const mine = split(sim.save(kept)), saved = whole(b);
   assert.equal(saved.data, mine.world);
-  assert.deepEqual(saved.people, [...mine.people]);
+  // (Ann's row holds her room too: the simulation has no part in that.)
+  assert.deepEqual(saved.people.map(([key, data]) => { const { home, ...rest } = JSON.parse(data); assert.deepEqual(home, { n: 1 }); return [key, JSON.stringify(rest)]; }), [...mine.people]);
 });
 
 test('emotes, lines and exchanges inside a long pass all arrive, once', () => {

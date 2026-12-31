@@ -21,12 +21,15 @@ import { door, Nobody, passNow, type Pass, type Signing } from './door';
 import { Idle } from './idle';
 import { setupNotice, warning, wordsFor, type Press, type Why } from './notice';
 import { onPage, tellPage, within } from './page';
+import { standing } from './household';
 import { Queue } from './queue';
 import { share, type Place, type Whereabouts } from './seam';
 import { Session, type Phase, type Wire } from './session';
 import { setupSign } from './sign';
 import { answers, firstOf } from './ticket';
 import { Timeline } from './timeline';
+import { setupInventory } from '../homes/inventory';
+import { openWing } from '../homes/rooms';
 
 // The shared bunker's page: like src/main.ts, but the world on the server says who is where.
 // Only `vite build -c vite.world.config.ts` starts from here, for trying it on this machine.
@@ -339,6 +342,7 @@ async function together(tab: Kept, save: () => void) {
   setupTouch();
   setupShaders();
   // A room's own address: the world says where he is, so he asks to be taken there.
+  openWing();
   const wanted = roomFromUrl().id;
   let start: Place = { room: session.room as RoomId, at: { ...session.pose } };
   if (new URLSearchParams(location.search).has('room') && wanted !== start.room) start = await session.travel(wanted).catch(() => ({ room: session.room, at: { ...session.pose } })) as Place;
@@ -357,6 +361,8 @@ async function together(tab: Kept, save: () => void) {
     openSurface: (open) => session.openSurface(open),
     doris: session.doris,
     fish: session.fish,
+    homes: session.homes,
+    people: () => standing(session.actors.values()),
     chat: (over) => session.doris.chat(over),
     crew: () => new SharedCrew(session, timeline, wardrobe, air, desk, sheet),
     opened: (scene) => {
@@ -370,7 +376,7 @@ async function together(tab: Kept, save: () => void) {
     travel: (to, by) => session.travel(to, by) as Promise<Place>,
     correction: (here) => session.correction(here) as Place | undefined,
   });
-  session.fish.look(); setupHandbook(session.fish, () => session.room === 'reactor');
+  session.fish.look(); setupHandbook(session.fish, () => session.room === 'reactor'); setupInventory();
   document.getElementById('hud')!.style.visibility = '';
   const game = new Phaser.Game({
     type: Phaser.WEBGL,

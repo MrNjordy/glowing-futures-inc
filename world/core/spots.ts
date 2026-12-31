@@ -5,8 +5,9 @@
 // each of the 16 the bunker holds. world/tests/spots-pages.test.mjs tries them all in the real rooms:
 // move the furniture onto one, and it says so.
 // After the usual spot come the ones right beside it on the screen, then the nearest first.
-import { ROOMS, type BuiltId } from '../../bunker/src/roomData';
-import { nearby } from './furniture';
+import type { BuiltId } from '../../bunker/src/roomData';
+import { roomOf } from '../../bunker/src/homes/plan';
+import { nearby, type Box } from './furniture';
 
 type Point = { x: number; y: number };
 type Spots = readonly (readonly [number, number])[];
@@ -14,7 +15,7 @@ type Spots = readonly (readonly [number, number])[];
 const ROOM = 0.7; // tiles between two people who don't look like one
 
 /** From the map, or into the bunker. The first is the room's own `spawn`. */
-export const SPOTS: Partial<Record<BuiltId, Spots>> = {
+export const SPOTS: Partial<Record<BuiltId, Spots>> & Record<string, Spots | undefined> = {
   lobby: [
     [10, 9.1], [9.35, 9.75], [10.65, 8.45], [9.175, 8.925], [9.825, 8.275], [10.175, 9.925], [10.825, 9.275], [9, 8.1],
     [11, 10.1], [8.525, 9.575], [10.475, 7.625], [9.525, 10.575], [11.475, 8.625], [8.35, 8.75], [9.65, 7.45], [10.35, 10.75],
@@ -54,7 +55,7 @@ export const SPOTS: Partial<Record<BuiltId, Spots>> = {
 };
 
 /** Out of the lift. The first is where the game walks one person out to. */
-export const OUT: Partial<Record<BuiltId, Spots>> = {
+export const OUT: Partial<Record<BuiltId, Spots>> & Record<string, Spots | undefined> = {
   lobby: [
     [18, 1.15], [17.35, 1.8], [17.175, 0.975], [18.175, 1.975], [18.825, 1.325], [19, 2.15], [16.525, 1.625], [17.525, 2.625],
     [19.475, 0.675], [16.35, 0.8], [18.35, 2.8], [16.7, 2.45], [19.175, 2.975], [15.7, 1.45], [17.7, 3.45], [15.875, 2.275],
@@ -66,12 +67,12 @@ export const OUT: Partial<Record<BuiltId, Spots>> = {
 };
 
 /** The first with nobody on it. If they are all taken, the nearest place there is; if there's none, the one with the most room. */
-export function free(id: BuiltId, spots: Spots, others: Iterable<Point>): Point {
+export function free(id: string, spots: Spots, others: Iterable<Point>, solids?: readonly Box[]): Point {
   const taken = [...others], gap = ([x, y]: readonly [number, number]) => Math.min(Infinity, ...taken.map((p) => Math.hypot(p.x - x, p.y - y)));
   const spot = spots.find((s) => gap(s) >= ROOM), at = (s: readonly [number, number]) => ({ x: s[0], y: s[1] });
   if (spot) return at(spot);
-  return nearby(id, at(spots[0]), (p) => gap([p.x, p.y]) >= ROOM) ?? at(spots.reduce((a, b) => (gap(b) > gap(a) ? b : a)));
+  return nearby(id, at(spots[0]), (p) => gap([p.x, p.y]) >= ROOM, solids) ?? at(spots.reduce((a, b) => (gap(b) > gap(a) ? b : a)));
 }
 
-/** The usual spot in a room, or the next. */
-export const inRoom = (id: BuiltId, others: Iterable<Point>) => free(id, SPOTS[id] ?? [[ROOMS[id].spawn.x, ROOMS[id].spawn.y]], others);
+/** The usual spot in a room, or the next. `solids`: what stands there, if that changes. */
+export function inRoom(id: string, others: Iterable<Point>, solids?: readonly Box[]) { const { x, y } = roomOf(id)!.spawn; return free(id, SPOTS[id] ?? [[x, y]], others, solids); }

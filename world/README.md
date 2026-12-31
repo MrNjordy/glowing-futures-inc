@@ -23,6 +23,7 @@ It runs the game's own staff simulation (`bunker/src/simulation.ts`) and floor p
 | `core/seats.ts` | where people can sit, copied from the real rooms: a seat's place in the list is its number |
 | `core/angling.ts` | fishing at the Reactor Room's pool: who may, what a cast brings, and when it is a catch |
 | `core/creel.ts` | what everybody has caught: which kinds, how many, the biggest of each |
+| `core/homes.ts` | everybody's own room and all their things: one record for each, in one place only |
 | `core/view.ts` | what a room may see, written out field by field |
 | `core/store.ts` | what is stored, the checks on loading it, and storage in memory |
 | `server/rows.ts` | the same storage in SQL, whatever runs it (`server/database.ts`) |
@@ -110,7 +111,7 @@ what that room sees now, `frame(room)` the same with whether Doris is in her sea
 - **A door names the step that led to it** (`after`): if that step was refused, so is the door.
 - **A look** keeps only the creator's own traits, each within its choices.
 - **Storage it can't trust is refused**, never repaired or overwritten.
-- **An older world is brought up to date the first time it is opened.** Schema 1 had no notes, schema 2 no catches. All of it is checked, a copy is set
+- **An older world is brought up to date the first time it is opened.** Schema 1 had no notes, schema 2 no catches, schema 3 no rooms and no things. All of it is checked, a copy is set
   aside (`<file>.schema-1.revision-<n>`), and only then the schema number changes: nobody's row does. Older code refuses it from then on.
   The copy has everyone in it, so erasing somebody goes through it as well.
 - **Erased is erased, also from an older copy put back.** `erase` takes out a person's row (notes, bond, visits), receipts and name on
@@ -423,12 +424,32 @@ same rules and drawings-free files as the page (`bunker/src/fishing/catches.ts`,
 - **Kept, for whoever is signed in:** how many of each kind and the biggest, in millimetres (`core/creel.ts`, `fish` in their row since schema 3). No dates, no places, nobody else's name. It goes with "Forget me". A visitor's goes when they do.
 - **The handbook** (`bunker/src/fishing/book.ts`): a page for each kind with the card of the biggest. A card can be shared or saved as a picture, made in the page (`picture.ts`): nothing of it goes to the server.
 
+### Rooms of their own
+
+Behind the Lobby's east door, here only, is the Residential Wing: eight doors a stretch, as many stretches as it takes (`wing-1`, `wing-2`), and behind each door somebody's room
+(`home-1`, by the number on it). **Whoever is signed in has one from the first time they come in,** and everybody may walk into every room, also when its owner is away. `bunker/src/homes/plan.ts`
+is where all that is, `pieces.ts` every piece of furniture there is and the sums that say where one may stand. The page and the server use the same two files; the server has the last word.
+
+- **Everything somebody owns is a list of things** (`core/homes.ts`, `home` in their row since schema 4): a number, what it is, and for a fish its length. Where it is, is written on the thing itself:
+  standing in the room, in that tank, or neither, and then it is in the inventory. So nothing can be in two places. As long as nobody has touched anything, only the room's number is stored.
+- Only the owner moves things: `home.put` (with `and`: the two change places, both or neither), `home.away`, `home.fill` (a fish in a tank, or out of it), `things.free` ("Let it go"). Anybody in the room may
+  switch a lamp (`home.lamp`). Each says how things are to be, not what to change, so the same word twice does nothing twice. It is stored before anybody is told.
+- **Refused:** outside the room, on another piece (only a rug may be stood on), in the way of the door, where somebody is standing, or so that anybody in there couldn't get out. At most 40 pieces and 6 lit lamps
+  a room and 100 fish (`MOST` in `pieces.ts`). Past that a fish goes back in the water, and the handbook counts it all the same. Whoever has more already keeps them all.
+- Everybody in the room sees what stands in it, live (`home` in the room's view). **Only the owner is told what is put away** (`things`).
+- The name is on the door, and in the directory, only while they want it there (`home.name`). The light over a door is on while its owner is in the bunker, unless they are to be left out of the map's numbers.
+- Somebody's seat is their piece's number and the place on it (`seatOf`), so moving other furniture gets nobody up. Lying down is a seat too.
+- "Forget me" takes the room and everything in it. Whoever is in there finds themselves before its door, and the next new employee gets its number.
+- The page: `bunker/src/homes/` (the wing, the room, `stands.ts` one piece that stands there, `arrange.ts` moving them, `inventory.ts`) and `bunker/src/net/household.ts`, its line to the server.
+
+**A new piece of furniture** is one entry in `PIECES` (`pieces.ts`) and its picture in `ART` (`art.ts`), from all four sides.
+
 ### Who is where, on the map
 
 The map says how many people are in each room, and how many there are in all (`crowd`, once a second at most and only when it changes). Numbers alone, no names.
 **Show me on the map** leaves whoever wants out of their room's number, for everybody; the total still counts them, and whoever is in the same room sees them. The
-choice stays in that browser. The page says it on every line (`map`), and until it has, the server shows nobody (`#count` in `server/gateway.ts`). A room that isn't
-on the map is never named. The ordinary bunker's map has none of this.
+choice stays in that browser. The page says it on every line (`map`), and until it has, the server shows nobody (`#count` in `server/gateway.ts`). Whoever is in a private room counts
+in the Residential Wing, and any other room that isn't on the map is never named. The ordinary bunker's map has none of this.
 
 ## Tests
 
@@ -461,6 +482,9 @@ pair of pages with nothing beside it, and what the server's passes cost.
 `fishing.test.mjs` is fishing without a browser: the rules, what is stored and erased, an older world, and the page's own round against the server with the line going at every moment of a cast.
 `fishing-pages.test.mjs` is two people at the pool in real pages, the handbook, a cut line and a server that starts again. It also puts the game in the website and looks on 24 sizes of screen
 that nothing of the fishing is on another button, the website's Service Desk included, and that a full handbook keeps every name in its tile: run it after moving any of them.
+
+`homes.test.mjs` is rooms and things without a browser: where a piece may stand, two that change places, what is stored, every fish in one place, an older world, "Forget me". `homes-pages.test.mjs` is the same
+in real pages: the wing and the directory, arranging with a mouse and with a thumb while a guest looks on, sitting and lying down, the inventory, a line that goes halfway.
 
 `held-up.test.mjs` is stalls, hanging tickets, a host that never answers and pages that stand still. `crowd.test.mjs` is 16 people with extra tabs, all coming back at once.
 `surface.test.mjs` is the door to the surface, `apart.test.mjs` stepping aside, and `faults-pages.test.mjs` all of these in real pages.

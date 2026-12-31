@@ -10,9 +10,10 @@
 // FromBrowser and FromServer, with the way in, the frames, and the visit on everything
 // that belongs to one.
 
-export const PROTOCOL = 11;
+export const PROTOCOL = 12;
 
 import type { Kind, Pull } from '../bunker/src/fishing/catches';
+import type { PieceId, Turn } from '../bunker/src/homes/pieces';
 
 export type Dir = 'S' | 'W' | 'E' | 'N' | 'SW' | 'NW' | 'SE' | 'NE';
 export type StaffId = 'bea' | 'len' | 'kit';
@@ -21,6 +22,17 @@ export type Npc = StaffId | 'doris';
 export type Rod = { is: 'up' | 'out' | 'reel' } | { is: 'shown'; kind: Kind; cm: number };
 /** An employee's look: the creator's traits, each a choice by number. No name, no wallet, no account. */
 export type Look = Record<string, number>;
+
+/** Somebody's room, as everybody in it sees it: its number, the name if they want it on the door, and what stands there. A tank has the
+ * fish in it. Nothing about what they've put away, or who is there. */
+export type HomeView = { n: number; name?: string; pieces: { id: number; what: PieceId; x: number; y: number; turn: Turn; off?: true; fish?: { kind: Kind; cm: number } }[] };
+/** A stretch of the Residential Wing (`k` counts them): whose doors there are, and whether it goes on. A number that isn't there is
+ * vacant. `in`: they are in their room just now. Only of somebody who lets the map show them. */
+export type WingView = { k: number; more: boolean; doors: { n: number; name?: string; in?: true }[] };
+/** Where a piece is to stand: its corner nearest the back of the room, in half tiles. */
+export type Spot = { id: number; x: number; y: number; turn: Turn };
+/** One thing in somebody's own inventory. `cm`: a fish. */
+export type Thing = { id: number; what: PieceId | Kind; cm?: number };
 
 /** Every message carries `seq`, a whole number that only goes up on a connection.
  * `visit` is the number the world gave for this stay in this room (see `placed`), so a
@@ -34,8 +46,9 @@ export type ClientMessage =
   /** On foot, from beside that door. Send the last move first: `after` is its seq, and if
    * that move wasn't accepted the door is refused too. */
   | { type: 'door'; seq: number; visit: number; to: string; after: number }
-  /** From the map: any room open on it. `by: 'lift'`: to another floor, from beside the lift. */
-  | { type: 'travel'; seq: number; visit: number; to: string; by?: 'lift' }
+  /** From the map: any room open on it, and any employee's own room. `by: 'lift'`: to another floor, from beside the lift. `door`: into
+   * somebody's room or out of it, or along the wing, from in front of that door. */
+  | { type: 'travel'; seq: number; visit: number; to: string; by?: 'lift' | 'door' }
   | { type: 'approach'; seq: number; visit: number; npc: Npc | null } // walking up to someone; null: changed my mind
   | { type: 'talk.request'; seq: number; visit: number; npc: 'doris' }
   | { type: 'talk.request'; seq: number; visit: number; npc: StaffId; act: string }
@@ -61,6 +74,19 @@ export type ClientMessage =
   | { type: 'fish.cast' | 'fish.strike' | 'fish.land' | 'fish.miss' | 'fish.swim'; seq: number; visit: number; cast: number }
   /** What have I caught so far? */
   | { type: 'fish.book'; seq: number; visit: number }
+  /** In their own room: that piece there, from their inventory or from where it stands, and turned like that. `and`: another in the same move, as
+   * the two change places: both, or neither. Back into the inventory. That fish into that tank, or none. Each says how it is to be, so said
+   * twice it's done once. */
+  | ({ type: 'home.put'; seq: number; visit: number; and?: Spot } & Spot)
+  | { type: 'home.away'; seq: number; visit: number; id: number }
+  | { type: 'home.fill'; seq: number; visit: number; id: number; fish: number | null }
+  /** A lamp, in whichever room they're in. */
+  | { type: 'home.lamp'; seq: number; visit: number; id: number; on: boolean }
+  /** Wherever they are: what is in my inventory? A fish of mine back in the water. My name on my door, or not. Who has their name on theirs? */
+  | { type: 'things'; seq: number }
+  | { type: 'things.free'; seq: number; id: number }
+  | { type: 'home.name'; seq: number; on: boolean }
+  | { type: 'homes'; seq: number }
   /** The big door in the Lobby, from beside it. The same door for everybody. */
   | { type: 'surface'; seq: number; visit: number; open: boolean };
 
@@ -69,16 +95,18 @@ export type Refusal =
   | 'invalid'     // not a message this world understands
   | 'elsewhere'   // sent from an earlier visit, or for a room or person that isn't here
   | 'too-fast' | 'out-of-bounds' | 'too-far'
-  | 'closed'      // no way through: not built, or not on the map
+  | 'closed'      // no way through: not built, or not on the map. In their room: somebody couldn't get out any more
+  | 'full'        // as many as there can be
   | 'busy';       // neutral: never says with whom, or why
 
 export type Clock = { utc: number; day: string; cycle: number; phase: number };
 
 export type PrivateMessage =
-  /** Here you are. `self` is your own actor in this room; it changes with every visit. */
-  | { type: 'welcome'; permanent: boolean; clock: Clock }
-  /** `seq`: the door or journey this answers. None on coming in. */
-  | { type: 'placed'; room: string; visit: number; self: string; x: number; y: number; seq?: number }
+  /** Here you are. `self` is your own actor in this room; it changes with every visit. `home`: the number of their own room. */
+  | { type: 'welcome'; permanent: boolean; clock: Clock; home?: number }
+  /** `seq`: the door or journey this answers. None on coming in, or if they were put there. `home`, `wing`: what is there, if it's such a
+   * room. `mine`: it's their own. */
+  | { type: 'placed'; room: string; visit: number; self: string; x: number; y: number; seq?: number; home?: HomeView; wing?: WingView; mine?: true }
   /** After a refused move, stand at `at`. */
   | { type: 'refused'; seq: number; why: Refusal; at?: { x: number; y: number } }
   /** A colleague's answer to you alone. */
@@ -103,10 +131,15 @@ export type PrivateMessage =
   | { type: 'fish.line'; cast: number; wait: number; bite: number; reel: number; shadow: number; pulls: Pull[]; occupant?: number }
   /** Struck: this is on the line. */
   | { type: 'fish.on'; cast: number; kind: Kind; cm: number }
-  /** Landed, and counted: how many of that kind it makes, and the biggest, in millimetres. */
-  | { type: 'fish.card'; cast: number; kind: Kind; cm: number; n: number; best: number }
+  /** Landed, and counted: how many of that kind it makes, and the biggest, in millimetres. `put`: into their inventory, or back in the water because
+   * that's full. Left out: they have none. */
+  | { type: 'fish.card'; cast: number; kind: Kind; cm: number; n: number; best: number; put?: 'kept' | 'back' }
   /** Everything caught: how many of each kind, and the biggest in millimetres. `kept`: it is still there next time. */
   | { type: 'fish.book'; kept: boolean; all: Partial<Record<Kind, readonly [n: number, best: number]>> }
+  /** What is in their inventory. `fish`: how many they have, the ones in tanks too. `name`: whether it's on their door; `none`: there is none to put there. */
+  | { type: 'things'; home: number; all: Thing[]; fish: number; name: 'on' | 'off' | 'none' }
+  /** Who has their name on their door, and the highest number there is. */
+  | { type: 'homes'; last: number; names: { n: number; name: string }[] }
   /** This employee is already here, on another connection: take it over by resuming. */
   | { type: 'taken' }
   /** The same employee is now on another connection. This one is finished. */
@@ -134,6 +167,9 @@ export type RoomMessage =
   | { type: 'emote'; room: string; id: string; emote: 'rad' | 'bang' | 'heart' }
   /** The nine-metre occupant passes, in the pool. */
   | { type: 'swim'; room: string }
+  /** Something in that room, or on the doors of that stretch, is different: all of it, as it is now. */
+  | { type: 'home'; room: string; home: HomeView }
+  | { type: 'wing'; room: string; wing: WingView }
   /** Something said aloud, once, as it starts. Views hold no words: whoever comes in late missed it. */
   | { type: 'line'; room: string; id: Npc; line: string };
 
@@ -227,8 +263,7 @@ export type FromServer =
   | { type: 'taken'; challenge: string; holder: string }
   /** The same employee is now on another connection, `holder`. This one is finished. */
   | { type: 'replaced'; holder: string }
-  | { type: 'welcome'; permanent: boolean; clock: Clock }
-  | Extract<PrivateMessage, { type: 'placed' | 'gone' | 'stale' }>
+  | Extract<PrivateMessage, { type: 'welcome' | 'placed' | 'gone' | 'stale' }>
   | OfVisit<Exclude<PrivateMessage, { type: NoVisit }>>
   | OfVisit<RoomMessage> | ClockMessage | FrameMessage;
 

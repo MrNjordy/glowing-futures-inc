@@ -3,8 +3,9 @@
 import { choices } from '../../bunker/src/employeeData';
 import type { Look } from '../protocol';
 
-/** `kept`: the look is the one kept with their wallet, so what the browser says about it doesn't count. */
-export type Identity = { key: string; permanent: boolean; look: Look; kept?: true };
+/** `kept`: the look is the one kept with their wallet, so what the browser says about it doesn't count. `name`: what their employee is called, if
+ * that is kept there too. It goes on their door if they say so (core/homes.ts). */
+export type Identity = { key: string; permanent: boolean; look: Look; kept?: true; name?: string };
 type Issued = { ticket: string; permanent: boolean; look: Look };
 export interface Tickets {
   /** Undefined: no such employee. */
@@ -22,8 +23,8 @@ export type Secrets = { make(): string; hash(secret: string): string };
 /** A whole look: every trait the creator has, the ones not named at their first choice. */
 const look = (traits: Record<string, number>): Look => Object.fromEntries(Object.keys(choices).map((k) => [k, traits[k] ?? 0]));
 const MOCKS: Record<string, Omit<Identity, 'key'>> = {
-  alice: { permanent: true, look: look({ skin: 1, hair: 2, colour: 3, fabric: 2, trim: 1, glasses: 3, outfit: 3, boots: 3 }) },
-  bob: { permanent: true, look: look({ skin: 4, hair: 7, facial: 2, fabric: 1, trim: 0, glasses: 1, outfit: 1, build: 2 }) },
+  alice: { permanent: true, name: 'Alice', look: look({ skin: 1, hair: 2, colour: 3, fabric: 2, trim: 1, glasses: 3, outfit: 3, boots: 3 }) },
+  bob: { permanent: true, name: 'Bob', look: look({ skin: 4, hair: 7, facial: 2, fabric: 1, trim: 0, glasses: 1, outfit: 1, build: 2 }) },
   carol: { permanent: false, look: look({ skin: 2, hair: 4, colour: 6, fabric: 4, trim: 4, glasses: 3, hat: 2 }) },
   dave: { permanent: false, look: look({ skin: 0, hair: 6, colour: 5, fabric: 5, trim: 3, glasses: 2, hat: 1, age: 2 }) },
 };

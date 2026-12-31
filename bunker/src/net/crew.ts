@@ -124,7 +124,7 @@ class Guest {
 
   update(dt: number, timeline: Timeline, id: string, layers: Layers, others: Iterable<readonly [string, Point]>, free: (p: Point) => boolean) {
     const { actor: d, going } = this, w = timeline.where(id);
-    if (!going) this.seat = w?.seat === undefined ? undefined : this.scene.seats[w.seat]; // (none yet: the room is still being made)
+    if (!going) this.seat = w?.seat === undefined ? undefined : this.scene.seatBy(w.seat); // (none yet: the room is still being made)
     this.rod = !going && w?.rod && !w.moving ? { seat: w.seat, rod: w.rod } : undefined;
     if (going) {
       going.t += dt;

@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { BunkerScene } from './BunkerScene';
+import type { Facing } from './player';
 import { type Link, ROOMS, type RoomId, levelOf, linksOf, planProblems, roomFromUrl } from './rooms';
 import { SWAP } from './doors';
 import { droppedWalls, dropStill, takeStill } from './neighbours';
@@ -26,6 +27,7 @@ import { shared, type Place } from './net/seam';
 export type Arrival =
   | { kind: 'lift'; from: number; to: number; at?: { x: number; y: number } } // by the elevator, from floor `from` to floor `to`, and out to `at` if the shared world says where
   | { kind: 'door'; from: RoomId }               // the back button: at the doorway that leads back to `from`
+  | { kind: 'hatch'; face: Facing }              // shared: by a door in the Residential Wing, and which way he looks then
   | { kind: 'jump' };                            // from the map: at its usual spot
 export type RoomStart = { room: RoomId; arrival?: Arrival; standby?: boolean; /** Not at its usual spot: where the shared world says. */ at?: { x: number; y: number } };
 
@@ -189,7 +191,7 @@ function settle(here: BunkerScene) {
 }
 
 function change(id: RoomId, arrival: Arrival, push: boolean) {
-  if (shared) { void journey(shared.travel(id, arrival.kind === 'lift' ? 'lift' : undefined), arrival, push); return; }
+  if (shared) { void journey(shared.travel(id, arrival.kind === 'lift' ? 'lift' : arrival.kind === 'hatch' ? 'door' : undefined), arrival, push); return; }
   const go = () => { if (push) history.pushState({ room: id }, '', urlFor(id)); start({ room: id, arrival }); };
   // Outside the game's own step, so the old scene is gone before the new one is built.
   if (arrival.kind === 'lift') { setTimeout(go); return; }

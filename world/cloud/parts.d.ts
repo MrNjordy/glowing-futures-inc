@@ -5,7 +5,7 @@ declare module 'website' {
   export default site;
   export function signedBy(wallet: string, text: string, signature: string, env: { RPC_URL?: string; RPC_URL_2?: string; RPC_PUBLIC?: string }): Promise<boolean | null>;
   export function keccak(bytes: Uint8Array): string;
-  export function readEmployee(e: unknown): { traits: import('../protocol').Look } | null;
+  export function readEmployee(e: unknown): { traits: import('../protocol').Look; name: string } | null;
 }
 declare module 'node:crypto' {
   export function randomBytes(n: number): { toString(as: 'base64url'): string };

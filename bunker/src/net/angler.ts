@@ -23,6 +23,8 @@ export class Angler {
   /** What he has caught, once the world has said. `kept`: it is still there the next time he comes. */
   book: Partial<Record<Kind, Caught>> = {};
   kept?: boolean;
+  /** The last one landed went back in the water: he has as many as he can have. */
+  full = false;
   hears?: Hears;
   /** What he has caught is different. */
   changed?: () => void;
@@ -67,7 +69,7 @@ export class Angler {
 
   hear(m: Told) {
     if (m.type === 'fish.book') { this.book = m.all; this.kept = m.kept; this.changed?.(); return; }
-    if (m.type === 'fish.card') { this.book = { ...this.book, [m.kind]: [m.n, m.best] }; this.changed?.(); }
+    if (m.type === 'fish.card') { this.book = { ...this.book, [m.kind]: [m.n, m.best] }; this.full = m.put === 'back'; this.changed?.(); }
     const [a] = this.#asks, about = { 'fish.line': 'fish.cast', 'fish.on': 'fish.strike', 'fish.card': 'fish.land' }[m.type];
     if (!a || a.m.type !== about || !('cast' in a.m) || a.m.cast !== m.cast) return; // (said twice, or he has gone on)
     this.#asks.shift(); this.#next();

@@ -46,7 +46,7 @@ class Other {
 
   update(dt: number, time: number, a: Angler, occupied: () => Box[]) {
     this.plate.clear();
-    this.stool = STOOLS.findIndex((s) => a.seat !== undefined && s.seat === this.scene.seats[a.seat]);
+    this.stool = STOOLS.findIndex((s) => a.seat !== undefined && s.seat === this.scene.seatBy(a.seat!));
     const s: Stand | undefined = STOOLS[this.stool]?.stand ?? standAt(a.at, () => false);
     if (!s) { this.show(false); return; }
     const calm = this.water.still.matches, { rod } = a, base = up(s.tip), butt = up(s.butt), wave = calm ? 0 : Math.sin(time / 520 + this.beat);

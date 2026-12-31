@@ -14,6 +14,8 @@ import { shared } from './net/seam';
 // also says how many people are in each room, and he can leave himself out (`people`).
 
 type Ctx = CanvasRenderingContext2D;
+/** Where he is on the plan: every stretch of the Residential Wing, and every room in it, is the wing there (src/homes/plan.ts). */
+const onMap = (id: string) => (shared && /^(wing|home)-\d+$/.test(id) ? 'wing-1' : id);
 type Box = { x: number; y: number; w: number; h: number };
 const on = (n: number) => PLACES.filter((p) => p.floor === n && p.at && sizeOf(p));
 const boxOf = (p: Place): Box => ({ ...p.at!, ...((s) => ({ w: s.w, h: s.h }))(sizeOf(p)!) });
@@ -100,10 +102,11 @@ const make = (tag: string, cls: string, words = '') => { const e = document.crea
 let wired = false;
 
 /** The map large. `here`: the room he's in. */
-export function openMap(here: string) {
+export function openMap(at: string) {
+  const here = onMap(at); // (a room of somebody's own isn't drawn: the wing it is in)
   const el = view(), plan = el.querySelector('.plan')!, small = isSmall(); let n = 0;
   plan.replaceChildren(...people());
-  if (isHidden(here)) { const e = make('div', 'sealed', 'YOU ARE NOT HERE'); e.style.cssText = 'text-align:center;margin:0 0 10px'; plan.append(e); }
+  if (isHidden(at)) { const e = make('div', 'sealed', 'YOU ARE NOT HERE'); e.style.cssText = 'text-align:center;margin:0 0 10px'; plan.append(e); }
   for (const fl of FLOORS) {
     const floor = make('div', 'floor'), places = on(fl.n);
     floor.append(make('div', 'flabel', `LEVEL ${fl.n} · ${fl.name}`)); plan.append(floor);
@@ -150,6 +153,8 @@ function people() {
   const note = make('small', 'note');
   me.type = 'button'; me.addEventListener('click', () => { whereabouts.show(!whereabouts.shown); say(); }); say();
   bar.append(make('span', 'total'), note, me);
+  const n = shared.homes.number, to = `home-${n}`;
+  if (n !== undefined) { const b = make('button', 'show mine', 'MY ROOM') as HTMLButtonElement; b.type = 'button'; b.disabled = roomHere() === to; b.addEventListener('click', () => { closeMap(); goTo(to, { kind: 'jump' }); }); bar.append(b); }
   return [bar];
 }
 /** The numbers on the map, if it's open: they may change while he looks at it. */

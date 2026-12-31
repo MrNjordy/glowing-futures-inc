@@ -17,10 +17,13 @@ import { ROUND } from '../../bunker/src/fishing/numbers';
 import { cast, land, miss, stepped, strike, swims, takeUp } from './angling';
 import { calendar, dayOf, seconds, Ticker, type Cycle } from './clock';
 import { Creel, type Basket } from './creel';
+import { before, doorOf, home, parse, wing } from '../../bunker/src/homes/plan';
+import { isPiece, piece, placeOf } from '../../bunker/src/homes/pieces';
+import { Homes } from './homes';
 import { Grapevine } from './news';
 import { Book, writable, type Note } from './notes';
 import { byLift, GRACE, onTheMap, Presence, REST_BETWEEN_JOURNEYS, through, type Person } from './presence';
-import { inRoom } from './spots';
+import { free, inRoom } from './spots';
 import { Damaged, join, SCHEMA, split, upgrade, type EventRow, type Receipt, type Saved, type Store } from './store';
 import { framed, roomView, spoken } from './view';
 import { Desk, plain, REACH as ASKING, type Leaves, type Question, type Rules, type Tell } from './desk';
@@ -32,6 +35,9 @@ const REACH = { staff: 1.85, doris: ASKING, approach: 3, bell: 1.85 }; // tiles,
 const DOOR = { from: 10, to: 13.35, y: 1.3, reach: 2.4, rest: seconds(1) }; // to the surface: where it rolls (bunker/src/lobby.ts), and as long between two turns of it
 const BELL = { x: 4.9, y: 9.15 };              // on the reception desk (bunker/src/reception.ts)
 const TRY_AGAIN = 1000;                        // ms between tries while storage is unreachable
+const DOORSTEP = 1.1, AGAIN = seconds(0.4);    // tiles from a door in the Residential Wing to use it; and as long between two of those, or two turns of one lamp
+const HANDS = { most: 40, each: seconds(2) };  // what one may do to one's things in a row, and as long for each after that: all of it is stored at once
+const NAMES = 500;                             // in the directory
 const LONGEST = 180;                           // characters in one turn with Doris
 const ACT = /^[A-Za-z0-9_-]{1,64}$/;            // an act's name: opaque, never what was said
 
@@ -42,12 +48,15 @@ const isStaff = (npc: unknown): npc is StaffId => STAFF.includes(npc as StaffId)
  * `conn` is the server's own name for a connection, never used twice. `key` is an opaque
  * internal ID it has already verified: never a wallet, never sent to a browser. */
 export type Input =
-  | { type: 'join'; conn: string; key: string; permanent: boolean; look: Look }
+  /** `name`: what their employee is called, if that is kept with their wallet. For their own door alone, and only if they want it there. */
+  | { type: 'join'; conn: string; key: string; permanent: boolean; look: Look; name?: string }
   /** `occupation`: the one being taken back, from the `welcome` that began it. Over, and this is
    * answered `gone`, whoever is here under that key by then. */
   | { type: 'resume'; conn: string; key: string; permanent: boolean; occupation?: number }
   | { type: 'lost'; conn: string }
   | { type: 'leave'; conn: string }
+  /** Whether the map may show them. Then the lamp over their door says too when they are in. */
+  | { type: 'shown'; conn: string; on: boolean }
   | { type: 'message'; conn: string; message: unknown }
   /** Which of the lines she may say was picked, from outside (`Options.ask`). Too late, and it's nothing. */
   | { type: 'written'; conv: number; turn: number; pick: number }
@@ -112,6 +121,8 @@ type Live = {
   book: Book;
   /** What everybody has caught. A session employee's is never stored, and goes when they do. */
   creel: Creel;
+  /** Everybody's own room and things. A session employee has none. */
+  homes: Homes;
   /** This tick's own time on the calendar (ms). */
   at: number;
   /** The world's day, by this tick's own time. */
@@ -188,7 +199,7 @@ export class World {
       if (options.expect !== undefined) throw new Damaged('That world is not in this storage');
       const sim = new Simulation(), row = { id: options.ids(), schema: SCHEMA, revision: 1, data: split(sim.save(kept)).world };
       store.commit({ after: 0, world: row, people: [], receipts: [], erase: [] });
-      world.#start(sim, new Book(), new Creel(), row.id, 1);
+      world.#start(sim, new Book(), new Creel(), new Homes(), row.id, 1);
       options.log?.({ type: 'created', world: row.id, revision: 1 });
     }
     return world;
@@ -268,9 +279,9 @@ export class World {
   }
 
   /** What the staff and Doris remember of one employee. For tests and tools, never a client. */
-  recall(key: string, permanent: boolean): (ReturnType<Simulation['recall']> & { notes: readonly Note[]; fish: Basket }) | undefined {
+  recall(key: string, permanent: boolean): (ReturnType<Simulation['recall']> & { notes: readonly Note[]; fish: Basket; home?: import('./homes').Home }) | undefined {
     const live = this.#live, name = internal(key, permanent);
-    return live && { ...live.sim.recall(name), notes: live.book.of(name, live.day), fish: live.creel.of(name) };
+    return live && { ...live.sim.recall(name), notes: live.book.of(name, live.day), fish: live.creel.of(name), home: live.homes.save((k) => k === name)[0]?.[1] };
   }
 
   /** Save and stop. False if the last write failed: the previous one still holds. */
@@ -290,10 +301,10 @@ export class World {
 
   // ---------- loading and storing ----------
 
-  #start(sim: Simulation, book: Book, creel: Creel, id: string, revision: number) {
+  #start(sim: Simulation, book: Book, creel: Creel, homes: Homes, id: string, revision: number) {
     this.#id = id;
     this.#ticker = new Ticker(); // resumes where it stopped: nothing to catch up
-    this.#live = { sim, here: new Presence(), revision, savedAt: sim.tick, acts: new Map(), receipts: [], desk: this.#desk(sim, book), book, creel, at: 0, day: 0, changed: new Set(), rest: new Map(), surface: { open: false, at: -Infinity }, asking: new Map(),
+    this.#live = { sim, here: new Presence((room) => homes.ground(room)), revision, savedAt: sim.tick, acts: new Map(), receipts: [], desk: this.#desk(sim, book), book, creel, homes, at: 0, day: 0, changed: new Set(), rest: new Map(), surface: { open: false, at: -Infinity }, asking: new Map(),
       said: new Map(spoken(sim).map(({ id, line }) => [id, line])) };
   }
 
@@ -335,8 +346,8 @@ export class World {
   }
 
   #load(saved: Saved, expected?: string) {
-    const { checkpoint, notes, fish } = join(saved, expected), sim = Simulation.restore(checkpoint);
-    this.#start(sim, new Book(notes), new Creel(fish), saved.world.id, saved.world.revision);
+    const { checkpoint, notes, fish, homes } = join(saved, expected), sim = Simulation.restore(checkpoint);
+    this.#start(sim, new Book(notes), new Creel(fish), new Homes(homes), saved.world.id, saved.world.revision);
     this.options.log?.({ type: 'loaded', world: saved.world.id, revision: saved.world.revision });
     if (sim.movementReset) this.options.log?.({ type: 'movement-reset', why: sim.movementReset });
   }
@@ -362,7 +373,7 @@ export class World {
 
   #commit(live: Live, changed: Set<string>, erase: Set<string>, event?: EventRow) {
     const { sim } = live, revision = live.revision + 1, id = this.#id, receipts = live.receipts;
-    const mine = (key: string) => changed.has(key), rows = split(sim.save(mine), live.book.save(mine), live.creel.save(mine));
+    const mine = (key: string) => changed.has(key), rows = split(sim.save(mine), live.book.save(mine), live.creel.save(mine), live.homes.save(mine));
     this.store.commit({
       after: live.revision, world: { id, schema: SCHEMA, revision, data: rows.world },
       people: [...rows.people].map(([key, data]) => ({ key, world: id, revision, data })),
@@ -458,7 +469,7 @@ export class World {
     if (!erased) return;
     const { social, memory } = live.sim.save(kept);
     const known = new Set([...social.visits.map(([key]) => key), ...memory.people.map(({ key }) => key), ...live.book.save(kept).map(([key]) => key), ...live.creel.save(kept).map(([key]) => key),
-      ...live.acts.keys(), ...[...live.here.all].map(({ key }) => key)]);
+      ...live.homes.keys, ...live.acts.keys(), ...[...live.here.all].map(({ key }) => key)]);
     for (const key of known) if (kept(key) && erased.has(key)) this.#forget(live, out, key, changed);
     live.revision = erased.revision;
   }
@@ -488,15 +499,23 @@ export class World {
 
   #time(utc: number): ClockMessage { return { type: 'clock', ...calendar(utc, this.#cycle) }; }
 
-  #greet(out: Output, p: Person, utc: number) {
+  #greet(live: Live, out: Output, p: Person, utc: number) {
     const { type: _, ...clock } = this.#time(utc);
-    this.#tell(out, p, { type: 'welcome', permanent: p.permanent, clock }, p.occupation);
-    this.#place(out, p);
+    this.#tell(out, p, { type: 'welcome', permanent: p.permanent, clock, ...(p.home !== undefined && { home: p.home }) }, p.occupation);
+    this.#place(live, out, p);
   }
-  #place(out: Output, p: Person, seq?: number) {
+  #place(live: Live, out: Output, p: Person, seq?: number) {
+    const at = parse(p.room), { homes } = live;
     p.placedIn = this.#passes;
-    this.#tell(out, p, { type: 'placed', room: p.room, visit: p.visit, self: p.id, x: p.x, y: p.y, seq });
+    this.#tell(out, p, { type: 'placed', room: p.room, visit: p.visit, self: p.id, x: p.x, y: p.y, seq,
+      ...(at?.is === 'home' && { home: homes.view(at.n) }), ...(at?.is === 'wing' && { wing: this.#wing(live, at.n) }), ...(at?.is === 'home' && at.n === p.home && { mine: true as const }) });
   }
+  /** A room, or the doors along the wing, for everybody there: something about it has changed. */
+  #showHome(live: Live, out: Output, n: number) { const view = live.homes.view(n); if (view) this.#tellRoom(live, out, { type: 'home', room: home(n), home: view }); }
+  #showWing(live: Live, out: Output, n: number) { const { stretch } = doorOf(n); this.#tellRoom(live, out, { type: 'wing', room: wing(stretch), wing: this.#wing(live, stretch) }); }
+  #wing(live: Live, k: number) { return live.homes.wing(k, (n) => live.here.in(home(n)).some((p) => p.home === n && p.shown && p.conn !== undefined)); }
+  /** They come into their own room, or go out of it: the lamp over the door. */
+  #lampOver(live: Live, out: Output, p: Person) { if (p.home !== undefined && p.shown && p.room === home(p.home)) this.#showWing(live, out, p.home); }
 
   /** Why an act can't be done: already done or under way, or its name used for something else. */
   #known(live: Live, p: Person, act: string, what: string, erase: Set<string>): Refusal | undefined {
@@ -532,22 +551,28 @@ export class World {
       const key = internal(input.key, input.permanent), p = here.get(key);
       if (on || (input.type === 'join' && p)) return only({ type: 'taken' });
       if (input.type === 'join') {
-        const q = here.add({ key, permanent: input.permanent, look: safeLook(input.look), occupation: ++this.#occupations }, conn, this.options.ids(), 'lobby');
+        const { homes } = live, fresh = input.permanent && homes.open(key), n = homes.number(key);
+        // (A name that is on the door is the one they have now. If that couldn't be looked up, it stays as it was.)
+        const other = input.name !== undefined && homes.named(key) && homes.name(key, input.name);
+        if (n !== undefined && (fresh || other)) { changed.add(key); this.#showWing(live, out, n); if (other) this.#showHome(live, out, n); }
+        const q = here.add({ key, permanent: input.permanent, look: safeLook(input.look), home: n, name: input.name, occupation: ++this.#occupations }, conn, this.options.ids(), 'lobby');
         this.#tellRoom(live, out, { type: 'joined', room: q.room, id: q.id }, q);
-        return this.#greet(out, q, utc);
+        return this.#greet(live, out, q, utc);
       }
       if (!p || (input.occupation !== undefined && input.occupation !== p.occupation)) return only({ type: 'gone' });
       live.desk.lost(p, heard); // from another tab, the line before this one ends here
       this.#leaveBe(live, p);
-      const old = here.connect(p, conn);
+      const { shown } = p, old = here.connect(p, conn);
+      if (shown && p.home !== undefined && p.room === home(p.home)) this.#showWing(live, out, p.home);
       if (old !== undefined) { const message = { type: 'replaced' } as const; out.private.push({ conn: old, message }); out.deliver.push({ conn: old, message }); }
-      this.#greet(out, p, utc);
+      this.#greet(live, out, p, utc);
       live.desk.returned(this.#teller(out), p, heard, sim.tick);
       return;
     }
     if (!on) return input.type === 'message' ? only({ type: 'gone' }) : undefined;
     if (input.type === 'leave') { this.#tell(out, on, { type: 'gone' }); this.#remove(live, out, on); }
-    else if (input.type === 'lost') { live.desk.lost(on, heard); this.#leaveBe(live, on); here.lose(on, heard); }
+    else if (input.type === 'lost') { live.desk.lost(on, heard); this.#leaveBe(live, on); const { shown } = on; here.lose(on, heard); if (shown && on.home !== undefined && on.room === home(on.home)) this.#showWing(live, out, on.home); }
+    else if (input.type === 'shown') { if (!!on.shown !== input.on) { on.shown = input.on; if (on.home !== undefined && on.room === home(on.home)) this.#showWing(live, out, on.home); } }
     else this.#message(live, out, on, input.message, changed, erase);
   }
 
@@ -558,6 +583,14 @@ export class World {
     live.sim.forget(key);
     live.book.forget(key);
     live.creel.forget(key);
+    const n = live.homes.number(key);
+    live.homes.forget(key);
+    if (n !== undefined) {
+      // Whoever was in their room finds themselves in front of the door.
+      const { stretch } = doorOf(n), { x, y } = before.door(n), to = wing(live.homes.has(wing(stretch)) ? stretch : 1);
+      for (const q of live.here.in(home(n))) this.#go(live, out, q, to, free(to, [[x, y]], live.here.in(to)));
+      this.#showWing(live, out, n);
+    }
     live.acts.delete(key);
     changed.delete(key);
     live.receipts = live.receipts.filter((r) => r.person !== key); // acts done earlier in this tick
@@ -569,6 +602,7 @@ export class World {
     live.desk.gone(this.#teller(out), p, live.sim.tick, true);
     this.#leaveBe(live, p);
     live.here.remove(p);
+    this.#lampOver(live, out, p);
     this.#tellRoom(live, out, { type: 'left', room: p.room, id: p.id });
     live.book.left(p.key);
     if (!p.permanent) { live.sim.forget(p.key); live.book.forget(p.key); live.creel.forget(p.key); live.acts.delete(p.key); }
@@ -593,13 +627,54 @@ export class World {
   }
 
   /** Into another room, by a door or from the map. What was going on in this one is over. */
-  #go(live: Live, out: Output, p: Person, room: Person['room'], at: { x: number; y: number }, seq: number, walking = false) {
+  #go(live: Live, out: Output, p: Person, room: Person['room'], at: { x: number; y: number }, seq?: number, walking = false) {
     live.desk.gone(this.#teller(out), p, live.sim.tick, false);
     this.#leaveBe(live, p);
     this.#tellRoom(live, out, { type: 'left', room: p.room, id: p.id }, p);
+    const from = p.room;
     live.here.arrive(p, this.options.ids(), room, at, walking);
+    if (p.home !== undefined && p.shown && (from === home(p.home) || room === home(p.home))) this.#showWing(live, out, p.home);
     this.#tellRoom(live, out, { type: 'joined', room, id: p.id }, p);
-    this.#place(out, p, seq);
+    this.#place(live, out, p, seq);
+  }
+
+  /** By a door in the Residential Wing: into somebody's room or out of it, or on to the next stretch and back. From in front of that door,
+   * and to the other side of it. */
+  #by(live: Live, p: Person, to: string): { x: number; y: number } | Refusal {
+    const from = parse(p.room), at = parse(to), others = () => live.here.in(to), stand = ({ x, y }: { x: number; y: number }) => free(to, [[x, y]], others(), live.homes.ground(to)?.solids);
+    if (!from || !at) return 'closed';
+    if (from.is === 'home') return at.is !== 'wing' || at.n !== doorOf(from.n).stretch ? 'closed' : near(p, before.out, DOORSTEP) ? stand(before.door(from.n)) : 'too-far';
+    if (at.is === 'home') return doorOf(at.n).stretch !== from.n ? 'closed' : near(p, before.door(at.n), DOORSTEP) ? inRoom(to, others(), live.homes.ground(to)?.solids) : 'too-far';
+    if (at.n === from.n + 1) return near(p, before.next, DOORSTEP) ? stand(before.last) : 'too-far';
+    return at.n === from.n - 1 ? (near(p, before.last, DOORSTEP) ? stand(before.next) : 'too-far') : 'closed';
+  }
+
+  /** Something done to one's own things: whether that is allowed just now, or too much in a short time. */
+  #busyHands(live: Live, p: Person) {
+    const { tick } = live.sim, h = p.hands ??= { left: HANDS.most, at: tick }, more = Math.floor((tick - h.at) / HANDS.each);
+    if (more > 0) { h.left = Math.min(HANDS.most, h.left + more); h.at += more * HANDS.each; }
+    if (h.left < 1) return true;
+    h.left--;
+    return false;
+  }
+  #things(live: Live, out: Output, p: Person) {
+    if (p.home === undefined) return;
+    this.#tell(out, p, { type: 'things', home: p.home, all: live.homes.loose(p.key), fish: live.homes.fish(p.key), name: live.homes.named(p.key) ? 'on' : p.name === undefined ? 'none' : 'off' });
+  }
+  /** In their own room, with their own things. */
+  #arrange(live: Live, out: Output, p: Person, m: Extract<ClientMessage, { type: 'home.put' | 'home.away' | 'home.fill' }>, changed: Set<string>): Refusal | undefined {
+    const { homes, here } = live, n = p.home;
+    if (n === undefined || p.room !== home(n)) return 'elsewhere';
+    if (!Number.isSafeInteger(m.id)) return 'invalid';
+    if (this.#busyHands(live, p)) return 'too-fast';
+    const why = m.type === 'home.put' ? homes.put(p.key, m.and ? [m, m.and] : [m], here.in(p.room)) : m.type === 'home.away' ? homes.away(p.key, m.id) : homes.fill(p.key, m.id, m.fish);
+    if (why) return why;
+    // Whoever sat on it is on their feet.
+    if (m.type !== 'home.fill') for (const q of here.in(p.room)) if (q.seat !== undefined && (placeOf(q.seat).id === m.id || (m.type === 'home.put' && placeOf(q.seat).id === m.and?.id))) q.seat = undefined;
+    changed.add(p.key);
+    this.#showHome(live, out, n);
+    this.#things(live, out, p);
+    return undefined;
   }
 
   // ---------- what a browser asked for ----------
@@ -634,7 +709,7 @@ export class World {
         return;
       }
       case 'fish.land': {
-        const got = land(p, n, tick, (kind, mm) => live.creel.add(p.key, kind, mm));
+        const got = land(p, n, tick, (kind, mm) => ({ ...live.creel.add(p.key, kind, mm), ...(p.permanent && { put: live.homes.caught(p.key, kind, mm) ? 'kept' as const : 'back' as const }) }));
         if (typeof got === 'string') return got;
         if (got.fresh && p.permanent) changed.add(p.key);
         this.#tell(out, p, { type: 'fish.card', cast: n, ...got.card });
@@ -653,7 +728,7 @@ export class World {
     const act = 'act' in m ? m.act : undefined;
     if (act !== undefined && (typeof act !== 'string' || !ACT.test(act))) return 'invalid';
     // Everything that happens in a room is for this visit only.
-    if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'talk.leave' || m.type === 'bell' || m.type === 'surface' || (typeof m.type === 'string' && m.type.startsWith('fish.'))) && (m as { visit?: number }).visit !== p.visit) return 'elsewhere';
+    if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'talk.leave' || m.type === 'bell' || m.type === 'surface' || (typeof m.type === 'string' && (m.type.startsWith('fish.') || (m.type.startsWith('home.') && m.type !== 'home.name')))) && (m as { visit?: number }).visit !== p.visit) return 'elsewhere';
     switch (m.type) {
       case 'morale': {
         if (m.visit !== p.visit) return 'elsewhere';
@@ -686,12 +761,14 @@ export class World {
       }
       case 'travel': {
         if (m.visit !== undefined && m.visit !== p.visit) return 'elsewhere';
-        if (m.by !== undefined && m.by !== 'lift') return 'invalid';
-        if (typeof m.to !== 'string' || !onTheMap(m.to)) return 'closed';
+        if (m.by !== undefined && m.by !== 'lift' && m.by !== 'door') return 'invalid';
+        if (typeof m.to !== 'string' || !(parse(m.to) ? live.homes.has(m.to) : onTheMap(m.to))) return 'closed';
         if (m.to === p.room) return 'repeated';
-        if (p.travelledAt !== undefined && sim.tick - p.travelledAt < REST_BETWEEN_JOURNEYS) return 'too-fast';
+        if (p.travelledAt !== undefined && sim.tick - p.travelledAt < (m.by === 'door' ? AGAIN : REST_BETWEEN_JOURNEYS)) return 'too-fast';
         if (p.placedIn === this.#passes) return 'too-fast';
-        const way = m.by ? byLift(p.room, m.to, p, (room) => here.in(room)) : { room: m.to, at: inRoom(m.to, here.in(m.to)) };
+        const by = m.by === 'door' ? this.#by(live, p, m.to) : undefined;
+        if (typeof by === 'string') return by;
+        const way = m.by === 'lift' ? byLift(p.room, m.to, p, (room) => here.in(room)) : { room: m.to, at: by ?? inRoom(m.to, here.in(m.to), live.homes.ground(m.to)?.solids) };
         if (typeof way === 'string') return way;
         p.travelledAt = sim.tick;
         this.#go(live, out, p, way.room, way.at, m.seq);
@@ -762,6 +839,40 @@ export class World {
         return;
       case 'fish.cast': case 'fish.strike': case 'fish.miss': case 'fish.land': case 'fish.swim': return this.#fish(live, out, p, m, changed);
       case 'fish.book': tell(p, { type: 'fish.book', kept: p.permanent, all: live.creel.of(p.key) }); return;
+      case 'home.put': case 'home.away': case 'home.fill': return this.#arrange(live, out, p, m, changed);
+      case 'home.lamp': {
+        const at = parse(p.room);
+        if (at?.is !== 'home') return 'elsewhere';
+        if (!Number.isSafeInteger(m.id) || typeof m.on !== 'boolean') return 'invalid';
+        if (p.lampAt !== undefined && sim.tick - p.lampAt < AGAIN) return 'too-fast';
+        const why = live.homes.light(at.n, m.id, m.on);
+        if (why) return why;
+        p.lampAt = sim.tick;
+        // (Stored with whatever else of theirs is next. If a guest leaves a light on, that isn't worth a write.)
+        if (at.n === p.home && !this.#busyHands(live, p)) changed.add(p.key);
+        this.#showHome(live, out, at.n);
+        return;
+      }
+      case 'things': if (p.home === undefined) return 'closed'; this.#things(live, out, p); return;
+      case 'things.free': {
+        if (!Number.isSafeInteger(m.id)) return 'invalid';
+        if (p.home === undefined) return 'closed';
+        if (this.#busyHands(live, p)) return 'too-fast';
+        const why = live.homes.free(p.key, m.id);
+        if (why) return why;
+        changed.add(p.key);
+        this.#things(live, out, p);
+        return;
+      }
+      case 'home.name': {
+        if (typeof m.on !== 'boolean') return 'invalid';
+        if (p.home === undefined || (m.on && p.name === undefined)) return 'closed';
+        if (this.#busyHands(live, p)) return 'too-fast';
+        if (live.homes.name(p.key, m.on ? p.name : undefined)) { changed.add(p.key); this.#showHome(live, out, p.home); this.#showWing(live, out, p.home); }
+        this.#things(live, out, p);
+        return;
+      }
+      case 'homes': tell(p, { type: 'homes', last: live.homes.last, names: live.homes.names(NAMES) }); return;
       default: return 'invalid';
     }
   }

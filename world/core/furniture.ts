@@ -2,20 +2,22 @@
 // round (`solids` in bunker/src/BunkerScene.ts), copied from the real rooms of the shared build. The
 // door to the surface isn't here: it moves. world/tests/spots-pages.test.mjs compares them with the
 // rooms: move the furniture, and it prints the list as it should be.
-import { ROOMS, linksOf, pastDoor, type BuiltId } from '../../bunker/src/roomData';
+// Somebody's own room isn't here either: what stands in it changes (homes.ts), and is handed in as `solids`.
+import { pastDoor, type BuiltId } from '../../bunker/src/roomData';
+import { linksOf, roomOf } from '../../bunker/src/homes/plan';
 
 type Point = { x: number; y: number };
-type Box = readonly [x0: number, y0: number, x1: number, y1: number];
+export type Box = readonly [x0: number, y0: number, x1: number, y1: number];
 type Corners = readonly (readonly [number, number])[];
 
-export const FURNITURE: Partial<Record<BuiltId, readonly Box[]>> = {
+export const FURNITURE: Partial<Record<BuiltId, readonly Box[]>> & Record<string, readonly Box[] | undefined> = {
   lobby: [
     [3.9, 0, 4.95, 0.75], [5.3, 0.12, 5.72, 0.54], [13, 5, 17.7, 5.3], [15, 0.06, 16.5, 0.48], [0.04, 7.95, 0.46, 9],
     [8.6, 11.36, 11.4, 11.8], [7.95, 11.36, 8.41, 11.82], [11.59, 11.36, 12.05, 11.82], [3.3, 7.1, 3.98, 9.7],
     [3.3, 7.65, 4.32, 9.15], [1.9, 7.5, 3.3, 9.3], [3.45, 9.85, 4.15, 10.55], [0.8, 0.15, 3.2, 1],
     [0.3, 0.3, 0.66, 0.66], [3.35, 1.8, 4.15, 3.3], [1.65, 2.15, 2.57, 2.8], [0.05, 1.95, 0.55, 2.85],
     [18.05, 8.6, 19.55, 9.38], [19, 9.38, 19.45, 9.75], [17.3, 9, 17.85, 9.42], [16.72, 0, 17.05, 0.32],
-    [18.95, 0, 19.28, 0.32], [19.38, 5.15, 20, 6.85],
+    [18.95, 0, 19.28, 0.32],
   ],
   mine: [
     [5.857, 0, 8.943, 2.5], [6.65, 2.3, 8.15, 4.3], [8.9, 2.8, 9.1, 3], [16.15, 0.05, 17.45, 1.05],
@@ -68,7 +70,7 @@ const WIDE = 0.28;    // tiles from the middle of somebody to their edge, as the
 const ROUNDED = 0.02; // and as much less here: nobody is put right over a rounding
 
 /** Whether somebody here would be standing in the furniture. */
-export const blocked = (id: BuiltId, { x, y }: Point, wide = WIDE - ROUNDED) => (FURNITURE[id] ?? []).some(([x0, y0, x1, y1]) =>
+export const blocked = (id: string, { x, y }: Point, wide = WIDE - ROUNDED, solids = FURNITURE[id]) => (solids ?? []).some(([x0, y0, x1, y1]) =>
   Math.hypot(x - Math.max(x0, Math.min(x1, x)), y - Math.max(y0, Math.min(y1, y))) < wide);
 
 export function inside(outline: Corners, { x, y }: Point) {
@@ -81,16 +83,16 @@ export function inside(outline: Corners, { x, y }: Point) {
 }
 
 /** Room to stand, with a little to spare: off the walls and the furniture, and out of every doorway. */
-function roomy(id: BuiltId, p: Point) {
-  const { w, h, outline } = ROOMS[id], wide = WIDE + ROUNDED;
-  if (p.x < wide || p.y < wide || p.x > w - wide || p.y > h - wide || blocked(id, p, wide)) return false;
+function roomy(id: string, p: Point, solids?: readonly Box[]) {
+  const { w, h, outline } = roomOf(id)!, wide = WIDE + ROUNDED;
+  if (p.x < wide || p.y < wide || p.x > w - wide || p.y > h - wide || blocked(id, p, wide, solids)) return false;
   if (outline && ![[wide, 0], [-wide, 0], [0, wide], [0, -wide]].every(([dx, dy]) => inside(outline, { x: p.x + dx, y: p.y + dy }))) return false;
-  return !linksOf(id).some((l) => { const { out, along } = pastDoor(ROOMS[id], l.door, p); return Math.abs(along) <= l.door.half && out > -1; });
+  return !linksOf(id).some((l) => { const { out, along } = pastDoor(roomOf(id)!, l.door, p); return Math.abs(along) <= l.door.half && out > -1; });
 }
 
 const STEP = 0.25; // tiles
 /** The nearest place, on foot from `from`, that `good` likes. */
-export function nearby(id: BuiltId, from: Point, good: (p: Point) => boolean): Point | undefined {
+export function nearby(id: string, from: Point, good: (p: Point) => boolean, solids?: readonly Box[]): Point | undefined {
   const seen = new Set(['0,0']), next: [number, number][] = [[0, 0]];
   for (const [i, j] of next) {
     const p = { x: from.x + i * STEP, y: from.y + j * STEP };
@@ -99,7 +101,7 @@ export function nearby(id: BuiltId, from: Point, good: (p: Point) => boolean): P
       const key = `${a},${b}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      if (roomy(id, { x: from.x + a * STEP, y: from.y + b * STEP })) next.push([a, b]);
+      if (roomy(id, { x: from.x + a * STEP, y: from.y + b * STEP }, solids)) next.push([a, b]);
     }
   }
   return undefined;

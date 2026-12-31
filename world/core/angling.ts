@@ -16,7 +16,8 @@ const STEP = 0.6;                 // tiles: he is eased up to the railing as he 
 const EARLY = seconds(0.3);       // the page's clock and this one, a pass apart
 const HELD_UP = seconds(2);       // a strike may be told late, and the landing not: as long as a page goes on by itself, and a little
 
-export type Card = { kind: Settled['kind']; cm: number; n: number; best: number };
+/** `put`: into his inventory, or back in the water. */
+export type Card = { kind: Settled['kind']; cm: number; n: number; best: number; put?: 'kept' | 'back' };
 /** Somebody's rod, from taking it up to putting it down. */
 export type Rod = {
   readonly at: { x: number; y: number }; readonly seat?: number;
@@ -73,14 +74,14 @@ export function miss(p: Person, n: number, tick: number): Refusal | undefined {
   return undefined;
 }
 /** Out of the water: his. `keep` counts it, once. */
-export function land(p: Person, n: number, tick: number, keep: (kind: Card['kind'], mm: number) => { n: number; best: number }): { card: Card; fresh: boolean } | Refusal {
+export function land(p: Person, n: number, tick: number, keep: (kind: Card['kind'], mm: number) => Pick<Card, 'n' | 'best' | 'put'>): { card: Card; fresh: boolean } | Refusal {
   const { rod, fish } = p;
   if (!rod || rod.cast !== n) return 'elsewhere';
   if (rod.card) return { card: rod.card, fresh: false };
   if (!fish || rod.is !== 'reel') return 'elsewhere';
   if (tick - rod.struck < seconds(soonest(fish)) - HELD_UP) return 'too-fast';
-  const { kind, cm } = fish, { n: many, best } = keep(kind, Math.round(cm * 10));
-  rod.card = { kind, cm, n: many, best }; rod.is = 'shown'; p.fish = undefined;
+  const { kind, cm } = fish, { n: many, best, put } = keep(kind, Math.round(cm * 10));
+  rod.card = { kind, cm, n: many, best, ...(put && { put }) }; rod.is = 'shown'; p.fish = undefined;
   return { card: rod.card, fresh: true };
 }
 /** The nine-metre occupant comes by: only if this cast said so, and once. */

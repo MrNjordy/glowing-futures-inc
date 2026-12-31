@@ -94,20 +94,22 @@ describe('3. news of the staff', () => {
   });
 });
 
+/** Nothing kept but the number of their room. */
+const nothing = (h, who) => Object.keys(JSON.parse(row(h, who)?.data ?? '{}')).every((k) => k === 'home');
 describe('4. one device, two people', () => {
   test('an answer that comes late goes to nobody, and what it would leave isn\'t the next one\'s either', () => {
     const pending = [], h = hall(storages[0].make(), { world: { ask: (q) => pending.push(q) } }), write = (q) => { h.world.send({ type: 'written', conv: q.conv, turn: q.turn, pick: 0 }); h.run(300); }; let t = h.tab('alice').in(); t.walk(5, 9); free(h, t); talk(t); h.pass(); const conv = t.conv;
     bare(t, { type: 'talk.say', conv, turn: 1, text: 'supper', act: 'same-name' }); h.run(300); const seen = t.raw_.length;
     // Alice puts it down, Bob signs in on it: the same tab, the same names for what it asks.
     t.drop(); t.as = 'bob'; t.secret = undefined; t.hello(); h.pass(); assert.ok(t.visit); write(pending[0]); t.walk(5, 9); bare(t, { type: 'talk.say', conv, turn: 1, text: 'supper', act: 'same-name' }); h.pass(); assert.equal(of(t, 'refused').why, 'elsewhere'); bare(t, { type: 'talk.say', conv, turn: 2, retry: 1, text: 'supper', act: 'same-name' }); h.pass(); assert.equal(of(t, 'refused').why, 'elsewhere'); bare(t, { type: 'talk.heard', conv, turn: 1 }); h.pass();
-    assert.ok(!t.raw_.slice(seen).some((x) => x.includes('talk.reply') || x.includes('talk.resumed') || x.includes(String(conv)))); assert.equal(row(h, 'bob'), undefined); assert.equal(row(h, 'alice'), undefined);
+    assert.ok(!t.raw_.slice(seen).some((x) => x.includes('talk.reply') || x.includes('talk.resumed') || x.includes(String(conv)))); assert.ok(nothing(h, 'bob')); assert.ok(nothing(h, 'alice'));
     // His own, under that same name: his, and still not hers.
-    h.run(16_000); free(h, t); talk(t); h.pass(); bare(t, { type: 'talk.say', conv: t.conv, turn: 1, text: 'quiet', act: 'same-name' }); h.run(200); write(pending[0]); write(pending.at(-1)); assert.deepEqual(brief(JSON.parse(row(h, 'bob').data).notes), ['likes-quiet 1 1']); assert.equal(row(h, 'alice'), undefined);
+    h.run(16_000); free(h, t); talk(t); h.pass(); bare(t, { type: 'talk.say', conv: t.conv, turn: 1, text: 'quiet', act: 'same-name' }); h.run(200); write(pending[0]); write(pending.at(-1)); assert.deepEqual(brief(JSON.parse(row(h, 'bob').data).notes), ['likes-quiet 1 1']); assert.ok(nothing(h, 'alice'));
     assert.deepEqual(had(of(t, 'talk.reply').line).notes, []);
   });
   test('Alice erased with a question on its way, and back at once: the old answer isn\'t the new one\'s', () => {
     const pending = [], h = hall(storages[0].make(), { world: { ask: (q) => pending.push(q) } }); const a = h.tab('alice').in(); a.walk(5, 9); free(h, a); talk(a); h.pass(); say(a, 'supper'); h.world.send({ type: 'erase', key: 'mock-alice' }); h.pass(); const n = h.tab('alice').in(); h.world.send({ type: 'written', conv: pending[0].conv, turn: 1, pick: 0 }); h.run(500);
-    assert.ok(!n.raw_.some((x) => x.includes('talk.'))); assert.deepEqual(h.world.recall('mock-alice', true).notes, []); assert.equal(row(h, 'alice'), undefined);
+    assert.ok(!n.raw_.some((x) => x.includes('talk.'))); assert.deepEqual(h.world.recall('mock-alice', true).notes, []); assert.ok(nothing(h, 'alice'));
   });
 });
 

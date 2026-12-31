@@ -2,7 +2,7 @@
 // knows a connection only as a Wire, and has no socket, file or timer of its own, so any
 // server can carry it.
 import { PROTOCOL, CLOSED, type ActorChange, type FrameActor, type FromBrowser, type FromServer, type Opening } from '../protocol';
-import { onTheMap } from '../core/presence';
+import { mapped } from '../core/presence';
 import { safeLook, type Delivery, type Input, type World } from '../core/world';
 import { LOADING, Queue, type Waiting } from './queue';
 import type { Identity, Secrets, Tickets } from './tickets';
@@ -235,10 +235,10 @@ export class Gateway {
     const rooms: Record<string, number> = {};
     let all = 0;
     for (const { who, onMap } of this.#seats.values()) {
-      const room = this.world.room(who.key, who.permanent);
+      const room = this.world.room(who.key, who.permanent), id = room === undefined ? undefined : mapped(room);
       if (room === undefined) continue;
       all++;
-      if (onMap && onTheMap(room)) rooms[room] = (rooms[room] ?? 0) + 1;
+      if (onMap && id !== undefined) rooms[id] = (rooms[id] ?? 0) + 1;
     }
     const crowd = { all, rooms: Object.fromEntries(Object.entries(rooms).sort(([a], [b]) => (a < b ? -1 : 1))) }, text = JSON.stringify(crowd);
     for (const line of this.#lines.values()) {
@@ -330,8 +330,8 @@ export class Gateway {
 
   #join(line: Line, now: number) {
     line.joining = true;
-    const { key, permanent, look } = line.who!;
-    this.#send(line, { type: 'join', conn: line.conn, key, permanent, look }, now);
+    const { key, permanent, look, name } = line.who!;
+    this.#send(line, { type: 'join', conn: line.conn, key, permanent, look, ...(name !== undefined && { name }) }, now);
   }
 
   // ---------- the line for a place ----------
@@ -488,7 +488,7 @@ export class Gateway {
     const { message } = got;
     if (message.type === 'ready') return;
     if (message.type === 'active') { if (seat?.holder === line) seat.activeAt = now; return; }
-    if (message.type === 'map') { if (seat?.holder === line) seat.onMap = message.on; return; }
+    if (message.type === 'map') { if (seat?.holder === line) { seat.onMap = message.on; this.world.send({ type: 'shown', conn: line.conn, on: message.on }, now); } return; }
     if (message.type === 'leave') return this.#leave(line, 'gone', now);
     if (message.type === 'take' || message.type === 'quit' || message.type === 'hold') return this.#close(line, 'invalid', now);
     if (message.type === 'resync') { if (message.visit === line.shown?.visit) line.shown.whole = true; return; }

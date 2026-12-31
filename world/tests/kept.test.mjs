@@ -30,8 +30,10 @@ each('a save every minute, and only what changed', (store) => {
   const ann = b.person('ann').join(); ann.walk(5, 9.1);
   const talk = (n) => { for (let i = 0; i < n; i++) { until(b, () => { const p = seen(b, 'bea'); return p?.room === 'lobby' && !p.busy && Math.hypot(p.x - ann.x, p.y - ann.y) < 1.8; }); assert.equal(ann.ask({ type: 'talk.request', npc: 'bea' })[0].type, 'answer'); b.run(160); } };
   talk(2); const rows = b.store.load();
-  assert.deepEqual(rows.people.map((p) => p.key), ['p:ann']); assert.deepEqual(JSON.parse(rows.people[0].data), { visits: { bea: 2, len: 0, kit: 0 } });
-  b.run(4000); const later = b.store.load(); assert.ok(later.world.revision > later.people[0].revision); // an older row is fine
+  const own = (r) => r.people.find((p) => p.key === 'p:ann'), others = (r) => r.people.filter((p) => p.key !== 'p:ann');
+  // Everybody has the number of a room, written once as they come in, and no more than that.
+  assert.equal(others(rows).length, 300); assert.equal(new Set(others(rows).map((p) => p.revision)).size, 1); for (const p of others(rows)) assert.match(p.data, /^\{"home":\{"n":\d+\}\}$/); assert.deepEqual(JSON.parse(own(rows).data), { visits: { bea: 2, len: 0, kit: 0 }, home: { n: 301 } }); assert.ok(own(rows).revision > others(rows)[0].revision);
+  b.run(4000); const later = b.store.load(); assert.ok(later.world.revision > own(later).revision); assert.deepEqual(others(later), others(rows)); // an older row is fine
   assert.ok(b.world.close()); b.store = b.store.reopen(); b.open(); assert.equal(b.world.recall('ann', true).visits.bea, 2);
   assert.ok(b.log.some((e) => e.type === 'loaded'));
 });
@@ -55,7 +57,7 @@ each('a deleted employee stays deleted: row, name on events, everything', (store
   const clean = (x) => { assert.ok(!x.store.text().includes('to-delete'), 'nothing left, even in freed space'); assert.ok(x.store.events().some((e) => e.witnesses.includes('p:ann'))); };
   clean(b); b.run(3000); b.store = b.store.reopen(); b.open(); clean(b);
   // Coming back is starting again.
-  del.join(); assert.deepEqual(b.world.recall('to-delete', true).visits, { bea: 0, len: 0, kit: 0 }); b.run(4000); assert.ok(!(people(b.store)['p:to-delete']));
+  del.join(); assert.deepEqual(b.world.recall('to-delete', true).visits, { bea: 0, len: 0, kit: 0 }); b.run(4000); assert.deepEqual(people(b.store)['p:to-delete'], { home: { n: 1 } }, 'a new room, behind the lowest door that is vacant');
   // Someone who isn't there, or never was: no harm.
   b.world.send({ type: 'erase', key: 'nobody' }); b.pass(1); assert.equal(b.world.up, true);
   // A deletion whose write fails is not announced, is still possible afterwards, and is never half done.
@@ -72,7 +74,7 @@ each('either half of a memory can be missing, and rows are joined by name', (sto
   const b = new Bench(store), only = b.person('visits-only').join(), doris = b.person('doris-only').join(); only.walk(5, 9.1); doris.walk(4.9, 9.15);
   until(b, () => { const p = seen(b, 'bea'); return p?.room === 'lobby' && !p.busy && Math.hypot(p.x - 5, p.y - 9.1) < 1.8; }); only.ask({ type: 'talk.request', npc: 'bea' });
   until(b, () => { const d = seen(b, 'doris'); return d.room === 'lobby' && !d.busy && Math.hypot(d.x - 4.9, d.y - 9.15) < 2.5; }); doris.ask({ type: 'talk.request', npc: 'doris' }); doris.ask({ type: 'talk.say', conv: doris.conv, text: 'thanks' });
-  const rows = people(b.store); assert.deepEqual(Object.keys(rows['p:visits-only']), ['visits']); assert.deepEqual(Object.keys(rows['p:doris-only']), ['doris']);
+  const rows = people(b.store); assert.deepEqual(Object.keys(rows['p:visits-only']), ['visits', 'home']); assert.deepEqual(Object.keys(rows['p:doris-only']), ['doris', 'home']);
   const was = [b.world.recall('visits-only', true), b.world.recall('doris-only', true)]; assert.equal(was[1].bond.affection, 1);
   b.store = b.store.reopen(); b.open(); assert.deepEqual([b.world.recall('visits-only', true), b.world.recall('doris-only', true)], was);
   const { checkpoint } = stored.join(b.store.load()); assert.ok(Simulation.restore(checkpoint).movementReset === undefined);

@@ -53,7 +53,7 @@ each('closed, left, late, never picked: nothing stays', (store) => {
   for (const [what, end] of Object.entries(ends)) {
     const p = d.talk(d.come('ann ' + what)); d.say(p, 'supper'); go(S(2)); end(p); const { conv, turn } = pending.at(-1); go(S(3)); b.world.send({ type: 'written', conv, turn, pick: 0 }); go(3);
     assert.deepEqual(d.on('ann ' + what), [], what); assert.ok(!last(p, 'reply'), what); go(S(16)); if (p.conn) d.leave(p); }
-  assert.deepEqual(d.done, []); assert.deepEqual(b.store.load().people, was);
+  assert.deepEqual(d.done, []); assert.deepEqual(was, []); for (const p of b.store.load().people) assert.match(p.data, /^\{"home":\{"n":\d\}\}$/, 'the number of a room, and nothing else');
   // Nor does whoever picks get to see what a line would leave.
   assert.ok(pending.length >= 5 && pending.every((q) => q.options.every((o) => !('leaves' in o))));
 });
@@ -159,10 +159,11 @@ test('a full row: a trifle goes or a new one is skipped, and what has to stay st
 
 // ---------- older worlds ----------
 
-/** Back to how schema 1 kept it: the same, without notes. */
+/** Back to how schema 1 kept it: the same, without notes, and nobody had a room. */
+const homeless = (people) => people.map((p) => { const { home: _, ...rest } = JSON.parse(p.data); return { ...p, data: JSON.stringify(rest) }; });
 function older(store, kind) {
-  if (kind.name === 'memory') { const { world, people } = store.load(); store.commit({ after: world.revision, world: { ...world, schema: 1, revision: world.revision + 1 }, people: [], receipts: [], erase: [] }); assert.ok(people.length); return store; }
-  store.commit({ after: store.load().world.revision, world: { ...store.load().world, schema: 1, revision: store.load().world.revision + 1 }, people: [], receipts: [], erase: [] }); return store;
+  if (kind.name === 'memory') { const { world, people } = store.load(); store.commit({ after: world.revision, world: { ...world, schema: 1, revision: world.revision + 1 }, people: homeless(people), receipts: [], erase: [] }); assert.ok(people.length); return store; }
+  store.commit({ after: store.load().world.revision, world: { ...store.load().world, schema: 1, revision: store.load().world.revision + 1 }, people: homeless(store.load().people), receipts: [], erase: [] }); return store;
 }
 const copies = (store, kind) => kind.name === 'memory' ? [...store.copies.keys()] : readdirSync(dirname(store.path)).filter((f) => f !== 'world.db');
 /** A world from before there were notes, with people in it who have a past. */
@@ -174,7 +175,7 @@ function past(store, kind) {
 
 each('an older world: a copy first, then today\'s layout, with everyone\'s past as it was', (store, kind) => {
   const { b, was, events } = past(store, kind); b.options.rules = remembering(); b.store = b.store.reopen(); b.open(); const now = b.store.load();
-  assert.equal(now.world.schema, stored.SCHEMA); assert.equal(now.world.revision, was.world.revision + 1); assert.deepEqual([now.people, now.world.data, now.events, b.store.events()], [was.people, was.world.data, was.events, events]);
+  assert.equal(now.world.schema, stored.SCHEMA); assert.equal(now.world.revision, was.world.revision + 1); assert.deepEqual(now.people.map((p) => JSON.parse(p.data).home), [{ n: 1 }, { n: 2 }], 'everybody has a room'); const bare = (l) => homeless(l).map(({ key, data }) => [key, data]); assert.deepEqual([bare(now.people), now.world.data, now.events, b.store.events()], [bare(was.people), was.world.data, was.events, events]);
   const name = `schema-1.revision-${was.world.revision}`; assert.ok(b.log.some((e) => e.type === 'upgraded' && e.from === 1 && e.copy === name)); assert.deepEqual(copies(b.store, kind), [kind.name === 'memory' ? name : 'world.db.' + name]);
   if (kind.name === 'memory') assert.deepEqual(b.store.copies.get(name), was);
   else { const { openFile, SqliteStore } = sqlite(), db = openFile(`${b.store.path}.${name}`), copy = new SqliteStore(db); assert.deepEqual([copy.load(), copy.events()], [was, events], 'the copy is the world as it was'); assert.deepEqual(db.prepare('SELECT * FROM receipts').all().length, 4); db.close(); }
@@ -188,7 +189,7 @@ each('an older world, stopped anywhere in it: as it was, or done, and the next s
   for (const when of ['before', 'after']) for (let at = 1; at < 12; at++) {
     const { b, was } = past(kind.make(), kind); b.store = b.store.reopen(); b.store.fuse.arm(at, when, true); let failed = false;
     try { b.open(); } catch { failed = true; } if (!failed) { b.world.close(); b.store.drop(); continue; }
-    b.store = b.store.reopen(); const left = b.store.load(); assert.deepEqual(left.people, was.people); if (left.world.schema === 1) { assert.deepEqual(left, was); not++; } else { assert.equal(copies(b.store, kind).filter((f) => !f.endsWith('.part')).length, 1, 'never without a copy'); done++; }
+    b.store = b.store.reopen(); const left = b.store.load(); assert.deepEqual(homeless(left.people).map((p) => p.data), was.people.map((p) => p.data)); if (left.world.schema === 1) { assert.deepEqual(left, was); not++; } else { assert.equal(copies(b.store, kind).filter((f) => !f.endsWith('.part')).length, 1, 'never without a copy'); done++; }
     b.open(); assert.equal(b.world.recall('ann', true).bond.affection, 2); assert.equal(b.store.load().world.schema, stored.SCHEMA); b.world.close(); b.store.drop();
   }
   assert.ok(not >= 2 && done >= 1, `${not} ${done}`);

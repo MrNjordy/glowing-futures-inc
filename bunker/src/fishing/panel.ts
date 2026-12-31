@@ -74,8 +74,8 @@ export class Panel {
   }
 
   /** The machine's card for a catch. It stays until the next cast. */
-  inspected({ kind, cm }: { kind: Kind; cm: number }) {
-    this.put('fish-card', ...cardFor(kind, cm));
+  inspected({ kind, cm, back }: { kind: Kind; cm: number; back?: boolean }) {
+    this.put('fish-card', ...cardFor(kind, cm), ...(back ? [el('p', 'size', 'Your inventory is full, so it went back in the water.')] : []));
     this.noteT = 0;
   }
   /** Its card about somebody who isn't a catch. */

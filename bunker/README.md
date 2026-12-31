@@ -643,6 +643,17 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
     column glows behind the exhibits so the lens and metal retain their contrast.
   - *The way in:* the bank door's frame, thick steel, bolted (its near side cut away low,
     like the room's front, so it never hides him).
+- **Residential Wing** and everybody's own room (`src/homes/`), in the shared bunker only: the ordinary build has nothing of
+  them. What they are and who decides what: `world/README.md`, Rooms of their own.
+  - *The wing* (`?room=wing-1`, `wing.ts`): 20×3, eight doors, each with a number, a light and room for a name, the
+    directory on the wall (`directory.ts`), and at the end the way to the next stretch, or the stores.
+  - *A room* (`?room=home-1`, `room.ts`): 6×5, the broom cupboard with six pieces of furniture. `stands.ts` is one piece
+    as it stands there: sorted among people (the bed in slices), something to sit or lie on, a light, a fish.
+  - *The furniture* is drawn in code (`art.ts` with `model.ts`), all four sides of each. **A new piece is one entry in
+    `PIECES` (`pieces.ts`) and its picture in `art.ts`.** Nothing of it needs the pack.
+  - *Arranging* (`arrange.ts`), only in his own: drag with a mouse or a thumb, half a tile at a time. A thumb's piece hangs
+    above it. Dropped on another piece the two change places if each fits where the other was. R turns, Delete puts away, Esc ends.
+  - *The inventory* (`inventory.ts`; I, or its button in every room): cards four by four, sixteen a page, fish and furniture apart.
 - **Dormitory** (`?room=dormitory`, `src/dormitory.ts`): the first test room, 10×10, kept
   as it was only until it's deleted. Everything that is only its own is in that file;
   deleting it and its entry in `src/rooms.ts` leaves the rest of the game working.

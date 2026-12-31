@@ -152,6 +152,7 @@ export class BunkerScene extends Phaser.Scene {
     // By the back button, through a doorway: in at the one that leads back, a step inside.
     const from = data.arrival?.kind === 'door' ? data.arrival.from : undefined, l = from && linksOf(this.room.id).find((k) => k.to === from);
     if (l) { this.pos = atDoor(this.room, l.door, -0.35); this.path = [atDoor(this.room, l.door, -1.8)]; }
+    if (data.arrival?.kind === 'hatch') this.face = data.arrival.face;
     this.hud.className = 'room-hud'; this.hud.hidden = this.standby;
     document.getElementById('hud')!.append(this.hud);
   }
@@ -469,17 +470,28 @@ export class BunkerScene extends Phaser.Scene {
    * Something to sit on: E (or a click, or a tap) sits him down on the nearest place, E
    * again or walking off gets him up. In the shared bunker, on the nearest that nobody has.
    */
-  addSeats(name: string, shapes: Phaser.GameObjects.Image[], spot: { x: number; y: number }, seats: Seat[], allowed = () => true) {
-    if (!AS_DWELLER) return;
+  addSeats(name: string, shapes: Phaser.GameObjects.Image[], spot: { x: number; y: number } | (() => { x: number; y: number }), seats: Seat[], allowed = () => true) {
+    if (!AS_DWELLER) return undefined;
     this.seats.push(...seats);
-    const mine = () => !!this.seat && seats.includes(this.seat), free = () => (shared ? seats.filter((s) => !shared!.taken(this.seats.indexOf(s))) : seats);
-    this.interact.add({
-      name, kind: 'object', shapes, reach: 0.8, spot: () => mine() ? this.pos : spot,
+    const mine = () => !!this.seat && seats.includes(this.seat), free = () => (shared ? seats.filter((s) => !shared!.taken(this.seatNo(s))) : seats), lie = !!seats[0]?.lie;
+    return this.interact.add({
+      name, kind: 'object', shapes, reach: 0.8, spot: () => mine() ? this.pos : typeof spot === 'function' ? spot() : spot,
       available: () => mine() || (!this.seat && allowed() && free().length > 0), quiet: mine,
-      prompt: () => mine() ? 'E · Stand up' : 'E · Sit down', verb: () => mine() ? 'Stand' : 'Sit',
+      prompt: () => mine() ? (lie ? 'E · Get up' : 'E · Stand up') : lie ? 'E · Lie down' : 'E · Sit down', verb: () => mine() ? (lie ? 'Get up' : 'Stand') : lie ? 'Lie' : 'Sit',
       use: () => { this.path = []; const far = (s: Seat) => Math.hypot(s.x - this.pos.x, s.y - this.pos.y); this.seat = mine() ? undefined : [...free()].sort((a, b) => far(a) - far(b))[0]; },
     });
   }
+
+  /** A seat's number in this room, and the seat that has it. */
+  private seatNo(s: Seat) { return s.n ?? this.seats.indexOf(s); }
+  seatBy(n: number) { return this.seats.find((s, i) => (s.n ?? i) === n); }
+  /** Those are gone from the room, or stand elsewhere now: whoever sat there is on his feet. */
+  dropSeats(seats: readonly Seat[]) {
+    for (const s of seats) { const i = this.seats.indexOf(s); if (i >= 0) this.seats.splice(i, 1); }
+    if (this.seat && seats.includes(this.seat)) this.seat = undefined;
+  }
+  /** Him on that seat, as he was before it was drawn again. */
+  sitOn(s: Seat) { this.seat = s; }
 
   /** Him, as he's drawn (none with the older figures). */
   get me() { return AS_DWELLER ? this.roomDweller : undefined; }
@@ -751,6 +763,7 @@ export class BunkerScene extends Phaser.Scene {
   }
 
   private findPath(tx: number, ty: number) {
+    if (this.content?.path) return this.content.path(this.pos, { x: tx, y: ty }, (x, y) => !this.collides(x, y));
     const W = this.W, H = this.H;
     const free = (i: number, j: number) => i >= 0 && j >= 0 && i < W && j < H && !this.collides(i + 0.5, j + 0.5);
     const si = Math.floor(this.pos.x), sj = Math.floor(this.pos.y), ti = Math.floor(tx), tj = Math.floor(ty);
@@ -890,6 +903,9 @@ export class BunkerScene extends Phaser.Scene {
     this.lamps.push(lamp);
     return lamp;
   }
+
+  /** A lamp taken away again. */
+  dropLamp(lamp: Lamp) { this.lamps = this.lamps.filter((l) => l !== lamp); this.lights.removeLight(lamp.light); lamp.pool.destroy(); lamp.halo?.destroy(); }
 
   // ---------- camera / loop ----------
 
@@ -1031,7 +1047,7 @@ export class BunkerScene extends Phaser.Scene {
       this.pos.x += x; this.pos.y += y;
       this.owed = k < 1 ? { x: o.x - x, y: o.y - y, t: o.t - dt } : undefined;
     }
-    shared?.moved(this.room.id, this.hold ? undefined : this.pos, this.face as Dir, !!len, this.seat && this.seats.indexOf(this.seat));
+    shared?.moved(this.room.id, this.hold ? undefined : this.pos, this.face as Dir, !!len, this.seat && this.seatNo(this.seat));
     if (shared?.upright) this.seat = undefined;
     if (this.staffed) this.crew.update(this, dt, this.pos, this.doors);
     // The doors open as he comes close. Half way through one, he's in the next room.

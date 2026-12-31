@@ -4,7 +4,7 @@ import { DorisRounds } from './doris';
 import { DorisMemory, type BondChanges, type PreparedReply } from './dorisMemory';
 import { CatRoutine } from './catRoutine';
 import type { Staff } from './social';
-import { ROOMS, doorsOf, type BuiltId } from './roomData';
+import { ROOMS, doorsOf } from './roomData';
 
 export const TICKS_PER_SECOND = 30;
 const dt = 1 / TICKS_PER_SECOND;
@@ -13,7 +13,7 @@ type Actor = Staff | 'doris';
 
 // World-internal input only. The core supplies unique opaque keys and validates
 // movement, proximity and interaction targets before building this frame.
-export type Visitor = Point & Readonly<{ key: string; room: BuiltId; approaching?: Actor; away?: true }>;
+export type Visitor = Point & Readonly<{ key: string; room: string; approaching?: Actor; away?: true }>;
 export type Frame = Readonly<{
   visitors: readonly Visitor[];
   blocked?: readonly Actor[];

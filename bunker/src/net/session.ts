@@ -1,5 +1,6 @@
 import { Cooldown, isChoice, type Choice } from '../../../world/morale';
 import { Angler } from './angler';
+import { Household, ofVisit } from './household';
 import { Talk } from './talk';
 import { CLOSED, PROTOCOL, type Crowd, type Dir, type FromBrowser, type FromServer, type FrameActor, type Look, type Npc, type RoomMessage, type StaffId } from '../../../world/protocol';
 
@@ -66,13 +67,14 @@ const HELD = 500;       // ms he may walk on in the next room before the world h
 const FRESH = 3000;     // ms a line with a question on it is trusted: nothing is heard on it meanwhile
 const CLICK = 20_000;   // ms a click on "Continue here" counts for, if its answer is lost
 const REST = 2100;      // ms between journeys by map or lift
+const STEP = 500;       // and by a door in the Residential Wing
 const TRIP = 9000;      // ms a journey may take in all
 const ANSWER = 5000;    // ms to wait for a colleague's answer, or the bell's
 const GRACE = 15_000;   // ms the world keeps his place, and so what he had asked
 const AGAIN = [250, 500, 1000, 2000, 5000];
 const ANEW = 1000;      // ms before trying again when his sign-in was over: this browser may be about to hear of a new one
 
-type Trip = { to: string; by?: 'lift'; ok(p: Place): void; no(why: Error): void; seq?: number; tries: number; until: number };
+type Trip = { to: string; by?: 'lift' | 'door'; ok(p: Place): void; no(why: Error): void; seq?: number; tries: number; until: number };
 /** Something asked of a colleague, not answered yet: done once, however often it has to be sent. */
 type Ask = { npc: StaffId; act: string; visit: number; seq?: number; until: number; ok(line: string): void; no(why: Error): void };
 type Ring = { seq: number; until: number; ok(called: boolean): void; no(why: Error): void };
@@ -114,7 +116,7 @@ export class Session {
   #sent?: Pose & { at: number };
   #door?: { seq: number; at: number };
   #trip?: Trip;
-  #rested = 0;
+  #travelled = -Infinity; // when he last did, or was told it was too soon
   #ask?: Ask;
   #ring?: Ring;
   #still = false;         // out of sight: he should be standing, as soon as the world can be told
@@ -129,10 +131,14 @@ export class Session {
   readonly doris: Talk;
   /** His fishing. */
   readonly fish: Angler;
+  /** The Residential Wing, and what is his own. */
+  readonly homes: Household;
   #utc = { at: 0, is: 0 }; // the world's calendar as he came in, and this page's own clock then
   constructor(private o: Options) {
     this.fish = new Angler({ now: o.now, utc: () => this.#utc.is + o.now() - this.#utc.at,
       send: (m) => { if (!this.#open) return undefined; this.#post({ ...m, seq: ++this.#seq, visit: this.#visit } as FromBrowser); return this.#seq; } });
+    this.homes = new Household({ now: o.now,
+      send: (m) => { if (!this.#open) return undefined; this.#post({ ...m, seq: ++this.#seq, ...(ofVisit(m) && { visit: this.#visit }) } as FromBrowser); return this.#seq; } });
     this.doris = new Talk({ now: o.now, act: () => o.act?.(), changed: () => o.doris?.changed?.(), said: (line) => o.doris?.said?.(line),
       send: (m) => {
         if (this.phase !== 'here' ? m.type !== 'talk.heard' && m.type !== 'talk.end' : m.type !== 'talk.heard' && this.silent) return undefined;
@@ -233,7 +239,7 @@ export class Session {
     const wire = this.#wire; this.#wire = undefined;
     this.whole = false; this.#door = undefined; this.#sent = undefined; this.#refused = 0; this.#steps.length = 0;
     const trip = this.#trip; this.#trip = undefined;
-    this.fish.down();
+    this.fish.down(); this.homes.down();
     try { wire?.close(); } catch { /* it never opened */ }
     trip?.no(new Error('lost'));
     // The bell isn't rung twice. What he asked a colleague is, if he comes back to the same place.
@@ -290,7 +296,8 @@ export class Session {
         if (m.visit === this.#visit) this.doris.hear(m); return;
       case 'fish.line': case 'fish.on': case 'fish.card': case 'fish.book': if (m.visit === this.#visit) this.fish.hear(m); return;
       case 'swim': if (m.visit === this.#visit) this.fish.passing(); return;
-      case 'welcome': this.#utc = { at: this.o.now(), is: m.clock.utc }; return;
+      case 'home': case 'wing': case 'things': case 'homes': if (m.visit === this.#visit) this.homes.hear(m); return;
+      case 'welcome': this.#utc = { at: this.o.now(), is: m.clock.utc }; this.homes.hear(m); return;
       case 'waiting': this.o.wait?.set(m.wait); this.#none('full'); return;
       case 'queue': case 'offer': this.#none('full'); return; // (still in the line, after all)
       case 'idle': this.#none('idle'); return;
@@ -323,6 +330,7 @@ export class Session {
     const now = this.o.now(), trip = this.#trip, door = this.#door, at = { x: m.x, y: m.y }, same = m.self === this.self && m.room === this.room;
     this.room = m.room; this.self = m.self; this.#visit = m.visit; this.pose = at;
     this.actors.clear(); this.whole = false; this.#rev = 0; this.#asked = false; this.#click = this.#holder = undefined;
+    this.homes.hear(m);
     this.#sent = undefined; this.#refused = this.#settled = 0; this.#fix = undefined;
     const byTrip = trip?.seq !== undefined && m.seq === trip.seq, byDoor = !!door && m.seq === door.seq;
     this.#door = undefined;
@@ -330,7 +338,7 @@ export class Session {
     // again, and he stays where he stands unless the world says it is further than he could have come.
     const on = !byTrip && !byDoor && same ? this.#now : undefined;
     if (!byDoor) this.#now = undefined;
-    if (byTrip) { this.#trip = undefined; this.#rested = now + REST; } else if (on) this.#move(this.#now = { ...on, moving: false }); else if (!byDoor) this.#fix = { ...at };
+    if (byTrip) { this.#trip = undefined; this.#travelled = now; } else if (on) this.#move(this.#now = { ...on, moving: false }); else if (!byDoor) this.#fix = { ...at };
     const back = !byTrip && !byDoor;
     if (back) this.doris.back();
     this.fish.back(back && same && !this.#fresh);
@@ -362,6 +370,7 @@ export class Session {
     this.#surface = !!m.surface;
     this.#rev = m.rev; this.pose = m.pose; this.#frameAt = this.o.now(); this.#excused = false;
     while (this.#steps.length && this.#steps[0].seq <= m.ack) this.#steps.shift();
+    this.homes.dealt(m.ack);
     // A move was refused, and no later one has been taken since: he goes back to where the world has him.
     if (this.#refused && m.ack >= this.#refused) {
       if (m.moved < this.#refused) { this.#fix = { ...m.pose }; this.#settled = this.#seq; }
@@ -374,13 +383,13 @@ export class Session {
   }
 
   #no(m: Extract<FromServer, { type: 'refused' }>) {
-    if (this.doris.refused(m.seq, m.why) || this.fish.refused(m.seq, m.why)) return;
+    if (this.doris.refused(m.seq, m.why) || this.fish.refused(m.seq, m.why) || this.homes.refused(m.seq, m.why)) return;
     if (this.#ask?.seq === m.seq) { this.#drop(m.why); return; }
     const ring = this.#ring;
     if (ring?.seq === m.seq) { this.#ring = undefined; ring.no(new Error(m.why)); return; }
     const trip = this.#trip;
     if (trip && m.seq === trip.seq) {
-      if (m.why === 'too-fast' && ++trip.tries < 3) { trip.seq = undefined; this.#rested = this.o.now() + REST; return; }
+      if (m.why === 'too-fast' && ++trip.tries < 3) { trip.seq = undefined; this.#travelled = this.o.now(); return; }
       this.#trip = undefined; trip.no(new Error(m.why));
     } else if (m.seq === this.#door?.seq) this.#door = undefined; // the screen is a room ahead: see `correction`
     else if (m.at && m.seq > this.#settled) this.#refused = Math.max(this.#refused, m.seq);
@@ -403,12 +412,12 @@ export class Session {
     // something is heard: out of sight its timers are always slow, and a line that is gone has to be found out there too.
     if (stood > STOOD && !this.#excused) { this.#excused = true; this.#frameAt = Math.min(now, this.#frameAt + stood); for (const s of this.#steps) s.at = Math.min(now, s.at + stood); }
     if (this.phase === 'here' && now - this.#frameAt > DEAD) { this.#lose(); return; }
-    this.doris.tick();
+    this.doris.tick(); this.homes.tick();
     if (this.#ask && now > this.#ask.until) this.#drop('late');
     if (this.#ring && now > this.#ring.until) { const { no } = this.#ring; this.#ring = undefined; no(new Error('late')); }
     if (!trip) return;
     if (now > trip.until) { this.#trip = undefined; trip.no(new Error('late')); return; }
-    if (trip.seq !== undefined || this.#door || !this.whole || this.silent || now < this.#rested) return;
+    if (trip.seq !== undefined || this.#door || !this.whole || this.silent || now < this.#travelled + (trip.by === 'door' ? STEP : REST)) return;
     if (this.#now) this.#move(this.#now = { ...this.#now, moving: false });
     trip.seq = ++this.#seq;
     this.#post({ type: 'travel', seq: trip.seq, visit: this.#visit, to: trip.to, ...(trip.by && { by: trip.by }) });
@@ -420,6 +429,8 @@ export class Session {
     // The room on screen may be a moment behind: its places mean nothing in the next one.
     this.#still = false; // something is drawn again: from here on, this says what he does
     if (here !== this.room && !this.#door) { this.tick(); return; }
+    // The world has just put him somewhere else, and the screen hears of it later in this same frame: where he stood is nothing to say.
+    if (this.#fix && !this.#door) { this.tick(); return; }
     this.#now = at ? { x: at.x, y: at.y, facing, moving, seat } : this.#now && { ...this.#now, moving: false, seat: undefined };
     const w = this.#now, s = this.#sent;
     this.tick();
@@ -453,7 +464,7 @@ export class Session {
     this.#now = undefined; // that was the last room's
   }
 
-  travel(to: string, by?: 'lift') {
+  travel(to: string, by?: Trip['by']) {
     return new Promise<Place>((ok, no) => {
       if (this.#trip || this.silent) { no(new Error('down')); return; }
       this.#trip = { to, by, ok, no, tries: 0, until: this.o.now() + TRIP };

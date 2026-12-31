@@ -5,6 +5,7 @@
 // What anybody can ask for without a signature costs no memory here, so asking without end pushes nobody else out: a
 // text to sign, and a visitor's ticket, carry their own seal and are only noted once they have been used. The seal's
 // key is new each time the server starts, so nothing used before a restart can be used after it.
+import { proper } from '../core/homes';
 import type { Look } from '../protocol';
 import { UNIFORM, VISITOR, type Identity, type Secrets, type Tickets } from './tickets';
 
@@ -37,9 +38,10 @@ export type Options = {
   /** keccak-256 in hexadecimal, and whether that wallet signed that text (null: it can't be said now): the site's own, website/_worker.js. */
   keccak(bytes: Uint8Array): string;
   signed(wallet: string, text: string, signature: string): Promise<boolean | null>;
-  /** The look kept with a wallet. Undefined: none, or it can't be read now. */
-  kept(wallet: string): Promise<Look | undefined>;
+  /** The employee kept with a wallet: how they look, and what they're called. Undefined: none, or it can't be read now. */
+  kept(wallet: string): Promise<Employee | undefined | null>;
 };
+export type Employee = { traits: Look; name?: string };
 
 const SAYS: Record<Purpose, string> = {
   in: 'Sign in to the shared bunker. This is gasless and sends no transaction.',
@@ -54,7 +56,7 @@ export class WalletTickets implements Tickets {
   #visitors = new Map<string, number>();
   #checking = new Set<string>();
   #tokens = CHECKS.burst; #filledAt: number;
-  #looks = new Map<string, Promise<Look | undefined>>();
+  #looks = new Map<string, Promise<Employee | undefined>>();
   #going = new Set<string>();                   // being erased: nobody comes in as them any more
   constructor(private o: Options) { this.#filledAt = o.now(); }
 
@@ -158,9 +160,9 @@ export class WalletTickets implements Tickets {
     }
     const found = this.#who(pass);
     if (!found) return undefined;
-    const { key, wallet } = found, look = await this.#look(key, wallet);
+    const { key, wallet } = found, { traits: look, name } = (await this.#look(key, wallet)) ?? {};
     if (!this.#who(pass)) return undefined; // meanwhile signed out, or erased
-    const who: Identity = { key, permanent: true, look: look ?? UNIFORM, ...(look && { kept: true }) }, ticket = secrets.make();
+    const who: Identity = { key, permanent: true, look: look ?? UNIFORM, ...(look && { kept: true }), ...(proper(name) && { name }) }, ticket = secrets.make();
     for (const [hash, t] of this.#out) if (now() >= t.until) this.#out.delete(hash);
     const mine = [...this.#out].filter(([, t]) => t.who.key === key);
     for (const [hash] of mine.slice(0, Math.max(0, mine.length + 1 - EACH))) this.#out.delete(hash);

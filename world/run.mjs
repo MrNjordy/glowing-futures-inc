@@ -41,7 +41,7 @@ async function fromWebsite({ rpc, employees }) {
   const env = { RPC_URL: rpc, EMPLOYEES };
   return {
     keccak: site.keccak, signed: (wallet, text, signature) => site.signedBy(wallet, text, signature, env),
-    kept: async (wallet) => (await EMPLOYEES.get(wallet))?.traits,
+    kept: async (wallet) => EMPLOYEES.get(wallet),
     employee: async ({ method, url, origin, body }) => { const r = await site.default.fetch(new Request(url, { method, body, headers: origin ? { origin } : {} }), env, { waitUntil() {} }); return { status: r.status, body: await r.text() }; },
   };
 }

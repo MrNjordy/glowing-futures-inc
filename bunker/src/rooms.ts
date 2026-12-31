@@ -12,7 +12,7 @@ import { Reactor } from './reactor';
 import { Cooling } from './cooling';
 import { Bar } from './bar';
 import { Den } from './den';
-import { type Link as LinkOf, type Place as PlaceOf, type BuiltId, type RoomData, type RoomId, MINE_OUTLINE, ROOM_DATA, layout } from './roomData';
+import { type Link as LinkOf, type Place as PlaceOf, type BuiltId, type Plan, type RoomData, type RoomId, MINE_OUTLINE, ROOM_DATA, layout } from './roomData';
 
 export { FLOORS, OPPOSITE, atDoor, pastDoor } from './roomData';
 export type { DoorSpot, Level, RoomId, Side } from './roomData';
@@ -39,6 +39,8 @@ export interface RoomContent {
   rad?(p: { x: number; y: number }): number;
   /** Where to look, if the room has its own idea: it moves the camera and `at` itself, and says so (only the fishing test does, src/fishing). */
   view?(dt: number, at: { x: number; y: number }): boolean;
+  /** The way from here to there, where whole tiles are too coarse to go by (src/homes). `free`: he can stand there. */
+  path?(from: { x: number; y: number }, to: { x: number; y: number }, free: (x: number, y: number) => boolean): { x: number; y: number }[];
 }
 
 export type RoomLook = {
@@ -72,13 +74,13 @@ export type RoomSpec = RoomData & {
 };
 
 /** A builder class's room: made empty, then filled piece by piece. */
-function* fill<T extends RoomContent & { build(scene: BunkerScene): Generator<void, void> }>(room: T, scene: BunkerScene) {
+export function* fill<T extends RoomContent & { build(scene: BunkerScene): Generator<void, void> }>(room: T, scene: BunkerScene) {
   yield* room.build(scene);
   return room;
 }
 
 /** The frame round a room: its floor and walls, with a margin. */
-function frameOf(w: number, h: number, wallH: number, margin = 60) {
+export function frameOf(w: number, h: number, wallH: number, margin = 60) {
   const x0 = iso(0, h).x - margin, x1 = iso(w, 0).x + margin;
   const y0 = -wallH - margin, y1 = iso(w, h).y + margin;
   return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
@@ -211,7 +213,7 @@ const ROOM_LIST: Record<BuiltId, RoomSpec> = {
 export type Place = PlaceOf<RoomSpec>;
 export type Link = LinkOf<RoomSpec>;
 const PLANNED = layout(ROOM_LIST);
-export const { PLACES, placeOf, sizeOf, linksOf, doorsOf, doorOn, planProblems, levelOf } = PLANNED;
+export let { PLACES, placeOf, sizeOf, linksOf, doorsOf, doorOn, planProblems, levelOf } = PLANNED;
 
 /** Two rooms that are on no plan, so on no map, and not in src/roomData.ts, so the shared world doesn't
  * know them: the bar behind the Mine's rocks, and what's behind the bar's hats. */
@@ -239,8 +241,16 @@ const OFF_PLAN: Record<string, RoomSpec> = {
   },
 };
 /** Every room by its id. The two off the plan can be asked for, but aren't in any list of rooms. */
-export const ROOMS: Record<RoomId, RoomSpec> = { ...PLANNED.ROOMS };
+export let ROOMS: Record<RoomId, RoomSpec> = { ...PLANNED.ROOMS };
 for (const id of Object.keys(OFF_PLAN)) Object.defineProperty(ROOMS, id, { value: OFF_PLAN[id], enumerable: false });
+
+/** The shared bunker has a plan of its own (src/homes/plan.ts), and rooms that aren't in any list: `made` says what they are, by their id.
+ * Called once, before the game starts. */
+export function replan(plan: Plan, more: Record<string, RoomSpec>, made: (id: RoomId) => RoomSpec | undefined) {
+  const planned = layout({ ...ROOM_LIST, ...more }, plan);
+  ({ PLACES, placeOf, sizeOf, linksOf, doorsOf, doorOn, planProblems, levelOf } = planned);
+  ROOMS = new Proxy({ ...planned.ROOMS } as Record<RoomId, RoomSpec>, { has: (all, id) => id in all || made(String(id)) !== undefined, get: (all, id) => all[String(id)] ?? made(String(id)) });
+}
 
 export function roomFromUrl(): RoomSpec {
   const id = new URLSearchParams(location.search).get('room');

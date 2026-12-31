@@ -20,7 +20,7 @@ const command = (s, who = 'alice') => erase({ mock: true, data: s.path, who });
 /** Whatever is on record of a stranger's first evening. */
 const stranger = (s, days = 1) => { s.start(days); const t = begin(s, 'alice'), line = say(t, SUPPER), { notes, bond } = s.h.world.recall('mock-alice', true); end(t); s.stop(); return { line, notes: notes.length, familiarity: bond.familiarity, resentment: bond.resentment }; };
 const NEW = { line: 'Would you like company?', notes: 1, familiarity: 1, resentment: 0 };
-const old = (s, name = 'world.sqlite') => { const db = sqlite().openFile(join(s.dir, name)); db.exec('DROP TABLE IF EXISTS erased; UPDATE world SET schema = 1'); for (const { key, data } of db.prepare('SELECT key, data FROM people').all()) { const { notes: _, ...rest } = JSON.parse(data); db.prepare('UPDATE people SET data = ? WHERE key = ?').run(JSON.stringify(rest), key); } db.close(); };
+const old = (s, name = 'world.sqlite') => { const db = sqlite().openFile(join(s.dir, name)); db.exec('DROP TABLE IF EXISTS erased; UPDATE world SET schema = 1'); for (const { key, data } of db.prepare('SELECT key, data FROM people').all()) { const { notes: _, home: __, ...rest } = JSON.parse(data); db.prepare('UPDATE people SET data = ? WHERE key = ?').run(JSON.stringify(rest), key); } db.close(); };
 
 describe('erasing', { concurrency: 1, skip: hasSqlite ? false : 'needs Node 22 or later' }, () => {
   test('gone from the file to the last letter, an older one put back doesn\'t have her either, and Bob is as he was', () => shop((s) => {

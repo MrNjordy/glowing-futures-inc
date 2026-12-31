@@ -90,7 +90,7 @@ describe('the rules of signing in', () => {
 
   test("the look: the wallet's own; without one, or without an answer in time, the browser's word is taken", async () => {
     const s = desk(), { pass } = await s.signIn(A), none = s.tickets.redeem((await s.tickets.issue(pass)).ticket); assert.equal(none.kept, undefined); assert.equal(none.look.fabric, 6);
-    s.looks.set(B, LOOK); const b = await s.signIn(B), kept = s.tickets.redeem((await s.tickets.issue(b.pass)).ticket); assert.deepEqual([kept.kept, kept.look], [true, LOOK]);
+    s.looks.set(B, { traits: LOOK, name: 'Bo' }); const b = await s.signIn(B), kept = s.tickets.redeem((await s.tickets.issue(b.pass)).ticket); assert.deepEqual([kept.kept, kept.look], [true, LOOK]);
     const slow = desk({ kept: () => new Promise(() => {}) }), p = await slow.signIn(A); assert.equal(slow.tickets.redeem((await slow.tickets.issue(p.pass)).ticket).kept, undefined);
   });
 
@@ -250,7 +250,7 @@ describe('signing in on the real server', { concurrency: 4, skip: +process.versi
   });
 
   test('"forget me": gone from everything, out of the room, signed out everywhere; a stranger when he comes back, also after an older copy is put back', async () => {
-    const [w, v] = [wallet(), wallet()], s = await serve(), a = new Browser(s, w), b = new Browser(s, v), other = new Browser(s, w); await a.sign(); await b.sign(); await other.sign(); await b.join(); await a.join(); await a.toDoris(); await a.talk('Idiot', "I'm having supper on my own"); const id = rows(s.data, 'SELECT id FROM accounts JOIN people ON id = key').map((r) => r.id); assert.equal(id.length, 1);
+    const [w, v] = [wallet(), wallet()], s = await serve(), a = new Browser(s, w), b = new Browser(s, v), other = new Browser(s, w); await a.sign(); await b.sign(); await other.sign(); await b.join(); await a.join(); await a.toDoris(); await a.talk('Idiot', "I'm having supper on my own"); const id = rows(s.data, `SELECT id FROM accounts JOIN people ON id = key WHERE data LIKE '%"doris"%'`).map((r) => r.id); assert.equal(id.length, 1);
     copyFileSync(s.data, join(s.dir, 'backup')); const f = await a.asked('forget'); assert.equal((await b.post_('/forget', { token: f.token, signature: v.sign(f.text) })).code, 409, 'not by somebody else'); assert.equal((await a.post_('/forget', { token: f.token, signature: v.sign(f.text) })).code, 401, 'nor with his signature'); const mine = await a.asked('in'); assert.equal((await a.post_('/forget', { token: mine.token, signature: w.sign(mine.text) })).code, 410, 'nor by a sign-in'); assert.equal(a.closed, undefined);
     assert.equal((await a.post_('/forget', { token: f.token, signature: w.sign(f.text) })).code, 200); assert.equal((await a.post_('/ticket')).code, 401, 'signed out'); await until(() => a.closed, 'out'); assert.equal(a.heard.at(-1).type, 'gone'); await until(() => ![...b.actors.values()].some((x) => x.kind === 'human' && x.id !== b.self), 'b sees him leave'); assert.equal(b.closed, undefined);
     const none = (data) => { for (const [t, c] of [['accounts', 'id'], ['passes', 'id'], ['people', 'key'], ['receipts', 'person'], ['witnesses', 'person']]) assert.deepEqual(rows(data, `SELECT ${c} FROM ${t} WHERE ${c} = '${id[0]}'`), [], t); }; none(s.data); assert.ok(!readFileSync(s.data, 'latin1').includes(id[0].slice(2)), 'not a trace in the file'); assert.equal((await other.post_('/ticket')).code, 401, 'his other device'); assert.equal((await a.post_('/forget', { token: f.token, signature: w.sign(f.text) })).code, 410); assert.equal((await b.post_('/ticket')).code, 200);

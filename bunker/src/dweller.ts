@@ -422,6 +422,7 @@ export class Dweller {
   readonly parts: Phaser.GameObjects.Sprite[] = [];
   private lap?: Phaser.Textures.CanvasTexture;
   private satOn?: Seat;
+  private abed = false;
   onPart?: (s: Phaser.GameObjects.Sprite) => void;
 
   get actorId() { return this.meta.employee?.id; }
@@ -489,6 +490,12 @@ export class Dweller {
     }
 
     const b = this.body, w = this.meta.frameWidth, h = this.meta.frameHeight;
+    if (this.abed !== !!s?.lie) {
+      // Under the blanket: all of them but the head.
+      this.abed = !!s?.lie; b.setVisible(!this.abed); this.badge.setVisible(!this.abed && this.meta.overlays.length > 0); this.shadow.setVisible(!this.abed);
+      if (this.abed) for (const p of this.parts) p.setVisible(false);
+    }
+    if (s?.lie) { if (b.isCropped) b.setCrop(); return; }
     if (!s) {
       if (b.isCropped) { b.setCrop(); for (const p of this.parts) p.setVisible(false); }
       return;
@@ -625,7 +632,7 @@ export class Dweller {
     if (this.head && m.necks) {
       this.blinkT -= dt;
       if (this.blinkT < -0.13) this.blinkT = 2 + Math.random() * 3;
-      const mood = this.emoteT > 0 ? 'grin' : this.blinkT < 0 ? 'blink' : 'smile';
+      const mood = this.emoteT > 0 ? 'grin' : this.blinkT < 0 || seat?.lie ? 'blink' : 'smile';
       const view = ({ S: 'S', SE: 'SE', E: 'E', NE: 'NE', N: 'N', SW: 'SE', W: 'E', NW: 'NE' } as const)[dir];
       const v = HEAD_VIEWS.indexOf(view), neck = m.necks[+frame];
       // Keep the gaze level while the shoulders move beneath it.
@@ -640,6 +647,7 @@ export class Dweller {
         .setPosition(this.body.x + ox * cs - oy * sn, this.body.y + ox * sn + oy * cs)
         .setScale(this.base * (2 - hs), this.base * hs).setRotation(nod + tilt * (castPass ? 1.72 : 1.4));
       headTop = this.head.y - this.headInfo!.above[v] * this.head.scaleY;
+      if (seat?.lie) { const { x, y, angle } = seat.lie; this.head.setPosition(x, y).setRotation(angle).setScale(this.base * 0.86).setFlipX(false); headTop = y - 40; }
     }
 
     this.hatY = headTop ?? this.body.y - (m.anchor.y - m.headTop[+frame]) * this.body.scaleY;

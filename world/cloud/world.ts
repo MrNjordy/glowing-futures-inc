@@ -127,7 +127,7 @@ export class World extends DurableObject<Env> {
     const tickets = new WalletTickets({ book: accounts, secrets, now: steady, utc: () => Date.now(), later: (f, ms) => setTimeout(f, ms), keccak,
       seal: (text) => createHmac('sha256', sealed).update(text).digest('hex'),
       signed: (wallet, text, signature) => signedBy(wallet, text, signature, env),
-      kept: async (wallet) => readEmployee(await env.EMPLOYEES?.get(wallet, 'json'))?.traits });
+      kept: async (wallet) => readEmployee(await env.EMPLOYEES?.get(wallet, 'json')) });
     const gateway = new Gateway(world, { tickets, secrets, now: steady, utc: () => Date.now(), log: (e) => this.#log(e) });
     this.#log({ type: 'started', lines: hers.state });
     return { id: world.id, gateway, tickets, accounts, list, marks, db, over: false };

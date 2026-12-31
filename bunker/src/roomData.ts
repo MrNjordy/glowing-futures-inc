@@ -118,7 +118,8 @@ export type Place<R extends RoomData = RoomData> = {
 /** Every place, floor by floor, west to east. A doorway to a place that isn't built shows
  * it's closed. Rooms either touch or leave a gap of a tile or two between their doorways,
  * which is drawn as a short passage. (`planProblems` says what doesn't line up.) */
-export const PLAN: (Omit<Place, 'room'> & { room?: BuiltId })[] = [
+export type Plan = (Omit<Place, 'room'> & { room?: string })[];
+export const PLAN: Plan = [
   // Floor 0 · MAIN FLOOR
   { id: 'vault', name: 'The Vault', floor: 0, room: 'vault', at: { x: -40, y: 0 }, doors: [
     { side: 'east', at: 6, half: 1.1, to: 'pension' },
@@ -185,10 +186,10 @@ const add = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: 
 
 /** The plan with its rooms filled in, and everything that can be asked of it. Called twice:
  * below with the bones alone, and in src/rooms.ts with the rooms the game draws, so both
- * read the same plan by the same sums. */
-export function layout<R extends RoomData>(rooms: Record<BuiltId, R>) {
+ * read the same plan by the same sums. (The shared bunker has a plan of its own: src/homes/plan.ts.) */
+export function layout<R extends RoomData>(rooms: Record<BuiltId, R> & Record<string, R>, plan: Plan = PLAN) {
   /** Every place, floor by floor, west to east. */
-  const PLACES: Place<R>[] = PLAN.map(({ room, ...p }) => (room ? { ...p, room: rooms[room] } : p));
+  const PLACES: Place<R>[] = plan.map(({ room, ...p }) => (room ? { ...p, room: rooms[room] } : p));
   const placeOf = (id: string) => PLACES.find((p) => p.id === id);
   /** A place's size on the plan. */
   const sizeOf = (p: Place<R>) => p.room ?? p.size;

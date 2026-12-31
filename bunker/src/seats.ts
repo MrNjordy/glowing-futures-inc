@@ -17,6 +17,10 @@ export type Seat = {
   depth: number; shins: number;
   /** The part of the furniture that stands in front of them (a back, seen from behind): shown while they sit. */
   over?: Phaser.GameObjects.Image;
+  /** Its number in the room, where the furniture changes (src/homes). Left out: its place in the room's list. */
+  n?: number;
+  /** They lie down instead: only their head shows, on the pillow. Where their neck is, in world px, and how far round it is turned. */
+  lie?: { x: number; y: number; angle: number };
 };
 
 /** The Lobby's waiting bench on the front edge, facing the cap door. */

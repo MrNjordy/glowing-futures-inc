@@ -186,7 +186,7 @@ export class Railing {
       const p = up(this.place.in, WATER); this.ring(p, 1.5); this.splash(p, 9);
     }
     if (h === 'stamp' && c && !this.fishing) { const [n, best] = alone.book[c.kind!] ?? [0, 0]; alone.book = { ...alone.book, [c.kind!]: [n + 1, Math.max(best, Math.round(c.cm! * 10))] }; alone.changed?.(); }
-    if (h === 'stamp' && c) { this.panel.inspected({ kind: c.kind!, cm: c.cm! }); this.shine = 1; }
+    if (h === 'stamp' && c) { this.panel.inspected({ kind: c.kind!, cm: c.cm!, back: this.fishing?.full }); this.shine = 1; }
     if (h === 'passed') { this.panel.occupied(); this.sounds.happened('stamp'); this.shine = 1; }
   }
 
