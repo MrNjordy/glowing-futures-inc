@@ -477,6 +477,13 @@ waiting and a cap catcher, some wear and a note taped on; posters and the Compan
       of the twenty, with the card of his biggest and how many there were; blanks for the rest,
       with a hint about the core. A card can be sent on as a picture, 1080 by 1350 (`picture.ts`):
       a phone's own share sheet, or Copy, Save and Post on X. Only when he presses it.
+    - *The pool's light* (`glow.ts`, `glowAt` in `catches.ts`) goes by the core: blue while it's
+      PLEASANT, its own green while it's COSY, amber while it's EXCEPTIONALLY COSY, slowly from one
+      to the next and the same for everybody. The blue and the amber are the pool's own painting in
+      other colours, laid over it; the core's light and the lamp over the pool turn with them. The
+      gauge and its word say the same for whoever can't tell the colours apart.
+    - *Other anglers' names* (`others.ts`) stand beside their catch, off the buttons, the prompt, each
+      other and each other's fish, and stay where they are while it swings.
     - *Shared:* always there, the server settles and keeps what is caught, and everybody sees it
       (`world/README.md`, Fishing). `src/net/angler.ts` is the page's line to it, `others.ts`
       draws everybody else's rod, line and catch.

@@ -59,6 +59,11 @@ export function coreAt(ms: number, round: number): { now: Core; heat: number } {
   const heat = ((ms / 1000) % round) / round;
   return { now: CORES[Math.min(2, Math.floor(heat * 3))], heat };
 }
+/** How much of the pool's light is blue (cool) and how much amber (warm), the rest is its own green. It turns slowly, around the moment the core does: a fiftieth of a round before and after. */
+export function glowAt(heat: number): { cool: number; warm: number } {
+  const near = (mid: number) => { const d = Math.abs(heat - mid), k = Math.min(1, Math.max(0, (1 / 6 - Math.min(d, 1 - d)) / 0.04 + 0.5)); return k * k * (3 - 2 * k); };
+  return { cool: near(1 / 6), warm: near(5 / 6) };
+}
 /** What's biting. */
 export const biting = (core: Core, rarity?: Rarity) => KINDS.filter((k) => (ONLY[k] ?? core) === core && (!rarity || CATCHES[k].rarity === rarity));
 

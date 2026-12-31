@@ -10,6 +10,7 @@ import { KINDS, coreAt, decide, type Cast, type Kind } from './catches';
 import { BEAT, OCCUPANT, ODDS, ROUND, SAYS } from './numbers';
 import { each, pace } from './on';
 import { setupHandbook, type Source } from './book';
+import { Glow, type Pool } from './glow';
 import { Others, dressCatch, hangs } from './others';
 import { Panel } from './panel';
 import { APART } from './places';
@@ -72,9 +73,11 @@ export class Railing {
 
   /** The core, as its gauge shows it: the needle, and where it was drawn last. */
   private core!: Phaser.GameObjects.Graphics; private heat = -1; private turn = 0;
+  private glow: Glow;
 
   /** `swim`: has the pool's swimmer come by, false if he's out already. */
-  constructor(private scene: BunkerScene, swim: () => boolean) {
+  constructor(private scene: BunkerScene, swim: () => boolean, pool: Pool) {
+    this.glow = new Glow(scene, pool);
     const fish = this.fishing;
     if (!fish) { this.round = new Round(known, swim, () => this.settle()); setupHandbook(alone, () => scene.room.id === 'reactor' && scene.sys.isActive()); return; }
     const r = this.round = new Round({ has: (k) => !!fish.book[k], add: () => known } , () => { const comes = swim(); if (comes) fish.swims(); return comes; }, () => { fish.cast(); return undefined; }, fish);
@@ -156,6 +159,7 @@ export class Railing {
     // (Its needle goes over slowly, and swings back when a round begins again.)
     const heat = this.heat < 0 ? core.heat : this.heat + (core.heat - this.heat) * (1 - Math.exp(-dt * 2.5));
     if (Math.abs(heat - this.heat) > 0.0005) { this.heat = heat; drawNeedle(this.core, 0, 0, heat); }
+    this.glow.update(core.heat);
     if (sat) this.panel.core(core.now, SAYS[core.now]);
     const r = this.round;
     if (this.busy()) { r.release(); if (sat) this.sounds.motion(dt, { reeling: false, tension: 0, out: r.out, slipping: false, passing: 0, working: false }); return; }

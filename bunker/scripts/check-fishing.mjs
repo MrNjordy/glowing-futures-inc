@@ -8,7 +8,7 @@ const out = await build({
   stdin: { contents: "export * from './src/fishing/numbers'; export * from './src/fishing/catches'; export * from './src/fishing/round'; export * from './src/fishing/remarks';", resolveDir: '.', loader: 'ts' },
   bundle: true, format: 'esm', write: false, metafile: true,
 });
-const { ODDS, ROUND, CORES, SAYS, ONLY, FIGHT, TIME, LEGEND, SIZE, BEAT, BITE, LINE, OCCUPANT, CATCHES, KINDS, biting, coreAt, decide, length, remark, Round } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].contents).toString('base64'));
+const { ODDS, ROUND, CORES, SAYS, ONLY, FIGHT, TIME, LEGEND, SIZE, BEAT, BITE, LINE, OCCUPANT, CATCHES, KINDS, biting, coreAt, glowAt, decide, length, remark, Round } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].contents).toString('base64'));
 const look = !!process.env.LOOK, DT = 1 / 60;
 // The same chances every time, so it can't pass today and fail tomorrow.
 const seeded = (n) => () => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -240,5 +240,13 @@ test('a word on the size: right for the length, short enough for the card, and n
     assert(share(/^Tiny/) > 0.05 && share(/^Tiny/) < 0.11); assert(/^A giant/.test(remark(k, to)) && /^Tiny/.test(remark(k, from)));
     assert(Object.keys(got).length >= 8, k + ' has a few to say');
     assert(share(/she said/) > 0.008 && share(/she said/) < 0.03, k + ': the rare one is rare, and does come');
+  }
+});
+
+test("the pool's light is the core's: its own green while it's steady, blue and amber for the other two, and slowly from one to the next", () => {
+  let was = glowAt(0.9999); for (let k = 0; k <= 5000; k++) {
+    const heat = (k % 5000) / 5000, g = glowAt(heat), { now } = coreAt(heat * 1000 * 100, 100), edge = Math.min(...[0, 1 / 3, 2 / 3, 1].map((e) => Math.abs(heat - e)));
+    assert.ok(g.cool >= 0 && g.warm >= 0 && g.cool + g.warm <= 1.0001); assert.ok(Math.abs(g.cool - was.cool) < 0.02 && Math.abs(g.warm - was.warm) < 0.02, 'never at once'); was = g;
+    if (edge > 0.021) assert.deepEqual(g, { cool: now === 'cool' ? 1 : 0, warm: now === 'warm' ? 1 : 0 }, `${heat}`); else if (edge > 0.001) assert.ok({ cool: g.cool, warm: g.warm, steady: 1 - g.cool - g.warm }[now] > 0.5, `mostly the right one at ${heat}`);
   }
 });

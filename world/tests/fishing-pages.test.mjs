@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { Case, DESK, inside, PHONE, SITE, sleep, state } from './browsers.mjs';
+import { load } from './harness-more.mjs';
 import { website } from './website.mjs';
 
 const { ONLY: only, SHOTS } = process.env, RAIL = [7.3, 11.05], STOOL = [3.55, 8.9];
@@ -79,6 +80,14 @@ const clear = (g, when) => g.evaluate((when) => {
   const wrong = all.filter((a) => ours.includes(a.name) && (a.l < 0 || a.t < 0 || a.r > parent.innerWidth || a.b > parent.innerHeight)).map((a) => a.name + ' off the screen');
   all.forEach((a, i) => { if (ours.includes(a.name)) for (const b of all.slice(i + 1)) if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) wrong.push(`${a.name} on ${b.name}`); });
   return { wrong, there: all.map((a) => a.name) }; }, when);
+const { KINDS } = load('bunker/src/fishing/catches.js');
+// The handbook with all twenty in it, and one of its pages: every name in its own tile, whatever is to press big enough for a finger, and the foot at the bottom.
+const leaf = (g, page) => g.evaluate((page) => {
+  const $ = (q) => document.querySelector('#book-view ' + q), all = (q) => [...document.querySelectorAll('#book-view ' + q)].filter((e) => e.checkVisibility()), R = (e) => e.getBoundingClientRect(), wrong = [], sheet = $('.sheet'), was = $('.list').scrollTop = 90, kept = $('.list').scrollTop;
+  if (page === undefined) $('.back')?.click(); else { all('.list button')[page]?.click(); if ($('.list').checkVisibility() && Math.abs($('.list').scrollTop - kept) > 2) wrong.push(`the list jumps from ${kept} to ${$('.list').scrollTop}, not ${was}`); }
+  for (const e of all('.list button')) for (const q of e.children) { const o = R(e), i = R(q); if (i.left < o.left - 1 || i.right > o.right + 1 || i.bottom > o.bottom - 2) wrong.push(`${e.querySelector('b').textContent}: ${q.tagName} out of its tile`); }
+  for (const e of all('button, a')) { const r = R(e); if (r.width < 43.9 || r.height < 43.9) wrong.push(`${e.textContent.slice(0, 12)} is ${Math.round(r.width)}x${Math.round(r.height)}`); }
+  if (sheet.scrollWidth > sheet.clientWidth + 1 || R(sheet).right > innerWidth + 1) wrong.push('wider than the screen'); if (sheet.scrollHeight <= sheet.clientHeight + 1 && R(sheet).bottom - R($('.sheet > .foot')).bottom > 6) wrong.push('its foot is not at the bottom'); return wrong; }, page);
 const SCREENS = [['alice', { viewport: { width: 1280, height: 800 } }, RAIL, [[1280, 800], [1728, 1000], [1366, 640], [1024, 620], [1010, 760], [1000, 700], [900, 700], [900, 500], [820, 690]]],
   ['bob', { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }, [9.3, 10.4], [[390, 780], [430, 860], [360, 640], [320, 568], [780, 390], [844, 390], [844, 331], [932, 430], [740, 360], [667, 375], [667, 331], [568, 320], [820, 1180], [768, 1024], [1180, 820]]]];
 
@@ -94,6 +103,8 @@ describe('fishing in the website, in real pages', { skip: !SITE && 'set WORLD_SI
         await each('walking', 'book', 'desk', 'map'); await g.evaluate(([x, y]) => { document.querySelector('#act').hidden = true; window.__bunker.walkTo({ x, y }); }, at); await until(() => g.evaluate(([x, y]) => Math.hypot(window.__bunker.here.x - x, window.__bunker.here.y - y) < 0.35, at), 'at the railing'); await sleep(400);
         await g.evaluate(() => window.__bunker.interact.list.find((e) => e.name === 'Angling Club').use()); await until(async () => (await clear(g, 'ready')).there.includes('hand'), 'a rod'); await each('ready', 'hand', 'up', 'core', 'desk'); await each('reeling', 'hand', 'gauge', 'desk');
         await g.evaluate(() => { const { round, panel } = window.__bunker.content.railing, got = { kind: 'committee', cm: 110.4 }; round.phase = 'card'; round.cast = got; panel.inspected(got); }); await each('card', 'hand', 'up', 'card', 'desk'); assert.deepEqual(wrong, []);
+        await g.evaluate((kinds) => { const f = window.__world.session.fish; f.book = Object.fromEntries(kinds.map((k, i) => [k, [i + 1, 1104]])); f.changed(); document.getElementById('book-btn').click(); }, KINDS);
+        for (const [width, height] of sizes) { await p.setViewportSize({ width, height }); await sleep(200); for (const page of [undefined, 12]) { wrong.push(...(await leaf(g, page)).map((w) => `${width}x${height}: ${w}`)); if (SHOTS) await p.screenshot({ path: `${SHOTS}/handbook-${width}x${height}-${page ?? 'all'}.png` }); } } assert.deepEqual(wrong, []);
       }));
     } finally { await c.close(); rmSync(dir, { recursive: true, force: true }); }
   });

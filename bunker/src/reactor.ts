@@ -127,7 +127,7 @@ export class Reactor implements RoomContent {
     yield;
     const life = new ReactorLife(scene, { gx: POOL.gx, gy: POOL.gy, r: R }, water, lid);
     yield* life.build(); life.takeLamps(lamps); this.life = life;
-    if (__FISHING__ && fishing()) { const r = this.railing = new Railing(scene, () => life.act('swim')); yield; yield* r.build(); this.view = (dt, at) => r.view(dt, at); }
+    if (__FISHING__ && fishing()) { const r = this.railing = new Railing(scene, () => life.act('swim'), { picture: pool.c, water, at: { x: pool.c.width / 2, y: pool.oy - POOL.curb, rx: POOL.r * RX - 17, ry: POOL.r * RY - 12 }, core: this.core, lamp: lamps[0] }); yield; yield* r.build(); this.view = (dt, at) => r.view(dt, at); }
   }
 
   rad(p: { x: number; y: number }) { return 0.3 + 2.6 / (Math.max(0, Math.hypot(p.x - POOL.gx, p.y - POOL.gy) - POOL.r) + 1.4) + Math.random() * 0.05; }

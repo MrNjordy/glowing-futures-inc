@@ -460,7 +460,7 @@ pair of pages with nothing beside it, and what the server's passes cost.
 
 `fishing.test.mjs` is fishing without a browser: the rules, what is stored and erased, an older world, and the page's own round against the server with the line going at every moment of a cast.
 `fishing-pages.test.mjs` is two people at the pool in real pages, the handbook, a cut line and a server that starts again. It also puts the game in the website and looks on 24 sizes of screen
-that nothing of the fishing is on another button, the website's Service Desk included: run it after moving any of them.
+that nothing of the fishing is on another button, the website's Service Desk included, and that a full handbook keeps every name in its tile: run it after moving any of them.
 
 `held-up.test.mjs` is stalls, hanging tickets, a host that never answers and pages that stand still. `crowd.test.mjs` is 16 people with extra tabs, all coming back at once.
 `surface.test.mjs` is the door to the surface, `apart.test.mjs` stepping aside, and `faults-pages.test.mjs` all of these in real pages.
