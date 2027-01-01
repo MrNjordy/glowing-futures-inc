@@ -473,6 +473,7 @@ export class Dweller {
     this.shadow.setPosition(x, y).setDepth(-8400);
   }
 
+  private leant = { x: 0, y: 0 }; // px: how far the body has gone aside, leaning
   /** Where their feet would be, standing, for their hips to be on the seat. */
   private seated(s: Seat) {
     const p = iso(s.x, s.y);
@@ -524,10 +525,10 @@ export class Dweller {
       }
       if (rear) {
         this.parts[1].setTexture(b.texture.key, b.frame.name).setOrigin(b.originX, b.originY)
-          .setScale(b.scaleX, b.scaleY).setPosition(b.x + dx * .86, b.y + dy * .8 - up)
+          .setScale(b.scaleX, b.scaleY).setPosition(b.x - this.leant.x + dx * .86, b.y - this.leant.y + dy * .8 - up)
           .setCrop(0, 114, w, h - 114).setDepth(s.shins).setVisible(b.visible).setAlpha(b.alpha);
       }
-      this.parts[0].setPosition(b.x, b.y).setScale(b.scaleX, b.scaleY).setDepth(s.depth + .0002)
+      this.parts[0].setPosition(b.x - this.leant.x, b.y - this.leant.y).setScale(b.scaleX, b.scaleY).setDepth(s.depth + .0002)
         .setVisible(b.visible).setAlpha(b.alpha);
       return;
     }
@@ -535,7 +536,7 @@ export class Dweller {
     this.parts.forEach((p, i) => {
       const shin = i === THIGH, k = shin ? 1 : i / (THIGH - 1);
       p.setTexture(b.texture.key, b.frame.name).setOrigin(b.originX, b.originY).setFlipX(b.flipX).setScale(b.scaleX, b.scaleY).setVisible(b.visible).setAlpha(b.alpha)
-        .setPosition(b.x + dx * k, b.y + dy * k - (shin ? up : 0)).setDepth(shin ? s.shins : dy > 0 ? s.depth + 0.0001 * (i + 1) : s.depth - 0.0001 * (i + 1));
+        .setPosition(b.x - this.leant.x + dx * k, b.y - this.leant.y + dy * k - (shin ? up : 0)).setDepth(shin ? s.shins : dy > 0 ? s.depth + 0.0001 * (i + 1) : s.depth - 0.0001 * (i + 1));
       if (shin) p.setCrop(0, KNEE - 2, w, h - KNEE + 2);
       else p.setCrop(0, HIP, w, 6);
     });
@@ -606,7 +607,9 @@ export class Dweller {
       if (m.toonHead && !this.calm) { const w = Math.sin(this.idleT * 1.15 * idleOf(m.employee)); tilt = w * 0.028 * idleOf(m.employee); shift = w * 1.2 * idleOf(m.employee); }
     }
 
-    if (seat) { tilt = shift = lift = 0; sy = 1; }
+    if (seat) { tilt = seat.lean ?? 0; shift = lift = 0; sy = 1; }
+    // Leaning, it is their hips that stay where they are, not their feet.
+    const hips = tilt && seat ? (m.anchor.y + 1 - HIP) * this.base * heightOf(m.employee) : 0; this.leant.x = -hips * Math.sin(tilt); this.leant.y = hips * (Math.cos(tilt) - 1);
     const key = `${m.name}-${this.walking ? 'walk' : 'idle'}-${dir}`;
     if (this.body.anims.currentAnim?.key !== key) this.body.play({ key, startFrame: 0 });
     // Synchronise the shoe contact with the bob even when the thumb slows him down.
@@ -619,7 +622,7 @@ export class Dweller {
     }
     const frame = this.body.frame.name;
     const flip = !!m.mirror && (dir === 'W' || dir === 'SW' || dir === 'NW');
-    this.body.setPosition(at.x + shift * this.base, at.y - lift).setScale(this.base * sx * widthOf(m.employee), this.base * sy * heightOf(m.employee)).setFlipX(flip).setRotation(tilt);
+    this.body.setPosition(at.x + shift * this.base + this.leant.x, at.y - lift + this.leant.y).setScale(this.base * sx * widthOf(m.employee), this.base * sy * heightOf(m.employee)).setFlipX(flip).setRotation(tilt);
     if (flip) this.body.setOrigin(1 - m.anchor.x / m.frameWidth, this.body.originY); else this.body.setOrigin(m.anchor.x / m.frameWidth, this.body.originY);
     this.badge.setFrame(frame).setFlipX(flip).setOrigin(this.body.originX, this.body.originY).setRotation(tilt)
       .setPosition(this.body.x, this.body.y).setScale(this.body.scaleX, this.body.scaleY);

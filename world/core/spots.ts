@@ -7,7 +7,7 @@
 // After the usual spot come the ones right beside it on the screen, then the nearest first.
 import type { BuiltId } from '../../bunker/src/roomData';
 import { roomOf } from '../../bunker/src/homes/plan';
-import { nearby, type Box } from './furniture';
+import { nearby, type Ground } from './furniture';
 
 type Point = { x: number; y: number };
 type Spots = readonly (readonly [number, number])[];
@@ -52,6 +52,10 @@ export const SPOTS: Partial<Record<BuiltId, Spots>> & Record<string, Spots | und
     [13.6, 1.8], [12.95, 2.45], [14.25, 1.15], [12.775, 1.625], [13.425, 0.975], [14.425, 1.975], [12.125, 2.275], [11.95, 1.45],
     [15.25, 2.15], [11.3, 2.1], [11.125, 1.275], [10.475, 1.925], [10.3, 1.1], [9.825, 2.575], [9.65, 1.75], [9, 2.4],
   ],
+  store: [
+    [2.2, 2.9], [2.9, 2.2], [1.5, 3.6], [2.9, 3.425], [1.675, 2.2], [2.2, 1.5], [2.9, 4.3], [0.625, 3.6],
+    [1.15, 1.5], [3.775, 2.025], [3.075, 1.325], [1.675, 0.8], [2.55, 0.625], [3.075, 5.175], [3.95, 1.15], [0.45, 0.975],
+  ],
 };
 
 /** Out of the lift. The first is where the game walks one person out to. */
@@ -67,12 +71,12 @@ export const OUT: Partial<Record<BuiltId, Spots>> & Record<string, Spots | undef
 };
 
 /** The first with nobody on it. If they are all taken, the nearest place there is; if there's none, the one with the most room. */
-export function free(id: string, spots: Spots, others: Iterable<Point>, solids?: readonly Box[]): Point {
+export function free(id: string, spots: Spots, others: Iterable<Point>, ground?: Ground): Point {
   const taken = [...others], gap = ([x, y]: readonly [number, number]) => Math.min(Infinity, ...taken.map((p) => Math.hypot(p.x - x, p.y - y)));
   const spot = spots.find((s) => gap(s) >= ROOM), at = (s: readonly [number, number]) => ({ x: s[0], y: s[1] });
   if (spot) return at(spot);
-  return nearby(id, at(spots[0]), (p) => gap([p.x, p.y]) >= ROOM, solids) ?? at(spots.reduce((a, b) => (gap(b) > gap(a) ? b : a)));
+  return nearby(id, at(spots[0]), (p) => gap([p.x, p.y]) >= ROOM, ground) ?? at(spots.reduce((a, b) => (gap(b) > gap(a) ? b : a)));
 }
 
-/** The usual spot in a room, or the next. `solids`: what stands there, if that changes. */
-export function inRoom(id: string, others: Iterable<Point>, solids?: readonly Box[]) { const { x, y } = roomOf(id)!.spawn; return free(id, SPOTS[id] ?? [[x, y]], others, solids); }
+/** The usual spot in a room, or the next. `ground`: what stands there, if that changes. */
+export function inRoom(id: string, others: Iterable<Point>, ground?: Ground) { const { x, y } = roomOf(id)!.spawn; return free(id, SPOTS[id] ?? [[x, y]], others, ground); }

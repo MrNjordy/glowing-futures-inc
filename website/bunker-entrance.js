@@ -400,9 +400,10 @@
       <li>your catches: which kinds, how many, and your biggest of each</li>
       <li>your room: its number, what stands in it and where</li>
       <li>your things: the furniture you've put away, and each fish you have, with its size</li>
+      <li>your bunker account: how many CAPS are in it</li>
       <li>your sign-in on this browser, for 7 days, with one cookie</li></ul>
     <p><strong>Other employees see</strong> your character, where you walk, what you catch and when you're busy. Never your wallet, or what you say to Doris. The map shows how many people are in each room, without names. You can switch yourself off there.</p>
-    <p>Your room is open to everyone, also when you're away. They see its number, what stands in it and the fish in your tank. Only you see what you've put away.</p>
+    <p>Your room is open to everyone, also when you're away. They see its number, what stands in it and the fish in your tank. Only you see what you've put away and what's in your bunker account.</p>
     <p>People in your room can see the bubbles you send. We don't keep them.</p>
     <p><strong>Visitors</strong> are forgotten when they leave.</p>
     <p><strong>Kept separately:</strong> the employee you saved with your wallet (name, occupation, looks) is public and belongs to the website. Anything on the blockchain stays there.</p>
@@ -413,7 +414,7 @@
     <p><strong>During the trial,</strong> a second cookie remembers your invitation for 30 days.</p></div>
     <div><button type="button" class="bk-main" id="bk-keep-x" autofocus>Close</button><button type="button" id="bk-keep-f">Forget me</button></div></dialog>`);
   const forgetBox = make(`<dialog class="bk-leave" id="bk-forget" aria-labelledby="bk-forget-t"><b id="bk-forget-t">Forget me for good?</b>
-    <p>Doris and the staff will no longer know you, your room and everything in your inventory will be gone, your Angler's Handbook will be empty, and you'll be signed out. This can't be undone. Your CAPS, pension, shifts and saved employee don't change. Your wallet will ask for one gasless signature.</p>
+    <p>Doris and the staff will no longer know you, your room, everything in your inventory and the CAPS in your bunker account will be gone, your Angler's Handbook will be empty, and you'll be signed out. This can't be undone. The CAPS in your wallet, your pension, shifts and saved employee don't change. Your wallet will ask for one gasless signature.</p>
     <div><button type="button" id="bk-forget-y">Forget me</button><button type="button" class="bk-main" id="bk-forget-n" autofocus>Keep me</button></div></dialog>`);
   root.append(keepBox, forgetBox);
   $("bk-keep-x").addEventListener("click", () => keepBox.close());

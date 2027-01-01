@@ -12,7 +12,7 @@ import { FT, layFloor } from '../works';
 import { goTo } from '../world';
 import { openDirectory } from './directory';
 import { HATCH, HOME_LAMP, INK, NAME, cageLamp, footOfWalls, hatch, homeLamp, lino, mat, namePlate, numberPlate, panels, pipe, plate, rounded, strip, trefoil, two, wheel } from './paint';
-import { BOARD, DOOR, DOORS, ON, before, doorAt, home, numbersIn, wing } from './plan';
+import { BOARD, DOOR, DOORS, ON, STORE_DOORS, TO_STORE, before, doorAt, home, numbersIn, wing } from './plan';
 
 // The Residential Wing: a long corridor with a door for everybody who works here. A stretch has eight of them; when they are taken there
 // is a door to the next one at the far end. Whose door it is, and whether they are in, is the world's to say (net/household.ts): until it
@@ -37,6 +37,7 @@ export class Wing implements RoomContent {
       lino(ctx, W, H, rng(41 + k)); footOfWalls(ctx, W, H);
       for (let i = 0; i < DOORS.each; i++) mat(ctx, doorAt(i) * 100, 40);
       mat(ctx, ON.at * 100, 40);
+      if (k === 1) toStore(ctx);
     });
     yield;
 
@@ -146,6 +147,12 @@ export class Wing implements RoomContent {
   update(_dt: number, time: number) { this.lit.forEach((g, i) => g.setAlpha(0.4 + 0.035 * Math.sin(time / 240 + i * 1.7))); }
 }
 
+/** On the floor in front of the way to the Company Store, which is on the open side. */
+function toStore(ctx: CanvasRenderingContext2D) {
+  const x = TO_STORE.wing * 100, half = STORE_DOORS.wing.half * 100, y = H * 100;
+  ctx.fillStyle = '#7a531a'; ctx.fillRect(x - half, y - 16, half * 2, 16); ctx.fillStyle = '#d8b050'; ctx.fillRect(x - half, y - 16, half * 2, 4);
+  ctx.save(); ctx.globalAlpha = 0.85; text(ctx, 'COMPANY STORE', x, y - 38, 19, '#f3e2b9'); ctx.restore();
+}
 const range = (k: number) => { const all = numbersIn(k); return `${two(all[0])}–${two(all[all.length - 1])}`; };
 /** Which rooms are through that door. */
 function sign(ctx: CanvasRenderingContext2D, k: number, on: boolean) {

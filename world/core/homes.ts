@@ -1,23 +1,30 @@
-// Everybody's own room, and everything they own: furniture and fish, later also baits, parts and materials. One record for each
-// thing, whatever it is, and a thing is in one place only: in their inventory, standing in their room, or in a tank there.
-// Which place is written on the thing itself, so it can't be in two, and asking twice for the same does nothing twice.
+// Everybody's own room, and everything they own: furniture and fish, later also baits, parts and materials, and the CAPS in their bunker
+// account. One record for each thing, whatever it is, and a thing is in one place only: in their inventory, standing in their room, or in a
+// tank there. Which place is written on the thing itself, so it can't be in two, and asking twice for the same does nothing twice.
+//
+// The account is in the same record, so a fish and what was paid for it can never both be there, or neither. Nothing is paid in from outside
+// or out of it, and it has nothing to do with a wallet: it goes up as a fish or a piece goes, and down as a piece comes.
 //
 // Only a permanent employee has a room. It is stored in their row. As long as nobody has touched anything in it, only its number
 // is: everybody starts with the same six pieces, standing where the list says (bunker/src/homes/pieces.ts).
 import { KINDS } from '../../bunker/src/fishing/catches';
 import { SIZE, type Kind } from '../../bunker/src/fishing/numbers';
-import { beside, IDS, isPiece, MOST, piece, placeOf, placesOn, solidOf, trouble, type Box, type PieceId, type Point, type Standing, type Turn } from '../../bunker/src/homes/pieces';
-import { DOORS, doorOf, numbersIn, parse } from '../../bunker/src/homes/plan';
+import { beside, IDS, isPiece, MOST, piece, placeOf, placesOn, solidOf, trouble, type PieceId, type Point, type Standing, type Turn } from '../../bunker/src/homes/pieces';
+import { DOORS, doorOf, FLOOR, numbersIn, parse, type Residence } from '../../bunker/src/homes/plan';
+import { COSTS, pays, type Goods } from '../../bunker/src/store/prices';
 import type { HomeView, Refusal, Spot, Thing, WingView } from '../protocol';
 import type { Basket } from './creel';
+import type { Ground } from './furniture';
 import { exactly, record, whole } from './notes';
 
-/** `mm`: a fish, that long. `x`, `y`, `turn`: it stands in the room. `in`: it's in that tank. None of those: it's in the inventory. */
-export type Item = { readonly id: number; readonly what: PieceId | Kind; readonly mm?: number; x?: number; y?: number; turn?: Turn; in?: number; off?: true };
+/** `mm`: a fish, that long. `x`, `y`, `turn`: it stands in the room. `in`: it's in that tank. None of those: it's in the inventory.
+ * `look`: what it shows, if its owner has said so. */
+export type Item = { readonly id: number; readonly what: PieceId | Kind; readonly mm?: number; x?: number; y?: number; turn?: Turn; in?: number; off?: true; look?: string };
 /** `next`: the number the next thing gets. No number is ever used again. */
 export type Things = { next: number; all: Item[] };
-/** What is stored. `n`: the number on the door. `name`: written on it too, only while they want that. No `things`: nothing touched yet. */
-export type Home = { n: number; name?: string; things?: Things };
+/** What is stored. `n`: the number on the door. `name`: written on it too, only while they want that. No `things`: nothing touched yet.
+ * `as`: a larger room than everybody starts with. `caps`: what is in their bunker account. Left out: nothing. */
+export type Home = { n: number; name?: string; things?: Things; as?: Exclude<Residence, 'single'>; caps?: number };
 
 const TOO_MANY = 20_000; // things of one employee. Nobody comes near it: more than that is damage
 
@@ -35,8 +42,9 @@ const starters = (): Things => {
 
 /** Nothing damaged is taken for somebody's room, or for an empty one. */
 export function home(v: unknown): v is Home {
-  if (!record(v) || !Object.keys(v).every((k) => k === 'n' || k === 'name' || k === 'things') || !whole(v.n) || v.n < 1) return false;
+  if (!record(v) || !Object.keys(v).every((k) => ['n', 'name', 'things', 'as', 'caps'].includes(k)) || !whole(v.n) || v.n < 1) return false;
   if ('name' in v && !proper(v.name)) return false;
+  if (('as' in v && v.as !== 'standard') || ('caps' in v && (!whole(v.caps) || v.caps < 1))) return false;
   if (!('things' in v)) return true;
   const { things } = v;
   if (!record(things) || !exactly(things, ['next', 'all']) || !whole(things.next) || !Array.isArray(things.all) || things.all.length > TOO_MANY) return false;
@@ -53,8 +61,8 @@ export function home(v: unknown): v is Home {
       return true;
     }
     if (!isPiece(i.what)) return false;
-    const names = ['id', 'what', ...('x' in i ? ['x', 'y', 'turn'] : []), ...('off' in i ? ['off'] : [])];
-    return exactly(i, names) && (!('off' in i) || (i.off === true && !!piece(i.what).lamp))
+    const names = ['id', 'what', ...('x' in i ? ['x', 'y', 'turn'] : []), ...('off' in i ? ['off'] : []), ...('look' in i ? ['look'] : [])];
+    return exactly(i, names) && (!('off' in i) || (i.off === true && !!piece(i.what).lamp)) && (!('look' in i) || !!piece(i.what).looks?.includes(i.look as string))
       && (!('x' in i) || ([i.x, i.y].every((n) => typeof n === 'number' && n >= 0 && Number.isSafeInteger(n * 2)) && [0, 1, 2, 3].includes(i.turn as number)));
   });
 }
@@ -99,9 +107,9 @@ export class Homes {
     const h = this.#all.get(this.#doors.get(n) ?? '');
     if (!h) return undefined;
     const { all } = this.#things(h);
-    return { n, ...(h.name !== undefined && { name: h.name }), pieces: all.filter(stands).map(({ id, what, x, y, turn, off }) => {
+    return { n, ...(h.name !== undefined && { name: h.name }), ...(h.as && { as: h.as }), pieces: all.filter(stands).map(({ id, what, x, y, turn, off, look }) => {
       const fish = all.find((i) => i.in === id);
-      return { id, what, x, y, turn, ...(off && { off }), ...(fish && { fish: { kind: fish.what as Kind, cm: fish.mm! / 10 } }) };
+      return { id, what, x, y, turn, ...(off && { off }), ...(look !== undefined && { look }), ...(fish && { fish: { kind: fish.what as Kind, cm: fish.mm! / 10 } }) };
     }) };
   }
   /** A stretch of the wing: the doors that are somebody's, and whether it goes on after it. `inside`: whether somebody is to be seen to be in. */
@@ -115,29 +123,65 @@ export class Homes {
   /** What is in their inventory, for them alone. */
   loose(key: string): Thing[] {
     const h = this.#all.get(key);
-    return h ? this.#things(h).all.filter((i) => !stands(i) && i.in === undefined).map(({ id, what, mm }) => ({ id, what, ...(mm !== undefined && { cm: mm / 10 }) })) : [];
+    return h ? this.#things(h).all.filter((i) => !stands(i) && i.in === undefined).map(({ id, what, mm, look }) => ({ id, what, ...(mm !== undefined && { cm: mm / 10 }), ...(look !== undefined && { look }) })) : [];
   }
   /** Fish they have, the ones in tanks too. */
   fish(key: string) { const h = this.#all.get(key); return h?.things ? h.things.all.filter(isFish).length : 0; }
   named(key: string) { return this.#all.get(key)?.name !== undefined; }
+  /** What is in their bunker account, and what they live in. */
+  caps(key: string) { return this.#all.get(key)?.caps ?? 0; }
+  as(key: string): Residence { return this.#all.get(key)?.as ?? 'single'; }
 
-  /** What nobody can walk through in a room, and whether somebody there is beside that seat. Undefined: a room like any other. */
-  ground(id: string): { solids: readonly Box[]; sits(seat: number, p: Point): boolean } | undefined {
+  /** What nobody can walk through in a room, how large it is, and whether somebody there is beside that seat. Undefined: a room like any other. */
+  ground(id: string): (Ground & { sits(seat: number, p: Point): boolean }) | undefined {
     const at = parse(id);
     if (!at) return undefined;
     const h = at.is === 'home' ? this.#all.get(this.#doors.get(at.n) ?? '') : undefined, all = h ? this.#things(h).all.filter(stands) : [];
-    return { solids: all.flatMap((s) => { const b = solidOf(s); return b ? [b] : []; }), sits: (seat, p) => { const { id: which, place } = placeOf(seat), s = all.find((i) => i.id === which); return !!s && place < placesOn(s.what).length && beside(s, p); } };
+    return { solids: all.flatMap((s) => { const b = solidOf(s); return b ? [b] : []; }), ...(at.is === 'home' && { size: FLOOR[h?.as ?? 'single'] }), sits: (seat, p) => { const { id: which, place } = placeOf(seat), s = all.find((i) => i.id === which); return !!s && place < placesOn(s.what).length && beside(s, p); } };
   }
 
   // ---------- what can be done ----------
 
-  /** One more fish. False: they have as many as they can have, and it goes back in the water. */
-  caught(key: string, what: Kind, mm: number) {
+  /** One more fish: its number. Undefined: they have as many as they can have, and it goes back in the water. */
+  caught(key: string, what: Kind, mm: number): number | undefined {
     const h = this.#all.get(key);
-    if (!h || this.fish(key) >= MOST.fish) return false;
+    if (!h || this.fish(key) >= MOST.fish) return undefined;
+    const t = this.#touch(h), id = t.next++;
+    t.all.push({ id, what, mm });
+    return id;
+  }
+  /** Those things to the counter, all of them or none, for what they were told: fish, and pieces that came from the store. Only from the inventory, where
+   * each is once: nobody can sit on it there. `repeated`: they are all gone already, sold or let go, and nothing is paid. */
+  sell(key: string, ids: readonly number[], caps: number): Refusal | undefined {
+    const h = this.#all.get(key), all = h ? this.#things(h) : undefined, one = new Set(ids);
+    if (!h || !all || !ids.length || one.size !== ids.length) return 'invalid';
+    const goods = all.all.filter((i) => one.has(i.id));
+    if (!goods.length && ids.every((id) => id < all.next)) return 'repeated';
+    if (goods.length !== ids.length || !goods.every((i) => !stands(i) && i.in === undefined && pays(i.what) !== undefined)) return 'invalid';
+    if (goods.reduce((sum, i) => sum + pays(i.what)!, 0) !== caps) return 'changed';
     const t = this.#touch(h);
-    t.all.push({ id: t.next++, what, mm });
-    return true;
+    t.all = t.all.filter((i) => !one.has(i.id));
+    h.caps = (h.caps ?? 0) + caps;
+    return undefined;
+  }
+  /** One of those from the store, into the inventory; or the larger room, with everything where it was. Only if they can pay for all of it. */
+  buy(key: string, what: Goods): Refusal | undefined {
+    const h = this.#all.get(key);
+    if (!h) return 'invalid';
+    if (what === h.as) return 'repeated';
+    if (what !== 'standard' && this.#things(h).all.length >= MOST.things) return 'full';
+    const left = (h.caps ?? 0) - COSTS[what];
+    if (left < 0) return 'short';
+    if (what === 'standard') h.as = what; else { const t = this.#touch(h); t.all.push({ id: t.next++, what }); }
+    if (left) h.caps = left; else delete h.caps;
+    return undefined;
+  }
+  /** What a frame or a window shows. */
+  look(key: string, id: number, look: string): Refusal | undefined {
+    const h = this.#all.get(key), it = h && this.#find(h, id), looks = it && isPiece(it.what) ? piece(it.what).looks : undefined;
+    if (!h || !it || !looks?.includes(look)) return 'invalid';
+    if ((it.look ?? looks[0]) !== look) this.#own(h, id).look = look;
+    return undefined;
   }
   /** A piece there, from the inventory or from where it stands; or two that stand, in one move, as they change places: both, or neither.
    * `people`: where everybody in the room stands. */
@@ -154,7 +198,7 @@ export class Homes {
     const others = this.#things(h).all.filter(stands).filter((i) => !moves.some((m) => m.id === i.id));
     if (others.length + moves.length > MOST.placed) return 'full';
     for (const m of moves) {
-      const why = trouble(m, [...others, ...moves.filter((o) => o !== m)], people);
+      const why = trouble(m, [...others, ...moves.filter((o) => o !== m)], people, FLOOR[h.as ?? 'single']);
       if (why) return why === 'somebody' ? 'busy' : why === 'shut' ? 'closed' : 'out-of-bounds';
     }
     for (const { id, x, y, turn, was } of moves) {
@@ -185,6 +229,11 @@ export class Homes {
     this.#touch(h);
     for (const i of h.things!.all) { if (i.in === id) delete i.in; if (i.id === fish) i.in = id; }
     return undefined;
+  }
+  /** Whether somebody there is beside a cooler that stands there, or a step short of it: he reaches for it as he walks up. `n`: the room's number. */
+  cooler(n: number, id: number, p: Point) {
+    const h = this.#all.get(this.#doors.get(n) ?? ''), it = h && this.#find(h, id);
+    return !!it && isPiece(it.what) && !!piece(it.what).bottles && stands(it) && beside(it, p, 1.4);
   }
   /** A lamp on or off, by anybody who is there. `n`: the room's number. */
   light(n: number, id: number, on: boolean): Refusal | undefined {

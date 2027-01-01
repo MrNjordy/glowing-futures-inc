@@ -17,8 +17,9 @@ import { ROUND } from '../../bunker/src/fishing/numbers';
 import { cast, land, miss, stepped, strike, swims, takeUp } from './angling';
 import { calendar, dayOf, seconds, Ticker, type Cycle } from './clock';
 import { Creel, type Basket } from './creel';
-import { before, doorOf, home, parse, wing } from '../../bunker/src/homes/plan';
-import { isPiece, piece, placeOf } from '../../bunker/src/homes/pieces';
+import { before, doorOf, home, parse, STORE, wing } from '../../bunker/src/homes/plan';
+import { MOST, placeOf } from '../../bunker/src/homes/pieces';
+import { COSTS, isGoods, onSale } from '../../bunker/src/store/prices';
 import { Homes } from './homes';
 import { Grapevine } from './news';
 import { Book, writable, type Note } from './notes';
@@ -36,6 +37,7 @@ const DOOR = { from: 10, to: 13.35, y: 1.3, reach: 2.4, rest: seconds(1) }; // t
 const BELL = { x: 4.9, y: 9.15 };              // on the reception desk (bunker/src/reception.ts)
 const TRY_AGAIN = 1000;                        // ms between tries while storage is unreachable
 const DOORSTEP = 1.1, AGAIN = seconds(0.4);    // tiles from a door in the Residential Wing to use it; and as long between two of those, or two turns of one lamp
+const THIRST = seconds(4);                      // between two bottles
 const HANDS = { most: 40, each: seconds(2) };  // what one may do to one's things in a row, and as long for each after that: all of it is stored at once
 const NAMES = 500;                             // in the directory
 const LONGEST = 180;                           // characters in one turn with Doris
@@ -587,14 +589,19 @@ export class World {
     live.homes.forget(key);
     if (n !== undefined) {
       // Whoever was in their room finds themselves in front of the door.
-      const { stretch } = doorOf(n), { x, y } = before.door(n), to = wing(live.homes.has(wing(stretch)) ? stretch : 1);
-      for (const q of live.here.in(home(n))) this.#go(live, out, q, to, free(to, [[x, y]], live.here.in(to)));
+      this.#putOut(live, out, n);
       this.#showWing(live, out, n);
     }
     live.acts.delete(key);
     changed.delete(key);
     live.receipts = live.receipts.filter((r) => r.person !== key); // acts done earlier in this tick
     out.erased.push(key.slice(2)); // by the name the server has for them
+  }
+
+  /** Whoever is in that room, out of it: they find themselves in front of its door. */
+  #putOut(live: Live, out: Output, n: number) {
+    const { stretch } = doorOf(n), { x, y } = before.door(n), to = wing(live.homes.has(wing(stretch)) ? stretch : 1);
+    for (const q of live.here.in(home(n))) this.#go(live, out, q, to, free(to, [[x, y]], live.here.in(to)));
   }
 
   /** Gone for good. A session employee is forgotten here; a permanent one is kept. */
@@ -641,10 +648,10 @@ export class World {
   /** By a door in the Residential Wing: into somebody's room or out of it, or on to the next stretch and back. From in front of that door,
    * and to the other side of it. */
   #by(live: Live, p: Person, to: string): { x: number; y: number } | Refusal {
-    const from = parse(p.room), at = parse(to), others = () => live.here.in(to), stand = ({ x, y }: { x: number; y: number }) => free(to, [[x, y]], others(), live.homes.ground(to)?.solids);
+    const from = parse(p.room), at = parse(to), others = () => live.here.in(to), stand = ({ x, y }: { x: number; y: number }) => free(to, [[x, y]], others(), live.homes.ground(to));
     if (!from || !at) return 'closed';
     if (from.is === 'home') return at.is !== 'wing' || at.n !== doorOf(from.n).stretch ? 'closed' : near(p, before.out, DOORSTEP) ? stand(before.door(from.n)) : 'too-far';
-    if (at.is === 'home') return doorOf(at.n).stretch !== from.n ? 'closed' : near(p, before.door(at.n), DOORSTEP) ? inRoom(to, others(), live.homes.ground(to)?.solids) : 'too-far';
+    if (at.is === 'home') return doorOf(at.n).stretch !== from.n ? 'closed' : near(p, before.door(at.n), DOORSTEP) ? inRoom(to, others(), live.homes.ground(to)) : 'too-far';
     if (at.n === from.n + 1) return near(p, before.next, DOORSTEP) ? stand(before.last) : 'too-far';
     return at.n === from.n - 1 ? (near(p, before.last, DOORSTEP) ? stand(before.next) : 'too-far') : 'closed';
   }
@@ -659,20 +666,40 @@ export class World {
   }
   #things(live: Live, out: Output, p: Person) {
     if (p.home === undefined) return;
-    this.#tell(out, p, { type: 'things', home: p.home, all: live.homes.loose(p.key), fish: live.homes.fish(p.key), name: live.homes.named(p.key) ? 'on' : p.name === undefined ? 'none' : 'off' });
+    this.#tell(out, p, { type: 'things', home: p.home, all: live.homes.loose(p.key), fish: live.homes.fish(p.key), caps: live.homes.caps(p.key), as: live.homes.as(p.key), name: live.homes.named(p.key) ? 'on' : p.name === undefined ? 'none' : 'off' });
   }
   /** In their own room, with their own things. */
-  #arrange(live: Live, out: Output, p: Person, m: Extract<ClientMessage, { type: 'home.put' | 'home.away' | 'home.fill' }>, changed: Set<string>): Refusal | undefined {
+  #arrange(live: Live, out: Output, p: Person, m: Extract<ClientMessage, { type: 'home.put' | 'home.away' | 'home.fill' | 'home.look' }>, changed: Set<string>): Refusal | undefined {
     const { homes, here } = live, n = p.home;
     if (n === undefined || p.room !== home(n)) return 'elsewhere';
     if (!Number.isSafeInteger(m.id)) return 'invalid';
     if (this.#busyHands(live, p)) return 'too-fast';
-    const why = m.type === 'home.put' ? homes.put(p.key, m.and ? [m, m.and] : [m], here.in(p.room)) : m.type === 'home.away' ? homes.away(p.key, m.id) : homes.fill(p.key, m.id, m.fish);
+    const why = m.type === 'home.put' ? homes.put(p.key, m.and ? [m, m.and] : [m], here.in(p.room)) : m.type === 'home.away' ? homes.away(p.key, m.id) : m.type === 'home.look' ? homes.look(p.key, m.id, m.look) : homes.fill(p.key, m.id, m.fish);
     if (why) return why;
     // Whoever sat on it is on their feet.
-    if (m.type !== 'home.fill') for (const q of here.in(p.room)) if (q.seat !== undefined && (placeOf(q.seat).id === m.id || (m.type === 'home.put' && placeOf(q.seat).id === m.and?.id))) q.seat = undefined;
+    if (m.type === 'home.put' || m.type === 'home.away') for (const q of here.in(p.room)) if (q.seat !== undefined && (placeOf(q.seat).id === m.id || (m.type === 'home.put' && placeOf(q.seat).id === m.and?.id))) q.seat = undefined;
     changed.add(p.key);
     this.#showHome(live, out, n);
+    this.#things(live, out, p);
+    return undefined;
+  }
+
+  /** Something from the Company Store: only there, only what it has today, and only at the price they saw. The act is stored with what it changed, so however
+   * often it is asked, by whichever tab, it is paid for once. */
+  #buy(live: Live, out: Output, p: Person, m: Extract<ClientMessage, { type: 'buy' }>, changed: Set<string>, erase: Set<string>): Refusal | undefined {
+    const { homes } = live, { act, what } = m;
+    if (!isGoods(what) || !Number.isSafeInteger(m.caps) || typeof act !== 'string') return 'invalid';
+    const kind = 'buy:' + what, known = this.#known(live, p, act, kind, erase);
+    if (known) return known;
+    if (p.home === undefined) return 'closed';
+    if (m.visit !== p.visit || p.room !== STORE.id) return 'elsewhere';
+    if (!onSale(what, live.day) || COSTS[what] !== m.caps) return 'changed';
+    if (this.#busyHands(live, p)) return 'too-fast';
+    const why = homes.buy(p.key, what);
+    if (why) return why;
+    this.#reserve(live, p, act, kind);
+    this.#did(live, p, changed, act, kind);
+    if (what === 'standard') this.#putOut(live, out, p.home); // (the walls move: whoever is visiting waits outside)
     this.#things(live, out, p);
     return undefined;
   }
@@ -709,7 +736,10 @@ export class World {
         return;
       }
       case 'fish.land': {
-        const got = land(p, n, tick, (kind, mm) => ({ ...live.creel.add(p.key, kind, mm), ...(p.permanent && { put: live.homes.caught(p.key, kind, mm) ? 'kept' as const : 'back' as const }) }));
+        const got = land(p, n, tick, (kind, mm) => {
+          const count = live.creel.add(p.key, kind, mm), id = p.permanent ? live.homes.caught(p.key, kind, mm) : undefined;
+          return { ...count, ...(p.permanent && { put: id === undefined ? 'back' as const : 'kept' as const }), id };
+        });
         if (typeof got === 'string') return got;
         if (got.fresh && p.permanent) changed.add(p.key);
         this.#tell(out, p, { type: 'fish.card', cast: n, ...got.card });
@@ -768,7 +798,7 @@ export class World {
         if (p.placedIn === this.#passes) return 'too-fast';
         const by = m.by === 'door' ? this.#by(live, p, m.to) : undefined;
         if (typeof by === 'string') return by;
-        const way = m.by === 'lift' ? byLift(p.room, m.to, p, (room) => here.in(room)) : { room: m.to, at: by ?? inRoom(m.to, here.in(m.to), live.homes.ground(m.to)?.solids) };
+        const way = m.by === 'lift' ? byLift(p.room, m.to, p, (room) => here.in(room)) : { room: m.to, at: by ?? inRoom(m.to, here.in(m.to), live.homes.ground(m.to)) };
         if (typeof way === 'string') return way;
         p.travelledAt = sim.tick;
         this.#go(live, out, p, way.room, way.at, m.seq);
@@ -839,7 +869,7 @@ export class World {
         return;
       case 'fish.cast': case 'fish.strike': case 'fish.miss': case 'fish.land': case 'fish.swim': return this.#fish(live, out, p, m, changed);
       case 'fish.book': tell(p, { type: 'fish.book', kept: p.permanent, all: live.creel.of(p.key) }); return;
-      case 'home.put': case 'home.away': case 'home.fill': return this.#arrange(live, out, p, m, changed);
+      case 'home.put': case 'home.away': case 'home.fill': case 'home.look': return this.#arrange(live, out, p, m, changed);
       case 'home.lamp': {
         const at = parse(p.room);
         if (at?.is !== 'home') return 'elsewhere';
@@ -851,6 +881,26 @@ export class World {
         // (Stored with whatever else of theirs is next. If a guest leaves a light on, that isn't worth a write.)
         if (at.n === p.home && !this.#busyHands(live, p)) changed.add(p.key);
         this.#showHome(live, out, at.n);
+        return;
+      }
+      case 'home.bottle': {
+        const at = parse(p.room);
+        if (at?.is !== 'home') return 'elsewhere';
+        if (!Number.isSafeInteger(m.id) || !live.homes.cooler(at.n, m.id, p)) return 'too-far';
+        if (p.bottleAt !== undefined && sim.tick - p.bottleAt < THIRST) return 'too-fast';
+        p.bottleAt = sim.tick;
+        this.#tellRoom(live, out, { type: 'bottle', room: p.room, id: p.id, from: m.id });
+        return;
+      }
+      case 'buy': return this.#buy(live, out, p, m, changed, erase);
+      case 'things.sell': {
+        if (!Array.isArray(m.ids) || !m.ids.length || m.ids.length > MOST.fish || !m.ids.every((id) => Number.isSafeInteger(id) && id > 0) || !Number.isSafeInteger(m.caps)) return 'invalid';
+        if (p.home === undefined) return 'closed';
+        if (this.#busyHands(live, p)) return 'too-fast';
+        const why = live.homes.sell(p.key, m.ids, m.caps);
+        if (why) return why;
+        changed.add(p.key);
+        this.#things(live, out, p);
         return;
       }
       case 'things': if (p.home === undefined) return 'closed'; this.#things(live, out, p); return;

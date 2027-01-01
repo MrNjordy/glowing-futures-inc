@@ -194,6 +194,7 @@ export class SharedCrew implements Crew {
     return !!this.walker?.at && door.isNear(this.walker.at);
   }
 
+  figureOf(scene: BunkerScene, id: string) { if (id === this.session.self) return scene.figure; const g = this.guests.get(id); return g?.here ? g.figure : undefined; }
   *anglers() { for (const [id, g] of this.guests) if (g.rod && g.ready) yield { id, at: g.at, ...g.rod }; }
 
   update(scene: BunkerScene, dt: number, me: Point) {

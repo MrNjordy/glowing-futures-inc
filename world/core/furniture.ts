@@ -4,11 +4,13 @@
 // rooms: move the furniture, and it prints the list as it should be.
 // Somebody's own room isn't here either: what stands in it changes (homes.ts), and is handed in as `solids`.
 import { pastDoor, type BuiltId } from '../../bunker/src/roomData';
-import { linksOf, roomOf } from '../../bunker/src/homes/plan';
+import { linksOf, roomOf, type Floor } from '../../bunker/src/homes/plan';
 
 type Point = { x: number; y: number };
 export type Box = readonly [x0: number, y0: number, x1: number, y1: number];
 type Corners = readonly (readonly [number, number])[];
+/** What stands in a room where that changes, and how large that room is. */
+export type Ground = { readonly solids: readonly Box[]; readonly size?: Floor };
 
 export const FURNITURE: Partial<Record<BuiltId, readonly Box[]>> & Record<string, readonly Box[] | undefined> = {
   lobby: [
@@ -64,6 +66,11 @@ export const FURNITURE: Partial<Record<BuiltId, readonly Box[]>> & Record<string
   cooling: [
     [3.95, 0.04, 16, 0.54], [2.62, 0, 3.95, 0.31], [0.06, 2.24, 0.7, 2.9],
   ],
+  store: [
+    [3.848, 2.44, 5.352, 2.893], [3.422, 2.893, 5.778, 3.347], [3.259, 3.347, 5.941, 3.8], [3.259, 3.8, 5.941, 4.253],
+    [3.422, 4.253, 5.778, 4.707], [3.848, 4.707, 5.352, 5.16], [7.3, 2.7, 8.3, 3.7], [7.35, 4.9, 8.15, 5.7],
+    [0, 4.3, 2.4, 6.7], [3.6, 6, 5.35, 6.75],
+  ],
 };
 
 const WIDE = 0.28;    // tiles from the middle of somebody to their edge, as the game has it
@@ -83,16 +90,16 @@ export function inside(outline: Corners, { x, y }: Point) {
 }
 
 /** Room to stand, with a little to spare: off the walls and the furniture, and out of every doorway. */
-function roomy(id: string, p: Point, solids?: readonly Box[]) {
-  const { w, h, outline } = roomOf(id)!, wide = WIDE + ROUNDED;
-  if (p.x < wide || p.y < wide || p.x > w - wide || p.y > h - wide || blocked(id, p, wide, solids)) return false;
+function roomy(id: string, p: Point, ground?: Ground) {
+  const { outline, ...room } = roomOf(id)!, { w, h } = ground?.size ?? room, wide = WIDE + ROUNDED;
+  if (p.x < wide || p.y < wide || p.x > w - wide || p.y > h - wide || blocked(id, p, wide, ground?.solids)) return false;
   if (outline && ![[wide, 0], [-wide, 0], [0, wide], [0, -wide]].every(([dx, dy]) => inside(outline, { x: p.x + dx, y: p.y + dy }))) return false;
   return !linksOf(id).some((l) => { const { out, along } = pastDoor(roomOf(id)!, l.door, p); return Math.abs(along) <= l.door.half && out > -1; });
 }
 
 const STEP = 0.25; // tiles
 /** The nearest place, on foot from `from`, that `good` likes. */
-export function nearby(id: string, from: Point, good: (p: Point) => boolean, solids?: readonly Box[]): Point | undefined {
+export function nearby(id: string, from: Point, good: (p: Point) => boolean, ground?: Ground): Point | undefined {
   const seen = new Set(['0,0']), next: [number, number][] = [[0, 0]];
   for (const [i, j] of next) {
     const p = { x: from.x + i * STEP, y: from.y + j * STEP };
@@ -101,7 +108,7 @@ export function nearby(id: string, from: Point, good: (p: Point) => boolean, sol
       const key = `${a},${b}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      if (roomy(id, { x: from.x + a * STEP, y: from.y + b * STEP }, solids)) next.push([a, b]);
+      if (roomy(id, { x: from.x + a * STEP, y: from.y + b * STEP }, ground)) next.push([a, b]);
     }
   }
   return undefined;

@@ -16,7 +16,7 @@
  * glass: a greenhouse door, misted; lead: two thick slabs, lead-lined; hatch: a round-cornered
  * steel door with a wheel, frosted. The office, vault, glass and hatch ones swing back
  * against the wall, the others slide into it. */
-export type DoorLook = 'steel' | 'office' | 'vault' | 'timber' | 'glass' | 'lead' | 'hatch';
+export type DoorLook = 'steel' | 'office' | 'vault' | 'timber' | 'glass' | 'lead' | 'hatch' | 'shop';
 
 export type RoomId = string;
 /** A room's four sides: north is its back-right wall (gy = 0), west its back-left wall

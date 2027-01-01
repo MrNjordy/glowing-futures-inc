@@ -7,15 +7,16 @@ import { Hall } from './lines.mjs';
 import { each } from './story.mjs';
 
 const { PIECES, IDS, MOST, piece, placesOn, seatOf, boxOf, solidOf, sizeOf, trouble, exchange, reach, inRoom } = load('bunker/src/homes/pieces.js');
-const { DOORS, HOME_SIZE, before, doorOf, home: homeId, parse, wing } = load('bunker/src/homes/plan.js'), { Homes, home: sound, movedIn, proper } = load('world/core/homes.js');
+const { DOORS, FLOOR, before, doorOf, home: homeId, parse, wing } = load('bunker/src/homes/plan.js'), { Homes, home: sound, movedIn, proper } = load('world/core/homes.js');
 const { KINDS } = load('bunker/src/fishing/catches.js'), { SIZE } = load('bunker/src/fishing/numbers.js'), { split } = store;
-const first = () => IDS.map((what, k) => { const [x, y, turn] = piece(what).first; return { id: k + 1, what, x, y, turn }; }), id = (what) => IDS.indexOf(what) + 1;
+const FIRST = IDS.filter((what) => piece(what).first), STANDS = IDS.filter((what) => !piece(what).wall);
+const first = () => FIRST.map((what, k) => { const [x, y, turn] = piece(what).first; return { id: k + 1, what, x, y, turn }; }), id = (what) => IDS.indexOf(what) + 1;
 
 // ---------- where furniture may stand ----------
 test('the first room: all six fit, the door is clear, one can walk everywhere that matters and sit and lie down', () => {
   const all = first(); for (const s of all) assert.equal(trouble(s, all.filter((o) => o !== s), [before.out]), undefined, s.what);
   const way = reach(all.flatMap((s) => solidOf(s) ? [solidOf(s)] : [])); assert.ok(way.floor > 10, `${way.floor}`); assert.ok(way.has(before.out));
-  assert.equal(Object.keys(PIECES).length, 6); for (const what of IDS) { const p = piece(what); assert.ok(p.name && p.size.every((n) => Number.isInteger(n * 2) && n > 0)); assert.ok(placesOn(what).length < 8); for (const { at } of placesOn(what)) assert.ok(at[0] >= 0 && at[0] <= p.size[0] && at[1] >= 0 && at[1] <= p.size[1]); }
+  assert.equal(FIRST.length, 6); assert.equal(Object.keys(PIECES).length, 13); for (const what of IDS) { const p = piece(what); assert.ok(p.name && Number.isInteger(p.size[0] * 2) && p.size[0] > 0 && Number.isInteger(p.size[1] * 2) && (p.wall ? p.size[1] === 0 : p.size[1] > 0), what); assert.ok(placesOn(what).length < 8); for (const { at } of placesOn(what)) assert.ok(at[0] >= 0 && at[0] <= p.size[0] && at[1] >= 0 && at[1] <= p.size[1]); }
 });
 
 test('why a piece can\'t stand somewhere: the wall, another piece, the door, somebody there, or nobody could get out', () => {
@@ -34,7 +35,7 @@ test('whatever is put anywhere, whoever is in the room can always get out, and n
   const rnd = chance(7), pick = (l) => l[Math.floor(rnd() * l.length)], half = (n) => Math.floor(rnd() * (n * 2 + 1)) / 2; let put = 0, not = 0, swaps = 0, refused = 0;
   for (let round = 0; round < 60; round++) {
     let all = []; const people = [before.out, ...(round % 2 ? [{ x: 3 + rnd() * 2, y: 1 + rnd() * 3 }] : [])];
-    for (let k = 0; k < 30; k++) { const s = { id: k, what: pick(IDS), x: half(HOME_SIZE.w), y: half(HOME_SIZE.h), turn: pick([0, 1, 2, 3]) }; if (trouble(s, all, people)) not++; else { all.push(s); put++; } }
+    for (let k = 0; k < 30; k++) { const s = { id: k, what: pick(STANDS), x: half(FLOOR.single.w), y: half(FLOOR.single.h), turn: pick([0, 1, 2, 3]) }; if (trouble(s, all, people)) not++; else { all.push(s); put++; } }
     const free = () => { const solids = all.flatMap((s) => solidOf(s) ? [solidOf(s)] : []), way = reach(solids); assert.ok(way.floor >= 2); for (const p of people) assert.ok(way.has(p)); for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) if (!piece(a.what).flat === !piece(b.what).flat) { const [p, q] = [boxOf(a), boxOf(b)]; assert.ok(!(p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3])); } };
     free();
     for (let k = 0; k < 40 && all.length > 1; k++) {
@@ -62,7 +63,7 @@ test('two that change places: exactly, if they are the same size; turned the oth
 test('a room as it is stored: nothing damaged is taken for one', () => {
   const things = { next: 9, all: [{ id: 1, what: 'tank', x: 3, y: 0, turn: 0 }, { id: 2, what: 'carp', mm: 200, in: 1 }, { id: 3, what: 'lamp', off: true }, { id: 8, what: 'koi', mm: 900 }] }, h = { n: 3, name: 'Alice', things };
   assert.ok(sound(h)); assert.ok(sound({ n: 1 })); const bad = (f) => { const c = structuredClone(h); f(c); assert.ok(!sound(c), f.toString()); };
-  for (const v of [null, [], {}, { n: 0 }, { n: 1.5 }, { n: '1' }, { n: 1, x: 1 }]) assert.ok(!sound(v), JSON.stringify(v));
+  for (const v of [null, [], {}, { n: 0 }, { n: 1.5 }, { n: '1' }, { n: 1, x: 1 }, { n: 1, caps: 0 }, { n: 1, caps: -5 }, { n: 1, caps: 1.5 }, { n: 1, caps: '9' }, { n: 1, as: 'single' }, { n: 1, as: 'palace' }]) assert.ok(!sound(v), JSON.stringify(v));
   for (const f of [(c) => { c.name = ''; }, (c) => { c.name = ' x'; }, (c) => { c.name = 'x'.repeat(31); }, (c) => { c.name = 'a\u202eb'; }, (c) => { c.things.next = 8; }, (c) => { c.things.all[1].id = 1; }, (c) => { c.things.all[1].in = 3; }, (c) => { c.things.all[1].in = 7; }, (c) => { c.things.all[3].in = 1; }, (c) => { delete c.things.all[0].x; }, (c) => { c.things.all[0].x = 0.3; }, (c) => { c.things.all[0].x = -1; },
     (c) => { c.things.all[0].turn = 4; }, (c) => { c.things.all[0].off = true; }, (c) => { c.things.all[2].off = false; }, (c) => { c.things.all[1].mm = 0; }, (c) => { c.things.all[1].mm = 1.5; }, (c) => { c.things.all[1].x = 1; }, (c) => { c.things.all[0].what = 'sofa'; }, (c) => { c.things.all[0].what = 'toString'; }, (c) => { c.things.more = 1; }, (c) => { c.things.all = {}; }]) bad(f);
   for (const v of ['Alice', 'Zoë 2', '李']) assert.ok(proper(v)); for (const v of ['', ' a', 'a ', 'a\nb', 'a\u2028', 5, undefined, 'x'.repeat(31)]) assert.ok(!proper(v));
@@ -72,8 +73,8 @@ test('what somebody had caught before there were things: every fish once, the bi
   assert.deepEqual(movedIn(4), { n: 4 }); const h = movedIn(2, { carp: [3, 412], sole: [130, 300], koi: [2, 100] }); assert.ok(sound(h)); const of = (k) => h.things.all.filter((i) => i.what === k).map((i) => i.mm);
   assert.deepEqual(of('carp'), [412, Math.min(412, Math.round(SIZE.carp.usual * 10)), Math.min(412, Math.round(SIZE.carp.usual * 10))]); assert.equal(of('sole').length, 130); assert.deepEqual(of('koi'), [100, 100], 'none is bigger than the biggest'); assert.equal(h.things.all.length, 6 + 135); assert.equal(new Set(h.things.all.map((i) => i.id)).size, 141);
   assert.throws(() => movedIn(1, { carp: [20_000, 100] })); for (const k of KINDS) assert.ok(sound(movedIn(1, { [k]: [2, 500] })), k);
-  const all = new Homes([['p:a', h]]); assert.equal(all.fish('p:a'), 135); assert.equal(all.caught('p:a', 'carp', 100), false, 'past the limit nothing is added, and nothing is taken'); assert.equal(all.fish('p:a'), 135);
-  const has = new Homes([['p:a', { n: 1 }]]); for (let i = 0; i < MOST.fish; i++) assert.ok(has.caught('p:a', 'carp', 100 + i)); assert.equal(has.caught('p:a', 'carp', 1), false); assert.equal(has.free('p:a', 7), undefined); assert.ok(has.caught('p:a', 'carp', 5)); assert.equal(has.free('p:a', 7), undefined, 'gone already: nothing more goes'); assert.equal(has.fish('p:a'), MOST.fish);
+  const all = new Homes([['p:a', h]]); assert.equal(all.fish('p:a'), 135); assert.equal(all.caught('p:a', 'carp', 100), undefined, 'past the limit nothing is added, and nothing is taken'); assert.equal(all.fish('p:a'), 135);
+  const has = new Homes([['p:a', { n: 1 }]]); for (let i = 0; i < MOST.fish; i++) assert.ok(has.caught('p:a', 'carp', 100 + i)); assert.equal(has.caught('p:a', 'carp', 1), undefined); assert.equal(has.free('p:a', 7), undefined); assert.ok(has.caught('p:a', 'carp', 5)); assert.equal(has.free('p:a', 7), undefined, 'gone already: nothing more goes'); assert.equal(has.fish('p:a'), MOST.fish);
 });
 
 test('limits: forty pieces in a room and six lit lamps; a seventh is put down switched off', () => {
@@ -207,7 +208,7 @@ test('a wing that goes on: nine doors are two stretches, one walks from one to t
 });
 
 test('sixteen people in one cupboard: everybody gets a place to stand, and it is still possible to put things down', () => {
-  const h = hall(), all = [at(h, 'alice', 1)]; for (let i = 0; i < 14; i++) { const t = h.tab().in(); t.raw({ type: 'ready' }); all.push(t); } h.run(2500); for (const t of all.slice(1)) { t.post({ type: 'travel', to: 'home-1' }); h.pass(); h.pass(); assert.equal(t.room, 'home-1'); } const spots = [...h.world.frame('home-1').actors]; assert.equal(spots.length, 15); const solids = first().flatMap((s) => solidOf(s) ? [solidOf(s)] : []); for (const p of spots) assert.ok(presence.standable('home-1', p, solids)); const way = reach(solids); for (const p of spots) assert.ok(way.has(p));
+  const h = hall(), all = [at(h, 'alice', 1)]; for (let i = 0; i < 14; i++) { const t = h.tab().in(); t.raw({ type: 'ready' }); all.push(t); } h.run(2500); for (const t of all.slice(1)) { t.post({ type: 'travel', to: 'home-1' }); h.pass(); h.pass(); assert.equal(t.room, 'home-1'); } const spots = [...h.world.frame('home-1').actors]; assert.equal(spots.length, 15); const solids = first().flatMap((s) => solidOf(s) ? [solidOf(s)] : []); for (const p of spots) assert.ok(presence.standable('home-1', p, { solids })); const way = reach(solids); for (const p of spots) assert.ok(way.has(p));
 });
 
 test('too much at once: a burst is fine, a flood is refused and changes nothing', () => {

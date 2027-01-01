@@ -3,13 +3,16 @@ import { rng } from '../draw';
 import { type Part, type Space, type Tones, Pen, build } from './model';
 import { down, rivet, rounded, trefoil } from './paint';
 import { type PieceId, type Turn, piece } from './pieces';
+import { armchair, cooler, frame, geiger, nephew, stool, window_ } from './goods';
 
 // What each piece of furniture looks like, from all four sides. One entry for each in the list of pieces.ts. `tall`: px above the floor.
 // A picture may have a few states (`Look`): a lamp that is lit, a bed with somebody in it. `over` is only the part of a piece that comes
-// in front of whoever sits on it, when they have their back to us.
+// in front of whoever sits on it, when they have their back to us. Others are what a window is painted with (pieces.ts, `looks`), or how
+// far an armchair leans. The pieces from the Company Store are in goods.ts.
 
-export type Look = '' | 'lit' | 'used' | 'over';
-type Art = { tall: number; looks?: readonly Look[]; draw(pen: Pen, look: Look): void };
+export type Look = string;
+/** `pic`: the poster in a frame. */
+export type Art = { tall: number; looks?: readonly Look[]; draw(pen: Pen, look: Look, pic?: CanvasImageSource): void };
 
 const BLACK: Tones = ['#131817', '#2f3735', '#8b9791'];
 const speck = (ctx: Ctx, w: number, h: number, n: number, seed: number, dark = 'rgba(20,8,0,', a = 0.12) => { const r = rng(seed); for (let i = 0; i < n; i++) { ctx.fillStyle = `${dark}${r() * a})`; ctx.fillRect(r() * w, r() * h, 1 + r() * 6, 0.8 + r() * 1.4); } };
@@ -253,7 +256,7 @@ function behind(pen: Pen) {
     });
 }
 
-const ALL = { bunk, lamp, chair, rug, shelf, tank } satisfies Record<PieceId, Art>;
+const ALL = { bunk, lamp, chair, rug, shelf, tank, frame, stool, nephew, geiger, window: window_, cooler, armchair } satisfies Record<PieceId, Art>;
 export const artOf = (what: PieceId): Art => ALL[what];
 /** A piece's picture, turned that way. The pen says where its corner is on it. */
-export function paint(what: PieceId, turn: Turn, look: Look = ''): Pen { const a = artOf(what), pen = new Pen(piece(what).size, a.tall, turn); a.draw(pen, look); return pen; }
+export function paint(what: PieceId, turn: Turn, look: Look = '', pic?: CanvasImageSource): Pen { const a = artOf(what), pen = new Pen(piece(what).size, a.tall, turn); a.draw(pen, look, pic); return pen; }

@@ -6,7 +6,7 @@ import type { Settled } from '../../bunker/src/fishing/catches';
 import type { Dir, Look, Npc, Refusal } from '../protocol';
 import type { Rod } from './angling';
 import { seconds } from './clock';
-import { blocked, inside, type Box } from './furniture';
+import { blocked, inside, type Ground } from './furniture';
 import { bySeat } from './seats';
 import { OUT, free, inRoom } from './spots';
 
@@ -53,8 +53,8 @@ export type Person = {
   lostAt?: number;                         // when the server saw the connection go, in steady ms
   morale?: import('../morale').Cooldown;
   travelledAt?: number;
-  /** How much they may still do in their room for now (`Hands`), and when they last touched a lamp. */
-  hands?: { left: number; at: number }; lampAt?: number;
+  /** How much they may still do in their room for now (`Hands`), and when they last touched a lamp, or took a bottle. */
+  hands?: { left: number; at: number }; lampAt?: number; bottleAt?: number;
   approach?: { npc: Npc; until: number };
 };
 
@@ -77,11 +77,11 @@ export function byLift(from: string, to: string, p: Point, others: (room: string
   return { room: to, at: free(to, OUT[to] ?? [[there.at, LIFT.out]], others(to)) };
 }
 
-/** On the room's floor and not in its furniture, or in the way through one of its open doors. `solids`: what stands there, if that changes. */
-export function standable(id: string, p: Point, solids?: readonly Box[]) {
-  const room = roomOf(id)!;
+/** On the room's floor and not in its furniture, or in the way through one of its open doors. `ground`: what stands there, if that changes. */
+export function standable(id: string, p: Point, ground?: Ground) {
+  const room = roomOf(id)!, { w, h } = ground?.size ?? room;
   if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
-  if (p.x >= 0 && p.x <= room.w && p.y >= 0 && p.y <= room.h && (!room.outline || inside(room.outline, p)) && !blocked(id, p, undefined, solids)) return true;
+  if (p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h && (!room.outline || inside(room.outline, p)) && !blocked(id, p, undefined, ground?.solids)) return true;
   return linksOf(id).some((l) => {
     const { out, along } = pastDoor(room, l.door, p);
     return Math.abs(along) <= Math.min(l.door.half, l.back.half) && out > -1 && out <= l.gap / 2 + PASSAGE;
@@ -104,7 +104,7 @@ export class Presence {
   #people = new Map<string, Person>();
   #conns = new Map<string, Person>();
   /** `ground`: what stands in a room where that changes, and where one sits there (homes.ts). Undefined: a room like any other. */
-  constructor(private ground: (room: string) => { solids: readonly Box[]; sits(seat: number, p: Point): boolean } | undefined = () => undefined) {}
+  constructor(private ground: (room: string) => (Ground & { sits(seat: number, p: Point): boolean }) | undefined = () => undefined) {}
 
   get all(): Iterable<Person> { return this.#people.values(); }
   get connections() { return [...this.#conns.keys()]; }
@@ -155,7 +155,7 @@ export class Presence {
   /** `seat`: his, if he stands by it and nobody else has it. Somebody whose line is lost keeps theirs, as they keep their place. */
   move(p: Person, to: Point, facing: Dir, moving: boolean, seat?: number): Refusal | undefined {
     const ground = this.ground(p.room);
-    if (!standable(p.room, to, ground?.solids)) return 'out-of-bounds';
+    if (!standable(p.room, to, ground)) return 'out-of-bounds';
     const far = Math.hypot(to.x - p.x, to.y - p.y);
     if (far > p.allowance) return 'too-fast';
     p.allowance -= far;

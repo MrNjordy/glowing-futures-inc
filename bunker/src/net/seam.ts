@@ -1,7 +1,8 @@
 import type { BunkerScene } from '../BunkerScene';
 import type { Door } from '../doors';
-import type { Dir } from '../dweller';
+import type { Dir, Dweller } from '../dweller';
 import type { Employee } from '../employee';
+import type { Kind } from '../fishing/numbers';
 import type { RoomId } from '../rooms';
 import type { Rod } from '../../../world/protocol';
 import type { Angler } from './angler';
@@ -23,6 +24,8 @@ export interface Crew {
   near(door: Door): boolean;
   /** Whoever else is fishing in this room: where they stand, on which seat (by its number in the room), and what their rod is doing. */
   anglers?(): Iterable<{ id: string; at: Point; seat?: number; rod: Rod }>;
+  /** Whoever has that number, as they are drawn in this room, he too. */
+  figureOf?(scene: BunkerScene, id: string): Dweller | undefined;
   update(scene: BunkerScene, dt: number, me: Point, doors: Door[]): void;
 }
 
@@ -64,6 +67,8 @@ export interface Shared {
   openSurface(open: boolean): void;
   /** This player's fishing: what a cast brings is the server's to say (src/fishing/railing.ts). */
   readonly fish: Angler;
+  /** Something for the foot of his card: what the Company Store pays for the one he has just landed (src/store). */
+  offer(kind: Kind, cm: number): HTMLElement | undefined;
   /** The Residential Wing, whoever's room he is in, and what is his own (src/homes). */
   readonly homes: Household;
   /** Where everybody in this room stands, he too, as the world has it. */

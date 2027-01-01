@@ -21,6 +21,8 @@ export type Seat = {
   n?: number;
   /** They lie down instead: only their head shows, on the pillow. Where their neck is, in world px, and how far round it is turned. */
   lie?: { x: number; y: number; angle: number };
+  /** How far whoever sits there leans now, radians, to the right on the screen: the armchair goes back with them. */
+  lean?: number;
 };
 
 /** The Lobby's waiting bench on the front edge, facing the cap door. */

@@ -22,7 +22,8 @@ const sits = async (p, n) => { await until(async () => { const m = await mine(p)
 describe('sitting', { concurrency: 2, skip: !SITE && 'set WORLD_SITE to the shared build' }, () => {
   about('every seat of every room is what the world thinks it is, and everybody can have each of them, seen by the other', async (c) => {
     const [a, b] = await Promise.all([c.open('alice'), c.open('bob')]); await Promise.all([inside(a), inside(b)]); const moved = [];
-    for (const id of Object.keys(SEATS)) {
+    // (What is for sale in the Company Store is looked at first: shop-pages.test.mjs sits there.)
+    for (const id of Object.keys(SEATS).filter((id) => id !== 'store')) {
       await Promise.all([to(a, id), to(b, id)]);
       const real = await a.evaluate(() => { const s = window.__bunker, r = (v) => Math.round(v * 1000) / 1000, sits = s.interact.list.filter((e) => e.prompt() === 'E · Sit down'); return s.seats.map((q) => { const e = sits.find((e) => { const was = s.seat; s.seat = q; const his = e.prompt() === 'E · Stand up'; s.seat = was; return his; }), { x, y } = e.spot(); return [r(x), r(y)]; }); });
       if (JSON.stringify(real) !== JSON.stringify(SEATS[id])) { moved.push(`${id}: ${JSON.stringify(real)}`); continue; }

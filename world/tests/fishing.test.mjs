@@ -49,7 +49,7 @@ test('a whole cast: how it plays, then what it is, then that it is his; nothing 
   assert.equal(say(h, a, 'strike', 1).why, 'too-fast'); assert.equal(say(h, a, 'land', 1).why, 'elsewhere'); assert.equal(say(h, a, 'strike', 2).why, 'elsewhere'); h.run(line.wait * 1000);
   const on = say(h, a, 'strike', 1); assert.equal(on.type, 'fish.on'); assert.ok(KINDS.includes(on.kind)); assert.deepEqual(say(h, a, 'strike', 1), on); h.pass(); assert.deepEqual(shown(b, a.self), { is: 'reel' });
   assert.ok(!JSON.stringify(b.heard.slice(from)).includes(on.kind), 'nobody else is told what is on his line'); assert.equal(say(h, a, 'land', 1).why, 'too-fast'); h.run(soonest(line) * 1000);
-  const card = say(h, a, 'land', 1); assert.deepEqual({ ...card, visit: 0 }, { type: 'fish.card', visit: 0, cast: 1, kind: on.kind, cm: on.cm, n: 1, best: Math.round(on.cm * 10), put: 'kept' }); assert.deepEqual(say(h, a, 'land', 1), card, 'counted once'); assert.deepEqual(book(h, a), { type: 'fish.book', visit: a.visit, kept: true, all: { [on.kind]: [1, card.best] } });
+  const card = say(h, a, 'land', 1); assert.deepEqual({ ...card, visit: 0 }, { type: 'fish.card', visit: 0, cast: 1, kind: on.kind, cm: on.cm, n: 1, best: Math.round(on.cm * 10), put: 'kept', id: 7 }); assert.deepEqual(say(h, a, 'land', 1), card, 'counted once'); assert.deepEqual(book(h, a), { type: 'fish.book', visit: a.visit, kept: true, all: { [on.kind]: [1, card.best] } });
   h.pass(); assert.deepEqual(shown(b, a.self), { is: 'shown', kind: on.kind, cm: on.cm }); for (const t of [a, b]) t.matches(); assert.deepEqual(book(h, b).all, {}, 'his alone');
   assert.equal(say(h, a, 'cast', 1).why, 'repeated'); say(h, a, 'cast', 2); h.pass(); assert.deepEqual(shown(b, a.self), { is: 'out' });
 });

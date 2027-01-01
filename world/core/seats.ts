@@ -15,6 +15,7 @@ export const SEATS: Partial<Record<BuiltId, readonly (readonly [x: number, y: nu
   rail: [[2.45, 1], [2.45, 1]],
   hydroponics: [[4.5, 7], [4.5, 7]],
   reactor: [[1.5, 9.9], [1.5, 9.9], [3.55, 8.9], [8.15, 4.6]],
+  store: [[7.8, 4.02], [6.16, 3.1]], // (the armchair is there on some days only)
 };
 
 const REACH = 0.8 + 0.05; // tiles: as the game has it, and a rounding

@@ -25,7 +25,7 @@ import { walkKey } from './dorisView';
 import { Elevator, cutLift } from './elevator';
 import { WaitingCorner } from './waiting';
 import type { BunkerScene } from './BunkerScene';
-import type { RoomContent, RoomLook } from './rooms';
+import { type RoomContent, type RoomLook, doorsOf } from './rooms';
 
 // The Lobby, the main hall and the room the game opens in: a wide 20×12 rectangle round
 // the giant cap door to the surface in the middle of the long back wall. Its own look:
@@ -469,21 +469,26 @@ function* paintFloor(scene: Phaser.Scene, W: number, H: number): Generator<void,
   const y0 = SIDE.gy - SIDE.half, y1 = SIDE.gy + SIDE.half;
   ctx.fillStyle = '#5b625e'; ctx.fillRect(0, y0 * U, 0.42 * U, (y1 - y0) * U);
   hazard(ctx, 0.24, y0, 0.42, y1, false);
-  hazard(ctx, W - 0.3, y0, W, y1, false);
-  ctx.globalAlpha = 0.78;
-  for (const cx of [W - 1.3, W - 0.8]) {
-    ctx.fillStyle = C.gold; ctx.beginPath();
-    ctx.moveTo((cx - 0.2) * U, (SIDE.gy - 0.55) * U); ctx.lineTo(cx * U, (SIDE.gy - 0.55) * U); ctx.lineTo((cx + 0.3) * U, SIDE.gy * U);
-    ctx.lineTo(cx * U, (SIDE.gy + 0.55) * U); ctx.lineTo((cx - 0.2) * U, (SIDE.gy + 0.55) * U); ctx.lineTo((cx + 0.1) * U, SIDE.gy * U); ctx.closePath(); ctx.fill();
-  }
-  ctx.save(); ctx.translate((W - 1.95) * U, SIDE.gy * U); ctx.rotate(-Math.PI / 2);
-  text(ctx, doorSign('lobby', 'east'), 0, 0, 22, C.gold);
-  ctx.restore();
-  ctx.globalAlpha = 1;
-  // The paint's been walked on: knock a little out of the chevrons and stencil.
-  ctx.globalCompositeOperation = 'destination-out';
-  for (let n = 0; n < 220; n++) { ctx.fillStyle = `rgba(0,0,0,${0.15 + rand() * 0.4})`; ctx.fillRect((W - 2.3 + rand() * 2.0) * U, (SIDE.gy - 1.1 + rand() * 2.2) * U, 2 + rand() * 4, 2 + rand() * 3); }
-  ctx.globalCompositeOperation = 'source-over';
+  const exit = (gy: number, y0: number, y1: number, words: string) => {
+    hazard(ctx, W - 0.3, y0, W, y1, false);
+    ctx.globalAlpha = 0.78;
+    for (const cx of [W - 1.3, W - 0.8]) {
+      ctx.fillStyle = C.gold; ctx.beginPath();
+      ctx.moveTo((cx - 0.2) * U, (gy - 0.55) * U); ctx.lineTo(cx * U, (gy - 0.55) * U); ctx.lineTo((cx + 0.3) * U, gy * U);
+      ctx.lineTo(cx * U, (gy + 0.55) * U); ctx.lineTo((cx - 0.2) * U, (gy + 0.55) * U); ctx.lineTo((cx + 0.1) * U, gy * U); ctx.closePath(); ctx.fill();
+    }
+    ctx.save(); ctx.translate((W - 1.95) * U, gy * U); ctx.rotate(-Math.PI / 2);
+    text(ctx, words, 0, 0, 22, C.gold);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    // The paint's been walked on: knock a little out of the chevrons and stencil.
+    ctx.globalCompositeOperation = 'destination-out';
+    for (let n = 0; n < 220; n++) { ctx.fillStyle = `rgba(0,0,0,${0.15 + rand() * 0.4})`; ctx.fillRect((W - 2.3 + rand() * 2.0) * U, (gy - 1.1 + rand() * 2.2) * U, 2 + rand() * 4, 2 + rand() * 3); }
+    ctx.globalCompositeOperation = 'source-over';
+  };
+  exit(SIDE.gy, y0, y1, doorSign('lobby', 'east'));
+  // (The shared bunker has another one on that side: src/homes/plan.ts.)
+  for (const d of doorsOf('lobby').filter((q) => q.side === 'east').slice(1)) exit(d.at, d.at - d.half, d.at + d.half, d.sign ?? '');
   // ...and the floor shows through where it's gone.
   yield;
   put(scene, 'lobbyFloor', c);

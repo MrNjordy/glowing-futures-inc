@@ -137,7 +137,7 @@ export class Session {
   constructor(private o: Options) {
     this.fish = new Angler({ now: o.now, utc: () => this.#utc.is + o.now() - this.#utc.at,
       send: (m) => { if (!this.#open) return undefined; this.#post({ ...m, seq: ++this.#seq, visit: this.#visit } as FromBrowser); return this.#seq; } });
-    this.homes = new Household({ now: o.now,
+    this.homes = new Household({ now: o.now, act: () => o.act?.() ?? crypto.randomUUID(),
       send: (m) => { if (!this.#open) return undefined; this.#post({ ...m, seq: ++this.#seq, ...(ofVisit(m) && { visit: this.#visit }) } as FromBrowser); return this.#seq; } });
     this.doris = new Talk({ now: o.now, act: () => o.act?.(), changed: () => o.doris?.changed?.(), said: (line) => o.doris?.said?.(line),
       send: (m) => {
@@ -247,7 +247,7 @@ export class Session {
     if (this.#ask?.seq !== undefined) { this.#ask.seq = undefined; this.#ask.until = this.o.now() + GRACE; }
   }
   #drop(why: string) { const ask = this.#ask; this.#ask = undefined; ask?.no(new Error(why)); }
-  #stop(p: Phase) { this.doris.stop(); this.#fresh = false; this.#hangUp(); this.#drop('lost'); this.#challenge = this.#click = undefined; this.#be(p); }
+  #stop(p: Phase) { this.doris.stop(); this.#fresh = false; this.#hangUp(); this.homes.drop(); this.#drop('lost'); this.#challenge = this.#click = undefined; this.#be(p); }
   #lose(after?: number) {
     // A click that reached nobody is tried once more, and not kept for later than that.
     const click = this.#click;
@@ -295,6 +295,7 @@ export class Session {
       case 'talk.place': case 'talk.offer': case 'talk.grant': case 'talk.reply': case 'talk.stalled': case 'talk.resumed': case 'talk.closed':
         if (m.visit === this.#visit) this.doris.hear(m); return;
       case 'fish.line': case 'fish.on': case 'fish.card': case 'fish.book': if (m.visit === this.#visit) this.fish.hear(m); return;
+      case 'bottle': if (m.visit === this.#visit && m.room === this.room) for (const f of this.homes.pours) f(m.id, m.from); return;
       case 'swim': if (m.visit === this.#visit) this.fish.passing(); return;
       case 'home': case 'wing': case 'things': case 'homes': if (m.visit === this.#visit) this.homes.hear(m); return;
       case 'welcome': this.#utc = { at: this.o.now(), is: m.clock.utc }; this.homes.hear(m); return;

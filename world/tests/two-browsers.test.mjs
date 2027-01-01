@@ -34,12 +34,12 @@ describe('two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the sh
     await walk(a, 13, 8); await until(async () => { const { at } = await state(a); return Math.hypot(at.x - 13, at.y - 8) < 0.15; }, 'there'); await sleep(900); const [s, t] = [await sound(a, 'lobby'), await state(b)]; assert.deepEqual([s.others.length, t.others.length], [1, 1]); near(t.others[0], s.at); clean(a, b);
   });
 
-  // The 18 ways through: the row from the Lobby to the Vault and back, the Residential Wing, and the Mine's ring each way round.
-  const TOURS = [[['west', 'pension', 'vault', 'pension', 'west', 'lobby', 'wing-1', 'lobby'], ['=MINE SHAFT', 'rail', 'hydroponics', 'cooling', 'reactor', 'mine']], [['=MINE SHAFT', 'reactor', 'cooling', 'hydroponics', 'rail', 'mine']]];
+  // The 22 ways through: the row from the Lobby to the Vault and back, the Residential Wing and the Company Store each way round, and the Mine's ring each way round.
+  const TOURS = [[['west', 'pension', 'vault', 'pension', 'west', 'lobby', 'wing-1', 'store', 'lobby', 'store', 'wing-1', 'lobby'], ['=MINE SHAFT', 'rail', 'hydroponics', 'cooling', 'reactor', 'mine']], [['=MINE SHAFT', 'reactor', 'cooling', 'hydroponics', 'rail', 'mine']]];
   for (const [name, size, line] of [['desktop', DESK, {}], ['phone, 100 ms each way and jitter', PHONE, { delay: 100, jitter: 60 }]]) for (const [i, tours] of TOURS.entries()) about(`every doorway: ${name}, part ${i + 1}`, async (c) => {
     const [a, b] = await Promise.all([c.open('alice', { size, line }), c.open('bob', { size, line })]); await Promise.all([inside(a), inside(b)]); await Promise.all([watch(a), watch(b)]);
     const tour = async (p, rooms) => { let n = 0; for (const to of rooms) { if (to[0] === '=') { await map(p, to.slice(1)); await inside(p, undefined, 15_000); await sleep(600); continue; } await through(p, to); await sleep(line.delay ? 700 : 350); await until(async () => { const s = await state(p); return Math.hypot(s.at.x - s.pose.x, s.at.y - s.pose.y) < 0.02; }, 'stopped'); await sound(p, to); n++; } return n; };
-    const ways = await a.evaluate(async () => window.__bunker.doors.map((d) => d.link.to)); assert.deepEqual(ways, ['west', 'wing-1']);
+    const ways = await a.evaluate(async () => window.__bunker.doors.map((d) => d.link.to)); assert.deepEqual(ways, ['west', 'wing-1', 'store']);
     const n = await Promise.all(tours.map((t, i) => tour([a, b][i], t))); assert.deepEqual(n, tours.map((t) => t.filter((r) => r[0] !== '=').length));
     assert.deepEqual([await fixes(a), await fixes(b)], [0, 0], JSON.stringify([await a.evaluate(() => [window.__fixes, window.__line]), await b.evaluate(() => [window.__fixes, window.__line]), c.log.slice(3)])); clean(a, b);
   });

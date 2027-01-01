@@ -111,7 +111,7 @@ what that room sees now, `frame(room)` the same with whether Doris is in her sea
 - **A door names the step that led to it** (`after`): if that step was refused, so is the door.
 - **A look** keeps only the creator's own traits, each within its choices.
 - **Storage it can't trust is refused**, never repaired or overwritten.
-- **An older world is brought up to date the first time it is opened.** Schema 1 had no notes, schema 2 no catches, schema 3 no rooms and no things. All of it is checked, a copy is set
+- **An older world is brought up to date the first time it is opened.** Schema 1 had no notes, schema 2 no catches, schema 3 no rooms and no things, schema 4 no bunker accounts, no larger rooms and nothing on the walls. All of it is checked, a copy is set
   aside (`<file>.schema-1.revision-<n>`), and only then the schema number changes: nobody's row does. Older code refuses it from then on.
   The copy has everyone in it, so erasing somebody goes through it as well.
 - **Erased is erased, also from an older copy put back.** `erase` takes out a person's row (notes, bond, visits), receipts and name on
@@ -442,7 +442,23 @@ is where all that is, `pieces.ts` every piece of furniture there is and the sums
 - "Forget me" takes the room and everything in it. Whoever is in there finds themselves before its door, and the next new employee gets its number.
 - The page: `bunker/src/homes/` (the wing, the room, `stands.ts` one piece that stands there, `arrange.ts` moving them, `inventory.ts`) and `bunker/src/net/household.ts`, its line to the server.
 
-**A new piece of furniture** is one entry in `PIECES` (`pieces.ts`) and its picture in `ART` (`art.ts`), from all four sides.
+- **On the walls** (`wall` in `PIECES`) things hang along the two at the back, all at one height, half a tile at a time, clear of the door, the pipes and the vent (`HANG` in `plan.ts`). They stand in nobody's way.
+- **Some pieces show something** (`looks`): which poster, or the meadow or the real view. The owner says which (`home.look`). Anybody there may take a bottle from a cooler (`home.bottle`): everybody sees it, nothing is kept.
+- **The Standard Residence** is the same room, 8 by 6 instead of 6 by 5: door and back corner stay, so every piece keeps its place.
+
+**A new piece of furniture** is one entry in `PIECES` (`pieces.ts`) and its picture in `ART` (`art.ts` and `goods.ts`), from all four sides, or from both walls.
+
+### The Company Store
+
+Between the Lobby and the Residential Wing, here only: a room to walk through (`store`), with its goods standing in it. `bunker/src/store/` is the page's side, `core/homes.ts` and `#buy` in `core/world.ts` the server's.
+
+- **Every price is in `bunker/src/store/prices.ts`,** what the counter pays, what the store asks and which two pieces are there on which day. The page shows them and the server goes by them. A day begins at midnight UTC.
+- **A bunker account** is one number in the employee's row (`caps` in `home`, since schema 5). It goes up by selling and down by buying. Nothing goes in or out any other way, and it has nothing to do with the CAPS in anybody's wallet.
+- **Selling** (`things.sell`): which fish or pieces, and what the page said they come to. All of them or none. A piece from the store goes back for part of its price (`BACK`), only out of the inventory; what everybody starts with, and the larger room, never. If the sum isn't the same here, nothing is sold. The handbook stays as it is.
+- **Buying** (`buy`): only in the store, only what is there that day, only at the price that was shown, and never below zero.
+- **Exactly once:** a sale names each fish or piece, so it can't be done twice; a purchase carries a word of its own (`act`), and its receipt is stored with it, as for the bell and what is said to Doris. After a dropped line the page asks again, and `repeated` means it was done the first time. Stored before anybody is told.
+- Whoever moves to the larger room: everything comes along, and guests find themselves before the door.
+- Everybody may try the stool and the armchair, visitors too. Seats, spots and furniture of the room are in `core/`, like every other room's.
 
 ### Who is where, on the map
 
@@ -485,6 +501,10 @@ that nothing of the fishing is on another button, the website's Service Desk inc
 
 `homes.test.mjs` is rooms and things without a browser: where a piece may stand, two that change places, what is stored, every fish in one place, an older world, "Forget me". `homes-pages.test.mjs` is the same
 in real pages: the wing and the directory, arranging with a mouse and with a thumb while a guest looks on, sitting and lying down, the inventory, a line that goes halfway.
+
+`shop.test.mjs` is bunker accounts, selling and buying without a browser: exactly once with two tabs, a dropped line and a restart, never below zero, an older world, "Forget me". `store.test.mjs` is the room and the days.
+`store-pages.test.mjs` walks through the store on a computer, on a phone and on a phone on its side, finds it on the map, buys, sells and moves into the larger room with everything in sight, and looks at the store's windows on ten other screens. `shop-pages.test.mjs` buys, tries, sells fish and furniture at the counter and from the inventory, and a fish from the card of a catch, hangs things on the walls
+with a mouse and with a thumb, moves to the larger room, and uses every new piece while a guest looks on.
 
 `held-up.test.mjs` is stalls, hanging tickets, a host that never answers and pages that stand still. `crowd.test.mjs` is 16 people with extra tabs, all coming back at once.
 `surface.test.mjs` is the door to the surface, `apart.test.mjs` stepping aside, and `faults-pages.test.mjs` all of these in real pages.

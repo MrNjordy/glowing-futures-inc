@@ -30,6 +30,8 @@ import { answers, firstOf } from './ticket';
 import { Timeline } from './timeline';
 import { setupInventory } from '../homes/inventory';
 import { openWing } from '../homes/rooms';
+import { seeTextures } from '../homes/stands';
+import { offer } from '../store/sell';
 
 // The shared bunker's page: like src/main.ts, but the world on the server says who is where.
 // Only `vite build -c vite.world.config.ts` starts from here, for trying it on this machine.
@@ -360,12 +362,13 @@ async function together(tab: Kept, save: () => void) {
     get surface() { return session.room === 'lobby' ? session.surface : undefined; },
     openSurface: (open) => session.openSurface(open),
     doris: session.doris,
-    fish: session.fish,
+    fish: session.fish, offer,
     homes: session.homes,
     people: () => standing(session.actors.values()),
     chat: (over) => session.doris.chat(over),
     crew: () => new SharedCrew(session, timeline, wardrobe, air, desk, sheet),
     opened: (scene) => {
+      seeTextures(scene.textures);
       // His own uniform stays for good: no room has to wait for it over a line that has just dropped.
       retain({ textures: scene.textures, events: { once() {} } } as unknown as Phaser.Scene, bodyKey(me), () => {});
     },

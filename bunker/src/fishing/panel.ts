@@ -73,9 +73,9 @@ export class Panel {
     if (this.noteT > 0 && (this.noteT -= dt) <= 0) this.card.hidden = true;
   }
 
-  /** The machine's card for a catch. It stays until the next cast. */
-  inspected({ kind, cm, back }: { kind: Kind; cm: number; back?: boolean }) {
-    this.put('fish-card', ...cardFor(kind, cm), ...(back ? [el('p', 'size', 'Your inventory is full, so it went back in the water.')] : []));
+  /** The machine's card for a catch. It stays until the next cast. `more`: something else at its foot. */
+  inspected({ kind, cm, back, more }: { kind: Kind; cm: number; back?: boolean; more?: HTMLElement }) {
+    this.put('fish-card', ...cardFor(kind, cm), ...(back ? [el('p', 'size', 'Your inventory is full, so it went back in the water.')] : []), ...(more ? [more] : []));
     this.noteT = 0;
   }
   /** Its card about somebody who isn't a catch. */

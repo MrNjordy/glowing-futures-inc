@@ -70,7 +70,7 @@ export function paintDoorFrame(ctx: CanvasRenderingContext2D, room: RoomSpec, fl
 
 // ---------- the doors ----------
 
-const SLIDES = new Set<DoorLook>(['steel', 'timber', 'lead']);
+const SLIDES = new Set<DoorLook>(['steel', 'timber', 'lead', 'shop']);
 type Leaf = { face: HTMLCanvasElement; edge: string; thick: number; swings: boolean; near: number; time: number };
 
 /** A door's art, flat: `w` × `h` px. */
@@ -144,6 +144,17 @@ function paintLeaf(look: DoorLook, w: number, h: number): Leaf {
     for (let x = -24; x < w; x += 18) poly(ctx, [[x, h * 0.42 + 22], [x + 9, h * 0.42 + 22], [x + 25, h * 0.42], [x + 16, h * 0.42]], C.gold); ctx.restore();
     ctx.strokeStyle = C.glow; ctx.lineWidth = 2; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.ellipse(w / 2, h * 0.21, 15, 5.5, (k * Math.PI) / 3, 0, Math.PI * 2); ctx.stroke(); }
     return { face: c, edge: '#4a554e', thick: 0.26, swings: false, near: 2.6, time: 0.5 };
+  }
+  if (look === 'shop') {
+    // Half of the pair (the Company Store's): red enamel round a tall pane with the lights on behind it, a brass push bar.
+    ctx.fillStyle = '#a63a26'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = 'rgba(255,220,180,0.25)'; ctx.fillRect(0, 0, w, 2); ctx.fillRect(0, 0, 2, h);
+    ctx.fillStyle = '#5a1c12'; ctx.fillRect(7, 9, w - 14, h - 46);
+    const g = ctx.createLinearGradient(0, 11, w, h - 40); g.addColorStop(0, '#fff3cd'); g.addColorStop(0.55, '#f6d998'); g.addColorStop(1, '#e3b566');
+    ctx.fillStyle = g; ctx.fillRect(9, 11, w - 18, h - 50);
+    poly(ctx, [[w * 0.3, 11], [w * 0.52, 11], [w * 0.3, h - 39], [w * 0.14, h - 39]], 'rgba(255,255,255,0.3)');
+    ctx.fillStyle = '#7a531a'; ctx.fillRect(9, h * 0.52 + 2, w - 18, 6); ctx.fillStyle = '#e8c870'; ctx.fillRect(9, h * 0.52, w - 18, 5);
+    ctx.fillStyle = '#b8892e'; ctx.fillRect(5, h - 24, w - 10, 18); ctx.fillStyle = 'rgba(255,240,190,0.5)'; ctx.fillRect(5, h - 24, w - 10, 2);
+    return { face: c, edge: '#7a2a1a', thick: 0.1, swings: false, near: 3.2, time: 0.45 };
   }
   if (look === 'hatch') {
     ctx.fillStyle = '#7d9096'; ctx.fillRect(0, 0, w, h);

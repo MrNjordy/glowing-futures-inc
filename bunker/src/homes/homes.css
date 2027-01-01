@@ -95,7 +95,7 @@
 #things-view .card[aria-pressed="true"] { border-color: #ef7a28; box-shadow: 0 0 0 2px #ea6b18, 0 0 7px #ff9819a6, inset 0 0 0 2px #fff8e6, inset 0 0 10px #e58828a1; } #things-view .card > .icon { position: absolute; right: -7px; top: -7px; width: 15px; padding: 5px; border-radius: 50%; color: #fff6dc; background: #e0611a; border: 2px solid #ffe2b0; }
 #things-view .plate { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 12px; margin: 14px 0 0; padding: 6px 14px; color: var(--ink); background: linear-gradient(#f9efd9, #ead8b2); border: 3px solid #a87b34; border-radius: 9px; box-shadow: inset 0 0 0 2px #fff8e6, 0 0 0 2px #3f2a0c; } #things-view .plate[hidden] { display: none; }
 #things-view .plate canvas { width: 100%; height: 104px; object-fit: contain; } #things-view .plate .words { padding-left: 14px; border-left: 2px solid #c4a469; text-align: center; } #things-view .plate h3 { margin: 0; font: 400 25px/1.02 'Bebas Neue', Impact, sans-serif; letter-spacing: .8px; text-wrap: balance; } #things-view .plate .cm { margin-top: 7px; font-size: 24px; color: #8a3d12; }
-#things-view .acts { display: grid; gap: 10px; margin: 14px 0 0; padding: 0 3px; } #things-view .acts:empty { display: none; } #things-view .icon.tank { width: 40px; } #things-view .hm-plain.sure { color: #ffe2cf; background: #7c1f12; border-color: #ff9d7a; } #things-view .hm-plain:disabled { opacity: .5; } #things-view .hm-go { padding: 6px 10px; } #things-view .hm-go .words { white-space: nowrap; font-size: clamp(20px, 6.8vw, 26px); }
+#things-view .acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 14px 0 0; padding: 0 3px; } #things-view .acts:empty { display: none; } #things-view .icon.tank { width: 40px; } #things-view .hm-plain.sure { color: #ffe2cf; background: #7c1f12; border-color: #ff9d7a; } #things-view .hm-plain:disabled { opacity: .5; } #things-view .hm-go { padding: 6px 10px; } #things-view .hm-go .words { white-space: nowrap; font-size: clamp(20px, 6.8vw, 26px); }
 #things-view .inside { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 7px 8px 7px 12px; background: #0a2523; border: 1px solid #7d6b45; border-radius: 8px; } #things-view .inside[hidden] { display: none; } #things-view .inside .words { flex: 1; min-width: 0; } #things-view .inside small { display: block; margin-top: 2px; font: 14px/1.2 'Pixelify Sans', monospace; letter-spacing: 0; color: #cfd9c4; }
 #map-view .people .show.mine { color: #fff0d2; background: #d25518; border-color: #173a34; } #map-view .people .show.mine:disabled { opacity: .45; cursor: default; box-shadow: none; }
 .hm .door[hidden], .hm .note[hidden] { display: none; }
@@ -181,3 +181,101 @@
 }
 /* The longest name of a room, on one line beside the gauge. */
 .small #hud .room { letter-spacing: .4px; white-space: nowrap; font-size: min(12px, 3.1vw); }
+
+/* What is in his bunker account, at the top of a window; and what that is, at its foot. */
+.hm-purse { flex: none; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px 0 6px; box-sizing: border-box; color: var(--paper); background: #0a2523; border: 1px solid #b8935a; border-radius: 17px; box-shadow: inset 0 2px 4px #0008; font-size: 21px; } .hm-purse[hidden] { display: none; }
+.hm-purse .icon { width: 22px; } .hm-purse span:last-child { padding-top: 3px; } .hm-purse:not([hidden]) + h2 { margin-left: 0; }
+.small .hm-purse { font-size: 19px; height: 32px; padding-right: 9px; } .small .hm-purse:not([hidden]) + h2 > .icon, .small .hm-purse:not([hidden]) + h2::before, .small .hm-purse:not([hidden]) + h2::after { display: none; } .small .hm-purse:not([hidden]) + h2 { font-size: clamp(21px, 7.2vw, 30px); }
+.hm .wages { margin: 12px 4px 0; padding-top: 10px; border-top: 1px solid #7d6b4588; font: 13px/1.4 'Pixelify Sans', monospace; letter-spacing: 0; color: #a9b8a0; text-align: center; text-wrap: balance; } .hm .wages[hidden] { display: none; }
+.hm .hm-plain.sure, .fish-sell .hm-plain.sure { color: #ffe2cf; background: #7c1f12; border-color: #ff9d7a; } .hm .hm-go.sure { background: linear-gradient(#d8452f, #a52a18 14%, #8c1f10 88%, #6a1408); border-color: #ff9d7a; }
+.hm .hm-plain:disabled { opacity: .55; cursor: default; }
+
+/* Several at once. */
+#things-view .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 8px; } #things-view .pair .hm-plain { padding: 4px 3px; min-width: 0; } .small #things-view .pair .hm-plain { font-size: clamp(16px, 4.8vw, 18px); letter-spacing: .2px; }
+#things-view .card .tag { position: absolute; left: 4px; right: 4px; top: 4px; display: flex; gap: 3px; pointer-events: none; } #things-view .card .pay, #things-view .card .big { flex: none; padding: 3px 5px 1px; border-radius: 4px; font-size: 15px; line-height: 1; color: var(--paper); background: #1f5344; } #things-view .card .pay.rare { background: #a63a26; }
+#things-view .card.kept { filter: saturate(.35); opacity: .5; } #things-view .card .big { padding: 4px 4px 2px; font-size: 12px; color: #5a3408; background: #f0c860; } #things-view .card:has(.pay) canvas { margin-top: 13px; } #things-view .card.piece:has(.pay) canvas { margin-top: 5px; } .small #things-view .card .pay { padding: 3px 4px 1px; font-size: 14px; } .small #things-view .card .big { padding: 4px 3px 1px; font-size: 11px; }
+#things-view .acts .hm-go .words { white-space: normal; text-wrap: balance; font-size: clamp(19px, 6.2vw, 25px); line-height: 1; }
+
+/* Something in the Company Store. */
+#store-view .show { display: grid; grid-template-columns: 46% minmax(0, 1fr); align-items: center; gap: 16px; padding: 12px 16px; color: var(--ink); background: linear-gradient(#f9efd9, #ead8b2); border: 3px solid #a87b34; border-radius: 9px; box-shadow: inset 0 2px #fff9df, inset 0 -2px #b59561, 0 2px 3px #020d0b; } #store-view .show[hidden] { display: none; }
+#store-view .pic canvas { display: block; width: 100%; filter: drop-shadow(0 4px 2px #54370555); } #store-view h3 { margin: 0 0 8px; font: 400 28px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: 1px; } #store-view .show p { margin: 0; font: 15px/1.4 'Pixelify Sans', monospace; letter-spacing: 0; color: #4a3520; }
+#store-view .show .today { margin-top: 9px; padding: 5px 8px; color: #8a2a18; border: 1px solid #a63a2688; border-radius: 5px; font-size: 13px; }
+#store-view .acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 16px 3px 0; } #store-view .acts:empty { display: none; } #store-view .hm-plain { display: flex; align-items: center; justify-content: center; gap: 10px; } #store-view .hm-plain .icon { width: 20px; }
+#store-view .note.good { color: #c8ff7a; } #store-view .hm-purse:not([hidden]) + h2::before, #store-view .hm-purse:not([hidden]) + h2::after { display: none; } #store-view .hm-purse:not([hidden]) + h2 { font-size: 32px; } #store-view .hm-go .words { white-space: nowrap; font-size: clamp(20px, 7vw, 29px); }
+.small #store-view .show { grid-template-columns: 116px minmax(0, 1fr); gap: 12px; padding: 10px 12px; } .small #store-view h3 { font-size: 25px; }
+#store-view .show .kind { display: inline-block; margin: 0 0 7px; padding: 4px 8px 2px; color: #fbeecb; background: #a63a26; border-radius: 4px; font: 400 16px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: .8px; }
+.small #store-view .hm-purse:not([hidden]) + h2 { font-size: clamp(15px, 6vw, 27px); letter-spacing: .4px; } .small #store-view .hm-go { padding-left: 10px; padding-right: 10px; } .small #store-view .hm-go .words { font-size: clamp(16px, 5.6vw, 26px); }
+/* Enamel counter, sunburst printed behind each sample and brass-edged price tabs. */
+#store-view .pic {
+  min-width: 0;
+  background: radial-gradient(closest-side, #ffefb8aa 20%, #ffe3a122 73%, transparent 100%),
+    repeating-conic-gradient(from 5deg, #bb721319 0deg 9deg, transparent 9deg 18deg);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #b9803440, inset 0 0 0 5px #fff2cc66;
+}
+#store-view .show { background: linear-gradient(115deg, #ffe7ac, #fff7df 52%, #f2deb7); }
+#store-view .show .today { background: #fff3da; box-shadow: inset 0 1px 2px #99471630; }
+#store-view .hm-plain:not(:disabled):not(:active), #things-view .pair .hm-plain:not(.sure):not(:disabled):not(:active) {
+  background: linear-gradient(#276659, #19463d 20%, #0d302b);
+  box-shadow: inset 0 1px #9ac0a0, inset 0 -2px #041d19, 0 2px #020f0d;
+}
+.hm .hm-purse { background: linear-gradient(#061915, #16443c); box-shadow: inset 0 3px 5px #0009, 0 1px #ffe09e80; }
+.hm .wages { color: #ced6ba; }
+#things-view .card .pay, #things-view .card .big { box-shadow: inset 0 1px #ffffff52, 0 1px 2px #4e270a66; }
+#things-view .card:has(.pay)[aria-pressed="true"] { background: radial-gradient(ellipse, #fff9df, #ffda8f); }
+#things-view .card .pay.rare { background: linear-gradient(#b43820, #882316); }
+#things-view .hm-go.sure { box-shadow: inset 0 2px #ff9672, inset 0 -2px #711007, 0 0 0 2px #390b06, 0 4px #040f0c; }
+@media (orientation: portrait) and (min-height: 660px) {
+  .small #store-view .show { grid-template-columns: 44% minmax(0, 1fr); gap: 10px; }
+  .small #store-view h3 { font-size: clamp(21px, 6.1vw, 26px); overflow-wrap: anywhere; }
+}
+@media (max-width: 359px) {
+  .small #store-view .show { grid-template-columns: 36% minmax(0, 1fr); gap: 8px; padding: 9px; }
+  .small #store-view h3 { font-size: 21px; }
+}
+/* On its side, or in a low window: what it is on the left, what to do about it on the right. */
+@media (orientation: landscape) and (max-height: 540px) {
+  :root #store-view .hm-sheet { width: min(calc(100vw - 12px), 700px); } :root #store-view .hm-hdr { padding: 0 0 5px; } :root #store-view .hm-x { width: 38px; height: 38px; padding: 8px; }
+  :root #store-view .hm-in { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 16px; padding-top: 10px; } :root #store-view .hm-in:has(.show[hidden]) { display: block; }
+  :root #store-view .show { grid-row: 1 / 4; align-self: start; grid-template-columns: minmax(70px, 118px) minmax(0, 1fr); gap: 12px; padding: 10px 12px; } :root #store-view .show[hidden] { display: none; } :root #store-view h3 { font-size: 25px; }
+  :root #store-view .acts { margin: 2px 3px 0; gap: 9px; } :root #store-view .hm-go { padding-left: 8px; padding-right: 8px; } :root #store-view .hm-go { gap: 9px; } :root #store-view .hm-go .icon { width: 24px; } :root #store-view .hm-go .words { font-size: clamp(14px, 2.4vw, 20px); letter-spacing: .4px; padding-left: 9px; }
+  /* (Cards are low here: the length is beside the picture, and what is special under it.) */
+  .small #things-view .card .tag { bottom: 3px; top: 3px; flex-direction: column; justify-content: space-between; align-items: flex-start; } .small #things-view .card .big { align-self: flex-end; font-size: 10px; padding: 2px 3px 1px; } .small #things-view .card:has(.pay) canvas { margin-top: 10px; } .small #things-view .card.piece .cm { align-self: flex-end; padding-bottom: 1px; }
+  :root #store-view .hm-purse:not([hidden]) + h2 { font-size: 24px; } :root #store-view .wages { margin-top: 9px; padding-top: 8px; font-size: 12px; } :root #things-view .pair .hm-plain { font-size: 17px; letter-spacing: .2px; }
+}
+/* Furniture buyback: keep the picture full height and the price above the name.
+   Leave the upper right corner free for the selection tick. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .small #things-view .card.piece:has(.pay) {
+    display: grid; grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-rows: 1fr 1fr; gap: 0 3px;
+  }
+  .small #things-view .card.piece:has(.pay) canvas {
+    grid-area: 1 / 1 / 3 / 2; min-width: 0; height: 100%; margin: 0;
+  }
+  .small #things-view .card.piece .tag {
+    position: static; grid-area: 1 / 2; padding-right: 15px; justify-self: start;
+  }
+  .small #things-view .card.piece:has(.pay) .cm {
+    grid-area: 2 / 2; align-self: center; justify-self: start; padding: 0; font-size: 15px; letter-spacing: 0;
+  }
+}
+@media (orientation: landscape) and (max-width: 799px) and (max-height: 540px) {
+  .small #things-view .grid:has(.piece .pay) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (orientation: landscape) and (max-width: 639px) and (max-height: 540px) { :root #store-view .show { padding: 8px 10px; gap: 9px; } :root #store-view h3 { font-size: 21px; } :root #store-view .show p { font-size: 13px; } }
+
+@media (max-width: 389px) { #things-view .sort { gap: 6px; } #things-view .count { min-width: 50px; font-size: 20px; } #things-view .page { width: 42px; padding: 8px 10px; } #things-view select { padding: 4px 30px 0 10px; font-size: 20px; } #things-view .by::after { right: 9px; } }
+@media (max-width: 359px) {
+  .small #store-view .hm-hdr { gap: 7px; } .small #store-view .hm-purse:not([hidden]) + h2 { font-size: 17px; letter-spacing: 0; } .small #store-view .hm-purse { font-size: 17px; } }
+
+/* What hangs in a frame. */
+#frame-view .posters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 3px; }
+#frame-view .poster { position: relative; padding: 5px; background: linear-gradient(#e8b968, #a8702e 50%, #6e4218); border: 1px solid #3f2408; border-radius: 4px; cursor: pointer; } #frame-view .poster img { display: block; width: 100%; aspect-ratio: 1; }
+#frame-view .poster[aria-pressed="true"] { box-shadow: 0 0 0 3px #ea6b18, 0 0 9px #ff9819; } #frame-view .poster .icon { position: absolute; right: -4px; top: -4px; width: 17px; padding: 4px; color: #fff; background: #3f9d26; border: 2px solid #fff6dc; border-radius: 50%; }
+#frame-view .hm-plain { width: 100%; margin-top: 12px; }
+@media (min-width: 700px) { #frame-view .hm-sheet { width: min(94vw, 620px); } #frame-view .posters { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* On the card of a catch he has just landed. */
+.fish-sell { display: grid; gap: 5px; margin: 11px 14px 0; justify-items: center; } .fish-sell .hm-plain { pointer-events: auto; touch-action: manipulation; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; box-sizing: border-box; color: #f1e2c2; background: #1f5344; border-color: #b8935a; } .fish-sell .icon { width: 20px; } .fish-sell .icon svg { display: block; width: 100%; } .fish-sell .words { padding-top: 3px; } .fish-sell .hm-plain:disabled { opacity: .8; cursor: default; }
+.fish-sell small { font: 13px/1.3 'Pixelify Sans', monospace; color: #7c1f12; text-align: center; } .fish-sell small:empty { display: none; }

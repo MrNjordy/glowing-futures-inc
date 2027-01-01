@@ -21,6 +21,7 @@ export const ICON = {
   home: svg('<path d="M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8M10 20v-6h4v6"/>'),
   move: svg('<path d="M12 2.5v19M2.5 12h19M9 5.5l3-3 3 3M9 18.5l3 3 3-3M5.5 9l-3 3 3 3M18.5 9l3 3-3 3"/>'),
   swap: svg('<path d="M4 13a8.5 8.5 0 0 1 14-6.5M20 11a8.5 8.5 0 0 1-14 6.5"/><path fill="currentColor" stroke-width="1.4" d="M20.4 3v6.6h-6.6zM3.6 21v-6.6h6.6z"/>'),
+  cap: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${Array.from({ length: 36 }, (_, i) => { const a = (i / 36) * Math.PI * 2, r = i % 2 ? 9.8 : 11.4; return `${i ? 'L' : 'M'}${(12 + Math.cos(a) * r).toFixed(1)} ${(12 + Math.sin(a) * r).toFixed(1)}`; }).join('')}z" fill="#d9a441" stroke="#5a3a10"/><circle cx="12" cy="12" r="7.8" fill="#f0c868"/><g style="color:#5a3a10" transform="translate(12 12) scale(.62) translate(-12 -12)">${blade(0)}${blade(120)}${blade(240)}<circle cx="12" cy="12" r="2.4" fill="currentColor"/></g></svg>`,
   search: svg('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/>'),
 } as const;
 export function icon(name: keyof typeof ICON) { const i = el('span', 'icon'); i.innerHTML = ICON[name]; return i; }
