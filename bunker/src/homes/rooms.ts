@@ -1,3 +1,4 @@
+import { salvaged } from '../crafting/rooms';
 import { type RoomSpec, fill, frameOf, replan } from '../rooms';
 import { shared } from '../net/seam';
 import type { RoomId } from '../roomData';
@@ -30,4 +31,4 @@ const store: RoomSpec = {
   frame: frameOf(STORE.w, STORE.h, STORE.wallH, 130), build: (scene) => fill(new Store(), scene),
 };
 /** Before the game starts, and only in the shared bunker. */
-export const openWing = () => replan(SHARED_PLAN, { [wing(1)]: spec(wing(1))!, [STORE.id]: store }, spec);
+export const openWing = () => replan(SHARED_PLAN, { [wing(1)]: spec(wing(1))!, [STORE.id]: store, ...salvaged() }, spec);

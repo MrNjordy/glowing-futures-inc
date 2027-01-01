@@ -13,6 +13,8 @@ export const ICON = {
   sign: svg(`${blade(0)}${blade(120)}${blade(240)}<circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/>`),
   fish: '<svg viewBox="0 0 48 24" aria-hidden="true" fill="currentColor"><path d="M1 13C7 4 16 2 24 5l3-3 2 5c3 1 6 3 8 5l9-8c-1 6-1 11 1 16l-10-6c-5 5-10 7-15 7l-3 3-2-4C10 19 5 17 1 13zm8-3a1.6 1.6 0 1 0 .1 0z" fill-rule="evenodd"/></svg>',
   chair: svg('<path d="M7 3h9l1 9H7.6zM7 12.5h11l.6 3H7.6zM9 16l-2 6M17 16l2 6M10 19h7"/>'),
+  salvage: svg('<path d="M4 8.5 17 4l3 2.2v3L7 13.8l-3-2.2zM4 8.5l3 2.3 13-4.6M7 10.8v3M4 15l3 2.2L20 12.7v3L7 20.2 4 18z"/>'),
+  hammer: svg('<path d="M13.5 9.5 5 18.2a2 2 0 0 0 2.8 2.8l8.6-8.6"/><path fill="currentColor" d="M9.6 5.6c2.4-2.6 5-2.9 7.3-2l-1.2 2.5 4.6 4.6-2.6 2.6-5-5-1 .2z"/>'),
   bag: svg('<path d="M5 8h14l1.4 13H3.6zM8.5 8V6a3.5 3.5 0 0 1 7 0v2M4.6 13h14.8"/>'),
   prev: svg('<path stroke-width="3.4" d="M15 5l-7 7 7 7"/>'), next: svg('<path stroke-width="3.4" d="M9 5l7 7-7 7"/>'),
   tick: svg('<path stroke-width="4" d="M4.5 12.5l5 5 10-11"/>'),

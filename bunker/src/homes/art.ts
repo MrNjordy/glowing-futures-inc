@@ -3,12 +3,13 @@ import { rng } from '../draw';
 import { type Part, type Space, type Tones, Pen, build } from './model';
 import { down, rivet, rounded, trefoil } from './paint';
 import { type PieceId, type Turn, piece } from './pieces';
+import { PLATES, aquarium, cabinet, crate, locker, mushroom, sofa } from './crafted';
 import { armchair, cooler, frame, geiger, nephew, stool, window_ } from './goods';
 
 // What each piece of furniture looks like, from all four sides. One entry for each in the list of pieces.ts. `tall`: px above the floor.
 // A picture may have a few states (`Look`): a lamp that is lit, a bed with somebody in it. `over` is only the part of a piece that comes
 // in front of whoever sits on it, when they have their back to us. Others are what a window is painted with (pieces.ts, `looks`), or how
-// far an armchair leans. The pieces from the Company Store are in goods.ts.
+// far an armchair leans. The pieces from the Company Store are in goods.ts, those made at the workbench in crafted.ts.
 
 export type Look = string;
 /** `pic`: the poster in a frame. */
@@ -233,6 +234,8 @@ const tank: Art = {
       const r = rng(s.length + 11); // the gravel, seen through it
       for (let i = 0; i < W * 1.5; i++) { const y = H - 1 - r() * 9; ctx.fillStyle = ['#f4f7e6', '#d5e6cf', '#aecbb4'][Math.floor(r() * 3)]; ctx.beginPath(); ctx.ellipse(r() * W, y, 2.2, 1.7, 0, 0, 7); ctx.fill(); }
       for (let i = 0; i < 16; i++) { ctx.strokeStyle = `rgba(225,255,246,${0.3 + r() * 0.5})`; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.arc(W * (0.3 + 0.1 * r()) + (i % 2) * W * 0.3, 8 + r() * (H - 18), 0.7 + r() * 1.4, 0, 7); ctx.stroke(); }
+      // (Somebody small is down there, and wants it known.)
+      if (s === 'front' || s === 'back') torch(ctx, W * (s === 'front' ? 0.17 : 0.83), H - 6, s === 'front' ? 1 : -1);
       // The lip shades the water. Narrow reflections leave the fish clear.
       ctx.fillStyle = down(ctx, 0, 10, '#032429b3', '#03242900'); ctx.fillRect(0, 0, W, 10);
       ctx.fillStyle = '#c6fff3bf'; ctx.fillRect(0, 5, W, 1.4);
@@ -246,6 +249,14 @@ const tank: Art = {
   },
 };
 
+/** An arm out of the gravel, in green copper, and a torch held up: its elbow at (x, y), leaning that way. */
+function torch(ctx: Ctx, x: number, y: number, way: 1 | -1) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(way, 1); ctx.rotate(0.3); ctx.lineCap = 'round';
+  for (const [col, w] of [['#0d3b33', 5.4], ['#7fc4a8', 3.6], ['#d2f2de', 1]] as const) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(w === 1 ? -0.9 : 0, 2); ctx.lineTo(w === 1 ? -0.9 : 0, -10); ctx.stroke(); }
+  ctx.fillStyle = '#0d3b33'; ctx.fillRect(-2, -18, 4, 8); ctx.fillStyle = '#9fd8bd'; ctx.fillRect(-1.1, -18, 2.2, 7); for (const [r, col] of [[3.5, '#0d3b33'], [2.6, '#8fcfb2']] as const) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, -11.4, r, 0, 7); ctx.fill(); } ctx.fillStyle = '#0d3b33'; ctx.fillRect(-4, -20.4, 8, 3); ctx.fillStyle = '#b9e6cf'; ctx.fillRect(-3.2, -19.8, 6.4, 1.6);
+  ctx.shadowColor = '#ffd24a'; ctx.shadowBlur = 5; ctx.fillStyle = '#f0a41f'; ctx.beginPath(); ctx.moveTo(-3, -20.4); ctx.quadraticCurveTo(-4, -25, 0.4, -29); ctx.quadraticCurveTo(4, -24.6, 3, -20.4); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = '#fff0a8'; ctx.beginPath(); ctx.ellipse(0.1, -22.6, 1.3, 2.4, 0, 0, 7); ctx.fill(); ctx.restore();
+}
+
 /** The works, on its back: in front of whoever swims there. */
 function behind(pen: Pen) {
   pen.side([0.07, 0.03, 34, 0.93, 0.03, 97], 'back', (ctx, W, H) => {
@@ -256,7 +267,8 @@ function behind(pen: Pen) {
     });
 }
 
-const ALL = { bunk, lamp, chair, rug, shelf, tank, frame, stool, nephew, geiger, window: window_, cooler, armchair } satisfies Record<PieceId, Art>;
+const ALL = { bunk, lamp, chair, rug, shelf, tank, frame, stool, nephew, geiger, window: window_, cooler, armchair, crate, mushroom, locker, sofa, cabinet, aquarium } satisfies Record<PieceId, Art>;
 export const artOf = (what: PieceId): Art => ALL[what];
 /** A piece's picture, turned that way. The pen says where its corner is on it. */
-export function paint(what: PieceId, turn: Turn, look: Look = '', pic?: CanvasImageSource): Pen { const a = artOf(what), pen = new Pen(piece(what).size, a.tall, turn); a.draw(pen, look, pic); return pen; }
+/** `plate`: with the maker's plate on it. */
+export function paint(what: PieceId, turn: Turn, look: Look = '', pic?: CanvasImageSource, plate = false): Pen { const a = artOf(what), pen = new Pen(piece(what).size, a.tall, turn); if (plate) pen.brass = PLATES[what]; a.draw(pen, look, pic); pen.brass?.(pen); return pen; }

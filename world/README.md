@@ -111,7 +111,7 @@ what that room sees now, `frame(room)` the same with whether Doris is in her sea
 - **A door names the step that led to it** (`after`): if that step was refused, so is the door.
 - **A look** keeps only the creator's own traits, each within its choices.
 - **Storage it can't trust is refused**, never repaired or overwritten.
-- **An older world is brought up to date the first time it is opened.** Schema 1 had no notes, schema 2 no catches, schema 3 no rooms and no things, schema 4 no bunker accounts, no larger rooms and nothing on the walls. All of it is checked, a copy is set
+- **An older world is brought up to date the first time it is opened.** Schema 1 had no notes, schema 2 no catches, schema 3 no rooms and no things, schema 4 no bunker accounts, no larger rooms and nothing on the walls, schema 5 no materials, nothing made and nothing that opens. All of it is checked, a copy is set
   aside (`<file>.schema-1.revision-<n>`), and only then the schema number changes: nobody's row does. Older code refuses it from then on.
   The copy has everyone in it, so erasing somebody goes through it as well.
 - **Erased is erased, also from an older copy put back.** `erase` takes out a person's row (notes, bond, visits), receipts and name on
@@ -432,8 +432,8 @@ is where all that is, `pieces.ts` every piece of furniture there is and the sums
 
 - **Everything somebody owns is a list of things** (`core/homes.ts`, `home` in their row since schema 4): a number, what it is, and for a fish its length. Where it is, is written on the thing itself:
   standing in the room, in that tank, or neither, and then it is in the inventory. So nothing can be in two places. As long as nobody has touched anything, only the room's number is stored.
-- Only the owner moves things: `home.put` (with `and`: the two change places, both or neither), `home.away`, `home.fill` (a fish in a tank, or out of it), `things.free` ("Let it go"). Anybody in the room may
-  switch a lamp (`home.lamp`). Each says how things are to be, not what to change, so the same word twice does nothing twice. It is stored before anybody is told.
+- Only the owner moves things: `home.put` (with `and`: the two change places, both or neither), `home.away`, `home.fill` (a fish in a tank, or out of it; into a full one only with `out`, who makes room), `things.free` ("Let it go"). Anybody in the room may
+  switch a lamp (`home.lamp`) and open or shut what opens (`home.open`). Each says how things are to be, not what to change, so the same word twice does nothing twice. It is stored before anybody is told.
 - **Refused:** outside the room, on another piece (only a rug may be stood on), in the way of the door, where somebody is standing, or so that anybody in there couldn't get out. At most 40 pieces and 6 lit lamps
   a room and 100 fish (`MOST` in `pieces.ts`). Past that a fish goes back in the water, and the handbook counts it all the same. Whoever has more already keeps them all.
 - Everybody in the room sees what stands in it, live (`home` in the room's view). **Only the owner is told what is put away** (`things`).
@@ -453,12 +453,36 @@ is where all that is, `pieces.ts` every piece of furniture there is and the sums
 Between the Lobby and the Residential Wing, here only: a room to walk through (`store`), with its goods standing in it. `bunker/src/store/` is the page's side, `core/homes.ts` and `#buy` in `core/world.ts` the server's.
 
 - **Every price is in `bunker/src/store/prices.ts`,** what the counter pays, what the store asks and which two pieces are there on which day. The page shows them and the server goes by them. A day begins at midnight UTC.
-- **A bunker account** is one number in the employee's row (`caps` in `home`, since schema 5). It goes up by selling and down by buying. Nothing goes in or out any other way, and it has nothing to do with the CAPS in anybody's wallet.
+- **A bunker account** is one number in the employee's row (`caps` in `home`, since schema 5). It goes up by selling, and by a bed of mushrooms (below), and down by buying. Nothing goes in or out any other way, and it has nothing to do with the CAPS in anybody's wallet.
 - **Selling** (`things.sell`): which fish or pieces, and what the page said they come to. All of them or none. A piece from the store goes back for part of its price (`BACK`), only out of the inventory; what everybody starts with, and the larger room, never. If the sum isn't the same here, nothing is sold. The handbook stays as it is.
 - **Buying** (`buy`): only in the store, only what is there that day, only at the price that was shown, and never below zero.
 - **Exactly once:** a sale names each fish or piece, so it can't be done twice; a purchase carries a word of its own (`act`), and its receipt is stored with it, as for the bell and what is said to Doris. After a dropped line the page asks again, and `repeated` means it was done the first time. Stored before anybody is told.
 - Whoever moves to the larger room: everything comes along, and guests find themselves before the door.
 - Everybody may try the stool and the armchair, visitors too. Seats, spots and furniture of the room are in `core/`, like every other room's.
+
+### Finding and making things
+
+Here only, for whoever is signed in. `bunker/src/crafting/` is the page's side and holds the two files both go by: **`numbers.ts` has every number** (what lies there on which day, the recipes, the rhythm, what a bed pays),
+`places.ts` every place something can lie, and where the workbench and the bathtub stand. The Workshop, a small room off the Mine, is in `bunker/src/homes/plan.ts` and `crafting/workshop.ts`. The server's side is in `core/homes.ts` and `core/world.ts`.
+
+- **About six things a day,** in four rooms, for each employee their own. Nobody else is told of them (`salvage`, to that one connection). What lies there follows a fixed plan by how many days somebody has picked something up, and where
+  it lies follows from their room's number and the day (`findsOf`). So only what was picked up is stored, and a restart moves nothing. A day begins at midnight UTC, and what was left is replaced.
+- **Picking up** (`find`): its number and its day, beside it and in its room. The same one twice is `repeated`, one of yesterday's `changed`.
+- **Recipes:** two from the start, four found in a fixed order, one on every second day somebody plays. Each waits until it is found.
+- **The workbench** (`craft`), in the Workshop: each piece has a rhythm of its own (`RHYTHM`), the rarer the more blows and the less time for each. That is the page's alone (`rhythm.ts`) and decides nothing but when, and whether there was no mistake. The server takes the materials and adds the piece in one go, at the last blow, with a word of its own (`act`) and its receipt, as for a purchase. Too little is `short`, a full inventory `full`, and nothing is taken.
+- **The maker's plate** (`plate` on a piece): with a new one, if the page says there was no mistake (`clean`). It can't be had any other way: a piece that is there already never gets one, and each new one costs all its materials. It stays for good, and everybody in the room sees it, and the brass light around it (`shimmer` in `homes/stands.ts`, which is no lamp and counts as none). The server takes the page's word for it, so it is for the looks alone: it is worth nothing and decides nothing. Keep it so, or have the server judge the blows first.
+- **What is made** is furniture like any other, but the store neither sells nor buys it. Three pieces open, for everybody in the room. An open Drinks Cabinet is a light, and counts as one. What is put away is shut.
+- **A tank holds as many fish as `PIECES` says** (`holds`, one if it says nothing). Each fish knows its tank, so one is never in two.
+- **The mushroom bed,** in Hydroponics: one bathtub, in which each sees their own. `bed.plant` notes the day, `bed.pick` names that day and is paid once. It is ready from the next midnight UTC and waits for as long as it takes.
+- **Kept** (`craft` in `home`, since schema 6): the materials, how many recipes were found, on how many days something was picked up, the last of those days and what was found on it, and the day the bed was planted. "Forget me" takes all of it.
+
+**A new place for something to lie** is one pair in `LYING` (`places.ts`), a new recipe one line in `RECIPES`. Run `crafting-pages.test.mjs` after moving furniture in the four rooms: it looks for a way to every place.
+
+### What the rooms do for the fun of it
+
+`bunker/src/quirks/`: the small effects of the Workshop, the Company Store, the Residential Wing and everybody's own room, one file a room, with their words at the top. `things.ts` has every drawing, `sounds.ts` every sound, `kit.ts` what they share.
+It is the page's alone: the server hears nothing of it, each sees their own, and nothing is earned. What stands on the floor is in `core/furniture.ts` all the same. Every effect ends by itself and leaves the room as it was, and there is a calm version of each for whoever asked their device for less movement.
+`__bunker.content.quirks.act('cart')` in the console of a local build sets off what otherwise comes by itself: `cart`, `sign`, `lamps`, `eyes`, `bear`, each in its own room.
 
 ### Who is where, on the map
 
@@ -505,6 +529,10 @@ in real pages: the wing and the directory, arranging with a mouse and with a thu
 `shop.test.mjs` is bunker accounts, selling and buying without a browser: exactly once with two tabs, a dropped line and a restart, never below zero, an older world, "Forget me". `store.test.mjs` is the room and the days.
 `store-pages.test.mjs` walks through the store on a computer, on a phone and on a phone on its side, finds it on the map, buys, sells and moves into the larger room with everything in sight, and looks at the store's windows on ten other screens. `shop-pages.test.mjs` buys, tries, sells fish and furniture at the counter and from the inventory, and a fish from the card of a catch, hangs things on the walls
 with a mouse and with a thumb, moves to the larger room, and uses every new piece while a guest looks on.
+
+`crafting.test.mjs` is finding, making and growing without a browser: the plan of days, each thing once with two tabs, a dropped line and a restart, each piece's rhythm played right, wrong and blindly, the maker's plate, an older world, "Forget me".
+`crafting-pages.test.mjs` is the same in real pages: a way to every place, a whole day's finds, the Workshop and its door, the hammer by key, mouse and thumb with a lamp missed on purpose, a guest who sees which piece has the maker's plate, the six pieces while a guest looks on, five fish in one tank, the bed, and the windows on eight sizes of phone.
+`quirks-pages.test.mjs` uses everything in those four rooms in real pages: there is a way to each, each ends and leaves the room as it was, no CAP changes hands, nobody else sees it, and with little movement nothing flies about.
 
 `held-up.test.mjs` is stalls, hanging tickets, a host that never answers and pages that stand still. `crowd.test.mjs` is 16 people with extra tabs, all coming back at once.
 `surface.test.mjs` is the door to the surface, `apart.test.mjs` stepping aside, and `faults-pages.test.mjs` all of these in real pages.

@@ -82,4 +82,11 @@ describe('the Company Store', { concurrency: 2, skip: !SITE && 'set WORLD_SITE t
     // (Playwright itself cancels a tap whose button is still moving, and taps again: the browser says so. The game and Phaser cancel a touch only where that can be done.)
     assert.deepEqual(all, []); assert.deepEqual(a.errors.filter((e) => !e.startsWith('Ignored attempt to cancel a touchstart event')), []);
   });
+
+  about('between the Store and the Residential Wing there is wall: seen from the wing always, in the Store only while the wing is drawn beside it', async (c) => {
+    const a = await c.open('alice', { path: 'room=store' }); await inside(a, 'store'); const store = (f) => a.evaluate((f) => { const s = window.__bunker.game.scene.scenes.find((q) => q.room?.id === 'store' && q.content); return s && (0, eval)(f)(s); }, f);
+    const now = await store('(s) => [s.content.on.alpha, s.beside.some((b) => b.id === "wing-1")]'); if (!now[1]) assert.equal(now[0], 0, 'not alone'); await beside(a, 2); await until(() => store('(s) => s.beside.some((b) => b.id === "wing-1") && s.content.on.alpha === 1'), 'the wall');
+    // Out before anything is drawn next door again, and round to the wing: there all the same.
+    await through(a, 'lobby'); await until(() => a.evaluate(() => window.__bunker.beside.some((b) => b.id === 'wing-1')), 'the wing'); assert.equal(await store('(s) => s.content.on.alpha'), 1); await through(a, 'wing-1'); await beside(a, 2); assert.equal(await store('(s) => s.content.on.alpha'), 1); await shot(a, 'from-the-wing'); assert.deepEqual(a.errors, []);
+  });
 });

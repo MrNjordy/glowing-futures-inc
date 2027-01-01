@@ -12,7 +12,7 @@ export type Piece = {
   name: string;
   /** Tiles along the back wall and out from it, as it stands with turn 0. In halves. */
   size: readonly [number, number];
-  /** What it does, for whoever looks at it in the Company Store. */
+  /** What it does, for whoever looks at it in the Company Store or at the workbench. */
   line?: string;
   /** It hangs on one of the two walls at the back, all at one height, and takes no floor. */
   wall?: true;
@@ -24,8 +24,10 @@ export type Piece = {
   sit?: readonly (readonly [number, number])[]; lie?: readonly (readonly [number, number])[];
   /** It can be switched on and off. */
   lamp?: true;
-  /** One fish lives in it. `not`: and never these. */
-  tank?: { not: readonly Kind[] };
+  /** Anybody who is there can open and shut it. `glows`: and then it is lit, which counts as a lamp. */
+  opens?: true; glows?: true;
+  /** So many fish live in it, one if it doesn't say. `not`: and never these. */
+  tank?: { not: readonly Kind[]; holds?: number };
   /** What it can show, whichever its owner likes. The first unless they say so. */
   looks?: readonly string[];
   /** Anybody who is there can take a bottle. Whoever sits on it leans back, slowly. */
@@ -56,11 +58,22 @@ export const PIECES = {
   window: { name: 'Painted Window', size: [2, 0], wall: true, looks: ['meadow', 'real'], line: 'A sunny meadow, or the real view.' },
   cooler: { name: 'Glow-Cola Cooler', size: [1, 0.5], slim: 0.04, bottles: true, line: 'Your guests can help themselves to a bottle.' },
   armchair: { name: 'Executive Armchair', size: [1, 1], slim: 0.12, sit: [[0.5, 0.5]], leans: true, line: 'Leans back slowly. So does whoever is in it.' },
+  // Made at the workbench in the Workshop (src/crafting/numbers.ts has what they take).
+  crate: { name: 'Crate Table', size: [1.5, 1], slim: 0.1, opens: true, line: 'A table with a lid. The straw is included.' },
+  mushroom: { name: 'Mushroom Lamp', size: [0.5, 0.5], slim: 0.06, lamp: true, line: 'Turns to look at whoever walks past.' },
+  locker: { name: 'Hazmat Locker', size: [0.5, 0.5], slim: 0.02, opens: true, line: 'One suit, one cardigan. Nobody’s size.' },
+  sofa: { name: 'Mine Cart Sofa', size: [2, 1], slim: 0.1, sit: [[0.62, 0.5], [1.38, 0.5]], line: 'Seats two. Rolls three centimetres.' },
+  cabinet: { name: 'Drinks Cabinet', size: [1, 0.5], slim: 0.03, opens: true, glows: true, line: 'Lights up when open. The bottles do that.' },
+  aquarium: { name: 'Corner Aquarium', size: [1, 1], slim: 0.06, tank: { not: [], holds: 5 }, line: 'Room for five fish. Executives allowed.' },
 } as const satisfies Record<string, Piece>;
 export type PieceId = keyof typeof PIECES;
 export const IDS = Object.keys(PIECES) as PieceId[];
 export const isPiece = (what: unknown): what is PieceId => typeof what === 'string' && Object.prototype.hasOwnProperty.call(PIECES, what);
 export const piece = (what: PieceId): Piece => PIECES[what];
+/** How many fish there is room for in it. */
+export const roomFor = (what: PieceId) => { const { tank } = piece(what); return tank ? tank.holds ?? 1 : 0; };
+/** Whether it is lit, as it stands there. */
+export const isLit = ({ what, off, open }: { what: PieceId; off?: boolean; open?: boolean }) => { const p = piece(what); return p.lamp ? !off : !!p.glows && !!open; };
 
 /** The most of everything, all in one place. */
 export const MOST = {

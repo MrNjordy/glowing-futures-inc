@@ -8,6 +8,7 @@ import { each } from './story.mjs';
 
 const { ALWAYS, COSTS, DAY, PAYS, TURNS, dayOf, isGoods, isRare, onSale, twoOf, worth, pays, isDear, BACK } = load('bunker/src/store/prices.js'), clock = load('world/core/clock.js');
 const { IDS, PIECES, POSTERS, exchange, piece, seatOf, trouble } = load('bunker/src/homes/pieces.js'), { FLOOR, before } = load('bunker/src/homes/plan.js'), { Homes, home: sound } = load('world/core/homes.js');
+const { CRAFTED } = load('bunker/src/crafting/numbers.js');
 const { CATCHES, KINDS, soonest } = load('bunker/src/fishing/catches.js'), { standable } = load('world/core/presence.js');
 const FIRST = IDS.filter((what) => piece(what).first), first = () => FIRST.map((what, k) => { const [x, y, turn] = piece(what).first; return { id: k + 1, what, x, y, turn }; }), STAND = FIRST.length;
 
@@ -24,9 +25,9 @@ const TWO = twoOf(dayOf(UTC)), NOT = ['geiger', 'window', 'cooler', 'armchair'].
 test('the price list: whole and right, one file for the page and the server', () => {
   assert.deepEqual(PAYS, { common: 15, uncommon: 40, rare: 120, 'very rare': 400 }); assert.deepEqual(COSTS, { frame: 200, stool: 400, nephew: 400, geiger: 600, window: 1200, cooler: 1500, armchair: 2500, standard: 5000 });
   for (const k of KINDS) { assert.equal(worth(k), PAYS[CATCHES[k].rarity]); assert.equal(isRare(k), worth(k) >= 120); } for (const what of Object.keys(COSTS)) { assert.ok(isGoods(what)); if (what !== 'standard') assert.ok(piece(what).line && !piece(what).first, what); }
-  assert.deepEqual(IDS.filter((w) => !piece(w).first).sort(), Object.keys(COSTS).filter((w) => w !== 'standard').sort(), 'whatever isn\'t there from the start can be bought'); for (const v of ['bunk', 'toString', '', 5, null, undefined, 'carp']) assert.ok(!isGoods(v));
+  assert.deepEqual(IDS.filter((w) => !piece(w).first).sort(), [...Object.keys(COSTS).filter((w) => w !== 'standard'), ...CRAFTED].sort(), 'whatever isn\'t there from the start can be bought, or made and not bought'); for (const v of ['bunk', 'toString', '', 5, null, undefined, 'carp']) assert.ok(!isGoods(v));
   // What the counter pays: a fish what it is worth, a piece from the store half, and nothing for what came with the room or for the room itself.
-  assert.deepEqual(Object.fromEntries(Object.keys(COSTS).map((w) => [w, pays(w)])), { frame: 100, stool: 200, nephew: 200, geiger: 300, window: 600, cooler: 750, armchair: 1250, standard: undefined }); for (const w of FIRST) assert.equal(pays(w), undefined, w); for (const v of ['toString', '', '__proto__']) assert.equal(pays(v), undefined);
+  assert.deepEqual(Object.fromEntries(Object.keys(COSTS).map((w) => [w, pays(w)])), { frame: 100, stool: 200, nephew: 200, geiger: 300, window: 600, cooler: 750, armchair: 1250, standard: undefined }); for (const w of [...FIRST, ...CRAFTED]) assert.equal(pays(w), undefined, w); for (const v of ['toString', '', '__proto__']) assert.equal(pays(v), undefined);
   for (const k of KINDS) assert.equal(pays(k), worth(k)); assert.ok(BACK < 1); for (const w of IDS) if (pays(w) !== undefined) assert.ok(pays(w) > 0 && pays(w) < COSTS[w]); assert.deepEqual(IDS.filter(isDear).sort(), ['armchair', 'cooler', 'window']);
 });
 

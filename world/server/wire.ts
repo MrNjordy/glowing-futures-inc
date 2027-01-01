@@ -2,11 +2,12 @@
 // isn't a message. Going out: copied by name, so nothing the world keeps can ride along.
 import { isChoice } from '../morale';
 import { DIRS } from '../../bunker/src/actorTypes';
+import { isCrafted, MATERIALS } from '../../bunker/src/crafting/numbers';
 import { MOST } from '../../bunker/src/homes/pieces';
 import { parse } from '../../bunker/src/homes/plan';
 import { isGoods } from '../../bunker/src/store/prices';
 import type { Delivery } from '../core/world';
-import type { FromBrowser, FromServer, HomeView, WingView } from '../protocol';
+import type { FromBrowser, FromServer, HomeView, Salvage, WingView } from '../protocol';
 
 type Check = (v: unknown) => boolean;
 const whole: Check = (v) => Number.isSafeInteger(v) && (v as number) >= 1;
@@ -51,9 +52,11 @@ const SHAPES: Record<string, Shape[]> = {
   ...Object.fromEntries(['cast', 'strike', 'land', 'miss', 'swim'].map((what) => ['fish.' + what, [{ seq: whole, visit: whole, cast: whole }]])),
   surface: [{ seq: whole, visit: whole, open: flag }],
   'home.put': [{ seq: whole, visit: whole, ...SPOT, and: maybe(spot) }], 'home.away': [{ seq: whole, visit: whole, id: whole }],
-  'home.fill': [{ seq: whole, visit: whole, id: whole, fish: (v) => v === null || whole(v) }], 'home.lamp': [{ seq: whole, visit: whole, id: whole, on: flag }],
+  'home.fill': [{ seq: whole, visit: whole, id: whole, fish: (v) => v === null || whole(v), out: maybe(whole) }], 'home.lamp': [{ seq: whole, visit: whole, id: whole, on: flag }], 'home.open': [{ seq: whole, visit: whole, id: whole, open: flag }],
   'home.look': [{ seq: whole, visit: whole, id: whole, look: word }], 'home.bottle': [{ seq: whole, visit: whole, id: whole }],
   'things.sell': [{ seq: whole, ids: some, caps: whole }], buy: [{ seq: whole, visit: whole, what: isGoods, caps: whole, act }],
+  find: [{ seq: whole, visit: whole, day: from0, n: from0 }], craft: [{ seq: whole, visit: whole, what: isCrafted, clean: flag, act }],
+  'bed.plant': [{ seq: whole, visit: whole }], 'bed.pick': [{ seq: whole, visit: whole, planted: from0 }],
   things: [{ seq: whole }], 'things.free': [{ seq: whole, id: whole }], 'home.name': [{ seq: whole, on: flag }], homes: [{ seq: whole }],
 };
 const fits = (m: Record<string, unknown>, shape: Shape) =>
@@ -78,14 +81,14 @@ const CLOCK = ['utc', 'day', 'cycle', 'phase'];
 const PRIVATE: Record<string, readonly string[]> = {
   'fish.line': ['cast', 'wait', 'bite', 'reel', 'shadow', 'pulls', 'occupant'], 'fish.on': ['cast', 'kind', 'cm'],
   'fish.card': ['cast', 'kind', 'cm', 'n', 'best', 'put', 'id'], 'fish.book': ['kept', 'all'],
-  things: ['home', 'all', 'fish', 'caps', 'as', 'name'], homes: ['last', 'names'],
+  things: ['home', 'all', 'tanks', 'fish', 'caps', 'as', 'name'], salvage: ['salvage'], homes: ['last', 'names'],
   'talk.place': ['place', 'line'], 'talk.offer': ['offer', 'kind', 'ms'], 'talk.grant': ['seq', 'conv', 'line'],
   'talk.reply': ['conv', 'turn', 'act', 'line'], 'talk.stalled': ['conv', 'turn'],
   'talk.resumed': ['conv', 'turn', 'retry'], 'talk.closed': ['conv', 'why', 'line'],
 };
 /** What the world says that may leave, and with which fields. Anything not here stays. */
 const OUT: Record<string, readonly string[]> = {
-  welcome: ['permanent', 'clock', 'home'], placed: ['room', 'visit', 'self', 'x', 'y', 'seq', 'home', 'wing', 'mine'],
+  welcome: ['permanent', 'clock', 'home'], placed: ['room', 'visit', 'self', 'x', 'y', 'seq', 'home', 'wing', 'mine', 'salvage'],
   refused: ['seq', 'why', 'at'], answer: ['seq', 'act', 'npc', 'line'], bell: ['seq', 'called'],
   replaced: [], gone: [], stale: [],
   ...PRIVATE,
@@ -100,8 +103,9 @@ const pick = (from: object, names: readonly string[]) => {
   for (const n of names) { const v = (from as Record<string, unknown>)[n]; if (v !== undefined) out[n] = v; }
   return out;
 };
-const homeOf = (h: HomeView) => ({ ...pick(h, ['n', 'name', 'as']), pieces: h.pieces.map((p) => ({ ...pick(p, ['id', 'what', 'x', 'y', 'turn', 'off', 'look']), ...(p.fish && { fish: pick(p.fish, ['kind', 'cm']) }) })) });
+const homeOf = (h: HomeView) => ({ ...pick(h, ['n', 'name', 'as']), pieces: h.pieces.map((p) => ({ ...pick(p, ['id', 'what', 'x', 'y', 'turn', 'off', 'open', 'look', 'plate']), ...(p.fish && { fish: p.fish.map((f) => pick(f, ['kind', 'cm'])) }) })) });
 const wingOf = (w: WingView) => ({ ...pick(w, ['k', 'more']), doors: w.doors.map((d) => pick(d, ['n', 'name', 'in'])) });
+const salvageOf = (s: Salvage) => ({ ...pick(s, ['day', 'found', 'all', 'left', 'bed']), have: pick(s.have, MATERIALS), here: s.here.map((f) => pick(f, ['n', 'what', 'x', 'y'])) });
 export function write({ message, visit, only }: Delivery): FromServer | undefined {
   const names = Object.prototype.hasOwnProperty.call(OUT, message.type) ? OUT[message.type] : undefined;
   if (!names) return undefined;
@@ -113,7 +117,9 @@ export function write({ message, visit, only }: Delivery): FromServer | undefine
   if (message.type === 'fish.book') out.all = Object.fromEntries(Object.entries(message.all).map(([kind, [n, best]]) => [kind, [n, best]]));
   if ((message.type === 'placed' || message.type === 'home') && message.home) out.home = homeOf(message.home);
   if ((message.type === 'placed' || message.type === 'wing') && message.wing) out.wing = wingOf(message.wing);
-  if (message.type === 'things') out.all = message.all.map((t) => pick(t, ['id', 'what', 'cm', 'look']));
+  // (What lies there for somebody, and what they have: not without an address either.)
+  if ((message.type === 'placed' || message.type === 'salvage') && message.salvage) { if (only) out.salvage = salvageOf(message.salvage); else delete out.salvage; }
+  if (message.type === 'things') { out.all = message.all.map((t) => pick(t, ['id', 'what', 'cm', 'look', 'plate'])); out.tanks = message.tanks.map((t) => pick(t, ['id', 'in', 'what', 'cm'])); }
   if (message.type === 'homes') out.names = message.names.map((t) => pick(t, ['n', 'name']));
   if (message.type === 'refused' && message.at) out.at = pick(message.at, ['x', 'y']);
   return out as FromServer;

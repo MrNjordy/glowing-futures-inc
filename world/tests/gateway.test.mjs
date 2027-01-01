@@ -243,10 +243,11 @@ test('what B hears in a busy hour: their own stay, nobody\'s secrets, answers or
   assert.ok(all.filter((m) => m.type === 'session').every((m) => mine.has(m.resume) || m.resume === b.secret)); assert.ok(!all.some((m) => m.type === 'answer'));
   // Nothing a colleague said to someone else alone was said to the room either.
   const said = new Set(all.filter((m) => m.type === 'line').map((m) => m.line)); for (const line of told) assert.ok(!said.has(line), line);
-  const allowed = { session: ['v', 'resume', 'fresh'], welcome: ['permanent', 'clock', 'home'], placed: ['room', 'visit', 'self', 'x', 'y', 'seq'], refused: ['seq', 'why', 'at', 'visit'], joined: ['room', 'id', 'visit'], left: ['room', 'id', 'visit'], line: ['room', 'id', 'line', 'visit'], emote: ['room', 'id', 'emote', 'visit'], clock: ['utc', 'day', 'cycle', 'phase'], replaced: ['holder'], crowd: ['all', 'rooms'],
+  const allowed = { session: ['v', 'resume', 'fresh'], welcome: ['permanent', 'clock', 'home'], placed: ['room', 'visit', 'self', 'x', 'y', 'seq', 'salvage'], refused: ['seq', 'why', 'at', 'visit'], joined: ['room', 'id', 'visit'], left: ['room', 'id', 'visit'], line: ['room', 'id', 'line', 'visit'], emote: ['room', 'id', 'emote', 'visit'], clock: ['utc', 'day', 'cycle', 'phase'], replaced: ['holder'], crowd: ['all', 'rooms'],
     snapshot: ['visit', 'rev', 'tick', 'ack', 'moved', 'pose', 'actors'], delta: ['visit', 'rev', 'base', 'tick', 'ack', 'moved', 'pose', 'changed', 'gone'] };
   const actor = { human: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'look'], staff: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'busy'], doris: ['id', 'kind', 'x', 'y', 'facing', 'moving', 'busy', 'home'], pet: ['id', 'kind', 'x', 'y', 'left', 'frame'] };
   for (const m of all.filter((x) => x.type === 'crowd')) assert.match(JSON.stringify(m), /^\{"type":"crowd","all":\d+,"rooms":\{("[a-z]+":\d+,?)*\}\}$/);
+  for (const { salvage: s } of all.filter((x) => x.salvage)) { for (const k of Object.keys(s)) assert.ok(['day', 'have', 'found', 'all', 'left', 'here'].includes(k), `salvage.${k}`); for (const f of s.here) assert.deepEqual(Object.keys(f), ['n', 'what', 'x', 'y']); }
   for (const m of all) { assert.ok(allowed[m.type], m.type); for (const k of Object.keys(m)) assert.ok(k === 'type' || allowed[m.type].includes(k), `${m.type}.${k}`); for (const a of m.actors ?? m.changed ?? []) for (const k of Object.keys(a)) assert.ok(actor[a.kind].includes(k), k); }
 });
 

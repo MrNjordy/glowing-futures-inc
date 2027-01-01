@@ -36,6 +36,8 @@ const ask = async (p, touch) => { for (let i = 0; i < 12; i++) { const e = await
 describe('the staff, Doris and the cat in two pages', { concurrency: 3, skip: !SITE && 'set WORLD_SITE to the shared build' }, () => {
   about('one of Doris\'s errands, picture by picture', async (c) => {
     const [a, b] = await Promise.all([c.open('alice'), c.open('bob', { size: PHONE })]); await Promise.all([inside(a), inside(b)]); await sleep(3000);
+    // (On a busy computer the last of them may take a moment longer to be drawn for the first time.)
+    for (const p of [a, b]) await wait(p, () => [...window.__bunker.crew.staff].every(([id, m]) => !window.__world.timeline.where(id) || (m.at && m.ready)));
     // Every picture is kept: those with news to show are compared, and those without are held to their own rules.
     for (const p of [a, b]) await p.evaluate((CAST) => { window.__rec = []; const g = window.__world.game; g.events.on('poststep', () => { const s = window.__bunker, w = window.__world, k = s.crew, r = s.content.reception, o = {}; if (w.session.silent) { window.__silent = (window.__silent ?? 0) + 1; return; }
       for (const [id, m] of k.staff) if (m.at && m.ready) o[id] = [m.at.x, m.at.y, m.actor.facing, m.actor.walking, m.busy]; if (k.walker?.at) o.doris = [k.walker.at.x, k.walker.at.y, Math.floor(k.walker.sprite.frame.name / 25)]; if (k.cat?.visible) o.isotope = [k.cat.x / 100, k.cat.y / 100, k.cat.frame.name, k.cat.flipX];

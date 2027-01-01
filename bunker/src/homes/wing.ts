@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { BunkerScene } from '../BunkerScene';
+import type { BunkerScene, Lamp } from '../BunkerScene';
 import { decal, text } from '../decor';
 import { cutWest, paintDoorFrame } from '../doors';
 import { put, rng } from '../draw';
@@ -7,6 +7,7 @@ import type { Usable } from '../interact';
 import { HH, HW, iso } from '../iso';
 import type { WingView } from '../../../world/protocol';
 import { shared } from '../net/seam';
+import { WingQuirks } from '../quirks/wing';
 import type { RoomContent } from '../rooms';
 import { FT, layFloor } from '../works';
 import { goTo } from '../world';
@@ -20,7 +21,7 @@ import { BOARD, DOOR, DOORS, ON, STORE_DOORS, TO_STORE, before, doorAt, home, nu
 
 const W = 20, H = 3, WALL_H = 200, TILES = 5; // (the long wall is hung in pieces: one picture of it would take twice the room)
 const POSTS = Array.from({ length: DOORS.each + 1 }, (_, i) => doorAt(i) - DOORS.apart / 2);
-const UP = { number: 103, name: 76, wheel: 45, lamp: 157 } as const;
+const UP = { number: 103, name: 76, wheel: 45, lamp: 157, cage: 124 } as const;
 const AMBER = 0xffa938;
 type Slot = { n: number; plate: Phaser.GameObjects.Image; lamp: Phaser.GameObjects.Image; light: Phaser.GameObjects.Image[]; tag: HTMLElement; said: string; there: boolean };
 
@@ -29,6 +30,9 @@ export class Wing implements RoomContent {
   private more = false;
   private ways: Phaser.GameObjects.Image[] = [];
   private lit: Phaser.GameObjects.Image[] = [];
+  /** Whether the world has said whose doors these are. */
+  private known = false;
+  quirks!: WingQuirks;
   constructor(private k: number) {}
 
   *build(scene: BunkerScene): Generator<void, void> {
@@ -47,7 +51,7 @@ export class Wing implements RoomContent {
       numbers.forEach((n, i) => { const x = doorAt(i) * FT; hatch(ctx, x, h); numberPlate(ctx, x, h - UP.number, n); wheel(ctx, x, h - UP.wheel); });
       for (const p of posts) {
         // A conduit feeds each bulkhead lamp from the main, even in an empty stretch.
-        const end = h - 124;
+        const end = h - UP.cage;
         ctx.fillStyle = '#2f1b12a6'; ctx.fillRect(p - 2, 24, 8, end - 24);
         ctx.fillStyle = '#884222'; ctx.fillRect(p - 3, 24, 6, end - 24);
         ctx.fillStyle = '#e1a364'; ctx.fillRect(p - 2, 24, 1.7, end - 24);
@@ -75,16 +79,17 @@ export class Wing implements RoomContent {
 
     for (const p of POSTS) {
       const s = iso(p, 0);
-      this.lit.push(scene.add.image(s.x, s.y - 124, 'glow').setTint(AMBER).setBlendMode('ADD').setScale(0.55, 0.6).setAlpha(0.42).setDepth(-4940));
+      this.lit.push(scene.add.image(s.x, s.y - UP.cage, 'glow').setTint(AMBER).setBlendMode('ADD').setScale(0.55, 0.6).setAlpha(0.42).setDepth(-4940));
     }
     // (As many real lights as a room may have; the lamps between them only look it.)
-    for (const gx of [1.2, 5.2, 9.2, 13.2, 17.2]) { const f = iso(gx, 1.1); scene.addLamp({ x: f.x, y: f.y - 130 }, f, 0xffcc88, { radius: 350, intensity: 0.77, pool: 1.85, poolAlpha: 0.09, halo: false, steady: true }); }
+    const lights: { x: number; lamp: Lamp }[] = []; for (const x of [1.2, 5.2, 9.2, 13.2, 17.2]) { const f = iso(x, 1.1); lights.push({ x, lamp: scene.addLamp({ x: f.x, y: f.y - 130 }, f, 0xffcc88, { radius: 350, intensity: 0.77, pool: 1.85, poolAlpha: 0.09, halo: false, steady: true }) }); }
 
     // What changes: whose name, and who is in.
     for (const on of [false, true]) decal(scene, key(on ? 'home' : 'away'), 'ne', HOME_LAMP.w / FT, HOME_LAMP.h, (ctx) => homeLamp(ctx, on));
     put(scene, key('under'), under());
     this.outline(scene, key('door'));
     numbers.forEach((n, i) => this.door(scene, key, n, i));
+    this.quirks = new WingQuirks(scene, { posts: POSTS, glows: this.lit, lights, up: { lamp: UP.cage, vent: UP.lamp }, first: k === 1, dark: (i) => !this.slots[i].light[0].visible });
     yield;
     this.others(scene, key);
 
@@ -109,8 +114,10 @@ export class Wing implements RoomContent {
     const slot: Slot = { n, plate, lamp, light, tag: undefined!, said: '', there: false };
     const { homes } = shared!, own = () => homes.number === n;
     const e = scene.interact.add({
-      name: `No. ${two(n)}`, kind: 'object', shapes: [sil], outline: [sil], reach: 0.85, spot: () => before.door(n), available: () => slot.there,
-      prompt: () => (own() ? 'E · Go home' : 'E · Go in'), verb: () => (own() ? 'Home' : 'Go in'), use: () => goTo(home(n), { kind: 'hatch', face: 'SE' }),
+      name: `No. ${two(n)}`, kind: 'object', shapes: [sil], outline: [sil], reach: 0.85, spot: () => before.door(n), available: () => slot.there || (this.known && !this.quirks.knocking),
+      // (Nobody lives there: then one can only knock.)
+      prompt: () => (!slot.there ? 'E · Knock' : own() ? 'E · Go home' : 'E · Go in'), verb: () => (!slot.there ? 'Knock' : own() ? 'Home' : 'Go in'),
+      use: () => { if (slot.there) goTo(home(n), { kind: 'hatch', face: 'SE' }); else this.quirks.knock(i, !this.slots.slice(i + 1).some((s) => !s.there)); },
     });
     slot.tag = e.tag; this.slots.push(slot);
   }
@@ -134,17 +141,17 @@ export class Wing implements RoomContent {
   private draw(scene: BunkerScene, key: (s: string) => string) {
     const { homes } = shared!, view: WingView | undefined = homes.wing?.k === this.k ? homes.wing : undefined;
     if (!view) return; // (not here, or not said yet: as it was)
-    this.more = view.more; this.ways[0].setVisible(view.more); this.ways[1].setVisible(!view.more);
+    this.known = true; this.more = view.more; this.ways[0].setVisible(view.more); this.ways[1].setVisible(!view.more);
     this.slots.forEach((s, i) => {
       const d = view.doors.find((q) => q.n === s.n), own = homes.number === s.n, said = d ? `+${d.name ?? ''}` : '-';
       s.there = !!d;
       if (said !== s.said) { s.said = said; decal(scene, key(`name${i}`), 'ne', NAME.w / FT, NAME.h, (ctx) => namePlate(ctx, d?.name, !d)); s.plate.setTexture(key(`name${i}`)); }
       s.lamp.setTexture(key(d?.in ? 'home' : 'away')); for (const l of s.light) l.setVisible(!!d?.in);
-      s.tag.textContent = own ? 'My room' : `No. ${two(s.n)}${d?.name ? ` · ${d.name}` : ''}`;
+      s.tag.textContent = own ? 'My room' : `No. ${two(s.n)}${!d ? ' · vacant' : d.name ? ` · ${d.name}` : ''}`;
     });
   }
 
-  update(_dt: number, time: number) { this.lit.forEach((g, i) => g.setAlpha(0.4 + 0.035 * Math.sin(time / 240 + i * 1.7))); }
+  update(dt: number, time: number) { this.lit.forEach((g, i) => g.setAlpha(0.4 + 0.035 * Math.sin(time / 240 + i * 1.7))); this.quirks.update(dt, time); }
 }
 
 /** On the floor in front of the way to the Company Store, which is on the open side. */

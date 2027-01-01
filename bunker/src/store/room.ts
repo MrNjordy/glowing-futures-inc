@@ -1,11 +1,12 @@
 import type Phaser from 'phaser';
 import type { BunkerScene } from '../BunkerScene';
-import { text } from '../decor';
+import { decal, text } from '../decor';
 import { cutNorth, cutWest, paintDoorFrame } from '../doors';
 import { put, rng } from '../draw';
 import { fineCanvas } from '../fine';
 import { down, footOfWalls, rivet, rounded, trefoil } from '../homes/paint';
-import { STORE, STORE_DOORS } from '../homes/plan';
+import { BETWEEN, STORE, STORE_DOORS, wing } from '../homes/plan';
+import { StoreQuirks } from '../quirks/store';
 import { iso } from '../iso';
 import type { RoomContent } from '../rooms';
 import { shared } from '../net/seam';
@@ -36,11 +37,15 @@ const WARM = 0xffd79a;
 const PLINTHS = { stool: { x: 7.3, y: 2.7, w: 1, d: 1, z: 12 }, nephew: { x: 7.35, y: 4.9, w: 0.8, d: 0.8, z: 28 } } as const;
 /** Where the day's two stand on the platform, their middles; the second is round the other way. And from where one looks at them: whoever sits down goes from the first. */
 const DAILY: readonly { at: Point; turn: Turn; from: readonly Point[] }[] = [
-  { at: { x: 4.05, y: 4.35 }, turn: 0, from: [{ x: 3.4, y: 5 }, { x: 3.04, y: 4.4 }, { x: 3.9, y: 5.36 }] },
-  { at: { x: 5.15, y: 3.25 }, turn: 1, from: [{ x: 6.16, y: 3.1 }, { x: 5.8, y: 2.6 }, { x: 5.2, y: 2.24 }] },
+  { at: { x: 4.05, y: 4.35 }, turn: 0, from: [{ x: 3.4, y: 5 }, { x: 2.83, y: 4.4 }, { x: 3.9, y: 5.58 }] },
+  { at: { x: 5.15, y: 3.25 }, turn: 1, from: [{ x: 6.16, y: 3.1 }, { x: 5.8, y: 2.6 }, { x: 5.2, y: 2.1 }] },
 ];
+/** Three frames, where no lamp hangs in front of them: where each begins, along the wall. */
+const FRAMES = [1.55, 2.75, 5] as const;
 /** The places to sit, by their numbers in this room (world/core/seats.ts has from where). */
 const SEAT: Partial<Record<PieceId, number>> = { stool: 0, armchair: 1 };
+
+const WING = wing(1);
 
 export class Store implements RoomContent {
   private lit: Phaser.GameObjects.Image[] = [];
@@ -50,6 +55,8 @@ export class Store implements RoomContent {
   /** The day's two, and whatever came with them. */
   private today: { day: number; stands: Stand[]; more: Phaser.GameObjects.Image[] } = { day: -1, stands: [], more: [] };
   private look = 0;
+  private on!: Phaser.GameObjects.Image;
+  quirks!: StoreQuirks;
 
   *build(scene: BunkerScene): Generator<void, void> {
     this.scene = scene; const { id } = scene.room, key = (s: string) => `${id}:${s}`;
@@ -64,6 +71,10 @@ export class Store implements RoomContent {
       wall(ctx, w, h, rng(12)); board(ctx, (H - 5.5) * FT, 74);
       cutWest(ctx, scene.room, h); paintDoorFrame(ctx, scene.room, h, { jamb: RED, lintel: '#5a1c12', ink: '#f6dfa8', trim: BRASS });
     });
+    // It goes on past the corner as far as the Residential Wing's own: between the two one would look out at the Lobby. (In here only once the wing is
+    // drawn next door: without that, it would stand there alone. Asleep it is always there, for this room's picture as the wing shows it.)
+    decal(scene, key('on'), 'nw', BETWEEN, WALL_H, (ctx, w, h) => { wall(ctx, w, h, rng(13)); post(ctx, w - 9, h); });
+    { const p = iso(0, 0), q = iso(0, -BETWEEN); this.on = scene.add.image(p.x, q.y - WALL_H, key('on')).setOrigin(0, 0).setDepth(-5001).setPipeline('Light2D').setName('nw'); scene.events.on('sleep', () => this.on.setAlpha(1)); }
     yield;
     // The lamps go with the wall they hang in front of, when it is out of the way.
     put(scene, key('lamp'), lamp());
@@ -81,7 +92,7 @@ export class Store implements RoomContent {
     // The middle, where the day's two stand, and the open corner.
     for (const [gx, gy, much] of [[4.6, 3.8, 0.4], [7.4, 5, 0.34]] as const) { const f = iso(gx, gy); scene.addLamp(f, f, 0xffe2b4, { radius: 400, intensity: much, pool: 2, poolAlpha: 0.05, halo: false, steady: true }); }
     yield;
-    this.furnish(); this.daily();
+    this.quirks = new StoreQuirks(scene, { counter: this.furnish(), frames: FRAMES }); this.daily();
   }
 
   /** Something of the shop's own, painted once: its corner nearest the back of the room at (x, y). */
@@ -108,17 +119,18 @@ export class Store implements RoomContent {
     const till = this.stand('counter', counter(), COUNTER.x, COUNTER.y); solid(COUNTER.x, COUNTER.y, COUNTER.w, COUNTER.d);
     const small = this.stand('model', model(), MODEL.x, MODEL.y); solid(MODEL.x, MODEL.y, MODEL.w, MODEL.d);
     const near = (all: readonly Point[]) => () => all.reduce((a, p) => (Math.hypot(p.x - scene.here.x, p.y - scene.here.y) < Math.hypot(a.x - scene.here.x, a.y - scene.here.y) ? p : a));
-    scene.interact.add({ name: 'Counter', kind: 'object', shapes: till, reach: 0.5, spot: near([{ x: 2.72, y: 4.7 }, { x: 2.72, y: 5.3 }, { x: 2.72, y: 5.9 }]), prompt: () => 'E · Sell', verb: () => 'Sell', use: () => { if (shared!.homes.number === undefined) openGoods('counter'); else openInventory(undefined, true); } });
+    scene.interact.add({ name: 'Counter', kind: 'object', shapes: till, reach: 0.7, spot: () => ({ x: 2.72, y: 4.38 }), prompt: () => 'E · Sell', verb: () => 'Sell', use: () => { if (shared!.homes.number === undefined) openGoods('counter'); else openInventory(undefined, true); } });
     scene.interact.add({ name: 'Standard Residence', kind: 'object', shapes: small, reach: 0.42, spot: near([{ x: 4.1, y: 5.68 }, { x: 4.8, y: 5.68 }, { x: 5.68, y: 6.4 }]), prompt: () => (this.has() ? 'E · Standard Residence' : 'E · Upgrade my room'), verb: () => 'Look', use: () => openGoods('standard') });
     // Its card: the price, or for whoever has that room already, that it is theirs. Each sees their own.
     { const p = iso(MODEL.x + MODEL.w - 0.1, MODEL.y + MODEL.d + 0.02), { homes } = shared!; for (const had of [false, true]) put(scene, `${id}:upgrade:${had}`, upgrade(had ? undefined : COSTS.standard));
       const card = scene.add.image(p.x - 8, p.y - 6, `${id}:upgrade:${this.has()}`).setOrigin(0.5, 1).setDepth(MODEL.x + MODEL.w + MODEL.y + MODEL.d + 0.02), now = () => card.setTexture(`${id}:upgrade:${this.has()}`); scene.flat(card);
       homes.hears.add(now); scene.life.addEventListener('abort', () => homes.hears.delete(now)); homes.look(); }
-    // Always there: three frames where no lamp hangs in front of them, the stool, the plant.
-    const day = dayOf(shared!.fish.utc); [1.55, 2.75, 5].forEach((x, i) => this.goods.push(this.sale(i, 'frame', x, 0, 0, 0, [{ x: x + 0.5, y: 0.62 }], { look: POSTERS[(((day * 3 + i) % POSTERS.length) + POSTERS.length) % POSTERS.length] })));
+    // Always there: three frames, the stool, the plant.
+    const day = dayOf(shared!.fish.utc); FRAMES.forEach((x, i) => this.goods.push(this.sale(i, 'frame', x, 0, 0, 0, [{ x: x + 0.5, y: 0.62 }], { look: POSTERS[(((day * 3 + i) % POSTERS.length) + POSTERS.length) % POSTERS.length] })));
     this.price(COSTS.frame, 2.65, 0, 12, -4930);
     { const p = PLINTHS.stool; this.goods.push(this.sale(3, 'stool', p.x + 0.25, p.y + 0.25, 0, p.z, [{ x: 7.8, y: 4.02 }])); this.price(COSTS.stool, p.x + p.w, p.y + p.d, -6); }
     { const p = PLINTHS.nephew; this.goods.push(this.sale(4, 'nephew', p.x + 0.15, p.y + 0.15, 0, p.z, [{ x: 7.04, y: 5.3 }, { x: 7.75, y: 6.02 }, { x: 8.46, y: 5.3 }, { x: 7.75, y: 4.58 }])); this.price(COSTS.nephew, p.x + p.w, p.y + p.d, 3); }
+    return till;
   }
   /** The day's two on the platform: others at midnight, by the world's calendar. Whoever sat there is on their feet. */
   private daily() {
@@ -136,6 +148,8 @@ export class Store implements RoomContent {
   path(from: Point, to: Point, free: (x: number, y: number) => boolean) { return across(W, H, from, to, free); }
 
   update(dt: number, time: number) {
+    this.quirks.update(dt, time);
+    this.on.setAlpha(this.scene.beside.some((b) => b.id === WING) ? Math.min(1, this.on.alpha + dt * 2.5) : 0);
     for (const s of [...this.goods, ...this.today.stands]) s.update(dt);
     if ((this.look -= dt) < 0) { this.look = 1; this.daily(); }
     const dust = this.dust;
@@ -204,6 +218,9 @@ function wall(ctx: Ctx, w: number, h: number, rand: () => number) {
   for (let x = 10; x < w; x += FT) rivet(ctx, x, y + 2, 1.9, '#ffda82');
   ctx.fillStyle = down(ctx, 0, 11, '#d9bf8c', '#9c7a48'); ctx.fillRect(0, 0, w, 10); ctx.fillStyle = 'rgba(60,32,10,.35)'; ctx.fillRect(0, 10, w, 2.5);
 }
+
+/** A steel strip over the joint, where somebody else's wall begins. */
+function post(ctx: Ctx, x: number, h: number) { const g = ctx.createLinearGradient(x, 0, x + 9, 0); g.addColorStop(0, '#1f4038'); g.addColorStop(0.35, '#6f9a86'); g.addColorStop(1, '#23483d'); ctx.fillStyle = g; ctx.fillRect(x, 0, 9, h); for (let y = 16; y < h; y += 36) rivet(ctx, x + 4.5, y, 1.7, '#d9c48a'); }
 
 /** COMPANY STORE, in red enamel, its middle at (x, y). */
 function sign(ctx: Ctx, x: number, y: number) {

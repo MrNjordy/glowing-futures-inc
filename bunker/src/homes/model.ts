@@ -23,6 +23,8 @@ export class Pen {
   readonly c: HTMLCanvasElement;
   /** Where the piece's corner nearest the back of the room is on the picture. */
   readonly ox: number; readonly oy: number;
+  /** What goes on it once it is done: the maker's plate (crafted.ts). A piece that has something in front of that puts it on itself, before then. */
+  brass?: (pen: Pen) => void;
   constructor(readonly size: readonly [number, number], readonly tall: number, readonly turn: Turn, readonly pad = 14) {
     const [w, d] = turn % 2 ? [size[1], size[0]] : size, made = fineCanvas((w + d) * HW + pad * 2, (w + d) * HH + tall + pad * 2);
     this.c = made.c; this.ctx = made.ctx; this.ox = d * HW + pad; this.oy = tall + pad;

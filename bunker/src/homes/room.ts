@@ -6,9 +6,11 @@ import { shared } from '../net/seam';
 import type { RoomContent } from '../rooms';
 import { FT, layFloor, raiseWall } from '../works';
 import { goTo } from '../world';
-import { HATCH, INK, bracket, cageLamp, footOfWalls, hatch, lino, panels, pipe, pipeRun, plate, rivet, rounded, wheel } from './paint';
+import { HATCH, INK, bracket, cageLamp, footOfWalls, hatch, lino, panels, pipe, pipeRun, plate, rivet, rounded, vent, wheel, wheelOf } from './paint';
+import { HomeQuirks } from '../quirks/home';
 import { TANK } from './art';
-import { type Point, boxOf, inRoom, piece, reach } from './pieces';
+import { PORTHOLE, panes } from './crafted';
+import { type Point, boxOf, inRoom, isLit, piece, reach } from './pieces';
 import { DOOR, FLOOR, type Residence, before, doorOf, wing } from './plan';
 import { Arrange } from './arrange';
 import { openFrame } from './frames';
@@ -30,6 +32,7 @@ export class Home implements RoomContent {
   private way = reach([]);
   private arrange?: Arrange;
   private start?: HTMLButtonElement;
+  quirks!: HomeQuirks;
   private sips?: Sips;
   /** How large it is, in tiles. */
   private W: number; private H: number;
@@ -95,7 +98,7 @@ export class Home implements RoomContent {
     const door = scene.onWall(key('door'), 'nw', DOOR.at, HATCH.h / 2).setAlpha(0.001).setDepth(-4949);
     scene.interact.add({ name: 'Residential Wing', kind: 'object', shapes: [door], outline: [door], spot: () => before.out, reach: 0.7, prompt: () => 'E · Go out', verb: () => 'Go out', use: () => goTo(wing(doorOf(this.n).stretch), { kind: 'hatch', face: 'SW' }) });
     yield;
-    this.arrange = new Arrange(scene, this.stands); this.start = button('hm-open', 'move', 'Arrange', () => this.arrange!.start()); this.start.id = 'arrange-btn'; this.start.hidden = true; scene.hud.append(this.start);
+    this.quirks = new HomeQuirks(scene, (p) => this.free(p.x, p.y) && this.way.has(p)); this.arrange = new Arrange(scene, this.stands); this.start = button('hm-open', 'move', 'Arrange', () => this.arrange!.start()); this.start.id = 'arrange-btn'; this.start.hidden = true; scene.hud.append(this.start);
     const draw = () => this.draw(); draw();
     const { hears, pours } = shared!.homes, sips = this.sips = new Sips(scene, (who) => handOf(scene.crew.figureOf?.(scene, who))), pour = (who: string, from: number) => { const s = this.stands.get(from); if (s) sips.pour(who, s.item); };
     hears.add(draw); pours.add(pour); scene.life.addEventListener('abort', () => { hears.delete(draw); pours.delete(pour); own.arrange = undefined; });
@@ -108,11 +111,11 @@ export class Home implements RoomContent {
     for (const [id, s] of stands) { const p = now.find((q) => q.id === id); if (!p || place(p) !== place(s.item)) { this.effects.get(s)?.destroy(); this.effects.delete(s); s.clear(); stands.delete(id); moved = true; } }
     for (const p of now) {
       const had = stands.get(p.id);
-      if (had) had.state(p); else { stands.set(p.id, new Stand(scene, p, { by: (s) => this.by(s), own: () => shared!.homes.mine, tank: (into) => openInventory(into), frame: (id) => openFrame(scene, id), glow: (s) => this.glow(s) })); moved = true; }
+      if (had) had.state(p); else { stands.set(p.id, new Stand(scene, p, { by: (s) => this.by(s), own: () => shared!.homes.mine, tank: (into) => openInventory(into), frame: (id) => openFrame(scene, id), glow: (s) => this.glow(s), odd: (s, by) => this.quirks.of(s, by) })); moved = true; }
     }
     this.start!.hidden = !homes.mine; if (homes.mine) own.arrange = () => this.arrange!.start();
     for (const s of stands.values()) {
-      const lit = s.item.what === 'tank' || (s.item.what === 'lamp' && !s.item.off);
+      const lit = !!piece(s.item.what).tank || isLit(s.item);
       if (lit && !this.effects.has(s)) this.effects.set(s, localLight(scene, s, this.motion, this));
       if (!lit && this.effects.has(s)) { this.effects.get(s)!.destroy(); this.effects.delete(s); }
     }
@@ -141,7 +144,7 @@ export class Home implements RoomContent {
   /** How close to a Geiger counter something glows: 1 right beside it, 0 nowhere near. */
   private glow(s: Stand) {
     const mid = (b: readonly number[]) => ({ x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2 }), at = mid(s.box);
-    return Math.max(0, ...[...this.stands.values()].map((o) => { if (!o.item.fish || !(GLOWS as readonly string[]).includes(o.item.fish.kind)) return 0; const p = mid(o.box); return 1 - Math.hypot(p.x - at.x, p.y - at.y) / 7; }));
+    return Math.max(0, ...[...this.stands.values()].map((o) => { if (!o.item.fish?.some((f) => (GLOWS as readonly string[]).includes(f.kind))) return 0; const p = mid(o.box); return 1 - Math.hypot(p.x - at.x, p.y - at.y) / 7; }));
   }
   private free(x: number, y: number) {
     const { W, H } = this;
@@ -152,7 +155,7 @@ export class Home implements RoomContent {
 
   update(dt: number) {
     for (const s of this.stands.values()) s.update(dt);
-    this.arrange?.update(dt); this.sips?.update(dt);
+    this.quirks.update(dt); this.arrange?.update(dt); this.sips?.update(dt);
     this.clock += dt;
     for (const fx of this.effects.values()) fx.update(this.clock);
     if (!this.motion || !this.drip) return;
@@ -175,18 +178,18 @@ export class Home implements RoomContent {
 
 /** Attached to the stand, so a swap or a turn also moves the reflection. */
 function localLight(scene: BunkerScene, stand: Stand, motion: boolean, room: { size: { w: number; h: number } }) {
-  const item = stand.item, tank = item.what === 'tank';
-  const centre = inRoom(item, [tank ? 0.5 : 0.25, 0.25]);
+  const item = stand.item, tank = !!piece(item.what).tank, bowl = item.what === 'aquarium', bar = item.what === 'cabinet', [w, d] = piece(item.what).size;
+  const centre = inRoom(item, [w / 2, bar ? d : d / 2]);
   // Keep most of the light on the lino when a piece is against the wall.
   const inset = (v: number, end: number) => Math.max(0.85, Math.min(end - 0.85, v));
   const foot = iso(inset(centre.x, room.size.w), inset(centre.y, room.size.h));
   const pool = scene.add.image(foot.x, foot.y, 'glow').setBlendMode('ADD').setDepth(-8980)
-    .setTint(tank ? 0x23f6e8 : 0xff9826).setScale(tank ? 0.78 : 1.09, tank ? 0.44 : 0.74);
+    .setTint(tank ? 0x23f6e8 : bar ? 0x3dff62 : item.what === 'mushroom' ? 0xffc822 : 0xff9826).setScale(tank ? 0.78 : 1.09, tank ? 0.44 : 0.74);
   scene.flat(pool);
   const air = scene.add.graphics().setDepth(stand.top + 0.003);
   scene.flat(air);
   const edge = inRoom(item, [0.19, item.turn < 2 ? TANK.water[4] : TANK.water[1]]);
-  const p = tank ? iso(edge.x, edge.y) : iso(centre.x, centre.y);
+  const p = bowl ? iso(item.x, item.y) : tank ? iso(edge.x, edge.y) : iso(centre.x, centre.y), glass = bowl ? panes(item.turn) : [];
   pool.setAlpha(tank ? 0.32 : 0.28);
   const phase = item.id * 2.17;
   return {
@@ -199,7 +202,13 @@ function localLight(scene: BunkerScene, stand: Stand, motion: boolean, room: { s
       pool.setAlpha(tank ? 0.32 + 0.035 * Math.sin(t * 1.7) : 0.28);
       if (!motion) return;
       air.clear();
-      if (tank) {
+      if (bowl) {
+        // Two strings of bubbles, inside each round window toward us.
+        for (const g of glass) for (let i = 0; i < 6; i++) {
+          const by = g.r / PORTHOLE.r, k = (t * 0.16 + i / 6) % 1, off = (i % 2 ? 9 : -6) * by, h = Math.sqrt(g.r ** 2 - off ** 2) - 5 * by, along = off + 1.4 * Math.sin(k * 9 + i), x = p.x + g.x + along * g.run, y = p.y + g.y + along * g.rise + h * (0.8 - 1.7 * k), a = Math.sin(k * Math.PI) * 0.9;
+          air.lineStyle(0.9, 0xc4fff0, a).strokeCircle(x, y, (1 + k * 0.9) * by);
+        }
+      } else if (bar) return; else if (tank) {
         for (let i = 0; i < 4; i++) {
           const k = ((t + i * 0.56) % 5) / 3;
           if (k >= 1) continue;
@@ -235,24 +244,4 @@ function hook(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.fillStyle = 'rgba(60,30,4,.35)'; rounded(ctx, x - 5, y - 9, 13, 21, 3); ctx.fill(); ctx.fillStyle = '#6b4a1c'; rounded(ctx, x - 6, y - 11, 12, 20, 3); ctx.fill(); ctx.fillStyle = '#b88a3c'; rounded(ctx, x - 4.6, y - 9.6, 9, 17, 2); ctx.fill();
   rivet(ctx, x, y - 7, 1.6);
   for (const [col, w] of [['#4a300e', 5], ['#d9b063', 2.8]] as const) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x, y + 6); ctx.quadraticCurveTo(x, y + 13, x + 7, y + 10); ctx.lineTo(x + 8, y + 5); ctx.stroke(); }
-}
-/** A valve's red wheel, on its pipe. */
-function wheelOf(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  // Socket and packing nut behind the shutoff wheel.
-  ctx.fillStyle = '#50291b'; ctx.fillRect(x - 10, y - 7, 20, 14);
-  ctx.fillStyle = '#d59856'; ctx.fillRect(x - 9, y - 5, 18, 3);
-  for (const a of [-14, 14]) bracket(ctx, x + a, y, 8);
-  ctx.fillStyle = 'rgba(40,10,4,.35)'; ctx.beginPath(); ctx.arc(x + 2, y + 3.4, 13, 0, 7); ctx.fill();
-  for (const [col, w] of [['#4c100c', 5.4], ['#b8332a', 3.4], ['#f08a78', 0.9]] as const) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); if (w > 1) { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * 10, y + Math.sin(a) * 10); } ctx.lineWidth = w * 0.62; ctx.stroke(); } }
-  ctx.fillStyle = '#5a1712'; ctx.beginPath(); ctx.arc(x, y, 3.4, 0, 7); ctx.fill(); ctx.fillStyle = '#e0b46a'; ctx.beginPath(); ctx.arc(x, y, 1.7, 0, 7); ctx.fill();
-}
-function vent(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  const dot = (r: number, col: string) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
-  ctx.save(); ctx.shadowColor = '#331d0f99'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 3;
-  dot(22, '#453924'); ctx.restore();
-  dot(20.5, '#d1ba87'); dot(18.8, '#8e7853'); dot(16.4, '#463a26'); dot(15, '#14170f');
-  ctx.beginPath(); ctx.arc(x, y, 20, Math.PI, Math.PI * 1.82);
-  ctx.strokeStyle = '#fff0c2'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.save(); ctx.beginPath(); ctx.arc(x, y, 15, 0, 7); ctx.clip(); for (let i = -13; i < 15; i += 5) { ctx.fillStyle = '#8f8365'; ctx.fillRect(x - 16, y + i, 32, 2.6); ctx.fillStyle = '#c8bb95'; ctx.fillRect(x - 16, y + i, 32, 0.8); } ctx.restore();
-  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i * Math.PI) / 2; rivet(ctx, x + Math.cos(a) * 18, y + Math.sin(a) * 18, 1.5, '#786744'); }
 }

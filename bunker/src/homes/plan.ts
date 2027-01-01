@@ -28,8 +28,16 @@ export const HANG = { from: [3, 3.5], end: [0, 0.5] } as const;
 export const STORE: RoomData = { id: 'store', name: 'SHELTER BLOCK C · COMPANY STORE', w: 9, h: 7, wallH: 210, spawn: { x: 2.2, y: 2.9 } };
 const STORE_AT = { x: 20, y: 8.5 }, WING_AT = { x: 20, y: 4.5 };
 export const STORE_DOORS = { lobby: { at: 2.35, half: 1 }, wing: { at: 7.2, half: 0.85 } } as const;
+/** How far the store's corner is from the wing's (tiles). */
+export const BETWEEN = STORE_AT.y - WING_AT.y - WING.h;
 /** The same two, as the Lobby (its right side) and the wing (its front) have them. */
 export const TO_STORE = { lobby: STORE_AT.y + STORE_DOORS.lobby.at, wing: STORE_AT.x + STORE_DOORS.wing.at - WING_AT.x } as const;
+
+/** The Workshop (src/crafting/workshop.ts): off the Mine, where its rails used to stop at nothing. They come in by the door now. Where that is, along its left
+ * wall and along the Mine's right side; a few steps of passage in between. */
+export const WORKSHOP: RoomData = { id: 'workshop', name: 'SHELTER BLOCK C · WORKSHOP', w: 8, h: 6, wallH: 210, spawn: { x: 2.2, y: 3.4 } };
+export const WORKSHOP_DOOR = { at: 4.3, half: 0.75 } as const, TO_WORKSHOP = { at: 9.95, half: 0.75 } as const;
+const WORKSHOP_AT = { x: ROOM_DATA.mine.w + 0.5, y: TO_WORKSHOP.at - WORKSHOP_DOOR.at };
 
 const ID = /^(wing|home)-([1-9]\d{0,5})$/;
 /** `home-12`: { is: 'home', n: 12 }. Undefined: a room like any other. */
@@ -47,7 +55,7 @@ export const before = { door: (n: number) => ({ x: doorAt(doorOf(n).slot), y: 0.
 
 /** The Lobby's door on that side, for the shared bunker. */
 const EAST = { side: 'east' as const, at: 6, half: 0.85, to: wing(1), sign: 'RESIDENTIAL WING' };
-/** The same bunker, but for what is behind the Lobby's east door, and the store beside it. The East Corridor and the Break Room come later, further on. */
+/** The same bunker, but for what is behind the Lobby's east door, the store beside it, and the Workshop off the Mine. The East Corridor and the Break Room come later, further on. */
 export const SHARED_PLAN: Plan = PLAN.flatMap((p) => {
   if (p.id === 'lobby') return [{ ...p, doors: [...p.doors!.map((d) => (d.side === 'east' ? EAST : d)), { side: 'east' as const, at: TO_STORE.lobby, half: STORE_DOORS.lobby.half, to: STORE.id, sign: 'COMPANY STORE' }] }];
   if (p.id === 'east') return [
@@ -61,6 +69,8 @@ export const SHARED_PLAN: Plan = PLAN.flatMap((p) => {
     ] },
     { ...p, at: { x: 40, y: 4.5 } },
   ];
+  if (p.id === 'mine') return [{ ...p, doors: [...p.doors!, { side: 'east' as const, ...TO_WORKSHOP, to: WORKSHOP.id }] },
+    { id: WORKSHOP.id, name: 'Workshop', floor: p.floor, room: WORKSHOP.id, at: WORKSHOP_AT, doors: [{ side: 'west' as const, ...WORKSHOP_DOOR, h: 142, to: 'mine', sign: 'MINE SHAFT', look: 'timber' as const }] }];
   if (p.id === 'breakroom') return [{ ...p, at: { x: 42, y: -3.5 } }];
   return p.id === 'residential' ? [] : [p];
 });
@@ -71,7 +81,7 @@ export function bones(id: string, as: Residence = 'single'): RoomData | undefine
   return at && (at.is === 'wing' ? { ...WING, id } : { ...HOME, ...FLOOR[as], id, name: `${HOME.name} ${at.n}` });
 }
 
-const planned = layout<RoomData>({ ...ROOM_DATA, [wing(1)]: bones(wing(1))!, [STORE.id]: STORE }, SHARED_PLAN);
+const planned = layout<RoomData>({ ...ROOM_DATA, [wing(1)]: bones(wing(1))!, [STORE.id]: STORE, [WORKSHOP.id]: WORKSHOP }, SHARED_PLAN);
 export const { PLACES, linksOf } = planned;
 /** Any room there can be in the shared bunker, by its id. Whether somebody lives there is the world's to know. */
 export const roomOf = (id: string): RoomData | undefined => (Object.prototype.hasOwnProperty.call(planned.ROOMS, id) ? planned.ROOMS[id] : bones(id));

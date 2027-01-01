@@ -5,14 +5,15 @@
 // one write, all or nothing. Session employees are never handed to this file.
 //
 // Schema 2 keeps Doris's notes in an employee's row, schema 3 also what they caught (creel.ts), schema 4 also their room and their things
-// (homes.ts), and schema 5 also what is in their bunker account and a larger room, in the same place. An older world is the same without them:
+// (homes.ts), schema 5 also what is in their bunker account and a larger room, and schema 6 also what they have found, made and planted, in the same
+// place. An older world is the same without them:
 // `upgrade`, which gives everybody a room and makes things of what they had caught. From schema 4 on everybody has one, and nothing in a row changes.
 import type { Checkpoint } from '../../bunker/src/simulation';
 import { basket, type Basket } from './creel';
-import { home as isHome, movedIn, type Home } from './homes';
+import { crafted, home as isHome, movedIn, type Home } from './homes';
 import { exactly, record, sound, whole, type Note } from './notes';
 
-export const SCHEMA = 5;
+export const SCHEMA = 6;
 const LAYOUT = 2; // the checkpoint version `split` and `join` understand
 
 export type WorldRow = { id: string; schema: number; revision: number; data: string };
@@ -122,9 +123,9 @@ export function join({ world, people, events }: Saved, expected?: string, schema
 /** What makes an older world one of today's. Undefined: it is one. Everybody in it gets a room, once, and all they had is still in
  * their row. Check the world (`join`, in its own schema) and set a copy aside before writing this. */
 export function upgrade({ world, people }: Saved): Write | undefined {
-  if (![1, 2, 3, 4].includes(world.schema)) return undefined;
+  if (![1, 2, 3, 4, 5].includes(world.schema)) return undefined;
   const revision = world.revision + 1;
-  if (world.schema === 4) return { after: world.revision, world: { ...world, schema: SCHEMA, revision }, people: [], receipts: [], erase: [] };
+  if (world.schema >= 4) return { after: world.revision, world: { ...world, schema: SCHEMA, revision }, people: [], receipts: [], erase: [] };
   const rows = [...people].sort((a, b) => (a.key < b.key ? -1 : 1)).map((row, i) => { const p = parse(row.data, 'employee') as Person; return { ...row, revision, data: JSON.stringify({ ...p, home: movedIn(i + 1, p.fish) }) }; });
   return { after: world.revision, world: { ...world, schema: SCHEMA, revision }, people: rows, receipts: [], erase: [] };
 }
@@ -151,7 +152,7 @@ function person(p: object, sequence: number, schema: number): Person {
   }
   if ('notes' in p && !sound(notes)) throw new Damaged('Unreadable notes');
   if ('fish' in p && !basket(fish)) throw new Damaged('Unreadable catches');
-  if ('home' in p && (!isHome(home) || (schema < 5 && ('caps' in home || 'as' in home)))) throw new Damaged('Unreadable room');
+  if ('home' in p && (!isHome(home) || (schema < 5 && ('caps' in home || 'as' in home)) || (schema < 6 && crafted(home)))) throw new Damaged('Unreadable room');
   return p as Person;
 }
 

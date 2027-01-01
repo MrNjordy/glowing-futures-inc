@@ -243,3 +243,25 @@ export function strip(w: number, h: number) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); return c;
 }
 export const RED = C.red;
+
+/** A valve's red wheel, on its pipe, `turn`ed so far. */
+export function wheelOf(ctx: Ctx, x: number, y: number, turn = 0) {
+  // Socket and packing nut behind the shutoff wheel.
+  ctx.fillStyle = '#50291b'; ctx.fillRect(x - 10, y - 7, 20, 14);
+  ctx.fillStyle = '#d59856'; ctx.fillRect(x - 9, y - 5, 18, 3);
+  for (const a of [-14, 14]) bracket(ctx, x + a, y, 8);
+  ctx.fillStyle = 'rgba(40,10,4,.35)'; ctx.beginPath(); ctx.arc(x + 2, y + 3.4, 13, 0, 7); ctx.fill();
+  for (const [col, w] of [['#4c100c', 5.4], ['#b8332a', 3.4], ['#f08a78', 0.9]] as const) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); if (w > 1) { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = turn + (i * Math.PI) / 3; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * 10, y + Math.sin(a) * 10); } ctx.lineWidth = w * 0.62; ctx.stroke(); } }
+  ctx.fillStyle = '#5a1712'; ctx.beginPath(); ctx.arc(x, y, 3.4, 0, 7); ctx.fill(); ctx.fillStyle = '#e0b46a'; ctx.beginPath(); ctx.arc(x, y, 1.7, 0, 7); ctx.fill();
+}
+/** The round vent, its slats in front of the dark. */
+export function vent(ctx: Ctx, x: number, y: number) {
+  const dot = (r: number, col: string) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+  ctx.save(); ctx.shadowColor = '#331d0f99'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 3;
+  dot(22, '#453924'); ctx.restore();
+  dot(20.5, '#d1ba87'); dot(18.8, '#8e7853'); dot(16.4, '#463a26'); dot(15, '#14170f');
+  ctx.beginPath(); ctx.arc(x, y, 20, Math.PI, Math.PI * 1.82);
+  ctx.strokeStyle = '#fff0c2'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, 15, 0, 7); ctx.clip(); for (let i = -13; i < 15; i += 5) { ctx.fillStyle = '#8f8365'; ctx.fillRect(x - 16, y + i, 32, 2.6); ctx.fillStyle = '#c8bb95'; ctx.fillRect(x - 16, y + i, 32, 0.8); } ctx.restore();
+  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i * Math.PI) / 2; rivet(ctx, x + Math.cos(a) * 18, y + Math.sin(a) * 18, 1.5, '#786744'); }
+}

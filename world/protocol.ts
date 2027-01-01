@@ -10,9 +10,10 @@
 // FromBrowser and FromServer, with the way in, the frames, and the visit on everything
 // that belongs to one.
 
-export const PROTOCOL = 13;
+export const PROTOCOL = 14;
 
 import type { Kind, Pull } from '../bunker/src/fishing/catches';
+import type { Crafted, Material, Stock } from '../bunker/src/crafting/numbers';
 import type { PieceId, Turn } from '../bunker/src/homes/pieces';
 import type { Residence } from '../bunker/src/homes/plan';
 import type { Goods } from '../bunker/src/store/prices';
@@ -26,16 +27,23 @@ export type Rod = { is: 'up' | 'out' | 'reel' } | { is: 'shown'; kind: Kind; cm:
 export type Look = Record<string, number>;
 
 /** Somebody's room, as everybody in it sees it: its number, the name if they want it on the door, and what stands there. A tank has the
- * fish in it. `as`: a larger room than everybody starts with. `look`: what a frame or a window shows, if not the first there is. Nothing about what they've
+ * fish in it. `as`: a larger room than everybody starts with. `open`: somebody has opened it. `look`: what a frame or a window shows, if not the first there is. `plate`: its owner
+ * hammered it together without a mistake, and it has the maker's plate. Nothing about what they've
  * put away or what is in their account, or who is there. */
-export type HomeView = { n: number; name?: string; as?: Residence; pieces: { id: number; what: PieceId; x: number; y: number; turn: Turn; off?: true; look?: string; fish?: { kind: Kind; cm: number } }[] };
+export type HomeView = { n: number; name?: string; as?: Residence; pieces: { id: number; what: PieceId; x: number; y: number; turn: Turn; off?: true; open?: true; look?: string; plate?: true; fish?: { kind: Kind; cm: number }[] }[] };
 /** A stretch of the Residential Wing (`k` counts them): whose doors there are, and whether it goes on. A number that isn't there is
  * vacant. `in`: they are in their room just now. Only of somebody who lets the map show them. */
 export type WingView = { k: number; more: boolean; doors: { n: number; name?: string; in?: true }[] };
 /** Where a piece is to stand: its corner nearest the back of the room, in half tiles. */
 export type Spot = { id: number; x: number; y: number; turn: Turn };
 /** One thing in somebody's own inventory. `cm`: a fish. */
-export type Thing = { id: number; what: PieceId | Kind; cm?: number; look?: string };
+export type Thing = { id: number; what: PieceId | Kind; cm?: number; look?: string; plate?: true };
+/** One of their own fish in one of their own tanks, by both their numbers. */
+export type Fry = { id: number; in: number; what: Kind; cm: number };
+/** What they have found, made of it and planted, for them alone. `day`: today, as the world counts days. `have`: their materials. `found`: how many of the recipes that
+ * are found (bunker/src/crafting/numbers.ts). `all`, `left`: how many things lie in the whole bunker for them today, and how many still do. `here`: the ones in this
+ * room. `bed`: the day they planted the mushrooms that are in theirs. */
+export type Salvage = { day: number; have: Stock; found: number; all: number; left: number; here: { n: number; what: Material | 'recipe'; x: number; y: number }[]; bed?: number };
 
 /** Every message carries `seq`, a whole number that only goes up on a connection.
  * `visit` is the number the world gave for this stay in this room (see `placed`), so a
@@ -78,15 +86,16 @@ export type ClientMessage =
   /** What have I caught so far? */
   | { type: 'fish.book'; seq: number; visit: number }
   /** In their own room: that piece there, from their inventory or from where it stands, and turned like that. `and`: another in the same move, as
-   * the two change places: both, or neither. Back into the inventory. That fish into that tank, or none. Each says how it is to be, so said
-   * twice it's done once. */
+   * the two change places: both, or neither. Back into the inventory. That fish into that tank, or `null`: none, and `out` is the one that comes out, or
+   * all of them without it. Each says how it is to be, so said twice it's done once. */
   | ({ type: 'home.put'; seq: number; visit: number; and?: Spot } & Spot)
   | { type: 'home.away'; seq: number; visit: number; id: number }
-  | { type: 'home.fill'; seq: number; visit: number; id: number; fish: number | null }
+  | { type: 'home.fill'; seq: number; visit: number; id: number; fish: number | null; out?: number }
   /** What a frame or a window of theirs shows. */
   | { type: 'home.look'; seq: number; visit: number; id: number; look: string }
-  /** A lamp, in whichever room they're in. A bottle, from beside a cooler there. */
+  /** A lamp, in whichever room they're in. Something that opens. A bottle, from beside a cooler there. */
   | { type: 'home.lamp'; seq: number; visit: number; id: number; on: boolean }
+  | { type: 'home.open'; seq: number; visit: number; id: number; open: boolean }
   | { type: 'home.bottle'; seq: number; visit: number; id: number }
   /** Wherever they are: what is in my inventory? A fish of mine back in the water. My name on my door, or not. Who has their name on theirs? */
   | { type: 'things'; seq: number }
@@ -96,6 +105,13 @@ export type ClientMessage =
   | { type: 'things.sell'; seq: number; ids: number[]; caps: number }
   /** In the Company Store: that, for the price it says there. The act is this one purchase. */
   | { type: 'buy'; seq: number; visit: number; what: Goods; caps: number; act: string }
+  /** From beside it: one of today's finds, by its number for that day. At the workbench: that, out of my materials; the act is this one piece, and `clean`: there
+   * was no mistake in it, so it gets the maker's plate. (How it was hammered is the page's word: see world/README.md.) At the bathtub:
+   * mushrooms into my bed, or the ones I planted that day out of it. Each is done once, however often it is said. */
+  | { type: 'find'; seq: number; visit: number; day: number; n: number }
+  | { type: 'craft'; seq: number; visit: number; what: Crafted; clean: boolean; act: string }
+  | { type: 'bed.plant'; seq: number; visit: number }
+  | { type: 'bed.pick'; seq: number; visit: number; planted: number }
   | { type: 'home.name'; seq: number; on: boolean }
   | { type: 'homes'; seq: number }
   /** The big door in the Lobby, from beside it. The same door for everybody. */
@@ -108,8 +124,8 @@ export type Refusal =
   | 'too-fast' | 'out-of-bounds' | 'too-far'
   | 'closed'      // no way through: not built, or not on the map. In their room: somebody couldn't get out any more
   | 'full'        // as many as there can be
-  | 'changed'     // not for that price, or not on sale today
-  | 'short'       // there isn't as much in their account
+  | 'changed'     // not for that price, or not on sale today, or another day has begun
+  | 'short'       // there isn't as much in their account, or not the materials
   | 'busy';       // neutral: never says with whom, or why
 
 export type Clock = { utc: number; day: string; cycle: number; phase: number };
@@ -118,8 +134,8 @@ export type PrivateMessage =
   /** Here you are. `self` is your own actor in this room; it changes with every visit. `home`: the number of their own room. */
   | { type: 'welcome'; permanent: boolean; clock: Clock; home?: number }
   /** `seq`: the door or journey this answers. None on coming in, or if they were put there. `home`, `wing`: what is there, if it's such a
-   * room. `mine`: it's their own. */
-  | { type: 'placed'; room: string; visit: number; self: string; x: number; y: number; seq?: number; home?: HomeView; wing?: WingView; mine?: true }
+   * room. `mine`: it's their own. `salvage`: what they have found, and what lies here for them; a visitor has none. */
+  | { type: 'placed'; room: string; visit: number; self: string; x: number; y: number; seq?: number; home?: HomeView; wing?: WingView; mine?: true; salvage?: Salvage }
   /** After a refused move, stand at `at`. */
   | { type: 'refused'; seq: number; why: Refusal; at?: { x: number; y: number } }
   /** A colleague's answer to you alone. */
@@ -149,8 +165,10 @@ export type PrivateMessage =
   | { type: 'fish.card'; cast: number; kind: Kind; cm: number; n: number; best: number; put?: 'kept' | 'back'; id?: number }
   /** Everything caught: how many of each kind, and the biggest in millimetres. `kept`: it is still there next time. */
   | { type: 'fish.book'; kept: boolean; all: Partial<Record<Kind, readonly [n: number, best: number]>> }
-  /** What is in their inventory. `fish`: how many they have, the ones in tanks too. `caps`: what is in their bunker account. `as`: what they live in. `name`: whether it's on their door; `none`: there is none to put there. */
-  | { type: 'things'; home: number; all: Thing[]; fish: number; caps: number; as: Residence; name: 'on' | 'off' | 'none' }
+  /** What they have found is different, or another day has begun. */
+  | { type: 'salvage'; salvage: Salvage }
+  /** What is in their inventory. `tanks`: the fish in their tanks. `fish`: how many they have, those included. `caps`: what is in their bunker account. `as`: what they live in. `name`: whether it's on their door; `none`: there is none to put there. */
+  | { type: 'things'; home: number; all: Thing[]; tanks: Fry[]; fish: number; caps: number; as: Residence; name: 'on' | 'off' | 'none' }
   /** Who has their name on their door, and the highest number there is. */
   | { type: 'homes'; last: number; names: { n: number; name: string }[] }
   /** This employee is already here, on another connection: take it over by resuming. */

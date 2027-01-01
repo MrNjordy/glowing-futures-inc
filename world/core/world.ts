@@ -17,6 +17,8 @@ import { ROUND } from '../../bunker/src/fishing/numbers';
 import { cast, land, miss, stepped, strike, swims, takeUp } from './angling';
 import { calendar, dayOf, seconds, Ticker, type Cycle } from './clock';
 import { Creel, type Basket } from './creel';
+import { isCrafted } from '../../bunker/src/crafting/numbers';
+import { BENCH, isAt, REACH as HANDY, TUB } from '../../bunker/src/crafting/places';
 import { before, doorOf, home, parse, STORE, wing } from '../../bunker/src/homes/plan';
 import { MOST, placeOf } from '../../bunker/src/homes/pieces';
 import { COSTS, isGoods, onSale } from '../../bunker/src/store/prices';
@@ -36,7 +38,7 @@ const REACH = { staff: 1.85, doris: ASKING, approach: 3, bell: 1.85 }; // tiles,
 const DOOR = { from: 10, to: 13.35, y: 1.3, reach: 2.4, rest: seconds(1) }; // to the surface: where it rolls (bunker/src/lobby.ts), and as long between two turns of it
 const BELL = { x: 4.9, y: 9.15 };              // on the reception desk (bunker/src/reception.ts)
 const TRY_AGAIN = 1000;                        // ms between tries while storage is unreachable
-const DOORSTEP = 1.1, AGAIN = seconds(0.4);    // tiles from a door in the Residential Wing to use it; and as long between two of those, or two turns of one lamp
+const DOORSTEP = 1.1, AGAIN = seconds(0.4);    // tiles from a door in the Residential Wing to use it; and as long between two of those, or two turns of one lamp or one lid
 const THIRST = seconds(4);                      // between two bottles
 const HANDS = { most: 40, each: seconds(2) };  // what one may do to one's things in a row, and as long for each after that: all of it is stored at once
 const NAMES = 500;                             // in the directory
@@ -427,9 +429,12 @@ export class World {
   #tick(live: Live, inputs: readonly { input: Input; at?: number }[], at: number): Output {
     const { sim, here } = live, mine = empty(), changed = live.changed = new Set<string>(), erase = new Set<string>();
     here.tick();
+    const was = live.day;
     live.day = dayOf(at);
     live.at = at;
     this.#outside(live, mine, changed);
+    // Another day: something else lies there for everybody, and what was planted yesterday is ready.
+    if (was && live.day !== was) for (const p of here.all) this.#salvage(live, mine, p);
     // Grace is kept on the steady clock, from arrival to arrival, however long either waited
     // for this pass: before each thing that came in, whoever had run out of time by then leaves.
     for (const { input, at: heard = this.#now } of inputs) {
@@ -510,7 +515,13 @@ export class World {
     const at = parse(p.room), { homes } = live;
     p.placedIn = this.#passes;
     this.#tell(out, p, { type: 'placed', room: p.room, visit: p.visit, self: p.id, x: p.x, y: p.y, seq,
-      ...(at?.is === 'home' && { home: homes.view(at.n) }), ...(at?.is === 'wing' && { wing: this.#wing(live, at.n) }), ...(at?.is === 'home' && at.n === p.home && { mine: true as const }) });
+      ...(at?.is === 'home' && { home: homes.view(at.n) }), ...(at?.is === 'wing' && { wing: this.#wing(live, at.n) }), ...(at?.is === 'home' && at.n === p.home && { mine: true as const }),
+      ...(p.home !== undefined && { salvage: homes.salvage(p.key, live.day, p.room) }) });
+  }
+  /** What they have found, and what lies in this room for them: for nobody else. */
+  #salvage(live: Live, out: Output, p: Person) {
+    const salvage = p.home === undefined ? undefined : live.homes.salvage(p.key, live.day, p.room);
+    if (salvage) this.#tell(out, p, { type: 'salvage', salvage });
   }
   /** A room, or the doors along the wing, for everybody there: something about it has changed. */
   #showHome(live: Live, out: Output, n: number) { const view = live.homes.view(n); if (view) this.#tellRoom(live, out, { type: 'home', room: home(n), home: view }); }
@@ -666,7 +677,7 @@ export class World {
   }
   #things(live: Live, out: Output, p: Person) {
     if (p.home === undefined) return;
-    this.#tell(out, p, { type: 'things', home: p.home, all: live.homes.loose(p.key), fish: live.homes.fish(p.key), caps: live.homes.caps(p.key), as: live.homes.as(p.key), name: live.homes.named(p.key) ? 'on' : p.name === undefined ? 'none' : 'off' });
+    this.#tell(out, p, { type: 'things', home: p.home, all: live.homes.loose(p.key), tanks: live.homes.swimming(p.key), fish: live.homes.fish(p.key), caps: live.homes.caps(p.key), as: live.homes.as(p.key), name: live.homes.named(p.key) ? 'on' : p.name === undefined ? 'none' : 'off' });
   }
   /** In their own room, with their own things. */
   #arrange(live: Live, out: Output, p: Person, m: Extract<ClientMessage, { type: 'home.put' | 'home.away' | 'home.fill' | 'home.look' }>, changed: Set<string>): Refusal | undefined {
@@ -674,7 +685,7 @@ export class World {
     if (n === undefined || p.room !== home(n)) return 'elsewhere';
     if (!Number.isSafeInteger(m.id)) return 'invalid';
     if (this.#busyHands(live, p)) return 'too-fast';
-    const why = m.type === 'home.put' ? homes.put(p.key, m.and ? [m, m.and] : [m], here.in(p.room)) : m.type === 'home.away' ? homes.away(p.key, m.id) : m.type === 'home.look' ? homes.look(p.key, m.id, m.look) : homes.fill(p.key, m.id, m.fish);
+    const why = m.type === 'home.put' ? homes.put(p.key, m.and ? [m, m.and] : [m], here.in(p.room)) : m.type === 'home.away' ? homes.away(p.key, m.id) : m.type === 'home.look' ? homes.look(p.key, m.id, m.look) : m.out !== undefined && !Number.isSafeInteger(m.out) ? 'invalid' : homes.fill(p.key, m.id, m.fish, m.out);
     if (why) return why;
     // Whoever sat on it is on their feet.
     if (m.type === 'home.put' || m.type === 'home.away') for (const q of here.in(p.room)) if (q.seat !== undefined && (placeOf(q.seat).id === m.id || (m.type === 'home.put' && placeOf(q.seat).id === m.and?.id))) q.seat = undefined;
@@ -701,6 +712,35 @@ export class World {
     this.#did(live, p, changed, act, kind);
     if (what === 'standard') this.#putOut(live, out, p.home); // (the walls move: whoever is visiting waits outside)
     this.#things(live, out, p);
+    return undefined;
+  }
+
+  /** One of today's finds, a piece made at the workbench, or mushrooms: from beside it, and out of or into what is theirs alone. A find and a bed have a day, and
+   * a piece is one act like a purchase, so none of them is ever done twice. */
+  #craft(live: Live, out: Output, p: Person, m: Extract<ClientMessage, { type: 'find' | 'craft' | 'bed.plant' | 'bed.pick' }>, changed: Set<string>, erase: Set<string>): Refusal | undefined {
+    const { homes, day } = live, at = (what: typeof BENCH | typeof TUB) => (p.room !== what.room ? 'elsewhere' : isAt(what, p) ? undefined : 'too-far');
+    if (m.type === 'craft') {
+      const { act, what } = m;
+      if (!isCrafted(what) || typeof act !== 'string' || typeof m.clean !== 'boolean') return 'invalid';
+      const kind = 'craft:' + what, known = this.#known(live, p, act, kind, erase);
+      if (known) return known;
+      if (p.home === undefined) return 'closed';
+      if (m.visit !== p.visit) return 'elsewhere';
+      const why = at(BENCH) ?? (this.#busyHands(live, p) ? 'too-fast' : homes.make(p.key, what, m.clean));
+      if (why) return why;
+      this.#reserve(live, p, act, kind);
+      this.#did(live, p, changed, act, kind);
+    } else {
+      if (p.home === undefined) return 'closed';
+      if (m.type === 'find' && ![m.day, m.n].every(Number.isSafeInteger)) return 'invalid';
+      if (m.type === 'bed.pick' && !Number.isSafeInteger(m.planted)) return 'invalid';
+      const why = m.type === 'find' ? homes.find(p.key, m.day, m.n, day, (f) => (f.room !== p.room ? 'elsewhere' : near(f, p, HANDY.find) ? undefined : 'too-far'))
+        : at(TUB) ?? (this.#busyHands(live, p) ? 'too-fast' : m.type === 'bed.plant' ? homes.plant(p.key, day) : homes.harvest(p.key, m.planted, day));
+      if (why) return why;
+      changed.add(p.key);
+    }
+    this.#salvage(live, out, p);
+    if (m.type === 'craft' || m.type === 'bed.pick') this.#things(live, out, p);
     return undefined;
   }
 
@@ -758,7 +798,7 @@ export class World {
     const act = 'act' in m ? m.act : undefined;
     if (act !== undefined && (typeof act !== 'string' || !ACT.test(act))) return 'invalid';
     // Everything that happens in a room is for this visit only.
-    if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'talk.leave' || m.type === 'bell' || m.type === 'surface' || (typeof m.type === 'string' && (m.type.startsWith('fish.') || (m.type.startsWith('home.') && m.type !== 'home.name')))) && (m as { visit?: number }).visit !== p.visit) return 'elsewhere';
+    if ((m.type === 'approach' || m.type === 'talk.request' || m.type === 'talk.leave' || m.type === 'bell' || m.type === 'surface' || m.type === 'find' || m.type === 'bed.plant' || m.type === 'bed.pick' || (typeof m.type === 'string' && (m.type.startsWith('fish.') || (m.type.startsWith('home.') && m.type !== 'home.name')))) && (m as { visit?: number }).visit !== p.visit) return 'elsewhere';
     switch (m.type) {
       case 'morale': {
         if (m.visit !== p.visit) return 'elsewhere';
@@ -870,12 +910,13 @@ export class World {
       case 'fish.cast': case 'fish.strike': case 'fish.miss': case 'fish.land': case 'fish.swim': return this.#fish(live, out, p, m, changed);
       case 'fish.book': tell(p, { type: 'fish.book', kept: p.permanent, all: live.creel.of(p.key) }); return;
       case 'home.put': case 'home.away': case 'home.fill': case 'home.look': return this.#arrange(live, out, p, m, changed);
-      case 'home.lamp': {
+      case 'home.lamp': case 'home.open': {
         const at = parse(p.room);
         if (at?.is !== 'home') return 'elsewhere';
-        if (!Number.isSafeInteger(m.id) || typeof m.on !== 'boolean') return 'invalid';
+        const on = m.type === 'home.open' ? m.open : m.on;
+        if (!Number.isSafeInteger(m.id) || typeof on !== 'boolean') return 'invalid';
         if (p.lampAt !== undefined && sim.tick - p.lampAt < AGAIN) return 'too-fast';
-        const why = live.homes.light(at.n, m.id, m.on);
+        const why = m.type === 'home.open' ? live.homes.lid(at.n, m.id, on) : live.homes.light(at.n, m.id, on);
         if (why) return why;
         p.lampAt = sim.tick;
         // (Stored with whatever else of theirs is next. If a guest leaves a light on, that isn't worth a write.)
@@ -893,6 +934,7 @@ export class World {
         return;
       }
       case 'buy': return this.#buy(live, out, p, m, changed, erase);
+      case 'find': case 'craft': case 'bed.plant': case 'bed.pick': return this.#craft(live, out, p, m, changed, erase);
       case 'things.sell': {
         if (!Array.isArray(m.ids) || !m.ids.length || m.ids.length > MOST.fish || !m.ids.every((id) => Number.isSafeInteger(id) && id > 0) || !Number.isSafeInteger(m.caps)) return 'invalid';
         if (p.home === undefined) return 'closed';

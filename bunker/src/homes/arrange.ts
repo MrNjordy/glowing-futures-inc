@@ -1,3 +1,4 @@
+import { isCrafted } from '../crafting/numbers';
 import type Phaser from 'phaser';
 import type { BunkerScene } from '../BunkerScene';
 import type { Refusal } from '../../../world/protocol';
@@ -155,7 +156,7 @@ export class Arrange {
   private slide() {
     const h = this.hand; if (!h) return; const g = this.ghosts[0]; this.ghosts = this.ghosts.slice(1); this.hand = undefined; this.clearGhosts();
     if (this.back) { this.back.img.destroy(); this.raise(this.back.id, false); this.back = undefined; }
-    if (h.from && g) { g.setTexture(picture(this.scene, h.what, h.from.turn, this.look(h.id))); this.back = { img: g, to: cornerOf(h.from), t: 0, id: h.id }; } else { g?.destroy(); this.raise(h.id, false); }
+    if (h.from && g) { g.setTexture(picture(this.scene, h.what, h.from.turn, this.look(h.id), this.plated(h.id))); this.back = { img: g, to: cornerOf(h.from), t: 0, id: h.id }; } else { g?.destroy(); this.raise(h.id, false); }
     for (const id of [...this.lifted]) if (id !== h.id) this.raise(id, false);
     this.refresh();
   }
@@ -215,7 +216,7 @@ export class Arrange {
     this.turnB.disabled = this.awayB.disabled = !has && !this.hand;
     const now = loose.map((t) => t.id).join(); if (now === this.drawn) return; this.drawn = now; this.kept.hidden = !loose.length;
     this.kept.replaceChildren(...loose.map((t) => {
-      const what = t.what as Spot['what'], b = el('button'), pic = thumbnail(what, 76, t.look); b.type = 'button'; b.dataset.id = String(t.id); b.append(pic); b.title = piece(what).name; b.setAttribute('aria-label', `Bring in: ${piece(what).name}`);
+      const what = t.what as Spot['what'], b = el('button'), pic = thumbnail(what, 76, t.look, t.plate); b.type = 'button'; b.dataset.id = String(t.id); b.append(pic); b.title = piece(what).name; b.setAttribute('aria-label', `Bring in: ${piece(what).name}`);
       b.addEventListener('pointerdown', (e) => { if (this.hand || !this.live || (e.pointerType === 'mouse' && e.button)) return; this.take(e, { id: t.id, what, x: 0, y: 0, turn: 0 }, false); });
       // (By keyboard: a press that no pointer made.)
       b.addEventListener('click', (e) => { if (!e.detail && this.live) this.bring({ id: t.id, what } as Hand); });
@@ -226,10 +227,11 @@ export class Arrange {
 
   // ---------- what it looks like ----------
 
+  private plated(id: number) { return !!(this.stands.get(id)?.item ?? shared!.homes.things?.all.find((x) => x.id === id))?.plate; }
   private look(id: number) { const it = this.stands.get(id)?.item, t = it ?? shared!.homes.things?.all.find((x) => x.id === id); return t && isPiece(t.what) ? lookOf({ what: t.what, look: t.look, off: it ? it.off : true }) : ''; }
   private clearGhosts() { for (const g of this.ghosts) g.destroy(); this.ghosts = []; }
   private ghost(i: number, s: Spot, dt: number) {
-    const key = picture(this.scene, s.what, s.turn, this.look(s.id)), to = cornerOf(s), y = to.y - (layer(s.what) === 'stands' ? 9 : 3); let g = this.ghosts[i];
+    const key = picture(this.scene, s.what, s.turn, this.look(s.id), this.plated(s.id)), to = cornerOf(s), y = to.y - (layer(s.what) === 'stands' ? 9 : 3); let g = this.ghosts[i];
     if (!g) { g = this.ghosts[i] = this.scene.add.image(to.x, y, key).setOrigin(0, 0).setPipeline('Light2D'); this.scene.flat(g); }
     const k = 1 - Math.exp(-dt * 26), turned = g.texture.key !== key; g.setTexture(key).setDepth(5000 + i + (s.x + s.y) / 100).setAlpha(0.93); if (turned) g.setPosition(to.x, y); else g.setPosition(g.x + (to.x - g.x) * k, g.y + (y - g.y) * k);
   }
@@ -281,8 +283,8 @@ export class Arrange {
 }
 
 /** A piece's own picture, small, for a card. */
-export function thumbnail(what: Spot['what'], px: number, show?: string) {
-  const look = piece(what).looks ? lookOf({ what, look: show }) : '', from = paint(what, 0, look, what === 'frame' ? posterOf(look) : undefined).c; return fitted(from, px, !!piece(what).wall);
+export function thumbnail(what: Spot['what'], px: number, show?: string, plate = false) {
+  const look = piece(what).looks ? lookOf({ what, look: show }) : '', from = paint(what, 0, look, what === 'frame' ? posterOf(look) : undefined, plate).c; return fitted(from, px, !!piece(what).wall || isCrafted(what)); // (what opens has room over it for its lid)
 }
 /** A picture in a square that size, as large as it goes. `trim`: only the part with something on it (under what hangs on a wall there is nothing).
  * That is looked for in a plain copy: the picture itself is finer than it says, see src/fine.ts. */

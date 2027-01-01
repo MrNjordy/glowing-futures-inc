@@ -297,7 +297,7 @@ export class Session {
       case 'fish.line': case 'fish.on': case 'fish.card': case 'fish.book': if (m.visit === this.#visit) this.fish.hear(m); return;
       case 'bottle': if (m.visit === this.#visit && m.room === this.room) for (const f of this.homes.pours) f(m.id, m.from); return;
       case 'swim': if (m.visit === this.#visit) this.fish.passing(); return;
-      case 'home': case 'wing': case 'things': case 'homes': if (m.visit === this.#visit) this.homes.hear(m); return;
+      case 'home': case 'wing': case 'things': case 'homes': case 'salvage': if (m.visit === this.#visit) this.homes.hear(m); return;
       case 'welcome': this.#utc = { at: this.o.now(), is: m.clock.utc }; this.homes.hear(m); return;
       case 'waiting': this.o.wait?.set(m.wait); this.#none('full'); return;
       case 'queue': case 'offer': this.#none('full'); return; // (still in the line, after all)

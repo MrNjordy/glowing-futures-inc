@@ -1,6 +1,10 @@
-// Everybody's own room, and everything they own: furniture and fish, later also baits, parts and materials, and the CAPS in their bunker
+// Everybody's own room, and everything they own: furniture and fish, later also baits and parts, what they have found, and the CAPS in their bunker
 // account. One record for each thing, whatever it is, and a thing is in one place only: in their inventory, standing in their room, or in a
 // tank there. Which place is written on the thing itself, so it can't be in two, and asking twice for the same does nothing twice.
+//
+// Materials are all alike, so they are only counted (`Craft`), in the same record as the pieces they become. What lies around the bunker for
+// somebody isn't stored at all: it follows from the day and the number on their door (bunker/src/crafting/places.ts), and only which of it
+// they have picked up is. It has its number for that day, so picking it up twice does nothing twice.
 //
 // The account is in the same record, so a fish and what was paid for it can never both be there, or neither. Nothing is paid in from outside
 // or out of it, and it has nothing to do with a wallet: it goes up as a fish or a piece goes, and down as a piece comes.
@@ -9,22 +13,29 @@
 // is: everybody starts with the same six pieces, standing where the list says (bunker/src/homes/pieces.ts).
 import { KINDS } from '../../bunker/src/fishing/catches';
 import { SIZE, type Kind } from '../../bunker/src/fishing/numbers';
-import { beside, IDS, isPiece, MOST, piece, placeOf, placesOn, solidOf, trouble, type PieceId, type Point, type Standing, type Turn } from '../../bunker/src/homes/pieces';
+import { BED, enough, FOUND, isCrafted, knows, MATERIALS, RECIPES, type Crafted, type Material, type Stock } from '../../bunker/src/crafting/numbers';
+import { findsOf, RECIPE, type Find } from '../../bunker/src/crafting/places';
+import { beside, IDS, isLit, isPiece, MOST, piece, placeOf, placesOn, roomFor, solidOf, trouble, type PieceId, type Point, type Standing, type Turn } from '../../bunker/src/homes/pieces';
 import { DOORS, doorOf, FLOOR, numbersIn, parse, type Residence } from '../../bunker/src/homes/plan';
 import { COSTS, pays, type Goods } from '../../bunker/src/store/prices';
-import type { HomeView, Refusal, Spot, Thing, WingView } from '../protocol';
+import type { Fry, HomeView, Refusal, Salvage, Spot, Thing, WingView } from '../protocol';
 import type { Basket } from './creel';
 import type { Ground } from './furniture';
 import { exactly, record, whole } from './notes';
 
 /** `mm`: a fish, that long. `x`, `y`, `turn`: it stands in the room. `in`: it's in that tank. None of those: it's in the inventory.
- * `look`: what it shows, if its owner has said so. */
-export type Item = { readonly id: number; readonly what: PieceId | Kind; readonly mm?: number; x?: number; y?: number; turn?: Turn; in?: number; off?: true; look?: string };
+ * `look`: what it shows, if its owner has said so. `open`: somebody has opened it. What is put away is shut. `plate`: made
+ * without a mistake: it has the maker's plate, for good. */
+export type Item = { readonly id: number; readonly what: PieceId | Kind; readonly mm?: number; x?: number; y?: number; turn?: Turn; in?: number; off?: true; open?: true; look?: string; plate?: true };
 /** `next`: the number the next thing gets. No number is ever used again. */
 export type Things = { next: number; all: Item[] };
 /** What is stored. `n`: the number on the door. `name`: written on it too, only while they want that. No `things`: nothing touched yet.
  * `as`: a larger room than everybody starts with. `caps`: what is in their bunker account. Left out: nothing. */
-export type Home = { n: number; name?: string; things?: Things; as?: Exclude<Residence, 'single'>; caps?: number };
+export type Home = { n: number; name?: string; things?: Things; as?: Exclude<Residence, 'single'>; caps?: number; craft?: Craft };
+/** What they have found and planted. Each only once there is any. `have`: materials, how many of each. `found`: how many of the recipes that are found, which
+ * come in one order. `days`: on how many days they have picked something up; `day`: the last of those, and `got`: the numbers of what they picked up on it.
+ * `bed`: the day they planted the mushrooms that are in theirs now. */
+export type Craft = { have?: Stock; found?: number; days?: number; day?: number; got?: number[]; bed?: number };
 
 const TOO_MANY = 20_000; // things of one employee. Nobody comes near it: more than that is damage
 
@@ -40,29 +51,44 @@ const starters = (): Things => {
   return { next: all.length + 1, all };
 };
 
+const some = (v: unknown): v is number => whole(v) && v > 0;
+function crafting(v: unknown): v is Craft {
+  if (!record(v) || !Object.keys(v).length || !Object.keys(v).every((k) => ['have', 'found', 'days', 'day', 'got', 'bed'].includes(k))) return false;
+  const { have, found, days, day, got, bed } = v;
+  if ('have' in v && (!record(have) || !Object.keys(have).length || !Object.entries(have).every(([m, n]) => MATERIALS.includes(m as Material) && some(n)))) return false;
+  if ('found' in v && (!some(found) || found > FOUND.length)) return false;
+  if ('bed' in v && !whole(bed)) return false;
+  // Nothing was found on no day.
+  if (!('days' in v)) return !('day' in v) && !('got' in v) && !('have' in v) && !('found' in v);
+  return some(days) && whole(day) && Array.isArray(got) && got.length > 0 && got.every((n, i) => whole(n) && n <= RECIPE && (!i || n > got[i - 1]));
+}
+/** Whether there is anything in it that schema 5 didn't have: something found, made, opened or planted. */
+export const crafted = ({ craft, things }: Home) => !!craft || !!things?.all.some((i) => isCrafted(i.what) || i.open);
+
 /** Nothing damaged is taken for somebody's room, or for an empty one. */
 export function home(v: unknown): v is Home {
-  if (!record(v) || !Object.keys(v).every((k) => ['n', 'name', 'things', 'as', 'caps'].includes(k)) || !whole(v.n) || v.n < 1) return false;
+  if (!record(v) || !Object.keys(v).every((k) => ['n', 'name', 'things', 'as', 'caps', 'craft'].includes(k)) || !whole(v.n) || v.n < 1) return false;
+  if ('craft' in v && !crafting(v.craft)) return false;
   if ('name' in v && !proper(v.name)) return false;
   if (('as' in v && v.as !== 'standard') || ('caps' in v && (!whole(v.caps) || v.caps < 1))) return false;
   if (!('things' in v)) return true;
   const { things } = v;
   if (!record(things) || !exactly(things, ['next', 'all']) || !whole(things.next) || !Array.isArray(things.all) || things.all.length > TOO_MANY) return false;
-  const all = new Map<unknown, unknown>(things.all.map((i) => [record(i) && i.id, i])), full = new Set<unknown>();
+  const all = new Map<unknown, unknown>(things.all.map((i) => [record(i) && i.id, i])), inside = new Map<unknown, number>();
   if (all.size !== things.all.length) return false;
   return things.all.every((i: unknown) => {
     if (!record(i) || !whole(i.id) || i.id < 1 || i.id >= (things.next as number)) return false;
     if (isKind(i.what)) {
       if (!exactly(i, 'in' in i ? ['id', 'what', 'mm', 'in'] : ['id', 'what', 'mm']) || !whole(i.mm) || i.mm < 1) return false;
       if (!('in' in i)) return true;
-      const tank = all.get(i.in) as Item | undefined;
-      if (!tank || !isPiece(tank.what) || !piece(tank.what).tank || !stands(tank) || full.has(i.in)) return false;
-      full.add(i.in);
+      const tank = all.get(i.in) as Item | undefined, n = (inside.get(i.in) ?? 0) + 1;
+      if (!tank || !isPiece(tank.what) || !stands(tank) || n > roomFor(tank.what)) return false;
+      inside.set(i.in, n);
       return true;
     }
     if (!isPiece(i.what)) return false;
-    const names = ['id', 'what', ...('x' in i ? ['x', 'y', 'turn'] : []), ...('off' in i ? ['off'] : []), ...('look' in i ? ['look'] : [])];
-    return exactly(i, names) && (!('off' in i) || (i.off === true && !!piece(i.what).lamp)) && (!('look' in i) || !!piece(i.what).looks?.includes(i.look as string))
+    const names = ['id', 'what', ...('x' in i ? ['x', 'y', 'turn'] : []), ...('off' in i ? ['off'] : []), ...('open' in i ? ['open'] : []), ...('look' in i ? ['look'] : []), ...('plate' in i ? ['plate'] : [])];
+    return exactly(i, names) && (!('off' in i) || (i.off === true && !!piece(i.what).lamp)) && (!('open' in i) || (i.open === true && !!piece(i.what).opens && 'x' in i)) && (!('look' in i) || !!piece(i.what).looks?.includes(i.look as string)) && (!('plate' in i) || (i.plate === true && isCrafted(i.what)))
       && (!('x' in i) || ([i.x, i.y].every((n) => typeof n === 'number' && n >= 0 && Number.isSafeInteger(n * 2)) && [0, 1, 2, 3].includes(i.turn as number)));
   });
 }
@@ -107,9 +133,9 @@ export class Homes {
     const h = this.#all.get(this.#doors.get(n) ?? '');
     if (!h) return undefined;
     const { all } = this.#things(h);
-    return { n, ...(h.name !== undefined && { name: h.name }), ...(h.as && { as: h.as }), pieces: all.filter(stands).map(({ id, what, x, y, turn, off, look }) => {
-      const fish = all.find((i) => i.in === id);
-      return { id, what, x, y, turn, ...(off && { off }), ...(look !== undefined && { look }), ...(fish && { fish: { kind: fish.what as Kind, cm: fish.mm! / 10 } }) };
+    return { n, ...(h.name !== undefined && { name: h.name }), ...(h.as && { as: h.as }), pieces: all.filter(stands).map(({ id, what, x, y, turn, off, open, look, plate }) => {
+      const fish = all.filter((i) => i.in === id).map((i) => ({ kind: i.what as Kind, cm: i.mm! / 10 }));
+      return { id, what, x, y, turn, ...(off && { off }), ...(open && { open }), ...(look !== undefined && { look }), ...(plate && { plate }), ...(fish.length && { fish }) };
     }) };
   }
   /** A stretch of the wing: the doors that are somebody's, and whether it goes on after it. `inside`: whether somebody is to be seen to be in. */
@@ -123,8 +149,10 @@ export class Homes {
   /** What is in their inventory, for them alone. */
   loose(key: string): Thing[] {
     const h = this.#all.get(key);
-    return h ? this.#things(h).all.filter((i) => !stands(i) && i.in === undefined).map(({ id, what, mm, look }) => ({ id, what, ...(mm !== undefined && { cm: mm / 10 }), ...(look !== undefined && { look }) })) : [];
+    return h ? this.#things(h).all.filter((i) => !stands(i) && i.in === undefined).map(({ id, what, mm, look, plate }) => ({ id, what, ...(mm !== undefined && { cm: mm / 10 }), ...(look !== undefined && { look }), ...(plate && { plate }) })) : [];
   }
+  /** The fish in their tanks, for them alone: which is which, and where. */
+  swimming(key: string): Fry[] { const h = this.#all.get(key); return h ? this.#things(h).all.flatMap((i) => (i.in === undefined ? [] : [{ id: i.id, in: i.in, what: i.what as Kind, cm: i.mm! / 10 }])) : []; }
   /** Fish they have, the ones in tanks too. */
   fish(key: string) { const h = this.#all.get(key); return h?.things ? h.things.all.filter(isFish).length : 0; }
   named(key: string) { return this.#all.get(key)?.name !== undefined; }
@@ -204,30 +232,32 @@ export class Homes {
     for (const { id, x, y, turn, was } of moves) {
       const it = this.#own(h, id), fresh = !stands(was);
       Object.assign(it, { x, y, turn });
-      if (fresh && piece(was.what as PieceId).lamp && !it.off && others.filter((i) => piece(i.what).lamp && !i.off).length >= MOST.lit) it.off = true;
+      if (fresh && piece(was.what as PieceId).lamp && !it.off && others.filter(isLit).length >= MOST.lit) it.off = true;
     }
     return undefined;
   }
-  /** Back into the inventory. A tank's fish goes there too. */
+  /** Back into the inventory, shut. A tank's fish go there too. */
   away(key: string, id: number): Refusal | undefined {
     const h = this.#all.get(key), item = h && this.#find(h, id);
     if (!h || !item || !isPiece(item.what)) return 'invalid';
     if (!stands(item)) return undefined;
     const it = this.#own(h, id);
-    delete it.x; delete it.y; delete it.turn;
+    delete it.x; delete it.y; delete it.turn; delete it.open;
     for (const i of h.things!.all) if (i.in === id) delete i.in;
     return undefined;
   }
-  /** That fish into that tank, or none. The one that was in it goes back to the inventory. */
-  fill(key: string, id: number, fish: number | null): Refusal | undefined {
+  /** That fish into that tank; or `null`, and `out` comes out of it, or all of them if it doesn't say. Both in one move: the one for the other. Where there is
+   * room for only one, the one that was in it always makes way. Whatever comes out goes back to the inventory. */
+  fill(key: string, id: number, fish: number | null, out?: number): Refusal | undefined {
     const h = this.#all.get(key), tank = h && this.#find(h, id), rules = tank && isPiece(tank.what) ? piece(tank.what).tank : undefined;
-    if (!h || !tank || !rules || !stands(tank)) return 'invalid';
-    const it = fish === null ? undefined : this.#find(h, fish);
-    if (fish !== null && (!it || !isFish(it) || rules.not.includes(it.what as Kind))) return 'invalid';
+    if (!h || !tank || !isPiece(tank.what) || !rules || !stands(tank)) return 'invalid';
+    const it = fish === null ? undefined : this.#find(h, fish), inside = this.#things(h).all.filter((i) => i.in === id);
+    if (fish !== null && (!it || !isFish(it) || fish === out || rules.not.includes(it.what as Kind))) return 'invalid';
     if (it && it.in !== undefined && it.in !== id) return 'invalid'; // (it's in another one)
-    if (it ? it.in === id : !this.#things(h).all.some((i) => i.in === id)) return undefined;
-    this.#touch(h);
-    for (const i of h.things!.all) { if (i.in === id) delete i.in; if (i.id === fish) i.in = id; }
+    const room = roomFor(tank.what), go = it?.in === id && out === undefined ? [] : inside.filter((i) => i !== it && (out === undefined ? !it || room === 1 : i.id === out)), fresh = !!it && it.in !== id;
+    if (fresh && inside.length - go.length >= room) return 'full';
+    if (!fresh && !go.length) return undefined;
+    for (const i of this.#touch(h).all) { if (go.some((g) => g.id === i.id)) delete i.in; if (i.id === fish) i.in = id; }
     return undefined;
   }
   /** Whether somebody there is beside a cooler that stands there, or a step short of it: he reaches for it as he walks up. `n`: the room's number. */
@@ -240,9 +270,19 @@ export class Homes {
     const h = this.#all.get(this.#doors.get(n) ?? ''), lamp = h && this.#find(h, id);
     if (!h || !lamp || !isPiece(lamp.what) || !piece(lamp.what).lamp || !stands(lamp)) return 'elsewhere';
     if (on === !lamp.off) return undefined;
-    if (on && this.#things(h).all.filter((i) => stands(i) && isPiece(i.what) && piece(i.what).lamp && !i.off).length >= MOST.lit) return 'full';
+    if (on && this.#lit(h) >= MOST.lit) return 'full';
     const it = this.#own(h, id);
     if (on) delete it.off; else it.off = true;
+    return undefined;
+  }
+  /** Something opened or shut, by anybody who is there. One that lights up counts as a lamp. */
+  lid(n: number, id: number, open: boolean): Refusal | undefined {
+    const h = this.#all.get(this.#doors.get(n) ?? ''), it = h && this.#find(h, id);
+    if (!h || !it || !isPiece(it.what) || !piece(it.what).opens || !stands(it)) return 'elsewhere';
+    if (open === !!it.open) return undefined;
+    if (open && piece(it.what).glows && this.#lit(h) >= MOST.lit) return 'full';
+    const own = this.#own(h, id);
+    if (open) own.open = true; else delete own.open;
     return undefined;
   }
   /** A fish back in the water, for good. Only from the inventory. */
@@ -263,11 +303,74 @@ export class Homes {
     return true;
   }
 
+  // ---------- finding, making and planting ----------
+
+  /** What they have and know, and what lies in that room for them today. `day`: the world's. For them alone. */
+  salvage(key: string, day: number, room: string): Salvage | undefined {
+    const h = this.#all.get(key);
+    if (!h) return undefined;
+    const { have = {}, found = 0, bed } = h.craft ?? {}, { today, got, all } = this.#lies(h, day), left = all.filter((f) => !got.includes(f.n));
+    return { day: today, have: { ...have }, found, all: all.length, left: left.length, here: left.filter((f) => f.room === room).map(({ n, what, x, y }) => ({ n, what, x, y })), ...(bed !== undefined && { bed }) };
+  }
+  /** One of today's finds picked up. `near`: whether they are beside it, in the room it lies in. `repeated`: they have it. `changed`: another day has begun. */
+  find(key: string, day: number, n: number, now: number, near: (f: Find) => Refusal | undefined): Refusal | undefined {
+    const h = this.#all.get(key);
+    if (!h) return 'invalid';
+    const { today, got, all, before } = this.#lies(h, now), it = all.find((f) => f.n === n);
+    if (day !== today) return 'changed';
+    if (!it) return 'invalid';
+    if (got.includes(n)) return 'repeated';
+    const why = near(it);
+    if (why) return why;
+    const c = h.craft ??= {};
+    if (it.what === 'recipe') c.found = (c.found ?? 0) + 1; else { const have = c.have ??= {}; have[it.what] = (have[it.what] ?? 0) + 1; }
+    Object.assign(c, { days: before + 1, day: today, got: [...got, n].sort((a, b) => a - b) });
+    return undefined;
+  }
+  /** One of those, out of their materials and into the inventory: both, or neither. `clean`: with the maker's plate. */
+  make(key: string, what: Crafted, clean = false): Refusal | undefined {
+    const h = this.#all.get(key), have = h?.craft?.have ?? {};
+    if (!h) return 'invalid';
+    if (!knows(h.craft?.found ?? 0).includes(what)) return 'closed';
+    if (!enough(have, what)) return 'short';
+    if (this.#things(h).all.length >= MOST.things) return 'full';
+    for (const [m, n] of Object.entries(RECIPES[what]) as [Material, number][]) { const left = have[m]! - n; if (left) have[m] = left; else delete have[m]; }
+    if (!Object.keys(have).length) delete h.craft!.have;
+    const t = this.#touch(h);
+    t.all.push({ id: t.next++, what, ...(clean && { plate: true as const }) });
+    return undefined;
+  }
+  /** Mushrooms into their bed. `repeated`: there are some in it. */
+  plant(key: string, day: number): Refusal | undefined {
+    const h = this.#all.get(key);
+    if (!h) return 'invalid';
+    if (h.craft?.bed !== undefined) return 'repeated';
+    (h.craft ??= {}).bed = day;
+    return undefined;
+  }
+  /** The ones planted on that day out of it, and paid for. `repeated`: those are gone. `busy`: they aren't ready. */
+  harvest(key: string, planted: number, day: number): Refusal | undefined {
+    const h = this.#all.get(key);
+    if (!h) return 'invalid';
+    if (h.craft?.bed !== planted) return 'repeated';
+    if (day <= planted) return 'busy';
+    delete h.craft.bed;
+    if (!Object.keys(h.craft).length) delete h.craft;
+    h.caps = (h.caps ?? 0) + BED.pays;
+    return undefined;
+  }
+
   forget(key: string) { const h = this.#all.get(key); if (h) { this.#all.delete(key); this.#doors.delete(h.n); } }
   save(mine: (key: string) => boolean): [string, Home][] { return [...this.#all].filter(([key]) => mine(key)).map(([key, h]) => [key, structured(h)]); }
 
   // ----------
 
+  /** Today's finds, and which of them they have. (Should the calendar ever slip back a day, it stays the day they last picked something up.) */
+  #lies(h: Home, day: number) {
+    const { days = 0, day: last = -1, got: had = [], found = 0 } = h.craft ?? {}, today = Math.max(day, last), got = last === today ? had : [], before = last === today ? days - 1 : days;
+    return { today, before, got, all: findsOf(h.n, today, before, found - (got.includes(RECIPE) ? 1 : 0)) };
+  }
+  #lit(h: Home) { return this.#things(h).all.filter((i) => stands(i) && isLit(i)).length; }
   #things(h: Home): Things { return h.things ?? FIRST; }
   #find(h: Home, id: number): Item | undefined { return this.#things(h).all.find((i) => i.id === id); }
   /** From here on it's no longer as everybody starts. */

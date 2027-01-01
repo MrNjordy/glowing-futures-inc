@@ -95,9 +95,13 @@ export function plinth(w: number, d: number, z: number) {
 
 /** Along two sides of a corner of the room, w by d tiles; nobody goes behind it. */
 export const COUNTER = { x: 0, y: 4.3, w: 2.4, d: 2.4 } as const;
-const TOP = 46;
+/** What stands on it, and behind it: each where it is from that corner (tiles). Each can be drawn by itself, over the same one (quirks/store.ts). */
+export const ON = { scales: [2.09, 1.5], till: [1.88, 0.36], bell: [2.12, 2.1], ice: [0.8, 1.58], top: 46, deep: 0.62 } as const;
+/** A pen for something on the counter: as large as the counter itself. */
+export const counterPen = () => new Pen([COUNTER.w, COUNTER.d], 112, 0);
+const TOP = ON.top;
 export function counter() {
-  const { w, d } = COUNTER, pen = new Pen([w, d], 112, 0), deep = 0.62, a = w - deep, r = rng(5);
+  const { w, d } = COUNTER, pen = counterPen(), { deep } = ON, a = w - deep, r = rng(5);
   pen.shadow([0, 0.02, 0, w + 0.04, d + 0.03, 0], 0.5);
   /** One run of it: boards, a teal panel, a brass rail for one's foot, and the top. */
   const run = (at: Space): Part => ({ at, paint: (p) => {
@@ -117,11 +121,11 @@ export function counter() {
       for (let i = 0; i < W * H / 260; i++) { ctx.fillStyle = r() < 0.5 ? `rgba(70,28,4,${r() * 0.22})` : `rgba(255,206,140,${r() * 0.24})`; ctx.fillRect(r() * W, r() * H, 5 + r() * 26, 0.9); } ctx.strokeStyle = 'rgba(255,220,160,.5)'; ctx.lineWidth = 1.4; ctx.strokeRect(1, 1, W - 2, H - 2); });
   } });
   const parts: Part[] = [run([0, 0, 0, a, 0.6, TOP]), run([a, 0, 0, w, d, TOP]), { at: [0.35, 1.2, 0, 1.25, 1.95, 40], paint: crate }];
-  build(pen, parts); scales(pen, a + deep / 2, 1.5); till(pen, a + 0.1, 0.36); bell(pen, a + 0.34, 2.1);
+  build(pen, parts); scales(pen, ...ON.scales); till(pen, ...ON.till); bell(pen, ...ON.bell);
   return pen;
 }
 /** Where what was sold goes: a steel tub of ice, with a tail or two. */
-function crate(p: Pen) {
+export function crate(p: Pen) {
   const at: Space = [0.4, 1.25, 0, 1.2, 1.9, 24]; p.shadow(at, 0.4); p.box(at, ['#dfeee9', '#8fa8a2', '#647b76']);
   p.side(at, 'front', (ctx, W, H) => { ctx.fillStyle = 'rgba(20,40,40,.25)'; for (let x = 8; x < W - 4; x += 12) ctx.fillRect(x, 5, 2, H - 9); text(ctx, 'FISH', W / 2, H / 2, 11, '#1f3a38'); });
   p.top([0.45, 1.3, 0, 1.15, 1.85, 0], 24, (ctx, W, H) => { const r = rng(9); for (let i = 0; i < 90; i++) { ctx.fillStyle = ['#ffffff', '#d3efee', '#a9d6d8'][Math.floor(r() * 3)]; ctx.save(); ctx.translate(r() * W, r() * H); ctx.rotate(r() * 3); ctx.fillRect(-2.6, -2, 5.2, 4); ctx.restore(); } });
@@ -136,15 +140,17 @@ function till(p: Pen, u: number, v: number) {
   p.box(back, ['#fbe3a6', '#c4963e', '#8a5f22']); p.side(back, 'right', (ctx, W, H) => { ctx.fillStyle = '#10201c'; rounded(ctx, 4, 3, W - 8, 9, 2); ctx.fill(); text(ctx, String(PAYS.common), W / 2, 8, 7.5, '#d9ff9a'); ctx.fillStyle = 'rgba(90,58,16,.5)'; ctx.fillRect(4, H - 6, W - 8, 1.4); });
   for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const [x, y] = p.P(u + 0.27 + j * 0.1, v + 0.08 + i * 0.12, TOP + 15); disc(p.ctx, x, y, 2.6, 1.9, '#5a3a10'); disc(p.ctx, x, y - 1.6, 2.4, 1.7, i === 3 && j ? '#d24a34' : '#fff6dc'); }
 }
-function scales(p: Pen, u: number, v: number) {
+/** Where its dial is, from its middle on the counter: (u - 0.1, v), so high. */
+export const DIAL_UP = TOP + 42;
+export function scales(p: Pen, u: number, v: number, needle = true) {
   const { ctx } = p, at: Space = [u - 0.17, v - 0.2, TOP, u + 0.17, v + 0.2, TOP + 9]; p.box(at, ['#e64b29', '#ab2419', '#711316']);
   const [x, y] = p.P(u, v, TOP + 9); p.bar([[u - 0.1, v, TOP + 9], [u - 0.1, v, TOP + 34]], 3.6, IRON);
-  const [cx, cy] = p.P(u - 0.1, v, TOP + 42); disc(ctx, cx, cy, 15, 15, down(ctx, cy - 15, cy + 15, '#ff8052', '#bb2717', '#66110d'));
+  const [cx, cy] = p.P(u - 0.1, v, DIAL_UP); disc(ctx, cx, cy, 15, 15, down(ctx, cy - 15, cy + 15, '#ff8052', '#bb2717', '#66110d'));
   disc(ctx, cx, cy, 13, 13, '#5a1c12'); disc(ctx, cx, cy, 11.4, 11.4, '#fff6dc'); ctx.strokeStyle = '#3a1810'; ctx.lineWidth = 1; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 8.4, cy + Math.sin(a) * 8.4); ctx.lineTo(cx + Math.cos(a) * 10.4, cy + Math.sin(a) * 10.4); ctx.stroke(); }
-  ctx.strokeStyle = '#d24a34'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + 5, cy - 6.6); ctx.stroke(); disc(ctx, cx, cy, 1.8, 1.8, '#3a1810');
+  if (needle) { ctx.strokeStyle = '#d24a34'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + 5, cy - 6.6); ctx.stroke(); } disc(ctx, cx, cy, 1.8, 1.8, '#3a1810');
   disc(ctx, x + 5, y - 5, 16, 8, '#5d6f6b'); disc(ctx, x + 5, y - 7, 16, 8, '#dfe9e4'); disc(ctx, x + 5, y - 6.4, 12.6, 5.8, down(ctx, y - 12, y, '#425054', '#c4cdc8', '#ffedcb'));
 }
-function bell(p: Pen, u: number, v: number) { const [x, y] = p.P(u, v, TOP), { ctx } = p; disc(ctx, x, y, 7.5, 4.6, '#3a1810'); ctx.fillStyle = down(ctx, y - 10, y, '#fbe3a6', BRASS, '#7a571f'); ctx.beginPath(); ctx.ellipse(x, y - 1.4, 6.4, 7.4, 0, Math.PI, 0); ctx.ellipse(x, y - 1.4, 6.4, 3.4, 0, 0, Math.PI); ctx.fill(); disc(ctx, x, y - 9.4, 1.6, 1.3, '#5a3a10'); }
+export function bell(p: Pen, u: number, v: number) { const [x, y] = p.P(u, v, TOP), { ctx } = p; disc(ctx, x, y, 7.5, 4.6, '#3a1810'); ctx.fillStyle = down(ctx, y - 10, y, '#fbe3a6', BRASS, '#7a571f'); ctx.beginPath(); ctx.ellipse(x, y - 1.4, 6.4, 7.4, 0, Math.PI, 0); ctx.ellipse(x, y - 1.4, 6.4, 3.4, 0, 0, Math.PI); ctx.fill(); disc(ctx, x, y - 9.4, 1.6, 1.3, '#5a3a10'); }
 
 /** What the counter pays, in enamel on the wall behind it: its middle at (x, y). */
 export function board(ctx: Ctx, x: number, y: number) {
